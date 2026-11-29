@@ -171,16 +171,17 @@ final class RetainLog {
     /// from a nested replay, which may then skip the scopes (`SB-AB`).
     var needsLeaves: Bool { recorders.contains { $0.taint == nil } }
 
+    /// Marks every open recorder as having culled something by the clip in force (`FS-AB`): its record is not re-masked for a changed entry clip.
+    func noteClipRead() {
+        for recorder in recorders { recorder.readClipForVisibility = true }
+    }
+
     /// Marks every open recorder (or, with `scopeIndex`, every one whose own scopes include that index)
     /// as unable to leave a record, naming the first reason.
     ///
     /// `transient` (`RK-AS`): the frame is mid-animation or wrote state, which ends without input (`requestAnotherFrame`, `activeAnimation`, `interpolation`,
     /// `stateWrite`); every other reason is **standing**, a read of something no record keys or a structure no record holds, and repeats on every painted frame.
     /// The recorder keeps the first standing one for `ContentMemoStore.FocusBackoff`.
-    func noteClipRead() {
-        for recorder in recorders { recorder.readClipForVisibility = true }
-    }
-
     func taint(_ reason: String, scopeIndex: Int? = nil, transient: Bool = false) {
         for recorder in recorders {
             if let scopeIndex, recorder.entryHeight > scopeIndex { continue }
