@@ -26,6 +26,9 @@ enum TextZoom {
         return Int((log2(f) * rungsPerOctave).rounded())
     }
 
+    /// The scale of rung `n`: `2^(n/8)`. A path's ladder (`PZ-A`) and a glyph's share it.
+    static func scale(ofRung n: Int) -> Double { pow(2, Double(n) / rungsPerOctave) }
+
     /// The raster scale for a glyph drawn at `f` times its device size, `emPixels` being its em size in device pixels:
     /// the ladder rung, floored at a quarter and, when it enlarges, capped so the em stays within 256 pixels. 1 means
     /// "keep the base raster".
@@ -37,7 +40,7 @@ enum TextZoom {
         } else if n < 0 {
             n = max(n, Int((log2(minimumScale) * rungsPerOctave).rounded()))
         }
-        return n == 0 ? 1 : pow(2, Double(n) / rungsPerOctave)
+        return n == 0 ? 1 : scale(ofRung: n)
     }
 }
 

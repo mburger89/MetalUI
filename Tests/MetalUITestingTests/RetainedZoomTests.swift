@@ -110,6 +110,23 @@ func aStrokedPathUnderAZoomIsRerasteredNotStale(step: Float) async throws {
     #expect(off.rasterizedPixels > 0, "the step rasterized something: the path is the instrument")
 }
 
+/// Z4b (`PZ-A`, record 450) — a retained replay of a path under a zoom draws at the path ladder's rung: after a step into rung 3
+/// (1.25) a step to 1.26 stays in it, so neither window rasterizes a pixel or makes a texture, and the scene equals the unretained
+/// window's. (The replay's leaves go through `Frame.insertIntoScene`, where the ladder is applied, so there is no replay route
+/// around it to mutate: `k = f` reddens this test, as it does `PathZoomTests`.)
+@Test @MainActor
+func aRetainedReplayUnderAZoomHitsTheRung() async throws {
+    let pair = try zoomPair(warm: 6)
+    await zoomStep(pair, to: 1.25)
+    try pair.compare("zoom to 1.25")
+    #expect(pair.off.lastFrameWork.rasterizedPixels > 0, "crossing into the rung rasterized: the path is the instrument")
+    await zoomStep(pair, to: 1.26)
+    try pair.compare("zoom to 1.26")
+    let on = pair.on.lastFrameWork, off = pair.off.lastFrameWork
+    #expect(on.rasterizedPixels == 0 && off.rasterizedPixels == 0, "inside the rung: \(on.rasterizedPixels) and \(off.rasterizedPixels) px")
+    #expect(on.newTextures == 0 && off.newTextures == 0, "inside the rung: \(on.newTextures) and \(off.newTextures) textures")
+}
+
 /// Z5 — an effect change that is not an affine move of one scope is refused by name, the named reason is counted and only it, the
 /// frame equals fresh. Arms: `flattensChanged` (`scaleEffect(x:y:)` leaves the uniform class), `outerClipChanged` (the frame outside
 /// the effect, whose clip the effect opens under, moves with the scale), `namedSpaceNote` (a geometry note holding a space declared

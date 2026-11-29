@@ -60,6 +60,7 @@ private let frameChannels: [String: Channel] = [
     "maskScopesPushed": .frameLocal, "groupsMasked": .frameLocal, "masksBakedToEllipse": .frameLocal,   // CM-A counters
     "masksFlattenedBackdrop": .frameLocal, "masksFlattenedOversize": .frameLocal, "nestedClipMasks": .frameLocal,   // TZ-B
     "glyphsRekeyed": .frameLocal, "glyphRekeyFallbacks": .frameLocal, "glyphRekeyLookups": .frameLocal,   // TZ-A
+    "pathsLaddered": .frameLocal, "pathLadderLookups": .frameLocal,   // PZ-D
     // Tallies, prepaint's.
     "hoverRegionCount": .prepaintOnly, "pointerStyleRegionCount": .prepaintOnly, "keyRegionCount": .prepaintOnly,
     "focusOnPressCount": .prepaintOnly, "resignRegionCount": .prepaintOnly,
@@ -241,7 +242,7 @@ private let environmentFields: [String: String] = [
     "truncationMode": "fingerprint", "multilineTextAlignment": "fingerprint", "foregroundStorage": "fingerprint (as foregroundStyle: the whole storage)", "tint": "fingerprint",
     "fontWeight": "fingerprint", "italic": "fingerprint", "isBold": "fingerprint", "textRichBox": "fingerprint (the fields it holds, as textRich)",
     "textLineLimit": "fingerprint", "contentMargins": "fingerprint",
-    "fieldStyles": "fingerprint (both styles)", "textSelectionEnabled": "fingerprint", "backgroundProminence": "fingerprint", "theme": "fingerprint", "textSystemBox": "fingerprint (presence)",
+    "fieldStyles": "fingerprint (both styles)", "textSelectionEnabled": "fingerprint", "minimumScreenLineWidth": "fingerprint", "backgroundProminence": "fingerprint", "theme": "fingerprint", "textSystemBox": "fingerprint (presence)",
     "objects": "fingerprint (identities)", "custom": "fingerprint (readings), an uncomparable one a refusal",
     "fileDialogs": "irrelevant: a window-owned handle, constant for the window"
 ]

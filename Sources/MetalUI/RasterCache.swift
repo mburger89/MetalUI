@@ -31,6 +31,15 @@ struct PathPaint {
     var contentMask: MUIBounds
     var maskCornerRadii: MUICorners
 
+    /// This paint with a stroke's floor resolved at `scale` device pixels per path unit (`PZ-E`); `self` for a fill or a
+    /// stroke with no floor.
+    func resolvingFloor(atScale scale: Double) -> PathPaint {
+        guard case let .stroke(style) = mode, style.minimumDeviceWidth > 0 else { return self }
+        var p = self
+        p.mode = .stroke(style.resolvingMinimumWidth(atScale: scale))
+        return p
+    }
+
     /// The outline's control-point box under `local`.
     var bounds: MUIBounds {
         guard let box = geometry.controlPointBounds else {
@@ -40,7 +49,7 @@ struct PathPaint {
                                                 size: MUISize(width: Float(box.maxX - box.minX),
                                                               height: Float(box.maxY - box.minY))))
         if case let .stroke(style) = mode {
-            let pad = Float(style.width * local.linearScale) * Float(max(style.miterLimit, 2))
+            let pad = Float(max(style.width * local.linearScale, Double(style.minimumDeviceWidth))) * Float(max(style.miterLimit, 2))
             b = MUIBounds(origin: MUIPoint(x: b.origin.x - pad, y: b.origin.y - pad),
                           size: MUISize(width: b.size.width + 2 * pad, height: b.size.height + 2 * pad))
         }
@@ -218,6 +227,12 @@ final class RasterCache {
 
     /// Tinted textures held now.
     var textureCount: Int { tinted.count + images.count }
+
+    /// Coverage entries held now, and their bytes (`PZ-C`: a read-back for the memory-bound pins, never read by a frame).
+    var heldCoverageCount: Int { coverage.count }
+    var heldCoverageBytes: Int { coverage.values.reduce(0) { $0 + $1.mask.alpha.count } }
+    /// The bytes of the tinted textures held now (`PZ-C`).
+    var heldTextureBytes: Int { tinted.values.reduce(0) { $0 + $1.texture.pixels.count } }
 
     func beginFrame() {
         rasterizedThisFrame = 0
@@ -529,6 +544,16 @@ struct RasterPlacement {
     /// The image quad over `mask`'s rectangle.
     func quad(over mask: AlphaMask) -> MUIImage { quad(over: mask.rect) }
 
+    /// The image quad of a raster on the zoom ladder (`PZ-B`): `rect`, in rung pixels, drawn `r` times its size from the
+    /// device point `(dx, dy)` that rung space's origin maps to, filtered linearly. Cut by the live clip like any quad.
+    func ladderQuad(over rect: RasterRect, origin dx: Double, _ dy: Double, scale r: Double) -> MUIImage {
+        let x = Float(dx + r * Double(rect.x)), y = Float(dy + r * Double(rect.y))
+        let w = Float(r * Double(rect.width)), h = Float(r * Double(rect.height))
+        return MUIImage(bounds: MUIBounds(origin: MUIPoint(x: x, y: y), size: MUISize(width: w, height: h)),
+                        contentMask: imageMask, maskCornerRadii: imageRadii, opacity: 1, texture: 0,
+                        filter: ImageFilter.linear.rawValue, order: 0)
+    }
+
     /// The image quad over `rect` (`LK-J`, `LK-K`: a colour raster's).
     func quad(over rect: RasterRect) -> MUIImage {
         MUIImage(bounds: MUIBounds(origin: MUIPoint(x: Float(rect.x), y: Float(rect.y)),
@@ -553,13 +578,29 @@ extension Frame {
     /// canonical coordinates (`PF-A`): the outline translated by its anchor
     /// floored to the device grid, placed at the integer device anchor, the
     /// clip keyed only when it cuts (`PF-B`).
-    func pathImage(_ paint: PathPaint, transform: PrimitiveTransform?) -> (MUIImage, ImageTexture)? {
+    func pathImage(_ source: PathPaint, transform: PrimitiveTransform?) -> (MUIImage, ImageTexture)? {
+        var paint = source
         animationStore.rasters.onRaster?(.path(paint), transform)
         let placement = RasterPlacement(contentMask: paint.contentMask, radii: paint.maskCornerRadii,
                                         transform: transform, target: rasterTarget)
         guard !placement.clip.isEmpty, paint.color.a > 0 else { return nil }
+        // `PZ-A`: a path under a flattening scale off the ladder's rungs takes the rung's raster, drawn resampled. With no
+        // effect the test is a few comparisons and reads nothing else.
+        if transform == nil, let f = PathZoom.scale(of: paint.local, scaleFactor: Double(scaleFactor)) {
+            pathLadderLookups += 1
+            if let ladder = PathZoom.ladder(f: f) {
+                // `PZ-E`: the floor is resolved at the rung's scale, so a floored stroke hits throughout its rung.
+                let atRung = paint.resolvingFloor(atScale: Double(scaleFactor) * ladder.k)
+                switch ladderPathImage(atRung, ladder, placement: placement) {
+                case .unusable: break
+                case .nothing: pathsLaddered += 1; return nil
+                case let .drawn(quad, texture): pathsLaddered += 1; return (quad, texture)
+                }
+            }
+        }
         let outer = transform?.affine ?? .identity
         let full = outer.concatenating(paint.local)
+        paint = paint.resolvingFloor(atScale: full.linearScale)
         let (rx, ry) = RasterAnchor.outlineAnchor(paint.geometry, map: full) ?? (0, 0)
         let extent = RasterAnchor.pathExtent(paint, outer: outer)
         var anchor = RasterAnchor(rx: rx, ry: ry, full: full, extent: extent, placement: placement)
@@ -574,7 +615,20 @@ extension Frame {
         let clip = anchor.canonical(rasterClip)
         var key = RasterKey()
         key.addPath(geometry)
-        switch paint.mode {
+        Self.addMode(paint.mode, to: &key)
+        anchor.keyed(&key, clip: clip, placement: placement)
+        let mask = rasterMask(paint, geometry: geometry, anchor: anchor, clip: clip, placement: placement, key: key)
+        guard !mask.rect.isEmpty else { return nil }
+        let placed = anchor.placed(mask.rect)
+        // An overscanned raster wholly outside the clip draws nothing: the cut
+        // raster was empty there, so no image (the scene's count is unchanged).
+        if rasterClip != placement.clip, placed.isDisjoint(with: placement.clip) { return nil }
+        return (placement.quad(over: placed), animationStore.rasters.texture(for: key, color: paint.color, mask: mask))
+    }
+
+    /// The mode's words of a path's key (the mode, the rule or the stroke's numbers).
+    private static func addMode(_ mode: PathPaint.Mode, to key: inout RasterKey) {
+        switch mode {
         case let .fill(rule, antialiased):
             key.add(0); key.add(rule == .evenOdd ? 1 : 0); key.add(antialiased ? 1 : 0)
         case let .stroke(style):
@@ -583,10 +637,14 @@ extension Frame {
             key.add(style.join == .miter ? 0 : style.join == .round ? 1 : 2)
             for d in style.dash { key.add(d) }
         }
-        anchor.keyed(&key, clip: clip, placement: placement)
+    }
+
+    /// A path's coverage under `anchor`'s map, rasterized on a miss of `key`.
+    private func rasterMask(_ paint: PathPaint, geometry: PathGeometry, anchor: RasterAnchor, clip: RasterRect,
+                            placement: RasterPlacement, key: RasterKey) -> AlphaMask {
         let cache = animationStore.rasters
         let map = anchor.map.pathAffine
-        let mask = cache.coverage(for: key) {
+        return cache.coverage(for: key) {
             var rasterizer = CoverageRasterizer()
             let coverage: AlphaMask
             switch paint.mode {
@@ -600,11 +658,65 @@ extension Frame {
             cache.noteRasterized(rasterizer.lastRasterizedPixels)
             return placement.applyingLocalMask(coverage, cache: cache)
         }
-        guard !mask.rect.isEmpty else { return nil }
-        let placed = anchor.placed(mask.rect)
-        // An overscanned raster wholly outside the clip draws nothing: the cut
-        // raster was empty there, so no image (the scene's count is unchanged).
-        if rasterClip != placement.clip, placed.isDisjoint(with: placement.clip) { return nil }
-        return (placement.quad(over: placed), cache.texture(for: key, color: paint.color, mask: mask))
+    }
+
+    /// What the ladder arm made of a path.
+    private enum LadderResult {
+        /// The numbers are not usable (a non-finite or huge anchor): the exact arm draws the path.
+        case unusable
+        /// Nothing is visible.
+        case nothing
+        case drawn(MUIImage, ImageTexture)
+    }
+
+    /// A path on the zoom ladder (`PZ-B`): rasterized under the rung's scale with no fraction, its outline translated by
+    /// `R` (its minimum corner floored to whole path units), and drawn `ladder.r` times its size from the device point `R`
+    /// maps to, filtered linearly. The rung-space clip, extent and overscan follow the exact arm's rules.
+    private func ladderPathImage(_ paint: PathPaint, _ ladder: PathZoom.Ladder, placement: RasterPlacement) -> LadderResult {
+        let (rx, ry) = RasterAnchor.outlineAnchor(paint.geometry, map: .identity) ?? (0, 0)
+        let d = paint.local.apply(rx, ry)
+        let limit = 1_000_000_000.0
+        guard placement.localMask == nil, d.x.isFinite, d.y.isFinite, abs(d.x) < limit, abs(d.y) < limit else {
+            return .unusable
+        }
+        let r = ladder.r
+        /// A device rectangle in rung pixels, grown by `pad`.
+        func rungRect(_ minX: Double, _ minY: Double, _ maxX: Double, _ maxY: Double, pad: Int) -> RasterRect {
+            ExtentBox(minX: (minX - d.x) / r, minY: (minY - d.y) / r, maxX: (maxX - d.x) / r, maxY: (maxY - d.y) / r)
+                .rect(grownBy: pad)
+        }
+        let b = paint.bounds
+        let extent = rungRect(Double(b.origin.x), Double(b.origin.y), Double(b.origin.x) + Double(b.size.width),
+                              Double(b.origin.y) + Double(b.size.height), pad: 1)
+        // One more pixel of clip, so the linear filter finds its neighbours at the clip's edge.
+        let clip0 = placement.clip
+        let rungClip = rungRect(Double(clip0.x), Double(clip0.y), Double(clip0.maxX), Double(clip0.maxY), pad: 1)
+        let target = rasterTarget
+        let rungTarget = rungRect(Double(target.x), Double(target.y), Double(target.maxX), Double(target.maxY), pad: 0)
+        let scale = Double(scaleFactor) * ladder.k
+        var anchor = RasterAnchor(ladder: Affine2D(a: scale, d: scale), rx: rx, ry: ry,
+                                  cut: !RasterAnchor.contains(rungClip, extent))
+        var rasterClip = rungClip
+        if let overscan = anchor.overscanned(extent: extent, clip: rungClip, target: rungTarget) {
+            anchor = overscan
+            rasterClip = extent
+        }
+        let geometry = paint.geometry.translated(dx: -rx, dy: -ry)
+        var key = RasterKey()
+        key.addPath(geometry)
+        Self.addMode(paint.mode, to: &key)
+        key.add(ladder.n)
+        anchor.keyed(&key, clip: rasterClip, placement: placement)
+        let mask = rasterMask(paint, geometry: geometry, anchor: anchor, clip: rasterClip, placement: placement, key: key)
+        guard !mask.rect.isEmpty else { return .nothing }
+        let quad = placement.ladderQuad(over: mask.rect, origin: d.x, d.y, scale: r)
+        if rasterClip != rungClip {
+            let q = quad.bounds
+            let x0 = Double(q.origin.x), y0 = Double(q.origin.y)
+            let x1 = x0 + Double(q.size.width), y1 = y0 + Double(q.size.height)
+            let device = RasterRect.enclosing(minX: x0, minY: y0, maxX: x1, maxY: y1)
+            if device.isDisjoint(with: placement.clip) { return .nothing }
+        }
+        return .drawn(quad, animationStore.rasters.texture(for: key, color: paint.color, mask: mask))
     }
 }
