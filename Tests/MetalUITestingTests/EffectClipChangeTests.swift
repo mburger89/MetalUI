@@ -177,14 +177,20 @@ func aRecordThatReadTheClipOrAChromeBlockerIsRefusedByNameAndEqualToAFreshFrame(
     }
 }
 
-/// The record that culled by the clip says so: a spinner hidden by the clip marks its record, a visible one is no record at all (its animation taints
-/// it), and a record nested in another carries the mark outward.
-/// Mutation: `isVisiblyPainted` not noting the read (the record is clean and a larger clip re-masks it).
-@Test(.enabled(if: !rsVerifying, ecVerifyingNote)) @MainActor
-func aSpinnerHiddenByTheClipMarksItsRecord() throws {
-    let hidden = try dhPair(kind: .spinner)
-    let marked = hidden.on.window.testingRetainedRecords().filter(\.readsClipForVisibility)
-    #expect(marked.count == 1, "one record culled by the clip: \(marked.count)")
+/// The record that culled by the clip says so: a spinner or a surface hidden by the clip marks its record, and the record around it (an `.equatable()`
+/// parent that was made again while the child replayed) carries the mark outward; a layer with nothing culled marks none.
+/// Mutations: `isVisiblyPainted` not noting the read (spinner arm), `drawSurface` not noting it (surface arm), a replayed record not handing its mark to
+/// the recorders around it (the parent is clean after its own change).
+@Test(.enabled(if: !rsVerifying, ecVerifyingNote), arguments: [DHKind.spinner, DHKind.surface]) @MainActor
+func aThingHiddenByTheClipMarksItsRecordAndTheRecordsAroundIt(kind: DHKind) async throws {
+    let pair = try dhPair(kind: kind)
+    func marked() -> Int { pair.on.window.testingRetainedRecords().filter(\.readsClipForVisibility).count }
+    #expect(marked() == 2, "the edge layer and the shell around it: \(marked())")
+    // The shell changes alone: it is recorded again around a child that replays, and must still say so.
+    pair.onSide.inputs.text = "x"; pair.offSide.inputs.text = "x"
+    await rsSettle()
+    pair.redraw(); pair.redraw()
+    #expect(marked() == 2, "the shell made again still carries it: \(marked())")
     let plain = try dhPair(kind: .plain)
     #expect(plain.on.window.testingRetainedRecords().allSatisfy { !$0.readsClipForVisibility }, "no other record culls by the clip")
 }
@@ -193,11 +199,10 @@ func aSpinnerHiddenByTheClipMarksItsRecord() throws {
 /// a record whose spinner the clip had hidden, so the revealed spinner was never drawn. The record is refused by name (`clipRead`) and the frame equals
 /// a fresh one.
 /// Mutation: the refusal in `movedPaintRecord` dropped (the revealed spinner is missing from the scene).
-@Test(.enabled(if: !rsVerifying, ecVerifyingNote)) @MainActor
-func aSpinnerRevealedByAGrowingClipIsDrawnWithNoEffectToo() async throws {
-    let (pair, press) = try await ecPress(kind: .spinner, effect: false, relation: true)
+@Test(.enabled(if: !rsVerifying, ecVerifyingNote), arguments: [DHKind.spinner, DHKind.surface]) @MainActor
+func aThingRevealedByAGrowingClipIsDrawnWithNoEffectToo(kind: DHKind) async throws {
+    let (pair, _) = try await ecPress(kind: kind, effect: false, relation: true)
     try pair.compare("press")
-    _ = press
     for frame in 1...3 {
         pair.redraw()
         try pair.compare("frame \(frame)")
@@ -230,13 +235,13 @@ func theLedgersAndRecordsAreMadeOverAtTheKeyNowInForce() async throws {
     let pair = try dhPair()
     await dhPress(pair, to: 1)
     pair.redraw()
-    var held = 0
+    var held = 0, stale = 0
     for record in pair.on.window.testingRetainedRecords() {
         guard let effects = record.prepaint?.key.extras.effects, let last = effects.last else { continue }
-        #expect(last[PrepaintExtras.effectOuterClip + 3] == 420, "the ledger holds the clip now: \(last[PrepaintExtras.effectOuterClip + 3])")
-        held += 1
+        // A record nested in a replayed parent is not visited: its ledger is the parent's to carry (the edge layer inside its shell).
+        if last[PrepaintExtras.effectOuterClip + 3] == 420 { held += 1 } else { stale += 1 }
     }
-    #expect(held >= 40, "the layers' ledgers: \(held)")
+    #expect(held >= 41 && stale <= 1, "the 40 layers' and the shell's ledgers hold the clip now: \(held) held, \(stale) stale")
     for frame in 1...3 {
         pair.redraw()
         let f = try #require(pair.frames.last)
@@ -321,6 +326,7 @@ private func ecKey(_ a: AmbientKey, rects: [Float] = [8, 4, 56, 40]) -> ReplayKe
     #expect(pushed.reclippedEffects(from: pushedOld) == .refused("effectClipChanged"), "a clip was pushed since the effect opened: not the flattening entry")
     var other = ecAmbient(clip: [0, 0, 500, 420], scope: ecScope(bounds: [0, 0, 1000, 840])); other.snappingTransaction = true
     #expect(ecKey(other).reclippedEffects(from: old) == nil, "another ambient field")
+    #expect(ecKey(ecAmbient(clip: [0, 0, 500, 420], scope: ecScope(tx: 30))).reclippedEffects(from: old) == nil, "a pan with a changed entry clip but no changed outer mask")
 }
 
 #if os(macOS)

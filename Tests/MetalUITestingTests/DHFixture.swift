@@ -1,5 +1,8 @@
 import Foundation
 import MetalUI
+#if os(macOS)
+import Metal
+#endif
 import MetalUIPlatform
 import MetalUIScene
 import MetalUITesting
@@ -17,6 +20,8 @@ enum DHKind: String, CaseIterable, CustomStringConvertible, Sendable {
     case hit
     /// A spinner just past the old bottom edge: culled by the clip, so its record holds no `activeAnimation` (`FS-AB`'s culling flag).
     case spinner
+    /// A `MetalView` just past the old bottom edge: its surface is culled by the clip (`drawSurface`).
+    case surface
     /// A disabled control in the canvas: a chrome blocker registered with the clip verbatim.
     case disabled
     /// A `.rotationEffect` around the layers: the outer effect does not flatten.
@@ -62,6 +67,15 @@ struct DHBig: Component, @MainActor Equatable {
     static func == (l: DHBig, r: DHBig) -> Bool { true }
 }
 
+/// An occurrence around the edge layer, so a record nested in a record exists (the culling mark must travel outward). `tick` changes it alone.
+struct DHShell: Component, @MainActor Equatable {
+    let tick: String
+    let log: HarnessLog
+    var kind: DHKind = .plain
+    var content: some ElementGroup { DHEdge(log: log, kind: kind).equatable() }
+    static func == (l: DHShell, r: DHShell) -> Bool { l.tick == r.tick && l.log === r.log && l.kind == r.kind }
+}
+
 struct DHEdge: Component, @MainActor Equatable {
     let log: HarnessLog
     var kind: DHKind = .plain
@@ -70,6 +84,12 @@ struct DHEdge: Component, @MainActor Equatable {
             Box().frame(width: Pixels(60), height: Pixels(20)).background(Color(red: 0.8, green: 0.2, blue: 0.2))
             switch kind {
             case .spinner: ProgressView().frame(width: Pixels(10), height: Pixels(10))
+            case .surface:
+                #if os(macOS)
+                MetalView(redraw: .onDemand) { _ in }.frame(width: Pixels(60), height: Pixels(10))
+                #else
+                Text("surface").frame(width: Pixels(60), height: Pixels(10))
+                #endif
             case .disabled: Button("off") { log.add("off") }.accessibilityLabel("off").disabled(true).frame(width: Pixels(60), height: Pixels(10))
             case .hit: Button("edge") { log.add("edge") }.accessibilityLabel("edge").frame(width: Pixels(60), height: Pixels(10))
             default: Text("edge").frame(width: Pixels(60), height: Pixels(10))
@@ -97,7 +117,7 @@ struct DHCanvas: Component {
                     }
                 }
             }
-            ZStack(alignment: .topLeading) { DHEdge(log: log, kind: kind).equatable() }.padding(Edges(top: Pixels(396), right: Pixels(0), bottom: Pixels(0), left: Pixels(8)))
+            ZStack(alignment: .topLeading) { DHShell(tick: side.inputs.text, log: log, kind: kind).equatable() }.padding(Edges(top: Pixels(396), right: Pixels(0), bottom: Pixels(0), left: Pixels(8)))
         }
         Color.gray.frame(width: Pixels(500), height: height)
             .overlay(alignment: .topLeading) {

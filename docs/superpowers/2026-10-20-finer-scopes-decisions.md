@@ -5,7 +5,7 @@ test). Spec: [`specs/2026-10-20-finer-scopes-design.md`](specs/2026-10-20-finer-
 (written). Branch `perf/finer-scopes` from `711ab9c4`. Reserved divergence labels 555-564: none taken (the design
 adds no public API and no SwiftUI-visible difference). Probe and instrument: `../probes/finer-scopes/`.
 
-Prefix **`FS-`**, lettered. **Next unused: `FS-AB`.** (Moves in the commit that appends a ruling.)
+Prefix **`FS-`**, lettered. **Next unused: `FS-AC`.** (Moves in the commit that appends a ruling.)
 
 **Carried.** `IV-` (record 104 section 7), `SB-AC`, `SB-AE`, `SB-X` (record 109), `RK-G`, `RK-S` (translated replay, record 110), `EE-O`
 (C14-c4, record 120), `RW-` (record 121), `MO-` (record 123), `VL-I` (the two list branches), `FI-I` (list rows name by description).
@@ -515,3 +515,19 @@ which starts from a copy.
 **Measured** (Alloy's chat fixture, `AlloyTranscriptFixture`, 420 x 600 at scale 2, 20 streamed deltas and 10 wheel steps, retention backoff off): see record 439.
 **Mutations.** `moved` back to the `init` body reddens `aMovedScrollerHitboxEqualsAFreshOne`, `aWheelOverAMovedFenceScrollsTheFence` and the verify run; the refusal restored reddens `aFenceRowMovedByAWheelReplaysItsLedgerMoved` and `aStreamedReply...`; `unclipped` not moved
 reddens `aFenceCutByTheViewportEdgeMovesItsHitboxExactly`; `scrollRoom` alone dropped reddens `aMovedScrollerHitboxEqualsAFreshOne`.
+
+## FS-AB - A changed outer clip of an effect around an occurrence is related and the cut re-derived, not refused and redone (record 453; amends FS-Y, RZ-B, EL-C)
+
+**Ruling.** (1) **The relation.** Two keys' effect scopes may differ in the outer mask's bounds and radii (words 11 through 18 of a scope whose flag, word 10, says it has one); the flag, the depth (word 19), the flattening class, the alpha, the entry depth and every word after the depth stay equal, else
+`effectClipChanged` as before (`AmbientKey.effectScopeDiff(against:allowingClip:)`, a loop over the words: the two `Array(new[10...])` of the old compare are gone). The prepaint's `PrepaintExtras.change(from:allowingClip:)` lets the four outer-clip numbers (13 through 16) differ and keeps `effectClipBase`
+equal. It may come with a pan or an affine change (the existing arms). A layout move with a changed outer clip is **not** related: the prepaint's combined arm and the paint's combined arm keep refusing, because at prepaint the clip the paint will read (its radii, its depth) is not known. (2) **Paint.** `ReplayKey.reclippedEffects(from:)`
+relates a key whose rects, shape and offset are the record's, whose entry clip changed (same count) with an outer mask, and whose entry is the flattening entry (`depths[2] == depths[0]`, no clip pushed since the effect opened). `Frame.reclippedPaintRecord` then re-masks in place (`PaintTranslation.remask`, `remaskedLeaf`): a leaf **read at the entry
+depth** whose mask is exactly the old entry clip takes the new one, nothing else is written, so a path and a gradient are carried and an inner paint scope is allowed (no geometry moves). Transformed primitives, shadows, blurs, backdrops and surfaces refuse by name, a mark's mask must be a rect or a glyph, a leaf read deeper carries a clip pushed at the
+flattening entry (`pushedClip` intersects nothing outside it) and is left alone, and a record with a clip pushed off the flattening entry refuses `maskNotFolded`. Leaves are matched by depth and by value (a deeper mask equal to the old entry clip keeps it). The record is made over in place, copied in verify mode, its key taken whole. (3) **Prepaint.** The effect arm
+re-derives every registration from the effect now in force: a hitbox at the ambient depth takes the current outer clip (`rederived`; a chain hitbox already walks from the current effect; any other refuses, `HitboxRederivation.currentOuter`), accessibility is recomputed from the current effect, and the ledger is rebased to the new key like a moved one. Inert chrome blockers
+(`inertBlockerClip`), anchors and context menus refuse. **Before replaying**, the arm asks the paint record whether it can be re-masked whatever the clip (`recordRemaskRefusal`), so an occurrence that is not grafted runs its prepaint instead of replaying one its paint cannot follow. A grafted occurrence cannot, and a refusal is a redo as before.
+(4) **The culling flag.** A paint that culls by the clip it reads (`isVisiblyPainted` false by overlap, `drawSurface`'s overlap) notes it on the open recorders (`RetainLog.noteClipRead`, one `Bool` on `RetainedRecord`, carried by a nested replay); such a record is refused a changed entry clip, `clipRead`, in the new arm **and in `FS-Y`'s `movedPaintRecord`**. `FS-Y`'s census
+("the only culling site is `drawSurface`") missed `ProgressView`'s `isVisiblyPainted`: a spinner hidden by the clip was recorded with no `activeAnimation`, and a clip that grew would have replayed a scene with no spinner. (5) The test switch `testingRelatesChangedClip` turns the new arms off too.
+**Cost.** Nothing stored beyond one `Bool` that fits the record's padding. Idle frames meet `old.key == key` first. A changed key pays one scope diff (words, no array) and one pass over the record's leaves, once.
+**Mutations.** See record 453.
+
