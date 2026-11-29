@@ -4470,7 +4470,7 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
         let transform = primitive.transform?.record
         switch primitive.kind {
         case .rect(let rect): scene.insert(rect, layer: primitive.layer, transform: transform)
-        case .glyph(let glyph): scene.insert(rekeyedGlyph(glyph) ?? glyph, layer: primitive.layer, transform: transform)
+        case .glyph(let glyph): scene.insert(rekeyedGlyph(glyph, transform: primitive.transform) ?? glyph, layer: primitive.layer, transform: transform)
         case .image(let image, let texture):
             scene.insert(image, texture: texture, layer: primitive.layer, transform: transform)
         case .surface(let quad, let target):
