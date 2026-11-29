@@ -60,7 +60,6 @@ private let frameChannels: [String: Channel] = [
     "maskScopesPushed": .frameLocal, "groupsMasked": .frameLocal, "masksBakedToEllipse": .frameLocal,   // CM-A counters
     "masksFlattenedBackdrop": .frameLocal, "masksFlattenedOversize": .frameLocal, "nestedClipMasks": .frameLocal,   // TZ-B
     "glyphsRekeyed": .frameLocal, "glyphRekeyFallbacks": .frameLocal, "glyphRekeyLookups": .frameLocal,   // TZ-A
-    "pathsLaddered": .frameLocal, "pathLadderLookups": .frameLocal,   // PZ-D
     // Tallies, prepaint's.
     "hoverRegionCount": .prepaintOnly, "pointerStyleRegionCount": .prepaintOnly, "keyRegionCount": .prepaintOnly,
     "focusOnPressCount": .prepaintOnly, "resignRegionCount": .prepaintOnly,

@@ -251,8 +251,8 @@ func theMinimumScreenLineWidthCompilesFromAPlainImport() throws {
     let negative = try typecheckFile("""
         import MetalUICore
 
-        @MainActor func build() -> some ProposalElementGroup {
-            VStack { Rectangle() }.minimumScreenLineWidth(1.0)
+        @MainActor func build(_ width: Double) -> some ProposalElementGroup {
+            VStack { Rectangle() }.minimumScreenLineWidth(width)
         }
         """, importing: "MetalUI")
     print("PZ-E spellings: succeeded=\(spellings.succeeded) messages=[\(spellings.messages)]; Double succeeded=\(negative.succeeded)")

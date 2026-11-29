@@ -234,7 +234,16 @@ final class RasterCache {
     /// The bytes of the tinted textures held now (`PZ-C`).
     var heldTextureBytes: Int { tinted.values.reduce(0) { $0 + $1.texture.pixels.count } }
 
+    /// Paths drawn on the zoom ladder this frame, and paths that consulted it (`PZ-D`): reset by `beginFrame`, read through
+    /// `Frame.pathsLaddered` and `Frame.pathLadderLookups`.
+    private(set) var pathsLaddered = 0
+    private(set) var pathLadderLookups = 0
+    func noteLadderLookup() { pathLadderLookups += 1 }
+    func noteLaddered() { pathsLaddered += 1 }
+
     func beginFrame() {
+        pathsLaddered = 0
+        pathLadderLookups = 0
         rasterizedThisFrame = 0
         blurredThisFrame = 0
         texturesMadeThisFrame = 0
@@ -587,14 +596,14 @@ extension Frame {
         // `PZ-A`: a path under a flattening scale off the ladder's rungs takes the rung's raster, drawn resampled. With no
         // effect the test is a few comparisons and reads nothing else.
         if transform == nil, let f = PathZoom.scale(of: paint.local, scaleFactor: Double(scaleFactor)) {
-            pathLadderLookups += 1
+            animationStore.rasters.noteLadderLookup()
             if let ladder = PathZoom.ladder(f: f) {
                 // `PZ-E`: the floor is resolved at the rung's scale, so a floored stroke hits throughout its rung.
                 let atRung = paint.resolvingFloor(atScale: Double(scaleFactor) * ladder.k)
                 switch ladderPathImage(atRung, ladder, placement: placement) {
                 case .unusable: break
-                case .nothing: pathsLaddered += 1; return nil
-                case let .drawn(quad, texture): pathsLaddered += 1; return (quad, texture)
+                case .nothing: animationStore.rasters.noteLaddered(); return nil
+                case let .drawn(quad, texture): animationStore.rasters.noteLaddered(); return (quad, texture)
                 }
             }
         }

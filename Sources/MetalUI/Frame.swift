@@ -3958,9 +3958,10 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
 
     /// Paths drawn from a raster at their zoom ladder's rung and resampled (`PZ-A`, `PZ-B`), and paths that consulted the
     /// ladder because a flattening scale other than 1 reached them (`PZ-D`): work counters, 0 for a tree with no zoom (the
-    /// second is 0 for every path at its device scale).
-    var pathsLaddered = 0
-    var pathLadderLookups = 0
+    /// second is 0 for every path at its device scale). Held by the frame's `RasterCache` and reset by its `beginFrame`, not
+    /// stored here: a stored field would grow every `Frame` by 16 bytes and the idle frame's pinned bytes with it.
+    var pathsLaddered: Int { animationStore.rasters.pathsLaddered }
+    var pathLadderLookups: Int { animationStore.rasters.pathLadderLookups }
 
     /// Shadows and blurs this frame rendered through a filtered offscreen group, and those whose box exceeded the target
     /// limit and took the CPU raster instead (`GF-B`, `GF-G`): work counters, 0 for a tree the CPU can read.
