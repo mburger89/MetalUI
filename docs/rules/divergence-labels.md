@@ -1,12 +1,14 @@
 # Divergence labels: reservations and use
 
-`docs/divergences.md` labels are stable ids: a retired label is never reused. **242 live, next label 251**
+`docs/divergences.md` labels are stable ids: a retired label is never reused. **244 live, next label 253**
 (also in `CLAUDE.md`). A milestone that expects divergences reserves a block of ten; a new divergence takes the
 next sequential label or the next unused label of its milestone's block. Update this list and `CLAUDE.md`'s
 "next label" in the commit that adds the row.
 
 Moved verbatim from `CLAUDE.md` on 2026-11-18, one entry per item:
 
+- 252 used by `TE-AW` (the first baseline a text reports at a fractional scale is the point-rounded ascent, not SwiftUI's device-snapped guide); the next label is 253
+- 251 used by `PZ-B` (a path under an off-rung uniform scale is rasterized at the ladder's rung and resampled by at most 4.4 %); the next label is 252
 - 250 used by `SP-O` (an identifier on a `ScrollView` names a group node, not an `AXScrollArea`); the next label is 251 (251–254 were C21's block and are unused)
 - 244 used by `OG-Q` (`backgroundProminence`: every selected row reads `.increased`, hierarchical styles do not adapt); the next label is 250 (245–248 are live, 249 is retired, 250–254 were C21's block and are unused)
 - 240 retired by `SA-V` (record 454; the label is never reused)

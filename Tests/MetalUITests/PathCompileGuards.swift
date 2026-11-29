@@ -220,3 +220,42 @@ func aThemeWrittenBeforeTheShadowTokenStillCompiles() throws {
                  """)
     #expect(exhaustive.messages.contains("exhaustive"), "refused FOR exhaustiveness:\n\(exhaustive.output)")
 }
+
+/// **G3.PZ** (`PZ-E`, record 450). The minimum on-screen line width compiles from a plain `import MetalUI`: the modifier over
+/// a stroked path, a container and a shape, and `EnvironmentValues.minimumScreenLineWidth` read and written through a key path.
+/// **Negative**: a `Double` argument is not offered (it is a point length, `Pixels`, as the other environment modifiers' are).
+///
+/// Mutation: `ElementGroup.minimumScreenLineWidth(_:)` made `internal` (the first file stops compiling).
+@Test(.enabled(if: canTypecheck(module: "MetalUI"), metalUISkipReason))
+func theMinimumScreenLineWidthCompilesFromAPlainImport() throws {
+    let spellings = try typecheckFile("""
+        import MetalUICore
+        import MetalUILayout
+
+        @MainActor func build() -> some ProposalElementGroup {
+            VStack {
+                Path { $0.move(to: Point(x: Pixels(0), y: Pixels(0))); $0.addLine(to: Point(x: Pixels(9), y: Pixels(9))) }
+                    .stroke(.accent, lineWidth: Pixels(0.5))
+                    .minimumScreenLineWidth(Pixels(1))
+                Rectangle().stroke(.accent, lineWidth: Pixels(1)).scaleEffect(0.5).minimumScreenLineWidth(Pixels(1))
+            }
+            .minimumScreenLineWidth(Pixels(1))
+        }
+
+        func read() -> Pixels {
+            var values = EnvironmentValues()
+            values.minimumScreenLineWidth = Pixels(2)
+            return values[keyPath: \\.minimumScreenLineWidth]
+        }
+        """, importing: "MetalUI")
+    let negative = try typecheckFile("""
+        import MetalUICore
+
+        @MainActor func build(_ width: Double) -> some ProposalElementGroup {
+            VStack { Rectangle() }.minimumScreenLineWidth(width)
+        }
+        """, importing: "MetalUI")
+    print("PZ-E spellings: succeeded=\(spellings.succeeded) messages=[\(spellings.messages)]; Double succeeded=\(negative.succeeded)")
+    try #require(spellings.succeeded && !negative.succeeded,
+                 "the spellings must compile and a Double must not, or this guard cannot fail: \(spellings.messages) / \(negative.messages)")
+}

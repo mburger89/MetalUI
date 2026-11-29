@@ -4,7 +4,7 @@ Rulings for [`specs/2026-09-28-text-semantics-design.md`](specs/2026-09-28-text-
 on `feat/text-semantics` from `169d166` (part 1, `TE-A`…`TE-AB`), and for
 [`specs/2026-09-28-shapes-and-rendering-design.md`](specs/2026-09-28-shapes-and-rendering-design.md),
 on `feat/shapes-and-rendering` from `ff2ae92` (part 2, `TE-AC` onward). Ids
-are **lettered**, `TE-A`…`TE-AV`; next unused is **`TE-AW`**. A bare `TE-3` is
+are **lettered**, `TE-A`…`TE-AW`; next unused is **`TE-AX`**. A bare `TE-3` is
 a typo, not a citation. **A round that appends a ruling moves this line in the
 same commit.**
 
@@ -2305,3 +2305,13 @@ a clause is still open; the table is checkable row by row against spec §3
 and §9 by any later reader. Item 2: an unaddressed coverage gap could let a
 shader regression on SDL or a multi-window texture thrash pass silently
 until the parity job or a real multi-window image consumer finds it.
+
+## TE-AW — A text's drawn baseline is its reported baseline: glyphs are placed at `round(ascent)`, not `ascent` (MetalCreator gap DZ-e, record 449; class D, divergence 252)
+
+**Bug.** Layout reports `round(ascent)` (`B1`, `TE-G` item 4), but both text systems placed glyphs at `origin.y + i x lineHeight + ascent`, device-rounded. A glyph sat up to half a point, plus device rounding, off the baseline layout aligned on: before the fix `H` drawn one device row off the reported row at 13, 11.5 and 17 pt (CoreText, scale 2) and at 11.5, 13 and 17 pt (portable, scale 2), and two `.firstTextBaseline`-aligned texts of different sizes on different rows.
+
+**What SwiftUI does** (probe `docs/probes/swiftui-text-baseline-device.swift`, output recorded in its header). The guide is the point-rounded ascent (10.635 to 11, 25.137 to 25), snapped to the device grid (scale 1.5: 11 reports 11.333, which is 17 px), and the ink is drawn on that row, `inkBottom == guide x scale` at every size and scale 1, 1.5, 2, 3. So SwiftUI reports the point-rounded ascent, and the ink follows it.
+
+**Ruling.** The glyph side moves, the layout side does not: the baseline of line `i` is `origin.y + i x lineHeight + round(ascent)`, device-rounded once, in `PlacedGlyph.swift` (`ShapedText.placedGlyphs`), `StyledShaping.swift`, and the portable `LineEmission.swift` and `StyledLayout.swift`. a styled text's `TextLineBox.baseline` is now `top + round(ascent)` (it was the unrounded `top + ascent`, which `richTextMeasurement` rounded for the report), so its glyph rows, its underline and strikethrough rects and the reported baseline share one number. Layout stays scale-independent: no layout cache key gains a scale, no measurement changes, and the placement caches are unaffected (the rounding is origin-free). At scale 1 and 2 (any integer scale) the reported baseline times the scale and the drawn row are equal; at a fractional scale the drawn row is that product device-rounded, at most half a device pixel away. SwiftUI's guide is itself snapped at a fractional scale (11 reports 11.333 at 1.5) where MetalUI's stays 11, but the glyph lands on the same row (round(16.5) = 17), so no drawn pixel differs; the reported-value difference is divergence 252; making layout scale-dependent to report 11.333 was not done. A styled text's `lineMetrics` ascent (the max over runs, with a raised run's offset) is rounded as a sum, as `richTextMeasurement` rounds it. The terminal's cell grid (`TerminalCellMetrics`) places its own baseline and is untouched.
+
+**Tests.** `DeviceBaselineTests` (cross-platform, both systems where CoreText exists): `theBaselineAReportedIsTheBaselineADrawn`, `firstBaselineAlignedTextsShareADrawnRow`.

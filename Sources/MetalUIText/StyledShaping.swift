@@ -132,10 +132,10 @@ enum StyledShaper {
             let offset = factor == 0 ? 0 : Shaper.alignmentOffset(box - (line.advance - line.trailingWhitespace), factor)
             let extent = visibleExtent(line, base: indexBases[index], tokenRun: tokenRuns[index], text: text,
                                        runOfUnit: runOfUnit)
-            boxes.append(TextLineBox(range: line.sourceRange, top: top, height: height, baseline: top + metrics.ascent,
+            boxes.append(TextLineBox(range: line.sourceRange, top: top, height: height, baseline: top + metrics.ascent.rounded(),
                                      width: line.advance, visibleMinX: extent.min, visibleMaxX: extent.max,
                                      offsetX: offset))
-            ascents.append(metrics.ascent)
+            ascents.append(metrics.ascent.rounded())
             top += height
         }
         return StyledShapedText(lines: lines,

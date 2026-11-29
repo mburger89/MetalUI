@@ -199,7 +199,8 @@ private func painted<E: Element>(_ element: inout E, width: Double, height: Doub
     #expect(shaped.lines.count == 3, "the sample must wrap to three lines at 120pt")
 
     let placed = shaped.placedGlyphs(at: (x: 0, y: originY), font: font, scaleFactor: 2)
-    let ascent = Double(CTFontGetAscent(font.ctFont))
+    // The baseline layout reports: `round(ascent)` (`TE-AW`, record 449; it was the raw ascent).
+    let ascent = Double(CTFontGetAscent(font.ctFont)).rounded()
     let lineHeight = ctLineHeight(font.ctFont)
 
     for i in 0..<3 {

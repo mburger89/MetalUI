@@ -519,6 +519,9 @@ M	MetalUI	Grid.swift	.*	.*	.*	grid
 M	MetalUI	Icon.swift	.*	.*	.*	bundled-icon
 M	MetalUI	SymbolEnvironment.swift	.*	.*	.*	symbol-image
 M	MetalUI	SymbolImage.swift	.*	.*	.*	symbol-image
+F	path-zoom	M	-	-	-	251	PZ-A PZ-B PZ-C PZ-D PZ-E PZ-F	the path raster zoom ladder (a path under an off-rung uniform scale is rasterized at the 2^(1/8) rung and resampled, divergence 251) and the MetalUI-only minimum on-screen line width, minimumScreenLineWidth(_:) / EnvironmentValues.minimumScreenLineWidth (a floor, not a non-scaling stroke)
+M	MetalUI	StrokeFloor.swift	.*	.*	.*	path-zoom
+M	MetalUI	EnvironmentValues.swift	EnvironmentValues	minimumScreenLineWidth	.*	path-zoom
 M	MetalUI	EnvironmentValues.swift	EnvironmentValues	(imageScale|symbolVariants)	.*	symbol-image
 M	MetalUI	Image.swift	Image	(init|symbolRenderingMode)	(systemName|SymbolRenderingMode)	symbol-image
 M	MetalUI	Image.swift	Image	init	orientation	image-oriented-draw

@@ -46,7 +46,7 @@ private func key(_ name: String, _ size: Double = 13) -> FontKey {
                                          StyledTextRun(length: 1, style: TextRunStyle(font: large))])
     let measured = system.measure(mixed, wrappingAt: nil, options: TextLayoutOptions())
     #expect(measured.lines.map(\.height) == [m30.lineHeight])
-    #expect(measured.lines.first?.baseline == m30.ascent)
+    #expect(measured.lines.first?.baseline == m30.ascent.rounded())
     #expect(measured.totalHeight == m30.lineHeight)
 
     let body = system.resolveFont(FontDescriptor(size: 16))
@@ -57,7 +57,7 @@ private func key(_ name: String, _ size: Double = 13) -> FontKey {
                                scaleFactor: 1)
     let box = try #require(layout.measurement.lines.first)
     #expect(box.height == m16.lineHeight + 5)
-    #expect(box.baseline == m16.ascent + 5)
+    #expect(box.baseline == (m16.ascent + 5).rounded())
     try #require(layout.glyphs.count == 2)
     #expect(layout.glyphs[1].glyph.baselineY == layout.glyphs[0].glyph.baselineY - 5)
 }
