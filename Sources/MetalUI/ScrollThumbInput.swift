@@ -3,7 +3,7 @@ import MetalUICore
 import MetalUIPlatform
 
 // A scroller's thumb takes the pointer (record 455, rulings `XS-W`..`XS-AA`): a press on it drags it, a press on the track pages
-// toward the pointer (or jumps, by the system's setting), and a pointer resting in its strip reveals and widens it. Everything
+// toward the pointer (or jumps, by the system's setting). Everything
 // here runs at input time against the last frame's hitboxes; a frame does none of it (`XS-Z`).
 
 /// An open thumb drag or track press (`XS-W`, `XS-X`).
@@ -78,11 +78,11 @@ extension Window {
         return (chrome, viewport, geometry)
     }
 
-    /// The thumb strip under `point` (`XS-W`), innermost scroller first, or `nil`. `requiringLive`: only a thumb that is shown (held
-    /// by the pointer or scrolled within `thumbLiveSpan`) takes a press (probe `TH8`: a faded overlay scroller passes the click to
-    /// the content); a hover looks for the strip whatever its fade. **A scroller under a popover, a scrim or a sibling overlay is not
+    /// The thumb strip under `point` (`XS-W`), innermost scroller first, or `nil`. Only a thumb that is shown (held by the pointer
+    /// or scrolled within `thumbLiveSpan`) takes a press (probe `TH8`: a faded overlay scroller passes the click to the content).
+    /// **A scroller under a popover, a scrim or a sibling overlay is not
     /// found**: the topmost opaque hitbox at the point must be on the scroller's layer and be it or a descendant.
-    func scrollThumbTarget(at point: Point<Pixels>, now: Double, requiringLive: Bool) -> ScrollThumbHit? {
+    func scrollThumbTarget(at point: Point<Pixels>, now: Double) -> ScrollThumbHit? {
         let candidates = scrollThumbRegionIndices()
         guard !candidates.isEmpty else { return nil }
         scrollThumbLookups += 1
@@ -91,7 +91,7 @@ extension Window {
         for index in candidates.reversed() {   // registered outer first, so reversed is innermost first
             let region = lastHitboxes[index]
             guard region.contains(point), let state = stateTable.stored(region.id, as: ScrollState.self) else { continue }
-            if requiringLive, state.thumb == .idle, now - state.lastScrollTime >= ScrollChrome.thumbLiveSpan { continue }
+            if state.thumb == .idle, now - state.lastScrollTime >= ScrollChrome.thumbLiveSpan { continue }
             let local = region.localPoint(point)
             for cross in [false, true] {
                 guard let axis = scrollThumbAxis(of: region, state: state, cross: cross, now: now),
@@ -161,7 +161,7 @@ extension Window {
     private func pressScrollThumb(_ mouse: MouseEvent) -> Bool {
         let now = mouse.timestamp ?? lastTick
         endScrollThumbSession(at: now)   // a lost release, as `endSliderEdit` treats one
-        guard let hit = scrollThumbTarget(at: mouse.position, now: now, requiringLive: true) else { return false }
+        guard let hit = scrollThumbTarget(at: mouse.position, now: now) else { return false }
         let region = lastHitboxes[hit.index]
         let geometry = hit.geometry
         var session = ScrollThumbSession(scroller: region.id, layer: region.layer, cross: hit.cross,
@@ -184,7 +184,6 @@ extension Window {
             phase = .paging(cross: hit.cross)
         }
         scrollThumbSession = session
-        thumbHover = (region.id, hit.cross)
         writeScrollThumb(region.id, cross: hit.cross, offset: offset, phase: phase, stamp: now)
         active = region.id   // the content under the thumb shows no pressed state
         return true
@@ -218,12 +217,8 @@ extension Window {
         guard let session = scrollThumbSession else { return false }
         let now = mouse.timestamp ?? lastTick
         scrollThumbSession = nil
-        // Still in the strip: the thumb stays shown and wide (`XS-Y`); out of it, it fades from now.
-        var inside = false
-        if let hit = scrollThumbTarget(at: mouse.position, now: now, requiringLive: false),
-           lastHitboxes[hit.index].id == session.scroller, hit.cross == session.cross { inside = true }
-        thumbHover = inside ? (session.scroller, session.cross) : nil
-        writeScrollThumb(session.scroller, cross: session.cross, phase: inside ? .hovered(cross: session.cross) : .idle, stamp: now)
+        // Released: the thumb fades from now (`XS-Y`).
+        writeScrollThumb(session.scroller, cross: session.cross, phase: .idle, stamp: now)
         return true
     }
 
@@ -231,7 +226,6 @@ extension Window {
     func endScrollThumbSession(at now: Double? = nil) {
         guard let session = scrollThumbSession else { return }
         scrollThumbSession = nil
-        thumbHover = nil
         writeScrollThumb(session.scroller, cross: session.cross, phase: .idle, stamp: now ?? lastTick)
         setNeedsRedraw()
     }
@@ -292,24 +286,5 @@ extension Window {
         scrollThumbSession = session
         writeScrollThumb(session.scroller, cross: session.cross, offset: target, stamp: time)
         setNeedsRedraw()
-    }
-
-    // MARK: Hover
-
-    /// The pointer moved to `point` (`nil`: it left the window): a thumb strip entered is shown and widened, one left fades from now
-    /// (`XS-Y`). **Transitions only**: a move that stays in the same strip writes nothing, so `FP-T` asks for no frame. Claims nothing.
-    func updateThumbHover(at point: Point<Pixels>?, now: Double) {
-        guard !testingDisablesScrollThumb, scrollThumbSession == nil else { return }
-        var target: (id: GlobalElementID, cross: Bool)?
-        if let point, let hit = scrollThumbTarget(at: point, now: now, requiringLive: false) {
-            target = (lastHitboxes[hit.index].id, hit.cross)
-        }
-        guard target?.id != thumbHover?.id || target?.cross != thumbHover?.cross else { return }
-        let old = thumbHover
-        thumbHover = target
-        if let old, let state = stateTable.stored(old.id, as: ScrollState.self), state.thumb == .hovered(cross: old.cross) {
-            writeScrollThumb(old.id, cross: old.cross, phase: .idle, stamp: now)
-        }
-        if let target { writeScrollThumb(target.id, cross: target.cross, phase: .hovered(cross: target.cross)) }
     }
 }

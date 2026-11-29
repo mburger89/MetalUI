@@ -400,8 +400,8 @@ struct ScrollChrome {
     /// The same indicator from numbers instead of a content node and a `ScrollState` (`CV-O`): the content
     /// and viewport extents along the axis, the scroll offset, and when the wheel last moved the view. What
     /// a scroller that owns its offset (a `CodeView`, later a two-axis `ScrollView`) paints with; each axis
-    /// is one call, so two axes are two. `held`: the pointer holds this thumb (`XS-Y`: hovered, dragged or paging), so it is
-    /// painted opaque at `ScrollChrome.wideThumbWidth` and, being static, asks for no animation frame.
+    /// is one call, so two axes are two. `held`: the pointer holds this thumb (`XS-Y`: dragged or paging), so it is painted opaque
+    /// and, being static, asks for no animation frame.
     @MainActor
     func paintIndicator(bounds: Bounds<Pixels>, offset: Double, content: Double, viewport: Double,
                         lastScroll: Double, trackInset: Double = 0, held: Bool = false, pass: inout PaintPass) {
@@ -421,8 +421,7 @@ struct ScrollChrome {
         // §4.4 — no `noteActiveAnimation()` either. A scroller whose content
         // fits must cost exactly as little as a `Box`.
         guard let geometry = thumbGeometry(bounds: bounds, offset: offset, content: content, viewport: viewport,
-                                           trackInset: trackInset,
-                                           width: held ? Self.wideThumbWidth : Self.thumbWidth) else { return }
+                                           trackInset: trackInset) else { return }
 
         let age = pass.timestamp - lastScroll
         let alpha = held || age < 0.6 ? 1.0 : max(0, 1.0 - (age - 0.6) / 0.4)   // `XS-Y`: a held thumb does not fade
@@ -460,8 +459,8 @@ struct ScrollChrome {
     /// The thumb's rect: 3pt wide (or tall, for `.horizontal`), inset 2pt from
     /// the viewport's trailing edge, `thumb` long and `travel` from the start
     /// along the scroll axis.
-    func indicatorBounds(bounds: Bounds<Pixels>, thumb: Double, travel: Double,
-                         width: Float = ScrollChrome.thumbWidth) -> Bounds<Pixels> {
+    func indicatorBounds(bounds: Bounds<Pixels>, thumb: Double, travel: Double) -> Bounds<Pixels> {
+        let width = Self.thumbWidth
         // `LD-E`: a mirrored horizontal indicator travels from the right edge.
         let startX = mirrored
             ? bounds.origin.x.value + bounds.size.width.value - Float(travel) - Float(thumb)

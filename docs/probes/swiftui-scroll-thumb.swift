@@ -44,10 +44,12 @@
 //      press is a broken instrument for a SwiftUI Button). MetalUI: the press reaches the content (`XS-AA`).
 // TH8  Overlay style: the hit test at the knob's point is the NSScroller within the flash of a scroll (0.1 s after, and right
 //      after `flashScrollers()`) and the content (`PlatformGroupContainer`) 2.5 s after and before any scroll: a faded
-//      overlay scroller passes the click to the content. MetalUI: live while held, hovered or within 1 s of a scroll.
+//      overlay scroller passes the click to the content. MetalUI: live while held or within 1 s of a scroll.
 // TH9  `NSScroller.scrollerWidth(for: .regular)` is 17 in both styles; the legacy knob slot is 11 wide, the overlay knob 6
-//      wide, 3 points inside the scroller's edge. MetalUI's strip is 17 wide and its widened thumb 6. The expanded overlay
-//      width under the pointer is a tracking-area event: not measurable (human check `SCRT1`).
+//      wide, 3 points inside the scroller's edge. MetalUI's press strip is 17 wide. SwiftUI's overlay scroller reveals and widens
+//      when the pointer rests in its strip (a tracking-area event, not measurable headless: human check `SCRT1`); MetalUI does
+//      NOT reveal or widen on hover, by the user's choice, because the reveal is a state write that costs the scroller's
+//      occurrence a redo on entering the strip (divergence 253). Its thumb stays 3 points wide.
 // TH10 UNMEASURABLE HEADLESS. In the overlay style the press did not track (sendEvent returned at once) and
 //      `NSScroller.alphaValue` read 1.00 at every sample, before and after: the fade is internal to the knob. MetalUI follows
 //      the plan's default: the thumb is opaque for as long as it is held (`XS-Y`).

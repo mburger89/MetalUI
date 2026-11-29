@@ -248,9 +248,7 @@ private func direction(_ rtl: Bool) -> LayoutDirection { rtl ? .rightToLeft : .l
 @Test @MainActor func theIndicatorOfARightToLeftScrollerStartsOnTheRight() throws {
     func thumbX(rtl: Bool, delta: Float) throws -> Float {
         let window = try scroller(rtl: rtl)
-        // y 1, above the thumb's 17 point strip along the bottom of this 20 point scroller: a pointer in the strip shows the thumb
-        // wide (6 points, `XS-Y`), which is not what this test measures.
-        window.scroll(at: pt(50, 1), byDeltaX: delta, deltaY: 0)
+        window.scroll(at: pt(50, 5), byDeltaX: delta, deltaY: 0)
         window.tick()
         let thumb = try #require(window.scene.rects.first { $0.bounds.size.height == 3 })
         return thumb.bounds.origin.x

@@ -1281,12 +1281,10 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             case .mouseMoved, .mouseDragged, .mouseDown, .rightMouseDown,
                  .rightMouseDragged, .otherMouseDown, .otherMouseDragged:
                 self.updateHover(at: self.lastMousePosition, reportsMoves: true)
-                if case .mouseMoved(let mouse) = event { self.updateThumbHover(at: mouse.position, now: mouse.timestamp ?? self.lastTick) }
             case .mouseUp, .rightMouseUp, .otherMouseUp:
                 self.updateHover(at: self.lastMousePosition, reportsMoves: true, releasing: true)
             case .pointerExited:
                 self.updateHover(at: nil, reportsMoves: true)
-                self.updateThumbHover(at: nil, now: self.lastTick)
             // A pinch at its own position (spec §1.4 item 1, `CI-AL` item 2):
             // the hovered set and the pointer style follow it; an entering
             // region hears `onHover`, but a pinch is not a move, so
@@ -4069,9 +4067,6 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// The open thumb drag or track press (record 455, `XS-W`, `XS-X`): set by a press on a scroller's thumb or track, ended by the
     /// release, a lost release, the window leaving key, or its close. On `Window`, never in `StateTable`, so no id path moves.
     var scrollThumbSession: ScrollThumbSession?
-    /// The scroller whose thumb strip the pointer is in, and which axis (`XS-Y`): what makes the hover a transition, so a pointer
-    /// moving inside the strip writes nothing.
-    var thumbHover: (id: GlobalElementID, cross: Bool)?
     /// How many times input looked for a thumb under a point (`XS-Z`): a press, or a move that reached a strip. Nothing else counts, so
     /// a frame or a wheel step reads zero.
     var scrollThumbLookups = 0

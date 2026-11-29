@@ -16,7 +16,7 @@ private let masterIdleAllocations = 6625
 private let masterWheelAllocations = 7011
 private let masterElementRequests = 61
 
-/// `framed`: the scroller is given its 200 x 200 (the fixture that measured master's numbers is not: the drag and hover tests need
+/// `framed`: the scroller is given its 200 x 200 (the fixture that measured master's numbers is not: the drag test needs
 /// a viewport to scroll in).
 @MainActor private func costWindow(disabled: Bool, framed: Bool = false) throws -> TestWindow {
     let w: TestWindow
@@ -89,19 +89,37 @@ private let masterElementRequests = 61
     #endif
 }
 
-/// **XS-Y.** A pointer resting in the strip draws no frame: hovered, the thumb is static, and two more seconds draw nothing.
-/// **Mutation:** `noteActiveAnimation` while the thumb is held.
-@Test @MainActor func aPointerRestingInTheZoneDrawsNoFrames() throws {
-    let w = try costWindow(disabled: false, framed: true)
-    for _ in 0..<3 { w.window.setNeedsRedraw(); w.tick() }
-    w.scroll(at: pt(100, 100), byDeltaX: 0, deltaY: 0)
-    w.advance(by: 2)
-    w.hover(at: pt(196, 100))
-    let frames = w.window.framesDrawn
-    w.advance(by: 1)
-    w.advance(by: 1)
-    #expect(w.window.framesDrawn == frames, "\(w.window.framesDrawn - frames) frames drawn while the pointer rested")
-    #expect(!w.window.hasActiveAnimations)
+/// **XS-Y.** A pointer resting in a thumb's strip is the content's pointer: it writes no state, reveals nothing, and a wheel step with it
+/// there costs what the same step with the pointer elsewhere costs (requests and allocations), in the same process.
+/// **Mutation:** a state write when a move reaches the strip (`stateTable.writeCount` rises, the step costs more).
+@Test(.enabled(if: !rsVerifying, "METALUI_VERIFY_RETAINED=1 compares every hit with a fresh run: the allocation count is not its to read"))
+@MainActor func aRestingPointerInTheZoneWritesNoStateAndCostsWhatTheInsetCosts() async throws {
+    #if canImport(Darwin)
+    let strip = try costWindow(disabled: false, framed: true), inset = try costWindow(disabled: false, framed: true)
+    func move(_ w: TestWindow, _ x: Float) -> Int {
+        let before = w.window.stateTable.writeCount
+        w.send(.mouseMoved(MouseEvent(position: pt(x, 100), modifiers: [], clickCount: 1, buttonNumber: 0, timestamp: w.now)))
+        let written = w.window.stateTable.writeCount - before
+        w.tick()
+        return written
+    }
+    for w in [strip, inset] {
+        try await w.runUntilIdle()
+        for _ in 0..<6 { w.window.setNeedsRedraw(); w.tick() }
+    }
+    #expect(move(strip, 196) == 0 && move(inset, 100) == 0, "a move into the strip writes no state")
+    #expect(strip.window.scrollThumbLookups == 0, "and does not look for a thumb")
+    var costs: [[Int]] = [], others: [[Int]] = []
+    for _ in 0..<3 {
+        for (index, w) in [strip, inset].enumerated() {
+            w.send(.scrollWheel(ScrollEvent(position: pt(100, 100), delta: Point(x: Pixels(0), y: Pixels(-30)), modifiers: [], timestamp: w.now)))
+            let allocations = try #require(countAllocations { w.tick() })
+            if index == 0 { costs.append([allocations, w.lastFrameWork.elementRequests]) } else { others.append([allocations, w.lastFrameWork.elementRequests]) }
+        }
+    }
+    #expect(costs == others, "\(costs) against \(others)")
+    withExtendedLifetime((strip, inset)) {}
+    #endif
 }
 
 /// **XS-W.** A frame that follows a thumb drag costs what a frame that follows a wheel of the same distance costs: element requests and
@@ -119,7 +137,7 @@ private let masterElementRequests = 61
     dragged.scroll(at: pt(100, 100), byDeltaX: 0, deltaY: 0)
     wheeled.scroll(at: pt(100, 100), byDeltaX: 0, deltaY: -5)
     for _ in 0..<6 { dragged.window.setNeedsRedraw(); dragged.tick(); wheeled.window.setNeedsRedraw(); wheeled.tick() }
-    let thumbCentre = try #require(dragged.window.scrollThumbTarget(at: pt(196, 10), now: dragged.now, requiringLive: false))
+    let thumbCentre = try #require(dragged.window.scrollThumbTarget(at: pt(196, 10), now: dragged.now))
     #expect(thumbCentre.onThumb)
     dragged.send(.mouseDown(MouseEvent(position: pt(196, 10), modifiers: [], clickCount: 1, buttonNumber: 0, timestamp: dragged.now)))
     dragged.tick()

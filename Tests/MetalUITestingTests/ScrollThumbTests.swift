@@ -191,8 +191,8 @@ private let noContent = Size<Pixels>(width: Pixels(0), height: Pixels(0))
 
 // MARK: - The look of a held thumb
 
-/// **XS-Y (probe `TH10`).** A thumb held by the pointer stays opaque and wide for as long as it is held, even still for 3 seconds,
-/// and being static it asks for no frames; once released away from the strip it fades within a second.
+/// **XS-Y (probe `TH10`).** A thumb held by the pointer stays opaque for as long as it is held, even still for 3 seconds, and being
+/// static it asks for no frames; once released it fades within a second.
 /// **Mutation:** paint ignoring the phase (the thumb is gone at 3 s), or `noteActiveAnimation` while held.
 @Test @MainActor func theThumbStaysOpaqueThroughAStillDragAndTheWindowIdles() async throws {
     let w = try rowsWindow()
@@ -202,52 +202,13 @@ private let noContent = Size<Pixels>(width: Pixels(0), height: Pixels(0))
     w.advance(by: 3)
     w.window.setNeedsRedraw(); w.tick()   // a frame at 3 s: the thumb is painted as it is then
     let held = try thumb(w)
-    #expect(held.bounds.size.width == 6 && held.bounds.size.height == 20 && held.background.a == alpha, "\(held.bounds) \(held.background.a)")
+    #expect(held.bounds.size.width == 3 && held.bounds.size.height == 20 && held.background.a == alpha, "\(held.bounds) \(held.background.a)")
     #expect(!w.window.hasActiveAnimations, "a held thumb is static")
     try await w.runUntilIdle()
-    drag(w, 100, 10)   // out of the strip, still holding
-    release(w, 100, 10)
-    #expect(thumbs(w).first?.bounds.size.width == 3, "released outside the strip it is the plain thumb, fading")
+    release(w, 196, 10)
+    #expect(thumbs(w).first?.bounds.size.width == 3, "released, it is the plain thumb, fading")
     w.advance(by: 1.1)
     #expect(thumbs(w).isEmpty, "gone within a second of the release")
-}
-
-/// **XS-Y.** The pointer in a thumb's strip shows it and widens it to 6 points, static: after the fade it comes back at once, the
-/// window idles, and leaving fades it. **Mutation:** no hover write, or the width not applied.
-@Test @MainActor func hoveringTheZoneRevealsAndWidensTheThumbWithoutAnimating() async throws {
-    let w = try rowsWindow()
-    reveal(w)
-    w.advance(by: 2)
-    #expect(thumbs(w).isEmpty, "faded")
-    w.hover(at: pt(196, 100))
-    let shown = try thumb(w)
-    #expect(shown.bounds.size.width == 6 && shown.bounds.origin.x == 192, "\(shown.bounds)")
-    #expect(!w.window.hasActiveAnimations)
-    try await w.runUntilIdle()
-    w.exitPointer()
-    #expect(thumbs(w).first?.bounds.size.width == 3, "it fades from the leaving")
-    w.advance(by: 1.1)
-    #expect(thumbs(w).isEmpty)
-}
-
-/// **XS-Y.** A move that stays in the same strip writes nothing and draws no frame (`FP-T`); entering and leaving each write once.
-/// **Mutation:** a write on every move.
-@Test @MainActor func aMoveThatStaysInTheZoneWritesNothing() throws {
-    let w = try rowsWindow()
-    reveal(w)
-    w.advance(by: 2)
-    func move(_ x: Float, _ y: Float) -> Int {
-        let before = w.window.stateTable.writeCount
-        w.send(.mouseMoved(event(w, x, y)))
-        let written = w.window.stateTable.writeCount - before
-        w.tick()
-        return written
-    }
-    #expect(move(196, 100) == 1, "entering is one write")
-    let frames = w.window.framesDrawn
-    #expect(move(190, 120) == 0 && move(186, 40) == 0, "moving inside writes nothing")
-    #expect(w.window.framesDrawn == frames, "and asks for no frame")
-    #expect(move(100, 100) == 1, "leaving is one write")
 }
 
 // MARK: - Who takes the press
@@ -289,15 +250,13 @@ private let noContent = Size<Pixels>(width: Pixels(0), height: Pixels(0))
 }
 
 /// **XS-AA (probe `TH8`).** A faded overlay scroller passes the click to the content: 2 seconds after the wheel the same edge press
-/// (no pointer move over the strip first) taps the content and does not page. **Mutation:** the liveness test removed (it pages).
+/// taps the content and does not page. **Mutation:** the liveness test removed (it pages).
 @Test @MainActor func aPressOnAFadedThumbThePointerDidNotHoverReachesTheContent() throws {
     let taps = ThumbTaps()
     let w = try slab(.automatic, taps: taps)
     reveal(w)
     w.advance(by: 2)
-    // No move first: a pointer that arrived over the strip would have shown it (`XS-Y`), as the real one does.
-    press(w, 197, 100)
-    release(w, 197, 100)
+    w.click(at: pt(197, 100))
     #expect(taps.runs == 1 && (off(w)) == 0, "faded: tapped \(taps.runs), offset \(off(w))")
 }
 
@@ -456,7 +415,7 @@ private let noContent = Size<Pixels>(width: Pixels(0), height: Pixels(0))
     w.window.setNeedsRedraw(); w.tick()
     drag(w, 196, 70)
     let region = try scrollerRegion(w)
-    let geometry = try #require(w.window.scrollThumbTarget(at: pt(196, 70), now: w.now, requiringLive: false)).geometry
+    let geometry = try #require(w.window.scrollThumbTarget(at: pt(196, 70), now: w.now)).geometry
     #expect(region.scrollContent.height.value == 4000)
     #expect(abs(geometry.thumbStart - 60) < 0.2, "the thumb's start is the pointer less the grab: \(geometry.thumbStart)")
     release(w, 196, 70)
@@ -518,7 +477,7 @@ private let noContent = Size<Pixels>(width: Pixels(0), height: Pixels(0))
         #expect(!found.isEmpty, "\(label): a thumb is painted")
         for painted in found {
             let centre = pt(painted.bounds.origin.x + painted.bounds.size.width / 2, painted.bounds.origin.y + painted.bounds.size.height / 2)
-            let hit = try #require(w.window.scrollThumbTarget(at: centre, now: w.now, requiringLive: false), "\(label): found at \(centre)")
+            let hit = try #require(w.window.scrollThumbTarget(at: centre, now: w.now), "\(label): found at \(centre)")
             let rect = hit.geometry.rect
             #expect(abs(rect.origin.x.value - painted.bounds.origin.x) < 0.01 && abs(rect.origin.y.value - painted.bounds.origin.y) < 0.01
                     && abs(rect.size.width.value - painted.bounds.size.width) < 0.01 && abs(rect.size.height.value - painted.bounds.size.height) < 0.01,
@@ -575,7 +534,7 @@ private struct ThumbCustomScroller: Element, StyledElement {
     for _ in 0..<2 { w.window.setNeedsRedraw(); w.tick() }
     #expect(w.window.lastHitboxes.contains { $0.scroll != nil }, "the custom scroller registered a region")
     #expect(w.window.lastHitboxes.allSatisfy { $0.scrollContent == noContent })
-    #expect(w.window.scrollThumbTarget(at: pt(197, 100), now: 0.1, requiringLive: false) == nil)
+    #expect(w.window.scrollThumbTarget(at: pt(197, 100), now: 0.1) == nil)
     #expect(!press(w, 197, 100), "the press is nobody's")
 }
 

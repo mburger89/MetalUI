@@ -88,9 +88,9 @@ A primary press on a scroller's strip (`ScrollChrome.thumbZone`, 17 points flush
 
 A press on the track outside the thumb pages one `ScrollChrome.trackPageStep(viewport:)` toward the pointer (`TH4`: 190 of a 200 point viewport, again and again, both ways: the viewport less 10, at least 1), instantly (AppKit animates the page over about 0.2 s, `TH5b`: carried), and while held pages again after 0.35 s and every 0.05 s until the thumb covers the pointer (`TH6` is not measurable headless: AppKit asks the hardware for the button, so the cadence is a default, human check `SCRT3`). The system's "Jump to the spot that's clicked" (`AppleScrollerPagingBehavior`, read per press, `Window.scrollerJumpsOnTrackClick`, no public member) XOR Option (Shift off macOS) puts the thumb's centre at the pointer and carries on as a drag (`TH5`, `TH5c`: Option held through the drag slows it to a third, not copied).
 
-## XS-Y: hover reveals and widens; held thumbs are static (built, record 455)
+## XS-Y: no hover reveal or widening; a held thumb is static (built, record 455)
 
-The pointer entering a strip writes `ScrollState.thumb = .hovered` once, leaving writes `.idle` and stamps the fade, and a move inside writes nothing (`FP-T` asks for no frame). A hovered, dragged or paging thumb is painted opaque at 6 points (the overlay knob's slot, `TH9`) and, being static, never calls `noteActiveAnimation()`: the window idles. Released outside the strip, the thumb fades from the release. Divergence 253 (no track is drawn); human checks `SCRT1`..`SCRT4`.
+By the user's ruling a pointer resting in a scroller's strip does nothing: the thumb is not revealed or widened (SwiftUI's overlay scroller does both, probe `TH8`, `TH9`; divergence 253), because the reveal is a `ScrollState` write whose version bump redoes the scroller's occurrence on entering the strip (`aRestingPointerOverFencesCostsWhatAPointerInTheInsetCosts` read 17 extra requests at two steps) and a hover read keyed through `HoverReads` cost more (record 455). A thumb held by a drag or a track press is painted opaque, still 3 points wide, and, being static, never calls `noteActiveAnimation()`: the window idles; released, it fades from the release. A press or drag works only on a visible thumb (`XS-AA`). `aRestingPointerInTheZoneWritesNoStateAndCostsWhatTheInsetCosts`.
 
 ## XS-Z: where the input-time geometry lives (built, record 455)
 
@@ -98,4 +98,4 @@ The pointer entering a strip writes `ScrollState.thumb = .hovered` once, leaving
 
 ## XS-AA: no indicator, no scroller; a faded one passes the click (built, record 455)
 
-`.scrollIndicators(.hidden)` and `.never` leave no scroller (`TH7`: `hasVerticalScroller` false): the press reaches the content. A faded overlay scroller passes the click to the content (`TH8`: the hit test at the knob finds the content settled, the scroller within the flash): a strip takes a press only while it is held by the pointer or the wheel moved it within `thumbLiveSpan` (1 s); a hover finds the strip whatever its fade.
+`.scrollIndicators(.hidden)` and `.never` leave no scroller (`TH7`: `hasVerticalScroller` false): the press reaches the content. A faded overlay scroller passes the click to the content (`TH8`: the hit test at the knob finds the content settled, the scroller within the flash): a strip takes a press only while it is held by the pointer or the wheel moved it within `thumbLiveSpan` (1 s).

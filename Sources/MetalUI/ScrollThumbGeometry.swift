@@ -9,18 +9,16 @@ import MetalUILayout
 /// transition. `cross` is the horizontal thumb of a two-axis scroller.
 enum ScrollThumbPhase: Sendable, Equatable {
     case idle
-    /// The pointer is over the thumb's strip: the thumb is shown and widened, and nothing fades.
-    case hovered(cross: Bool)
     /// The thumb is held and follows the pointer.
     case dragging(cross: Bool)
     /// The track is pressed and pages toward the pointer.
     case paging(cross: Bool)
 
-    /// Whether this phase holds the thumb of the axis (`cross`: the horizontal thumb of a two-axis scroller) shown and wide.
+    /// Whether this phase holds the thumb of the axis (`cross`: the horizontal thumb of a two-axis scroller) shown (opaque, never fading).
     func holds(cross axis: Bool) -> Bool {
         switch self {
         case .idle: return false
-        case .hovered(let cross), .dragging(let cross), .paging(let cross): return cross == axis
+        case .dragging(let cross), .paging(let cross): return cross == axis
         }
     }
 }
@@ -36,9 +34,9 @@ struct ScrollIndicatorFacts: Sendable, Equatable {
 
 /// The thumb, its track and the numbers a press maps through (`XS-W`), in the viewport's space.
 struct ScrollThumbGeometry: Equatable {
-    /// What paint fills: `width` across, `thumbLength` along.
+    /// What paint fills: `thumbWidth` across, `thumbLength` along.
     var rect: Bounds<Pixels>
-    /// The press and hover strip: `ScrollChrome.thumbZone` across, the whole track along.
+    /// The press strip: `ScrollChrome.thumbZone` across, the whole track along.
     var zone: Bounds<Pixels>
     /// The track's start from the viewport's leading edge along the axis (logical: from the right when mirrored), and its length.
     var trackStart: Double
@@ -53,9 +51,7 @@ struct ScrollThumbGeometry: Equatable {
 extension ScrollChrome {
     /// The thumb's across extent while the pointer is not on it (`paintIndicator`'s 3 points).
     static let thumbWidth: Float = 3
-    /// The thumb's across extent while it is hovered, held or paging: the overlay knob's 6-point slot (probe `TH9`, `N0`).
-    static let wideThumbWidth: Float = 6
-    /// The strip along the track that takes a press and a hover, flush to the viewport's trailing edge less the indicator margin: the
+    /// The strip along the track that takes a press, flush to the viewport's trailing edge less the indicator margin: the
     /// width of AppKit's scroller (probe `TH9`: 17 points in both styles).
     static let thumbZone: Float = 17
     /// How long a thumb stays live for a press after the wheel last moved it, in seconds (the overlay's visible span, `TH8`).
@@ -73,15 +69,15 @@ extension ScrollChrome {
     /// `bounds` is the viewport in the space the thumb is drawn in, `offset` the position along the axis (clamped), `trackInset` how
     /// far the track stops short of the corner a second thumb shares (`XS-D`). **The one copy of the formula**: paint fills
     /// `rect`, and a press tests `zone` and maps through `thumbStart`, `thumbLength` and `trackLength`.
-    func thumbGeometry(bounds: Bounds<Pixels>, offset: Double, content: Double, viewport: Double, trackInset: Double = 0,
-                       width: Float = ScrollChrome.thumbWidth) -> ScrollThumbGeometry? {
+    func thumbGeometry(bounds: Bounds<Pixels>, offset: Double, content: Double, viewport: Double,
+                       trackInset: Double = 0) -> ScrollThumbGeometry? {
         let scrollable = max(0, content - viewport)
         guard scrollable > 0 else { return nil }
         // `XS-D`: shorter by the corner it shares with the other axis's thumb; `CMG-C`: and by the indicator margins
         let track = max(0, viewport - trackInset - indicatorInset.start - indicatorInset.end)
         let thumb = max(20, track * (viewport / content))
         let travel = (offset / scrollable) * (track - thumb) + indicatorInset.start
-        let rect = indicatorBounds(bounds: bounds, thumb: thumb, travel: travel, width: width)
+        let rect = indicatorBounds(bounds: bounds, thumb: thumb, travel: travel)
         let across = Float(indicatorAcross), zoneWidth = Self.thumbZone
         let zone: Bounds<Pixels>
         switch axis {
