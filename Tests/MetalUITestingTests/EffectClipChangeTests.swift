@@ -201,7 +201,10 @@ func aThingHiddenByTheClipMarksItsRecordAndTheRecordsAroundIt(kind: DHKind) asyn
 /// Mutation: the refusal in `movedPaintRecord` dropped (the revealed spinner is missing from the scene).
 @Test(.enabled(if: !rsVerifying, ecVerifyingNote), arguments: [DHKind.spinner, DHKind.surface]) @MainActor
 func aThingRevealedByAGrowingClipIsDrawnWithNoEffectToo(kind: DHKind) async throws {
-    let (pair, _) = try await ecPress(kind: kind, effect: false, relation: true)
+    let pair = try dhPair(kind: kind, effect: false, bare: true)
+    await dhPress(pair, to: 1)
+    let f = try #require(pair.frames.last)
+    #expect(f.retainedTranslated == 0, "the record that culled by the clip is not moved: \(f.retainedTranslated)")
     try pair.compare("press")
     for frame in 1...3 {
         pair.redraw()

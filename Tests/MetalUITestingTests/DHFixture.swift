@@ -105,18 +105,20 @@ struct DHCanvas: Component {
     var kind: DHKind = .plain
     /// Whether the layers sit inside a flattening `.offset` (the default) or directly in the clipped canvas (the entry clip of the record is then the window's own).
     var effect = true
+    /// No plain layers: only the edge occurrence (and `DHBig` for `.innerClip`), so nothing else refuses a move (`FS-Y`'s zero-move path, the layers' inner `.offset` is an inner scope).
+    var bare = false
     var content: some ElementGroup {
         let log = side.log
         let height = Pixels(400 + 20 * Float(side.model.n))
         let layers = ZStack(alignment: .topLeading) {
             if kind == .innerClip { DHBig().equatable() }
-            VStack(alignment: .leading, spacing: 4) {
+            if !bare { VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(0..<5), id: \.self) { r in
                     HStack(spacing: 4) {
                         ForEach(Array(0..<8), id: \.self) { c in DHLayer(k: r * 8 + c, log: log, kind: kind).equatable() }
                     }
                 }
-            }
+            } }
             ZStack(alignment: .topLeading) { DHShell(tick: side.inputs.text, log: log, kind: kind).equatable() }.padding(Edges(top: Pixels(396), right: Pixels(0), bottom: Pixels(0), left: Pixels(8)))
         }
         Color.gray.frame(width: Pixels(500), height: height)
@@ -137,11 +139,12 @@ struct DHRoot: Component {
     let side: RPSide
     var kind: DHKind = .plain
     var effect = true
+    var bare = false
     var content: some ElementGroup {
         HStack(alignment: .top, spacing: 0) {
             // A sibling to the left whose width is `side.inputs.offset`: the canvas moves with it, its clip with the canvas.
             Box().frame(width: Pixels(side.inputs.offset), height: Pixels(10))
-            DHCanvas(side: side, kind: kind, effect: effect)
+            DHCanvas(side: side, kind: kind, effect: effect, bare: bare)
             VStack(spacing: 0) {
                 ForEach(Array(0..<(20 + side.model.n)), id: \.self) { r in
                     Text("row \(r)").frame(width: Pixels(120), height: Pixels(20))
@@ -151,10 +154,10 @@ struct DHRoot: Component {
     }
 }
 
-@MainActor func dhPair(kind: DHKind = .plain, effect: Bool = true, scale: Float = 2, warm: Int = 6, accessibility: Bool = true,
+@MainActor func dhPair(kind: DHKind = .plain, effect: Bool = true, bare: Bool = false, scale: Float = 2, warm: Int = 6, accessibility: Bool = true,
                        graft: Bool = true, rows: Int = 0) throws -> RPPair<some Element> {
     let pair = try RPPair(size: sz(660, 460), scale: scale, warm: 0, accessibility: accessibility, graft: graft) { side in
-        VStack(spacing: 0) { DHRoot(side: side, kind: kind, effect: effect) }.frame(width: Pixels(660), height: Pixels(460), alignment: .topLeading)
+        VStack(spacing: 0) { DHRoot(side: side, kind: kind, effect: effect, bare: bare) }.frame(width: Pixels(660), height: Pixels(460), alignment: .topLeading)
     }
     pair.onSide.model.n = rows; pair.offSide.model.n = rows
     for _ in 0..<warm { pair.redraw() }
