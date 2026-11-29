@@ -246,14 +246,14 @@ private let seamOptions = [
                                    wrappingAt: nil, options: TextLayoutOptions())
         try #require(mixed.lines.count == 1)
         #expect(mixed.lines[0].height == m30.lineHeight, rtNote("\(rt.name) mixed height"))
-        #expect(mixed.lines[0].baseline == m30.ascent, rtNote("\(rt.name) mixed baseline"))
+        #expect(mixed.lines[0].baseline == m30.ascent.rounded(), rtNote("\(rt.name) mixed baseline"))
         let width = system.measure("BBBB", font: large, wrappingAt: nil).widestLine + 1
         let wrapped = system.measure(styled([("aaaa ", TextRunStyle(font: small)), ("BBBB", TextRunStyle(font: large))]),
                                      wrappingAt: width, options: TextLayoutOptions())
         try #require(wrapped.lines.map(\.range) == [0..<5, 5..<9], rtNote("\(rt.name): \(wrapped.lines.map(\.range))"))
         #expect(wrapped.lines.map(\.height) == [m10.lineHeight, m30.lineHeight], rtNote(rt.name))
         #expect(wrapped.lines[1].top == m10.lineHeight, rtNote(rt.name))
-        #expect(wrapped.lines[1].baseline == m10.lineHeight + m30.ascent, rtNote(rt.name))
+        #expect(wrapped.lines[1].baseline == m10.lineHeight + m30.ascent.rounded(), rtNote(rt.name))
         #expect(wrapped.totalHeight == m10.lineHeight + m30.lineHeight, rtNote(rt.name))
     }
 }

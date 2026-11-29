@@ -58,10 +58,10 @@ extension PortableText {
             let offset = factor == 0 ? 0
                 : alignmentOffset(box - (line.line.advance - line.trailingWhitespace), factor)
             let extent = StyledTextLines.visibleExtent(pens(line, units: units), tracking: styles.map(\.tracking))
-            boxes.append(TextLineBox(range: line.line.range, top: top, height: height, baseline: top + metrics.ascent,
+            boxes.append(TextLineBox(range: line.line.range, top: top, height: height, baseline: top + metrics.ascent.rounded(),
                                      width: line.line.advance, visibleMinX: extent.min, visibleMaxX: extent.max,
                                      offsetX: offset))
-            ascents.append(metrics.ascent)
+            ascents.append(metrics.ascent.rounded())
             top += height
         }
         return PortableStyledLines(lines: laidOut,

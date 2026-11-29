@@ -7,7 +7,7 @@ history for each paragraph: record §69 (same heading), §19, §01; newer ones c
 - **Decisions docs:** `docs/superpowers/<date>-<milestone>-decisions.md`, or a
   milestone's own spec for prefixes without one. Read their "Carried…"
   sections before new work. Ruling ids are namespaced by prefix (`F-`, `CS-`,
-  `LR-`, `GR-`, `ID-`, `DD-`, `TE-`, `IX-`, `AN-`, `CX-`, `DN-`, `AI-` (app
+  `LR-`, `GR-`, `ID-`, `DD-`, `TE-` (text semantics: `2026-09-28-text-semantics-decisions.md`, next `TE-AX`), `IX-`, `AN-`, `CX-`, `DN-`, `AI-` (app
   icon, next `AI-O`; own decisions doc
   `2026-10-01-app-icon-decisions.md`), `MV-` (MetalView:
   `docs/superpowers/2026-10-01-metal-view-decisions.md`, next `MV-S`), `SC-` (scaffold, next `SC-K`;

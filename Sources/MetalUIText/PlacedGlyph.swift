@@ -126,8 +126,8 @@ extension ShapedText {
     ///
     /// ## The three quantities this resolves, and where each one came from
     ///
-    /// - **The baseline of line `i`** is `origin.y + i × lineHeight + ascent`,
-    ///   rounded to a whole device pixel. Rounded rather than carried
+    /// - **The baseline of line `i`** is `origin.y + i × lineHeight + round(ascent)`
+    ///   (the baseline layout reports, `TE-AW`), rounded to a whole device pixel. Rounded rather than carried
     ///   fractionally because a glyph bitmap is rasterized on the pixel grid
     ///   and blitted 1:1: a fractional vertical offset would resample every row
     ///   through the linear filter and soften the whole run. The horizontal
@@ -210,7 +210,7 @@ extension ShapedText {
         for (index, runs) in runLines.enumerated() {
             let baseline = origin.y
                 + Double(index) * font.metrics.lineHeight
-                + font.metrics.ascent
+                + font.metrics.ascent.rounded()
             let baselineY = Int((baseline * scale).rounded())
             let lineX = origin.x + lineOffsets[index]
             for run in runs {
