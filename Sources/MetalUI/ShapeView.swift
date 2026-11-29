@@ -375,7 +375,8 @@ extension ShapeView: ProposalElement {}
 func paintStyledStroke<S: Shape>(_ shape: S, _ geometry: ShapeGeometry, bounds: Bounds<Pixels>,
                                  color: Color, style: StrokeStyle, outset: Bool, pass: PaintPass) {
     guard style.lineWidth.value > 0 else { return }
-    if geometry.pathAndStyle == nil && style.isPlainBand {
+    // `PZ-E`: a minimum on-screen width is a CPU stroke's (the SDF band has no floor).
+    if geometry.pathAndStyle == nil && style.isPlainBand && pass.frame.environmentTop.minimumScreenLineWidth.value <= 0 {
         paintShapeStroke(geometry, color: color, width: style.lineWidth, outset: outset, pass: pass)
         return
     }

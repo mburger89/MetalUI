@@ -1,6 +1,6 @@
 # Text under transforms — decisions (prefix `TZ-`)
 
-Rulings for R4-5 PR E: text under a uniform `scaleEffect` is rasterized at the scale it is drawn at (**divergence 106 narrowed**), and a clip between two non-flattening effects is a masked group (**divergence 109 retired**; **224** and **1065** amended). Live 208 (209 - 1), next label 226 (no label is added). Branch `feat/text-zoom` (master `9116adff`). Record 223. Evidence: the probe `docs/probes/swiftui-text-under-transform.swift` (arms `Z0`..`Z7`, `NC0`..`NC5`; compiled `ImageRenderer`, 2026-11-07, two byte-identical runs). Next unused id: `TZ-G`. Supersedes `GX-L` (text "is resampled, not re-rasterized") and `GX-G`'s clip bullet (a clip between nested effects is its bounding box).
+Rulings for R4-5 PR E: text under a uniform `scaleEffect` is rasterized at the scale it is drawn at (**divergence 106 narrowed**), and a clip between two non-flattening effects is a masked group (**divergence 109 retired**; **224** and **1065** amended). Live 208 (209 - 1), next label 226 (no label is added). Branch `feat/text-zoom` (master `9116adff`). Record 223. Evidence: the probe `docs/probes/swiftui-text-under-transform.swift` (arms `Z0`..`Z7`, `NC0`..`NC5`; compiled `ImageRenderer`, 2026-11-07, two byte-identical runs). Next unused id: `TZ-H` (`TZ-G` amends `TZ-A` and `TZ-D`, MetalCreator gap DZ-a, record 448). Supersedes `GX-L` (text "is resampled, not re-rasterized") and `GX-G`'s clip bullet (a clip between nested effects is its bounding box).
 
 ## TZ-A: a glyph is re-keyed where it enters the scene
 
@@ -36,3 +36,17 @@ Text under a rotation, skew, non-uniform scale or projection, and under a scale 
 ## TZ-F: SDL
 
 **No renderer, bridge, HLSL, blob or fixture-format change**: both renderers draw `MUIGlyph` and masked groups as before, over a larger atlas. Parity frame 20 (`textZoomFrame`, `--expect 21` on both lines of `.github/workflows/sdl-gpu-linux.yml`): its own atlas starts at 256 with `maximumExtent` 1024, so growth is exercised through the fixture (`GL-B`); stop condition 6 (the fixture cannot carry a grown atlas) did not fire.
+
+## TZ-G: a similarity re-keys on the same ladder (amends TZ-A and TZ-D)
+
+**What changed.** The raster scale of a re-keyed glyph is no longer the flattening scale `f` alone. `Frame.insertIntoScene` passes the primitive's map to `rekeyedGlyph(_:transform:)`; when that map is a **similarity** (affine, and its linear part `M` has `M * M^T = s^2 * I` to a relative `1e-4`: a uniform scale times a rotation, a reflection allowed), the raster scale is `k = rasterScale(f * s, ...)` with `s = sqrt(|det M|)`, on the unchanged ladder `2^(n/8)`, 1/4 floor and 256 px em cap (the cap bounds the atlas, `TZ-C`). The glyph's bounds are still `slot * f / k`, and the transform still applies `s` and the rotation, so the rung's residual scale is the existing resample. A scale outside a rotation (a transform record, `f` = 1) and a scale inside it (flattened, `f` = scale) now give the same rung, and any other order or nesting of scales and rotations gives the product's.
+
+**What stays.** A map that is not a similarity (a non-uniform scale around a rotation, a skew, any projective part, a singular map) contributes 1, as `TZ-A` ruled (`Z5`: a projection alone is a resample; the plan's σ over a projective Jacobian stays refuted). A bare scale gives the identical rung as before: no map reaches `rekeyedGlyph`, `k == 1` reads no dictionary (`glyphRekeyLookups`), and a rotation at scale 1 has `f * s` = 1 on the rung 0 and also reads none.
+
+**Evidence.** Probe `Z3`/`Z4`: SwiftUI draws rotated text vector-exact and scale-then-rotate and rotate-then-scale 0 px apart, so the one order MetalUI used to draw soft (the scale outside, divergence 106's clause 1) was the gap. Measured sharpness in record 448 section 2.
+
+**Cost.** One `sqrt` and a few multiplies per glyph that carries a map (`rekeyedGlyph` allocates nothing); the atlas holds at most one raster set per rung and subpixel variant, as under a bare scale (`TZ-A`).
+
+**SDL (`TZ-F`).** No change: the re-key is shared `Frame` code and the glyph is an ordinary `MUIGlyph` with a transform record; checked on the portable text system (record 448).
+
+**Divergences.** 106 narrowed again (a scale around a rotation re-keys; the residue is a rotation alone, skew, non-uniform scale and projection). Live and next label unchanged.

@@ -4,6 +4,8 @@ Sharded from `CLAUDE.md` on 2026-10-29; paragraphs are verbatim. "(above)"/"(bel
 old single-file order: find a prefix with `grep -n '<PREFIX>-' docs/rules/*.md`. Detail, pinning tests and
 history for each paragraph: record §69 (same heading), §19, §01; newer ones cite their own record.
 
+**Path zoom** (`PZ-`, record 450). A path under a uniform flattening scale off a rung of the 2^(1/8) ladder (`TextZoom.rungsPerOctave`) is rasterized at the rung with no fraction and drawn resampled by at most 4.4 % (`.linear`), at `Frame.pathImage`; an on-rung scale, no effect and a transform record take the exact arm byte for byte; the ladder adds no cache, timer or ceiling, and `minimumScreenLineWidth(_:)` (class M) resolves a stroke's floor at the rung's scale and takes the CPU path (`PZ-A`..`PZ-F`; divergence 251).
+
 **Hierarchical styles** (`HY-`, record 213). `.secondary` is `HierarchicalShapeStyle`, a factor of the parent style, not `Color.secondary`: `Color.primary`/`.secondary` are `@_disfavoredOverload` and **no sink's overloads change** (a disfavoured `Color` overload ties with the `ColorToken` twins). The parent is read where a colour resolves (`Frame.resolve`, `ColorContext`, `Color.resolve(in:)`, only for a `.hierarchical(_, over: nil)` colour); a **new colour-resolving path calls those, never `Color.resolved` bare** (`TextMeasurer` and `SurfaceText` pass `inherited`). A binding is pinned by pixels (`HierarchicalStylePaintTests`), a spelling by the guard.
 
 **Shape styles and the tint** (`SS-`, record 185). `ShapeStyle` is SwiftUI's protocol (`resolve(in:) -> Resolved`); a third party conforms by composition only, `ResolvedShapeStyle` has no public initialiser and the closed form (`ShapeStyleStorage`: colour, gradient, material) stays internal. **Every colour-taking modifier keeps its concrete `Color`/gradient/`Material` overload (the fast path, the retained key) and gains one `some ShapeStyle` overload; a new colour site does the same**, and a builder-time sink resolves a custom composition in a bare environment (divergence 976). The tint is `EnvironmentValues.tint` (a fingerprint field) read by `Color.accentColor` and by `controlAccent(_:)`, which every built-in control uses; `Color.accent`/`ColorToken.accent` never follow it. A new control that paints the accent calls `controlAccent`, not `theme[.accent]`.
@@ -51,8 +53,8 @@ via `beginLeafGroup`/`endLeafGroup` — a new text-drawing site brackets its
 draw), silhouette on the CPU **unless the CPU cannot read the leaf** (a GPU surface, a leaf under a projective record, a leaf
 still inside an opacity group: an offscreen group the renderers filter, `GF-`, below), blur sigma = radius, a shadow never hits and a
 `Deferred` stops it; **text under a flattening scale is re-keyed to the scale it is drawn at
-in `insertIntoScene`'s `.glyph` arm** (`TZ-A`, `TextZoom.swift`: a ladder of `2^(1/8)`, the scale `f` alone, 1/4 floor,
-256 px cap; rotation, skew, anisotropy and projection stay resampled, divergence 106) and **a clip between two
+in `insertIntoScene`'s `.glyph` arm** (`TZ-A`, `TextZoom.swift`: a ladder of `2^(1/8)`, the scale `f` times the map's `sqrt(|det|)` when the map is a similarity, a uniform scale times a rotation in either order (`TZ-G`), 1/4 floor,
+256 px cap; a rotation alone, skew, anisotropy and projection stay resampled, divergence 106) and **a clip between two
 non-flattening effects is a masked group** (`TZ-B`, `nestedClipMask()`; divergence 109 retired), images are resampled. **A clip pushed inside a flattening effect (`.offset`, uniform
 `.scaleEffect`) is local and, once mapped, cut by the clip at the effect's entry**
 (`flatteningClipBase`, `cutToEntryClip`; `GX-X`, record §73 §12); **a nested flattening

@@ -3957,6 +3957,13 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
     /// Reads of the atlas's slot-to-key map by a glyph that was drawn at another scale (0 for text at its device scale).
     var glyphRekeyLookups = 0
 
+    /// Paths drawn from a raster at their zoom ladder's rung and resampled (`PZ-A`, `PZ-B`), and paths that consulted the
+    /// ladder because a flattening scale other than 1 reached them (`PZ-D`): work counters, 0 for a tree with no zoom (the
+    /// second is 0 for every path at its device scale). Held by the frame's `RasterCache` and reset by its `beginFrame`, not
+    /// stored here: a stored field would grow every `Frame` by 16 bytes and the idle frame's pinned bytes with it.
+    var pathsLaddered: Int { animationStore.rasters.pathsLaddered }
+    var pathLadderLookups: Int { animationStore.rasters.pathLadderLookups }
+
     /// Shadows and blurs this frame rendered through a filtered offscreen group, and those whose box exceeded the target
     /// limit and took the CPU raster instead (`GF-B`, `GF-G`): work counters, 0 for a tree the CPU can read.
     var filterGroups = 0
@@ -4471,7 +4478,7 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
         let transform = primitive.transform?.record
         switch primitive.kind {
         case .rect(let rect): scene.insert(rect, layer: primitive.layer, transform: transform)
-        case .glyph(let glyph): scene.insert(rekeyedGlyph(glyph) ?? glyph, layer: primitive.layer, transform: transform)
+        case .glyph(let glyph): scene.insert(rekeyedGlyph(glyph, transform: primitive.transform) ?? glyph, layer: primitive.layer, transform: transform)
         case .image(let image, let texture):
             scene.insert(image, texture: texture, layer: primitive.layer, transform: transform)
         case .surface(let quad, let target):

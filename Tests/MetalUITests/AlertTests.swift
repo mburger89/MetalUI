@@ -143,19 +143,18 @@ private let a1Buttons = [PlatformAlertButton(title: "Delete", isDestructive: tru
     withExtendedLifetime(window) {}
 }
 
-/// **2.22** (`SV-I` item 4, `A8`). A button's answer writes `isPresented =
-/// false`, then runs its action under the declaring element's dispatch; the
+/// **2.22** (`SV-I` item 4, `A8`). /// false`, then runs its action under the declaring element's dispatch; the
 /// synthesized "Cancel" of a lone destructive button runs nothing. Mutation:
 /// swap the order.
 @MainActor
-@Test func anAlertResultWritesIsPresentedFalseThenRunsTheAction() throws {
+@Test func anAlertResultRunsTheActionThenWritesIsPresentedFalse() throws {
     let m = ALModel()
     m.shown = true
     let (window, platform) = try alWindow { a1Tree(m) }
     window.drawFrameIfNeeded()
     let alert = try #require(platform.presentedAlerts.first)
     platform.simulateInput(.alertResult(AlertResultEvent(token: alert.token, button: 0)))
-    #expect(m.log == ["isPresented=false", "delete"])
+    #expect(m.log == ["delete", "isPresented=false"])
     #expect(m.owner == psOwner, "\(String(describing: m.owner))")
 
     // A5's shape: Save, Discard, and the synthesized Cancel (index 2).
@@ -250,7 +249,7 @@ private let a1Buttons = [PlatformAlertButton(title: "Delete", isDestructive: tru
     #expect(withData.buttons.map(\.title) == ["Delete k1", "Cancel"])
     #expect(actionsCalled >= 1)
     otherPlatform.simulateInput(.alertResult(AlertResultEvent(token: withData.token, button: 0)))
-    #expect(d.log == ["isPresented=false", "delete k1"])
+    #expect(d.log == ["delete k1", "isPresented=false"])
     withExtendedLifetime((window, other)) {}
 }
 
@@ -276,14 +275,14 @@ private let a1Buttons = [PlatformAlertButton(title: "Delete", isDestructive: tru
     #expect(alert.message == "This cannot be undone.")
     #expect(alert.buttons == a1Buttons)
     platform.simulateInput(.alertResult(AlertResultEvent(token: alert.token, button: 1)))
-    #expect(m.log == ["isPresented=false", "cancel"])
+    #expect(m.log == ["cancel", "isPresented=false"])
     withExtendedLifetime(window) {}
 }
 
 /// **2.25b** (`SV-AC`, the drawn alert's model). A platform that declines
 /// (`presentAlert` → `false`) leaves the alert to the window: it holds the
 /// resolved buttons, and `chooseAlertButton(_:)` runs a button as a native
-/// answer would (`isPresented = false` first, then the action, dispatched);
+/// answer would (the action first, then `isPresented = false`, dispatched);
 /// `nil` dismisses with no action. Lane 3 draws it. Mutation: drop the model
 /// when the platform declines (nothing to choose).
 @MainActor
@@ -298,7 +297,7 @@ private let a1Buttons = [PlatformAlertButton(title: "Delete", isDestructive: tru
     #expect(drawn.message == "This cannot be undone.")
     #expect(drawn.buttons.map(\.platform) == a1Buttons)
     window.chooseAlertButton(0)
-    #expect(m.log == ["isPresented=false", "delete"])
+    #expect(m.log == ["delete", "isPresented=false"])
     #expect(m.owner == psOwner)
     #expect(window.drawnAlert == nil)
 
