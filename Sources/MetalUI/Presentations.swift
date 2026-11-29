@@ -354,9 +354,11 @@ extension Window {
         }
     }
 
-    /// An alert's answer, from input (`SV-I` item 4): `isPresented = false`,
-    /// then the pressed button's action from the content presented — a
-    /// synthesized button, or `nil` (dismissed), runs nothing.
+    /// An alert's answer, from input (`SV-AS`, amending `SV-I` item 4): the
+    /// pressed button's action from the content presented, then
+    /// `isPresented = false` — SwiftUI's order (probe arm `A8b`: the action sees
+    /// the binding still true). A synthesized button, or `nil` (dismissed),
+    /// runs no action.
     func handleAlertResult(_ result: AlertResultEvent) {
         guard case .scope(let key, let token, let presented, let content?)? = presentations.inFlight,
               token == result.token else { return }
@@ -370,8 +372,8 @@ extension Window {
             content.buttons.indices.contains(index) ? content.buttons[index].action : nil
         }
         StateDispatch.dispatching(to: record.owner) {
-            record.isPresented.wrappedValue = false
             action?()
+            record.isPresented.wrappedValue = false
         }
     }
 

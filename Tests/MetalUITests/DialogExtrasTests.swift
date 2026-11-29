@@ -271,7 +271,7 @@ private func decl(_ title: String, _ role: ButtonRole? = nil) -> AlertButtons.De
     let alert = try #require(platform.presentedAlerts.first)
     #expect(alert.buttons.map(\.title) == ["Star it", "First", "Deep", "Plain"])
     platform.simulateInput(.alertResult(AlertResultEvent(token: alert.token, button: 2)))
-    #expect(m.log == ["isPresented=false", "nested"])
+    #expect(m.log == ["nested", "isPresented=false"])
     withExtendedLifetime(window) {}
 }
 
