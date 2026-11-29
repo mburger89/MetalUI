@@ -66,8 +66,8 @@ extension ScrollChrome {
     static let thumbRepeat = 0.05
 
     /// The distance one press on the track pages (probe `TH4`: a click moved 190 points in a 200-point viewport, again and again,
-    /// both ways; AppKit's page overlap is 10). A floor of half the viewport keeps a viewport under 20 points moving.
-    static func pageStep(viewport: Double) -> Double { max(viewport - 10, viewport / 2) }
+    /// both ways; AppKit's page overlap is 10), at least a point so a tiny viewport still moves.
+    static func pageStep(viewport: Double) -> Double { max(1, viewport - 10) }
 
     /// The thumb of this axis: its rect, its strip and the numbers the pointer maps through, or `nil` when nothing scrolls.
     /// `bounds` is the viewport in the space the thumb is drawn in, `offset` the position along the axis (clamped), `trackInset` how
