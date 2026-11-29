@@ -47,7 +47,6 @@ func theFramesAfterAnEffectClipGrowsCostWhatSteadyFramesCost(scale: Float) async
     #expect(before.grafts > 0, "the layers graft before the press: \(before)")
 }
 
-
 /// The same press with the relation off (`Window.testingRelatesChangedClip`, the code of master): the frame is redone, `effectClipChanged` is the named
 /// refusal, and the 40 layers are quarantined, so the eight frames after it rebuild what an idle frame replays. The instrument of the test above.
 @Test(.enabled(if: !rsVerifying, ecVerifyingNote)) @MainActor
