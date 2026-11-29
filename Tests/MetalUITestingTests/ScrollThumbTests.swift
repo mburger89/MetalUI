@@ -159,8 +159,10 @@ private let noContent = Size<Pixels>(width: Pixels(0), height: Pixels(0))
     #expect(off(w) == 190)
     for _ in 0..<80 { w.advance(by: 0.05) }
     #expect(off(w) == 1330, "\(off(w))")
-    for _ in 0..<40 { w.advance(by: 0.05) }
-    #expect(off(w) == 1330, "the thumb covers the pointer: \(off(w))")
+    for _ in 0..<40 {
+        w.advance(by: 0.05)
+        #expect(off(w) == 1330, "the thumb covers the pointer: \(off(w))")
+    }
     release(w, 190, 150)
 }
 
@@ -198,6 +200,7 @@ private let noContent = Size<Pixels>(width: Pixels(0), height: Pixels(0))
     let alpha = try thumb(w).background.a   // the theme's own, at full strength
     press(w, 196, 10)
     w.advance(by: 3)
+    w.window.setNeedsRedraw(); w.tick()   // a frame at 3 s: the thumb is painted as it is then
     let held = try thumb(w)
     #expect(held.bounds.size.width == 6 && held.bounds.size.height == 20 && held.background.a == alpha, "\(held.bounds) \(held.background.a)")
     #expect(!w.window.hasActiveAnimations, "a held thumb is static")
