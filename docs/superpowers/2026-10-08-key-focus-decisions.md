@@ -8,7 +8,7 @@ Prefix `KF-`. Spec:
 Record: `../record/88-key-focus.md`. Branch
 `feat/key-focus` from `c62d6ba`.
 
-**Next unused id: `KF-AN`.**
+**Next unused id: `KF-AR`.**
 
 ## The final spellings (what an app writes)
 
@@ -1151,7 +1151,7 @@ Next unused id: `KF-AM`.
 
 ## KF-AM — `restoresFocusOnDismiss()`: focus returns to where it came from (Alloy palette; record 374)
 
-Next unused id: `KF-AN`.
+Next unused id: `KF-AR` (`KF-AN`..`KF-AQ` are record 456's).
 
 1. **The finding.** Alloy's palette is an in-tree overlay: closing it drops focus to `nil` (`IX-I`, probe `F2`), and the editor has to be re-focused by hand (`onChange(of: … == nil) { codeFocused = true }`). SwiftUI's `focusScope`/`resetFocus` re-evaluate **default** focus inside a scope; none returns to the **previous** element. That behaviour comes only from presentations that are separate windows (popover, sheet: `MN-AS`). Class M, no divergence.
 2. **API.** `extension ElementGroup { public func restoresFocusOnDismiss(_ enabled: Bool = true) -> RestoresFocusScope<Self> }` (`PresentationScope`'s shape: `ProposalElementGroup`, `Element` and `StyledElement` where the content is, and `id(_:)`, so a legacy decoration after it lands on the content, `ES-A`). `false` is inert (no scope). `focusScope`, `prefersDefaultFocus` and `resetFocus` are not built: they do not answer the request.
@@ -1161,3 +1161,20 @@ Next unused id: `KF-AN`.
 6. **`@FocusState`** is reconciled after the read-back, so it reads the restored value, a container binding (`FW-A`) included.
 7. **Cost.** No scope: an empty dictionary in the registry, one `isEmpty` check per focusable registration and one `Bool` per focus change; no element request moves (`appsWithNoScopeCostWhatTheyCost`, equal to master 9dc1e9a8). A restore costs the one extra frame (`restoreCostsOneExtraFrame`).
 8. **Tests** (`RestoresFocusTests`): `noScopeFocusDropUnchanged`, `ifRemovalRestoresToPrevious`, `removingOnlyTheElementWhileTheScopeStaysDrops`, `targetGoneLeavesNil`, `writeInSameTransactionWins`, `leavingScopeByClickDiscardsRecord`, `nestedScopesRestoreInnermost`, `restoreCostsOneExtraFrame`, `focusStateReadsRestoredValue`; mutations are named on each. `focusDropsWhenAnIfRemovesItsElement` is unedited.
+
+
+## KF-AN..KF-AQ — Page Up, Page Down, Home and End scroll a focused vertical scroller (Alloy; record 456)
+
+Next unused id: `KF-AR`.
+
+**The finding (probe `docs/probes/swiftui-scroll-keys.swift`, `SK1`..`SK12`).** SwiftUI's `ScrollView` takes none of these keys: with nothing focused no key reaches it (`SK1`), and with `.focusable()` on the scroller or a `.focusable()` child inside it focused (`SK2`, `SK3`) every Page, Home, End, Space, Shift-Space and arrow key is delivered to the focused view (an `onKeyPress` logs each, `SK2b`, `SK3b`) and none scrolls; the keys with and without `.function` in the flags read the same. The one SwiftUI path that scrolls is a focused single-line `TextField` that declines Page Down, which the enclosing scroller takes (`SK4`: 180). AppKit's `pageDown(nil)` steps `viewport - 10` and animates (`SK7`, `SK10`). The peer app Alloy asked for the keys; MetalUI adds them (divergence 254, class M for the keys, a divergence from SwiftUI's no-op).
+
+**`KF-AN` — the focused scroller.** `Window.keyScrollTarget()` (input time only, counted in `scrollKeyLookups`): nothing focused takes no key (`SK1`, `SK6`: no hover routing, no "scroller under the pointer" fallback); else the innermost scroller on the focus chain (`focusChain`, innermost first) that scrolls vertically and whose content exceeds its viewport (`scrollTakes`); else a such scroller whose parent is the focused element (`.focusable()` written on the scroller). A horizontal scroller is skipped; a two-axis scroller takes the key on its primary vertical slot. The stage `Window.dispatchScrollKey` runs after every key stage but Tab (after the keymap, `onKeyPress`, a focused field's keys, `onKey` controls, `List`, `Table`, the clipboard, shortcuts, commands and F10), before `onInput`.
+
+**`KF-AO` — the keys.** Page Up, Page Down, Home and End with no modifier (`ControlKeys.scrollKey`); any modifier, and every other key, declines it. **Space and Shift-Space are not taken** (`SK1`..`SK3b`: SwiftUI does not page on them; the caller's rule is that MetalUI follows the probe). The step is `ScrollChrome.pageStep(viewport:)` = `max(1, viewport - 10)` (`SK7`: 90, 190, 390, 323 at 100, 200, 400, 333). Page keys are instant, with no glide (the caller's decision; AppKit's direct call animates, `SK10`, and no key reaches it to compare). Home stores 0, End stores `ScrollChrome.keyEndOffset` (1e15, finite in `Float`), which prepaint clamps and writes back as the end (`XS-U`); under `defaultScrollAnchor(.bottom)` End re-engages the pin and Home releases it. The base is `ScrollChrome.currentOffset` at the key's timestamp, so a key ends a running `scrollTo` glide where it stands (`SP-F`) and key repeats with no frame between add up; the key stamps `lastScrollTime` (the indicator, as a wheel step) and clears `residue`. The bound `scrollPosition(id:)` follows through `SP-P`'s committed-offset path with no registry call. The key is claimed at the end of the content (no chaining to an outer scroller); a scroller whose content fits passes it on (`XS-E`'s wheel rule). `SK11` and `SK12` could not be measured (a pure AppKit `NSScrollView` takes no key either), so claim-at-the-end, nested and vertical-only are the plan's defaults.
+
+**`KF-AP` — who keeps their keys.** A focused `TextField` (Home, End, Space), `TextEditor` and `CodeView` (every scroll key), `Table` (`TBL-O`) and `List`, a control's keys, `onKeyPress`, the keymap, clipboard handlers, shortcuts and commands all run before the stage and keep every key (a test each). A single-line `TextField` declines Page Up and Page Down, so the enclosing scroller takes them, as SwiftUI's does (`SK4`; the step is 190, SwiftUI's path read 180, not explained).
+
+**`KF-AQ` — carried.** No Tab stop for a `ScrollView` (`SK8` could not tell, `DD-T`: no system setting is read). No hover routing. The arrow keys' line scroll is not built (SwiftUI's takes none, `SK2b`). The page step ignores content margins (AppKit's takes them off the viewport, `SK7`: 110 in 200 with 40 each side; the scroller's hitbox carries no margin). `CodeView` already takes its own keys.
+
+Tests: `ScrollKeyTests` (20 functions) and `ScrollKeyCostTests` (3); mutations are named on each and in record 456.

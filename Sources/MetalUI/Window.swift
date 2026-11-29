@@ -1507,6 +1507,12 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 self.setNeedsRedraw()
                 return true
             }
+            // Page Up, Page Down, Home and End scroll the focused scroller (rulings `KF-AN`, `KF-AO`): after every stage that
+            // can take them, before Tab (which they are not) and `onInput`.
+            if self.dispatchScrollKey(event) {
+                self.setNeedsRedraw()
+                return true
+            }
             // Tab and shift-Tab move focus (ruling TI-J) — last of the key
             // stages, so a keymap binding, a field and a raw `onKey` all see
             // the key first.
@@ -3229,6 +3235,13 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// needs the hovered region, none per pointer move, none in a window whose
     /// last frame registered no key region (spec test A24).
     var keyRegionLookups = 0
+
+    /// Scroller lookups made for a page key, ever (`KF-AN`): one per Page Up, Page Down, Home or End with something focused,
+    /// none for any other key and none with nothing focused. Test observability.
+    var scrollKeyLookups = 0
+
+    /// Whether Page Up, Page Down, Home and End leave the focused scroller alone (`KF-AO`); a test's control twin.
+    var testingDisablesScrollKeys = false
 
     /// The pointer style last sent to the platform, or `nil` when unknown —
     /// before the first pointer event, and after the pointer left the window
