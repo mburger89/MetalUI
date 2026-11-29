@@ -29,7 +29,7 @@
 //      scroller AppKit's drag snaps the content back to where it was when the pointer is far from the scroller. MetalUI clamps
 //      linearly and has no snap-back (carried).
 // TH4  A click in the track pages by 190 in a 200 point viewport, three times forward (0 190 380 570) and twice back (900 710
-//      520): the viewport less 10 (AppKit's page overlap), toward the pointer, the knob not jumped. `pageStep(viewport:)`.
+//      520): the viewport less 10 (AppKit's page overlap), toward the pointer, the knob not jumped. `trackPageStep(viewport:)`.
 // TH5  Option-click in the slot (default setting) jumps the knob's centre to the pointer: knob top 93 for a press at 103 (offset
 //      976, the formula 975.9) and carries on as a drag. TH5c (Option on the press only): a further +30 reads 1301 (976 + 325,
 //      the same ratio as TH1). TH5 (Option held through the drag) moved the knob a third as far (+10 for +30): not copied.

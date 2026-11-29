@@ -177,7 +177,7 @@ extension Window {
         } else {
             // `XS-X`: one page toward the pointer now, and again while the press is held until the thumb reaches it.
             let current = stateOffset(of: region.id, cross: hit.cross, now: now, scrollable: geometry.scrollable)
-            let step = ScrollChrome.pageStep(viewport: hit.chrome.extent(hit.viewport.size))
+            let step = ScrollChrome.trackPageStep(viewport: hit.chrome.extent(hit.viewport.size))
             offset = min(max(current + (hit.along > geometry.thumbStart ? step : -step), 0), geometry.scrollable)
             session.mode = .page(pointer: hit.along, next: now + ScrollChrome.thumbFirstRepeat)
             session.needsTicks = true
@@ -281,7 +281,7 @@ extension Window {
             return
         }
         let current = stateOffset(of: session.scroller, cross: session.cross, now: time, scrollable: geometry.scrollable)
-        let step = ScrollChrome.pageStep(viewport: located.chrome.extent(located.viewport.size))
+        let step = ScrollChrome.trackPageStep(viewport: located.chrome.extent(located.viewport.size))
         let target = min(max(current + (pointer > end ? step : -step), 0), geometry.scrollable)
         if target == current {   // at the end of the track: nothing more to page
             session.needsTicks = false

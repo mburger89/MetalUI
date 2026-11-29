@@ -138,7 +138,7 @@ private let noContent = Size<Pixels>(width: Pixels(0), height: Pixels(0))
 @Test @MainActor func aTrackClickPagesTowardThePointerByOnePage() throws {
     let w = try rowsWindow()
     reveal(w)
-    let page = ScrollChrome.pageStep(viewport: 200)
+    let page = ScrollChrome.trackPageStep(viewport: 200)
     #expect(page == 190)
     w.click(at: pt(190, 100))
     #expect(off(w) == page, "forward: \(off(w))")
