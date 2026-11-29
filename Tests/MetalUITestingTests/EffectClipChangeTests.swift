@@ -152,15 +152,23 @@ func aHitboxInTheRevealedStripIsHitWhereItIsDrawn() async throws {
 
 /// A spinner just past the old edge and a disabled control are not carried, each by its name, and the frame equals a fresh one: the spinner's record
 /// holds what the old clip let it see (nothing, and no `activeAnimation`), a disabled control's chrome blocker holds the old clip verbatim.
-/// What is pinned is that the relation is no worse than the code before it: the same redos, equal frames.
+/// What is pinned is that the relation is no worse than the code before it, and better where it can be: a **grafted** occurrence cannot run its prepaint, so
+/// the refusal is a redo as before (1); one that is not grafted runs its prepaint instead (0), because the prepaint asks the record before it replays.
 /// Mutations: the culling flag ignored (the spinner arm: the revealed spinner never draws, the compare differs); the blocker guard dropped (the disabled
-/// arm: the blocker rect is the old one, the blocker list differs).
-@Test(.enabled(if: !rsVerifying, ecVerifyingNote), arguments: [DHKind.spinner, DHKind.disabled]) @MainActor
-func aRecordThatReadTheClipOrAChromeBlockerIsRefusedByNameAndEqualToAFreshFrame(kind: DHKind) async throws {
-    let off = try await ecPress(kind: kind, relation: false)
-    let on = try await ecPress(kind: kind, relation: true)
+/// arm: the blocker rect is the old one, the blocker list differs); the record's question dropped from the prepaint arm (the ungrafted arms redo once).
+@Test(.enabled(if: !rsVerifying, ecVerifyingNote), arguments: [DHKind.spinner, DHKind.disabled], [true, false]) @MainActor
+func aRecordThatReadTheClipOrAChromeBlockerIsRefusedByNameAndEqualToAFreshFrame(kind: DHKind, grafted: Bool) async throws {
+    func press(relation: Bool) async throws -> (pair: RPPair<some Element>, press: FrameWork) {
+        let pair = try dhPair(kind: kind, graft: grafted)
+        pair.on.window.testingRelatesChangedClip = relation
+        pair.redraw()
+        await dhPress(pair, to: 1)
+        return (pair, try #require(pair.frames.last))
+    }
+    let off = try await press(relation: false)
+    let on = try await press(relation: true)
     #expect(on.press.retainedRedos <= off.press.retainedRedos, "redos \(on.press.retainedRedos) against \(off.press.retainedRedos) with the relation off")
-    #expect(on.press.retainedRedos == 1, "the refusal is a redo, as before: \(on.press.retainedRedos)")
+    #expect(on.press.retainedRedos == (grafted ? 1 : 0), "the refusal is \(grafted ? "a redo, as before" : "a prepaint that runs"): \(on.press.retainedRedos)")
     try on.pair.compare("press \(kind)")
     #expect(on.pair.on.window.lastInertChromeBlockers == on.pair.off.window.lastInertChromeBlockers, "blockers \(on.pair.on.window.lastInertChromeBlockers)")
     for frame in 1...3 {
