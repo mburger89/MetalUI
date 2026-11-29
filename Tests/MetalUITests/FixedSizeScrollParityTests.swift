@@ -82,10 +82,7 @@ struct FixedSizeScrollParityTests {
 
     /// A2: 900 pt page alone: capped at 300 (y 150), 900 of document, 600 of scroll. The page's own bounds are the
     /// document: SwiftUI's document view is 900 tall inside the 300 clip, so the page sits at the clip's top (y 150).
-    ///
-    /// MetalUI measures the frame at 300 but places its child at the child's own answer to the nil proposal, 900, so the
-    /// viewport is 900 tall at y -150 (the scroll region's bounds read 0, 0, 400 x 600, clipped to the window).
-    @Test(.disabled("divergence: MetalUI viewport 400x900 at (0, -150), page (0, -150, 400 x 900); SwiftUI viewport 400x300 at (0, 150). LayoutTree.placeNative .frame places the child at its answer to the unclamped proposal"))
+    @Test
     func a2TallPageAloneIsCappedAndScrolls() throws {
         let r = try layout { idiom(900, $0) }
         #expect(r.viewport == Rect(0, 150, 400, 300), "viewport \(r.viewport)")
@@ -100,7 +97,7 @@ struct FixedSizeScrollParityTests {
         #expect(r.viewport == Rect(0, 16, 400, 120), "viewport \(r.viewport)")
     }
 
-    @Test(.disabled("divergence: MetalUI viewport (0, -284, 400 x 900) (page (0, -284, 400 x 900); the scroll region reads 0, 0, 400 x 600, clipped to the window), centred in the 300 pt frame under the header; SwiftUI viewport (0, 16, 400 x 300). Same cause as A2"))
+    @Test
     func a3TallPageInAStackIsCappedUnderTheHeader() throws {
         let r = try layout { log in
             VStack(spacing: Pixels(0)) { ProposalText("header"); idiom(900, log); Spacer() }
@@ -161,7 +158,7 @@ struct FixedSizeScrollParityTests {
     }
 
     /// A6b: the same at 100 wide wraps to 320, past the cap: SwiftUI clamps the scroller to 300 (document 320).
-    @Test(.disabled("divergence: MetalUI viewport (150, 140, 100 x 320); SwiftUI (150, 150, 100 x 300). Same cause as A2"))
+    @Test
     func a6bWrappedTextPastTheCapIsCapped() throws {
         let long = String(repeating: "word ", count: 60)
         let narrow = try layout { _ in
@@ -169,5 +166,42 @@ struct FixedSizeScrollParityTests {
                 .frame(maxHeight: cap).fixedSize(horizontal: false, vertical: true)
         }
         #expect(narrow.viewport == Rect(150, 150, 100, 300), "100 wide: \(narrow.viewport)")
+    }
+    // MARK: Frames whose child fits, or that are not the measured case, place exactly as before (record 454, `SA-V`)
+
+    /// `SA-V` re-measures only a frame with a maximum, at no proposal, whose child answered more than the frame was placed in.
+    /// Each tree here has no such axis, so it places as master's `placeNative` did (these literals were read on master `e9287ba7`,
+    /// where this test passes): a fixed height, a minimum alone, a maximum the child fits under, a `maxWidth: .infinity`.
+    @Test func framesWhoseChildFitsOrThatAreNotTheMeasuredCasePlaceAsBefore() throws {
+        // A fixed height is proposed to the child: the scroller is 300 whatever the page.
+        let fixed = try layout { log in
+            ProposalScrollView(.vertical) { Page(name: "page", height: 900, log: log) }
+                .frame(height: cap).fixedSize(horizontal: false, vertical: true)
+        }
+        #expect(fixed.viewport == Rect(0, 150, 400, 300), "fixed height: \(fixed.viewport)")
+        // A minimum alone has no maximum to clamp: the child keeps its own 900, centred, as it did.
+        let minOnly = try layout { log in
+            ProposalScrollView(.vertical) { Page(name: "page", height: 900, log: log) }
+                .frame(minHeight: cap).fixedSize(horizontal: false, vertical: true)
+        }
+        #expect(minOnly.page == Rect(0, -150, 400, 900), "min only: \(String(describing: minOnly.page))")
+        // A maximum above the page: content-tall, centred (A1 at 120 with the cap 300; here 400).
+        let loose = try layout { log in
+            ProposalScrollView(.vertical) { Page(name: "page", height: 120, log: log) }
+                .frame(maxHeight: Pixels(400)).fixedSize(horizontal: false, vertical: true)
+        }
+        #expect(loose.viewport == Rect(0, 240, 400, 120), "max above the page: \(loose.viewport)")
+        // A page exactly at the maximum is not an overflow.
+        let exact = try layout { log in
+            ProposalScrollView(.vertical) { Page(name: "page", height: 300, log: log) }
+                .frame(maxHeight: cap).fixedSize(horizontal: false, vertical: true)
+        }
+        #expect(exact.viewport == Rect(0, 150, 400, 300), "page at the maximum: \(exact.viewport)")
+        // `maxWidth: .infinity` takes the proposal's width and a content height, with no overflow on either axis.
+        let wide = try layout { log in
+            ProposalScrollView(.vertical) { Page(name: "page", height: 120, log: log) }.frame(maxWidth: .infinity)
+        }
+        #expect(wide.page == Rect(0, 0, 400, 120), "maxWidth infinity: \(String(describing: wide.page))")
+        // A1 is pinned by `a1ShortPageAloneIsContentTallAndCentred`; the same page with no `fixedSize` reaches the cap in `a4`.
     }
 }
