@@ -206,7 +206,7 @@ private func centre(_ b: Bounds<Pixels>) -> Point<Pixels> {
         platform.simulateInput(key(escapeKey))
         #expect(m.log.isEmpty && window.drawnAlert != nil, "A2: Escape does nothing: \(m.log)")
         platform.simulateInput(key(returnKey))
-        #expect(m.log == ["isPresented=false", "A"], "A2: Return presses A: \(m.log)")
+        #expect(m.log == ["A", "isPresented=false"], "A2: Return presses A: \(m.log)")
         #expect(window.drawnAlert == nil)
         withExtendedLifetime(window) {}
     }
@@ -217,7 +217,7 @@ private func centre(_ b: Bounds<Pixels>) -> Point<Pixels> {
         platform.simulateInput(key(returnKey))
         #expect(m.log.isEmpty && window.drawnAlert != nil, "A1: Return does nothing: \(m.log)")
         platform.simulateInput(key(escapeKey))
-        #expect(m.log == ["isPresented=false", "cancel"], "A1: Escape presses Cancel: \(m.log)")
+        #expect(m.log == ["cancel", "isPresented=false"], "A1: Escape presses Cancel: \(m.log)")
         withExtendedLifetime(window) {}
     }
     do {
@@ -249,7 +249,7 @@ private func centre(_ b: Bounds<Pixels>) -> Point<Pixels> {
         platform.simulateInput(key(tabKey))    // → Delete (0)
         platform.simulateInput(key(tabKey))    // → Cancel (1)
         platform.simulateInput(key(" "))
-        #expect(m.log == ["isPresented=false", "cancel"], "Tab, Tab, Space: \(m.log)")
+        #expect(m.log == ["cancel", "isPresented=false"], "Tab, Tab, Space: \(m.log)")
 
         m.log = []
         try present(m, window)
@@ -259,7 +259,7 @@ private func centre(_ b: Bounds<Pixels>) -> Point<Pixels> {
         platform.simulateInput(key(leftArrow))    // → Cancel (1)
         platform.simulateInput(key(tabKey, .shift))  // → Delete (0)
         platform.simulateInput(key(" "))
-        #expect(m.log == ["isPresented=false", "delete"], "→ → → ← ⇧Tab, Space: \(m.log)")
+        #expect(m.log == ["delete", "isPresented=false"], "→ → → ← ⇧Tab, Space: \(m.log)")
         withExtendedLifetime(window) {}
     }
     do {
@@ -267,14 +267,14 @@ private func centre(_ b: Bounds<Pixels>) -> Point<Pixels> {
         let (window, platform) = try apWindow { a2(m) }
         try present(m, window)
         platform.simulateInput(key(" "))
-        #expect(m.log == ["isPresented=false", "A"], "A2: the ring starts on the default: \(m.log)")
+        #expect(m.log == ["A", "isPresented=false"], "A2: the ring starts on the default: \(m.log)")
         m.log = []
         try present(m, window)
         platform.simulateInput(key(downArrow))
         platform.simulateInput(key(upArrow))
         platform.simulateInput(key(downArrow))
         platform.simulateInput(key(" "))
-        #expect(m.log == ["isPresented=false", "B"], "↓ ↑ ↓, Space: \(m.log)")
+        #expect(m.log == ["B", "isPresented=false"], "↓ ↑ ↓, Space: \(m.log)")
         withExtendedLifetime(window) {}
     }
 }
@@ -312,7 +312,7 @@ private func centre(_ b: Bounds<Pixels>) -> Point<Pixels> {
     let delete = centre(frames[0])
     platform.simulateInput(down(delete.x.value, delete.y.value))
     platform.simulateInput(up(delete.x.value, delete.y.value))
-    #expect(m.log == ["isPresented=false", "delete"], "\(m.log)")
+    #expect(m.log == ["delete", "isPresented=false"], "\(m.log)")
     #expect(window.drawnAlert == nil)
     redraw(window)
     #expect(!window.lastScene.rects.contains { $0.bounds.origin.x == 70 && $0.bounds.origin.y == 24 },
@@ -346,7 +346,7 @@ private func centre(_ b: Bounds<Pixels>) -> Point<Pixels> {
     #expect(!platform.simulateAccessibilityRequest(.press(beneath)), "the content beneath is refused")
     #expect(m.log.isEmpty)
     #expect(platform.simulateAccessibilityRequest(.press(root.children[1])), "pressing Cancel is handled")
-    #expect(m.log == ["isPresented=false", "cancel"], "\(m.log)")
+    #expect(m.log == ["cancel", "isPresented=false"], "\(m.log)")
     #expect(window.drawnAlert == nil)
     withExtendedLifetime(window) {}
 }
@@ -407,7 +407,7 @@ private func centre(_ b: Bounds<Pixels>) -> Point<Pixels> {
     platform.simulateInput(key(escapeKey))
     try #require(window.drawnAlert == nil, "Escape answered it")
     window.drawFrameIfNeeded()
-    #expect(m.log == ["hover true", "hover false", "isPresented=false", "cancel", "hover true"],
+    #expect(m.log == ["hover true", "hover false", "cancel", "isPresented=false", "hover true"],
             "answered: hovered again: \(m.log)")
     withExtendedLifetime(window) {}
 }
