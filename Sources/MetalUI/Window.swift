@@ -4033,7 +4033,10 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         return state
     }
 
+    /// Stores the field's edit state. An input that left it as it was (a drag that stays on its boundary, a handled key that moves nothing) stores
+    /// nothing: a new version would refuse every retained record that read the field (`RK-AU`, as `editState`'s `RK-AT`).
     private func setEditState(_ id: GlobalElementID, _ state: TextEditState) {
+        if stateTable.stored(id, as: TextEditState.self) == state { return }
         stateTable.withState(id, initial: TextEditState()) { $0 = state }
     }
 

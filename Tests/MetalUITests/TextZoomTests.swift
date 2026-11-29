@@ -118,10 +118,10 @@ private func slots(_ scene: Scene) -> [(w: Float, h: Float)] { scene.glyphs.map 
 
 /// **11 (`TZ-A`; reworked from the plan: the scale factor is the flattening scale alone, the transform contributes 1).** A scale
 /// that flattens (`scaleEffect(2)` inside the rotation) re-rasterizes at 2 and the rotation resamples that raster; a scale outside
-/// the rotation does not flatten (the rotation between keeps it a transform), so its glyphs keep the plain raster and are drawn
-/// twice as large. SwiftUI is vector-exact for both (probe `Z4`, 0 px apart), so the second is 106's residue and this pins today's
-/// answer for it. Mutation **T4**: `f` not applied to the rung (the flattening scale dropped from the raster scale).
-@Test @MainActor func aScaleInsideARotationRasterizesAtTwoAndOneOutsideItKeepsTheDeviceRaster() throws {
+/// the rotation does not flatten (the rotation between keeps it a transform); it used to keep the plain raster and draw it twice as
+/// large (**`TZ-G` flipped this arm**: a scale around a rotation is a similarity and re-keys at 2 like the other order; the
+/// anisotropic and skewed cases keep the device raster, `SimilarityTextRekeyTests`). Mutation **T4**: `f` not applied to the rung (the flattening scale dropped from the raster scale).
+@Test @MainActor func aScaleInsideOrAroundARotationRasterizesAtTwo() throws {
     let plain = ZoomHarness().frame(label()).finalizedScene()
     let inner = ZoomHarness().frame(label().scaleEffect(2).rotationEffect(.degrees(30)))
     let innerScene = inner.finalizedScene()
@@ -130,8 +130,9 @@ private func slots(_ scene: Scene) -> [(w: Float, h: Float)] { scene.glyphs.map 
     try #require(innerScene.glyphs.count == plain.glyphs.count && outerScene.glyphs.count == plain.glyphs.count, "the same glyphs")
     for (p, s) in zip(slots(plain), slots(innerScene)) { #expect(s.w > 1.5 * p.w && s.h > 1.5 * p.h, "scale inside: slot \(s) of plain \(p)") }
     #expect(inner.glyphsRekeyed == plain.glyphs.count, "scale inside: re-keyed \(inner.glyphsRekeyed)")
-    #expect(slots(outerScene).map(\.w) == slots(plain).map(\.w) && slots(outerScene).map(\.h) == slots(plain).map(\.h), "scale outside: the plain slots")
-    #expect(outer.glyphsRekeyed == 0, "scale outside: nothing re-keyed \(outer.glyphsRekeyed)")
+    // Flipped by `TZ-G` (record 448): a scale outside a rotation is a similarity, so it re-keys at its rung like the scale inside.
+    for (p, s) in zip(slots(plain), slots(outerScene)) { #expect(s.w > 1.5 * p.w && s.h > 1.5 * p.h, "scale outside: slot \(s) of plain \(p)") }
+    #expect(outer.glyphsRekeyed == plain.glyphs.count, "scale outside: re-keyed \(outer.glyphsRekeyed)")
     for g in innerScene.glyphs { #expect(g.transform != 0, "scale inside: the rotation is a record") }
 }
 

@@ -4470,7 +4470,7 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
         let transform = primitive.transform?.record
         switch primitive.kind {
         case .rect(let rect): scene.insert(rect, layer: primitive.layer, transform: transform)
-        case .glyph(let glyph): scene.insert(rekeyedGlyph(glyph) ?? glyph, layer: primitive.layer, transform: transform)
+        case .glyph(let glyph): scene.insert(rekeyedGlyph(glyph, transform: primitive.transform) ?? glyph, layer: primitive.layer, transform: transform)
         case .image(let image, let texture):
             scene.insert(image, texture: texture, layer: primitive.layer, transform: transform)
         case .surface(let quad, let target):
@@ -5169,6 +5169,8 @@ extension Frame {
             prepaintLog?.allowedStateWrites -= 1
         }
         for (id, value) in l.liveValues {   // `TRM-BH`
+            // The record's value is what the rows held when the ledger was made; a replay hands the client what a fresh prepaint reads now (`TRM-BQ`).
+            if let at = axEmissions[firstEmission...].lastIndex(where: { $0.id == id }) { axEmissions[at].declared.value = value() }
             liveAccessibilityValues[id] = value
             prepaintLog?.liveValues.append((id, value))
         }

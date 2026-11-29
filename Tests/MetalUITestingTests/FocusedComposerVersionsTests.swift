@@ -177,3 +177,20 @@ private let verifyNote: Comment =
     #expect(models.model(for: pair.onSide).draft == "ab" && models.model(for: pair.onSide).caret == 2..<2, "draft \(models.model(for: pair.onSide).draft) caret \(String(describing: models.model(for: pair.onSide).caret))")
     try pair.compare("typed after scroll")
 }
+
+/// **4** (`RK-AU`) An input event that leaves a field's edit state as it was writes nothing: once a press and a first drag have set the selection, further drag
+/// events on the same boundary give the entry no new version, so the field's retained records are not refused by each pointer move of a drag-select.
+/// **Mutation:** `setEditState` back to a plain `withState` write.
+@Test(.enabled(if: !rsVerifying, verifyNote)) @MainActor func aDragThatStaysOnItsBoundaryGivesTheEditStateNoNewVersion() throws {
+    let (focused, _) = try fcPair(focused: true)
+    let f = focused.pair.on
+    let id = try #require(f.window.focusedElement)
+    let at = pt(60, 570)
+    let event = MouseEvent(position: at, modifiers: [], clickCount: 1, buttonNumber: 0, timestamp: nil)
+    f.send(.mouseDown(event))
+    f.send(.mouseDragged(event))
+    let before = f.window.testingStateVersion(id)
+    for _ in 0..<5 { f.send(.mouseDragged(event)) }
+    #expect(f.window.testingStateVersion(id) == before, "a drag on one boundary rewrote the edit state: \(before) to \(f.window.testingStateVersion(id))")
+    f.send(.mouseUp(event))
+}
