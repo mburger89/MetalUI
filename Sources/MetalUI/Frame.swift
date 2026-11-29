@@ -445,10 +445,11 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
         // moved (a scroll no wheel made) - after the passes, never inside one.
         let positions = scrollRequestQueue.positions
         for (scroller, value) in pendingPositionKnown { positions.setKnown(value, for: scroller) }
+        let written = pendingPositionKnown   // the bindings the app wrote this frame: their scrolls are not reported back (`SP-P`)
         pendingPositionKnown = [:]
         var moved: [GlobalElementID: Double] = [:]
         for resolution in scrollResolutions { moved[resolution.scroller] = ScrollChrome.snap(resolution.offset, scale: scaleFactor) }
-        positions.finishFrame(moved: moved)
+        positions.finishFrame(moved: moved, written: written)
         if !scrollResolutions.isEmpty || !scrollAnchorAdjustments.isEmpty { requestAnotherFrame() }
         scrollResolutions = []
         scrollAnchorAdjustments = []
