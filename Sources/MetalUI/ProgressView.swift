@@ -430,6 +430,10 @@ extension Frame {
             - max(x, clip.origin.x.value)
         let overlapHeight = min(y + bounds.size.height.value, clip.origin.y.value + clip.size.height.value)
             - max(y, clip.origin.y.value)
-        return overlapWidth > 0 && overlapHeight > 0
+        guard overlapWidth > 0 && overlapHeight > 0 else {
+            retainLog?.noteClipRead()   // `FS-AB`: a leaf hidden by the clip is recorded with no `activeAnimation`, which a larger clip would take
+            return false
+        }
+        return true
     }
 }
