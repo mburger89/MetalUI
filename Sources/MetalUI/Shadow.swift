@@ -81,7 +81,11 @@ extension PaintPass {
     /// Strokes `path` (window points) in `color` under `stroke` (`GX-E`).
     func drawPath(_ path: Path, stroke: StrokeStyle, color: Hsla) {
         guard stroke.lineWidth.value > 0 else { return }
-        frame.drawPath(path, mode: .stroke(stroke.parameters), color: color)
+        var parameters = stroke.parameters
+        // `PZ-E`: the environment's minimum on-screen width, in device pixels, resolved where the raster is made.
+        let floor = frame.environmentTop.minimumScreenLineWidth.value
+        if floor > 0 { parameters.minimumDeviceWidth = floor * frame.scaleFactor }
+        frame.drawPath(path, mode: .stroke(parameters), color: color)
     }
 
     /// Emits one text draw's glyphs as one leaf (`GX-J`; SH4, SH5e): a shadow

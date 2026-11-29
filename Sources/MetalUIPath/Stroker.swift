@@ -9,6 +9,10 @@ package struct StrokeParameters: Hashable, Sendable {
     package var width: Double
     package var cap: LineCapStyle
     package var join: LineJoinStyle
+    /// The narrowest the stroke may draw on screen, in device pixels (`PZ-E`; 0, the default, is no floor). Declared beside
+    /// the one-byte cap and join so it sits in their padding and the struct stays 40 bytes (`CapturedPrimitive` is pinned at 280).
+    /// The rasterizer reads `width` only: `Frame.pathImage` resolves the floor into it, per the scale the raster is made at.
+    package var minimumDeviceWidth: Float = 0
     package var miterLimit: Double
     package var dash: [Double]
     package var dashPhase: Double
@@ -16,6 +20,16 @@ package struct StrokeParameters: Hashable, Sendable {
                  miterLimit: Double = 10, dash: [Double] = [], dashPhase: Double = 0) {
         self.width = width; self.cap = cap; self.join = join; self.miterLimit = miterLimit
         self.dash = dash; self.dashPhase = dashPhase
+    }
+
+    /// This style with the floor resolved at `scale` device pixels per path unit: the width raised to
+    /// `minimumDeviceWidth / scale` when that is wider, and the floor cleared (`PZ-E`). `self` when there is no floor.
+    package func resolvingMinimumWidth(atScale scale: Double) -> StrokeParameters {
+        guard minimumDeviceWidth > 0, scale > 0, scale.isFinite else { return self }
+        var out = self
+        out.width = max(width, Double(minimumDeviceWidth) / scale)
+        out.minimumDeviceWidth = 0
+        return out
     }
 }
 
