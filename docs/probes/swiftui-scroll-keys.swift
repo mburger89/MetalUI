@@ -23,9 +23,13 @@
 //    focused SwiftUI view: an `onKeyPress` on the child (SK3b) and on the scroller (SK2b) logs Page Down f72d, End f72b, Space 20 and the arrow
 //    keys f701/f700, each returned `.ignored`, and the outer offset stays 0. So an ignored key is not passed to the scroll view. The arrow keys do
 //    not scroll either (SK2b). Space and Shift-Space do not page (SK1..SK3, SK2b): MetalUI does NOT page on Space.
-// 2. SK4. A FOCUSED SINGLE-LINE TEXTFIELD INSIDE A SCROLLER: Space types (text " ", caret 1), Home and End move the caret (offset 0), and Page Down
-//    SCROLLS THE ENCLOSING SCROLLER (offset 180, then Page Up back to 0): the field declines Page Down and AppKit's action reaches the
-//    NSScrollView. (180, not SK7's 190: the field editor's path differs by 10 points; not explained, not matched.)
+// 2. SK4, SK4b. A FOCUSED SINGLE-LINE TEXTFIELD INSIDE A SCROLLER: Space types (text " ", caret 1), Home and End move the caret (offset 0), and Page
+//    Down and Page Up SCROLL THE ENCLOSING SCROLLER: the field declines them and the action reaches the NSScrollView. THE STEP IS `viewport - 20`
+//    (SK4b: 80, 180, 380, 313 at viewports 100, 200, 400, 333; a second Page Down doubles it, Page Up returns), NOT the `viewport - 10` of
+//    `NSScrollView.pageDown(nil)` (SK7: 90, 190, 390, 323). With `contentMargins(.vertical, 40)` in 200 it reads -40 -> 140 -> 320 -> 140, a step of
+//    180: margins are not taken off here (the direct call's 110 takes them off). THE MOVE IS INSTANT: the offset is final at the first sample, 0 ms
+//    after the key (SK4b animation), where the direct call animates over about 200 ms (SK10). So the field editor's page path is a different AppKit
+//    call from `NSScrollView.pageDown`; the call itself was not identified (not measured, only its numbers).
 // 3. SK5. A FOCUSED TEXTEDITOR keeps every key: nothing moves the outer scroller (the editor's own content fits, so it moves nothing itself).
 // 4. SK6. TWO SCROLLERS, NOTHING FOCUSED, POINTER OVER THE SECOND: neither moves. Keys are not routed by hover (the `K1u`/`K1v` reading).
 // 5. SK7. THE PAGE STEP of NSScrollView.pageDown(nil) on a SwiftUI ScrollView is `viewport - 10` at viewports 100, 200, 400 and 333 (90, 190,
@@ -42,9 +46,9 @@
 // 9. SK0, SK11, SK12. UNMEASURABLE: a pure AppKit NSScrollView (the control, SK0) also takes no key through its document view (the window's
 //    `noResponder` fires; NSScrollView has no keyDown of its own), so there is no key behaviour at the end, nested, horizontal-only or two-axis to read.
 //    The plan's defaults stand for `KF-AO`: claimed at the end, a scroller whose content fits passes the key on, vertical only.
-// 10. THE DECISION this reading makes (record 456): SwiftUI has no page-key scrolling of a focused ScrollView to match. MetalUI adds Page Up/Down,
-//    Home and End for a focused scroller (the request of the peer app Alloy) as a documented divergence (label 254), takes NO Space, and gives the
-//    one SwiftUI behaviour measured (SK4: an unclaimed Page key in a single-line field chains to the enclosing scroller) the same way.
+// 10. THE DECISION this reading makes (record 456): SwiftUI has no page-key scrolling of a focused scroller to match, and one measured path: a focused
+//    single-line field's Page Up and Page Down page the enclosing scroller, by `viewport - 20`, instantly, with Home, End and Space staying with the
+//    field. MetalUI matches exactly that and nothing else (no divergence, `KF-AN`..`KF-AQ`).
 //
 // WHOLE STDOUT:
 //
@@ -63,6 +67,13 @@
 //   === SK4: a focused TextField inside; Space types, Home/End, Page Down; offset after each, then the text
 //   SK4 fn    responder _SystemTextFieldFieldEditor: space=0 home=0 end=0 pageDown=180 pageUp=0 text=" " caret=1
 //   SK4 plain responder _SystemTextFieldFieldEditor: space=0 home=0 end=0 pageDown=180 pageUp=0 text=" " caret=1
+//   === SK4b:
+//   SK4b viewport 100: initial 0, pageDown 80, again 160, pageUp 80
+//   SK4b viewport 200: initial 0, pageDown 180, again 360, pageUp 180
+//   SK4b viewport 400: initial 0, pageDown 380, again 760, pageUp 380
+//   SK4b viewport 333: initial 0, pageDown 313, again 626, pageUp 313
+//   SK4b viewport 200 contentMargins(.vertical, 40): initial -40, pageDown 140, again 320, pageUp 140
+//   SK4b animation: 0ms=180 20ms=180 50ms=180 100ms=180 200ms=180 400ms=180
 //   === SK5: a focused TextEditor inside
 //   SK5 fn    responder PlatformTextView: space=outer 0 editor 0 | home=outer 0 editor 0 | end=outer 0 editor 0 | pageDown=outer 0 editor 0 | pageUp=outer 0 editor 0
 //   SK5 plain responder PlatformTextView: space=outer 0 editor 0 | home=outer 0 editor 0 | end=outer 0 editor 0 | pageDown=outer 0 editor 0 | pageUp=outer 0 editor 0
@@ -242,6 +253,31 @@ struct WithText: View {
         for k in [K.space, .home, .end, .pageDown, .pageUp] { press(w, k, fn: fn); spin(0.4); out.append("\(k.rawValue)=\(offs(h))") }
         let fe = w.firstResponder as? NSTextView
         print("SK4 \(fn ? "fn   " : "plain") responder \(resp(w)): \(out.joined(separator: " ")) text=\(fe?.string.debugDescription ?? "?") caret=\(fe?.selectedRange.location ?? -1)")
+        w.close(); spin(0.1)
+    }
+    print("=== SK4b: the focused single-line TextField's Page Down/Up step at several viewports, with contentMargins, and its animation (offset sampled 0, 20, 50, 100, 200, 400 ms)")
+    for (vp, margin) in [(100, false), (200, false), (400, false), (333, false), (200, true)] {
+        let field = WithText(editor: false)
+        let (w, h) = mount(Group { if margin { field.contentMargins(.vertical, 40, for: .scrollContent) } else { field } }, width: 200, height: CGFloat(vp))
+        NotificationCenter.default.post(name: focusNote, object: nil); spin(0.5)
+        let o0 = offs(h)
+        press(w, .pageDown, fn: true); spin(0.5); let d1 = offs(h)
+        press(w, .pageDown, fn: true); spin(0.5); let d2 = offs(h)
+        press(w, .pageUp, fn: true); spin(0.5); let u1 = offs(h)
+        print("SK4b viewport \(vp)\(margin ? " contentMargins(.vertical, 40)" : ""): initial \(o0), pageDown \(d1), again \(d2), pageUp \(u1)")
+        w.close(); spin(0.1)
+    }
+    do {
+        let (w, h) = mount(WithText(editor: false)); NotificationCenter.default.post(name: focusNote, object: nil); spin(0.5)
+        guard let s = scrollViews(in: h).first else { return }
+        let t0 = Date()
+        if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.function], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, characters: K.pageDown.chars, charactersIgnoringModifiers: K.pageDown.chars, isARepeat: false, keyCode: 121) { w.sendEvent(e) }
+        var out: [String] = []
+        for ms in [0, 20, 50, 100, 200, 400] {
+            while Date().timeIntervalSince(t0) < Double(ms) / 1000 { RunLoop.main.run(until: Date().addingTimeInterval(0.002)) }
+            out.append("\(ms)ms=\(Int(s.contentView.bounds.origin.y))")
+        }
+        print("SK4b animation: \(out.joined(separator: " "))")
         w.close(); spin(0.1)
     }
     print("=== SK5: a focused TextEditor inside")

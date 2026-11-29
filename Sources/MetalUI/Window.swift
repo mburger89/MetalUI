@@ -1507,8 +1507,8 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 self.setNeedsRedraw()
                 return true
             }
-            // Page Up, Page Down, Home and End scroll the focused scroller (rulings `KF-AN`, `KF-AO`): after every stage that
-            // can take them, before Tab (which they are not) and `onInput`.
+            // A focused single-line field's declined Page Up and Page Down scroll the scroller around it (rulings `KF-AN`, `KF-AO`):
+            // after every stage that can take them, before Tab (which they are not) and `onInput`.
             if self.dispatchScrollKey(event) {
                 self.setNeedsRedraw()
                 return true
@@ -3236,11 +3236,11 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// last frame registered no key region (spec test A24).
     var keyRegionLookups = 0
 
-    /// Scroller lookups made for a page key, ever (`KF-AN`): one per Page Up, Page Down, Home or End with something focused,
-    /// none for any other key and none with nothing focused. Test observability.
+    /// Scroller lookups made for a page key, ever (`KF-AN`): one per Page Up or Page Down while a single-line field is focused,
+    /// none for any other key or focus. Test observability.
     var scrollKeyLookups = 0
 
-    /// Whether Page Up, Page Down, Home and End leave the focused scroller alone (`KF-AO`); a test's control twin.
+    /// Whether a field's Page Up and Page Down leave the scroller around it alone (`KF-AO`); a test's control twin.
     var testingDisablesScrollKeys = false
 
     /// The pointer style last sent to the platform, or `nil` when unknown —
