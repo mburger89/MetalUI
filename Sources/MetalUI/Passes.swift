@@ -394,7 +394,7 @@ public struct PrepaintPass {
         }
         let primary = slot(chrome, offset: offset)
         guard chrome.crossAxis else {
-            frame.registerScrollRegion(bounds, id: id, axis: axis, takes: primary.takes, room: primary.room)
+            frame.registerScrollRegion(bounds, id: id, axis: axis, takes: primary.takes, room: primary.room, content: contentSize)
             return
         }
         // `XS-F`: a two-axis scroller does not chain at its edge (probe `N9c`-`N9f`): it is open both ways on every axis it takes.
@@ -405,7 +405,8 @@ public struct PrepaintPass {
         var takes: Axis.Set = []
         if primary.takes { takes.insert(.vertical) }
         if horizontal.takes { takes.insert(.horizontal) }
-        frame.registerScrollRegion(bounds, id: id, axis: axis, axes: [.horizontal, .vertical], takes: takes, room: room)
+        frame.registerScrollRegion(bounds, id: id, axis: axis, axes: [.horizontal, .vertical], takes: takes, room: room,
+                                   content: contentSize)
     }
 
     /// Registers a hitbox for `id` at `bounds`, returning a handle to it.

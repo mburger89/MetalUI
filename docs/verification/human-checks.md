@@ -2685,3 +2685,13 @@ Run MetalCreator (or any app with a `.help { location in ... }` surface under `.
 - [ ] **FD1.** macOS, Linux (GTK portal and zenity) and Windows: from a window with a menu command (or the Services demo) call `window.fileDialogs.openFiles(allowedContentTypes: [], directory: <an existing folder other than the last one used>)`. The open dialog should list that folder first. Note per platform whether it does, and whether a `directory:` that does not exist falls back to the system's own without an error. **Observed:**
 - [ ] **FD2.** The same with `saveFile(defaultFilename: "notes.txt", directory: <folder>)` (Save As beside a file): the dialog starts in the folder with the name field "notes.txt". On SDL the location passed is `<folder>/notes.txt` (divergence 936); note on Linux and Windows whether the name lands in the name field and the folder is shown. **Observed:**
 - [ ] **FD3.** `.fileDialogDefaultDirectory(folder)` written after a `.fileImporter` and `.fileExporter`: both start in the folder; written on the content inside the presenter, neither does. **Observed:**
+
+## SCRT. A draggable thumb and a paging track (record 455; rulings `XS-W`..`XS-AA`; decisions `docs/superpowers/2026-11-07-two-axis-scroll-decisions.md`)
+
+*An agent cannot: hover widening is a tracking-area event, a real hold repeats from the hardware button state, and the user's System Settings are not the agent's to change.*
+
+- [ ] **SCRT1.** (`XS-Y`) `swift run MetalUIDemo` with a long `ScrollView`, a mouse or trackpad: rest the pointer in the right 17 points of the viewport. The thumb should appear 6 points wide and stay for as long as the pointer rests; leaving fades it. Compare with Finder's overlay scroller widening. **Observe:** the width, whether the track is expected (none is drawn, divergence 253).
+- [ ] **SCRT2.** (`XS-W`) In Alloy, drag the thumb of the streaming transcript while a reply grows: the thumb should stay under the pointer, the pin to the bottom should release as a wheel releases it, and dragging back to the end should re-engage it. **Observe:** any jump of the content under a still pointer.
+- [ ] **SCRT3.** (`XS-X`) Press and hold in the track below the thumb: one page at once, a short wait, then repeated pages until the thumb reaches the pointer. **Observe:** the cadence against Finder's (0.35 s then 0.05 s are defaults).
+- [ ] **SCRT4.** (`XS-X`) Toggle System Settings > Appearance > "Click in the scroll bar to": Jump to the next page / Jump to the spot that's clicked, and press in the track. Jump puts the thumb's centre at the pointer and Option-click pages instead; the next page reverses it.
+

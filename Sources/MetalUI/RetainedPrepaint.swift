@@ -619,7 +619,7 @@ extension Frame {
         // The clips of the window, kept only when a registration sits deeper than the entry (`FS-X`): the rest need none.
         if to.clips > from.clips, key.rects.count >= 2 {
             let entryDepth = key.ambient.depths.first ?? -1
-            if hitboxes.contains(where: { $0.clipDepth != entryDepth }) || ledger.axEmissions.contains(where: { $0.clipDepth != entryDepth }) {
+            if hitboxes.contains(where: { Int($0.clipDepth) != entryDepth }) || ledger.axEmissions.contains(where: { $0.clipDepth != entryDepth }) {
                 var relative = Array(log.clips[from.clips..<to.clips])
                 for index in relative.indices {
                     var c = relative[index]
