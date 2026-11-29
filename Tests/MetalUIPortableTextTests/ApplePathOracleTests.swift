@@ -25,8 +25,8 @@ import MetalUIShaderTypes
 //   four lines are transcribed here beside their original.
 //
 // `placedGlyphs(at:)` takes the text box's **top-left**, and puts the baseline
-// at `origin.y + ascent`; `PortableText.emit` takes the baseline itself. The
-// Apple side therefore passes `baseline - ascent`, so both draw on the same
+// at `origin.y + round(ascent)` (`TE-AW`); `PortableText.emit` takes the baseline itself. The
+// Apple side therefore passes `baseline - round(ascent)`, so both draw on the same
 // baseline — asserted, not assumed, by
 // `theTwoPipelinesShareABaseline`.
 //
@@ -287,7 +287,7 @@ func emitBothWays(_ testCase: CorpusCase, fonts: [String: OracleFont]) throws ->
     let appleFont = oracle.apple(size: testCase.key.size)
     let shaped = Shaper.shape(testCase.text, font: appleFont, wrappingAt: nil)
     let placed = shaped.placedGlyphs(at: (x: testCase.originX,
-                                          y: testCase.baselineY - appleFont.metrics.ascent),
+                                          y: testCase.baselineY - appleFont.metrics.ascent.rounded()),
                                      font: appleFont, scaleFactor: scale)
     let appleAtlas = GlyphAtlas(width: 2048, height: 2048)
     appleAtlas.beginFrame()
