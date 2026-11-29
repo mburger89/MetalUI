@@ -3707,7 +3707,7 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
         let overlapHeight = min(translated.origin.y.value + translated.size.height.value,
                                 clip.origin.y.value + clip.size.height.value)
             - max(translated.origin.y.value, clip.origin.y.value)
-        guard overlapWidth > 0, overlapHeight > 0 else { note(nil); return }
+        guard overlapWidth > 0, overlapHeight > 0 else { retainLog?.noteClipRead(); note(nil); return }   // `FS-AB`: culled by the clip
 
         let target = SurfaceTarget(id: surfaceRegistry.id(for: id, occurrence: occurrence), width: width, height: height)
         let quad = MUIImage(bounds: translated.scaled(by: scaleFactor),
@@ -4984,10 +4984,29 @@ enum EffectChange: Equatable {
 }
 
 extension PrepaintExtras {
+    /// Whether two effect vectors differ in the outer clip's four numbers (`FS-AB`). A loop over the words: no array.
+    static func outerClipDiffers(_ a: [Double], _ b: [Double]) -> Bool {
+        var index = effectOuterClip
+        while index < effectOuterClip + 4 {
+            if a[index] != b[index] { return true }
+            index += 1
+        }
+        return false
+    }
+
+    /// Whether any effect's outer clip differs from `old`'s, the effects being the same in number (`FS-AB`).
+    func outerClipDiffers(from old: PrepaintExtras) -> Bool {
+        guard effects.count == old.effects.count else { return false }
+        for (new, was) in zip(effects, old.effects) where new.count > Self.effectOuterClip + 3 && was.count > Self.effectOuterClip + 3 {
+            if Self.outerClipDiffers(new, was) { return true }
+        }
+        return false
+    }
+
     /// What changed from `old`'s effects to these (`RZ-B`): the translation arm exactly as `translation(from:)` answers it, else an
     /// affine change when everything but the six affine numbers (and the inverse's six) of each effect is equal, else a named
     /// refusal. The paint-visible class of each effect (`flattens`) must be equal, so a prepaint replay never outlives its paint's.
-    func change(from old: PrepaintExtras) -> EffectChange {
+    func change(from old: PrepaintExtras, allowingClip: Bool = false) -> EffectChange {
         if let delta = translation(from: old) { return .translation(dx: delta.dx, dy: delta.dy) }
         guard effects.count == old.effects.count else { return .refused("effectCountChanged") }
         var rest = self, oldRest = old
@@ -5002,7 +5021,9 @@ extension PrepaintExtras {
             if new != was, Self.isProjective(new) || Self.isProjective(was) { return .refused("effectProjective") }
             if new[Self.effectFlattens] != was[Self.effectFlattens] { return .refused("effectFlatteningChanged") }
             if new[Self.effectHasInverse] != was[Self.effectHasInverse] { return .refused("effectInverseChanged") }
-            for index in Self.effectOuterClip...Self.effectClipBase where new[index] != was[index] {
+            // The outer clip's four numbers may differ (`FS-AB`: the occurrence's records are re-derived against the clip now in force); the saved clip
+            // base, the third change a re-entry cannot reproduce, may not.
+            if new[Self.effectClipBase] != was[Self.effectClipBase] || (!allowingClip && Self.outerClipDiffers(new, was)) {
                 return .refused("effectClipChanged")
             }
             if new != was { changed = true }
@@ -5255,6 +5276,8 @@ extension Frame {
         /// hitbox registered inside an effect the occurrence opened (`RL-I`).
         var recordedEffect: PrepaintEffect
         var base: Int
+        /// The outer clip of the innermost ambient effect now (`FS-AB`): a hitbox registered at the ambient depth carries it, whatever the ledger recorded.
+        var currentOuter: Bounds<Pixels>?
     }
 
     func hitboxRederivation(of ledger: PrepaintLedger) -> HitboxRederivation? {
@@ -5279,7 +5302,8 @@ extension Frame {
                                             inverse: ambient[PrepaintExtras.effectHasInverse] == 1 ? recorded : nil,
                                             outerClip: outer, savedClipBase: 0)
         return HitboxRederivation(outer: outer, recorded: recorded, current: prepaintEffects.last?.inverse,
-                                  recordedEffect: recordedEffect, base: ledger.key.extras.effects.count)
+                                  recordedEffect: recordedEffect, base: ledger.key.extras.effects.count,
+                                  currentOuter: prepaintEffects.last?.outerClip)
     }
 
     /// One hitbox of `ledger` (at `index`) with its transform rewritten against the effects now in force, or `nil` when it cannot be
@@ -5300,11 +5324,15 @@ extension Frame {
             return out
         }
         guard transform.outerClip == r.outer else { return nil }
-        guard let inverse = transform.inverse else { return out }
+        // A hitbox at the ambient depth takes the ambient effect's outer clip as it is now (`FS-AB`); one that carries another inverse, or none, is anchored to the
+        // clip it recorded and refuses when that changed (`hitboxOuterClip`).
+        let outerChanged = r.currentOuter != r.outer
+        guard let inverse = transform.inverse else { return outerChanged ? nil : out }
         if inverse == r.recorded, let current = r.current {
-            out.transform = HitboxTransform(inverse: current, outerClip: transform.outerClip)
+            out.transform = HitboxTransform(inverse: current, outerClip: r.currentOuter ?? transform.outerClip)
             return out
         }
+        if outerChanged { return nil }
         // Registered inside an effect opened within the occurrence, no chain recorded: moved by the delta, exact only under an
         // identity linear part.
         guard let delta, inverse.isAffine, inverse.a == 1, inverse.b == 0, inverse.c == 0, inverse.d == 1 else { return nil }
