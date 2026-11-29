@@ -144,8 +144,8 @@ public struct TextLineBox: Hashable, Sendable {
     /// ascent raised and descent lowered by its baseline offset (ruling RT-G
     /// item 1).
     public let height: Double
-    /// The line's baseline, from the text box's top, unrounded:
-    /// `top + ascent` (ruling RT-G item 2).
+    /// The line's baseline, from the text box's top: `top + round(ascent)` (rulings RT-G item 2, `TE-AW`) — the
+    /// baseline layout reports and glyphs and decorations are drawn at.
     public let baseline: Double
     /// The line's advance in points, its trailing whitespace included.
     public let width: Double

@@ -285,6 +285,13 @@ count of every selectable `Text` and cannot set them (1127); AccessKit publishes
 press (`TXS-H`) — M for `AccessibilityTextSelection`, `AccessibilityNode.textSelection` and
 `ClipboardCommands.selectAll`.
 
+**Zoomed paths and the minimum line width** (`PZ-A`..`PZ-F`, record 450; D for the ladder, 251; M for the modifier).
+A path or stroke under `scaleEffect` is rasterized on the same 2^(1/8) ladder text uses and drawn resampled by at most
+4.4 %, so a zoom step inside a rung rasterizes nothing; exact at a rung scale and with no effect. `.minimumScreenLineWidth(_:)`
+over any container (and `EnvironmentValues.minimumScreenLineWidth`, default 0) keeps a path's strokes at least that many
+points wide on screen: a floor, not a non-scaling stroke (a wider stroke scales as in SwiftUI); a stroked built-in shape
+under it takes the CPU path — M.
+
 **Measuring text.** `@Environment(\.textMeasurer)` is a get-only `TextMeasurer`
 (no public initialiser): `resolve(_:)` takes a `Text` or a `ProposalText` in the
 environment of the element reading it, and `ResolvedText.measure(in:)` answers

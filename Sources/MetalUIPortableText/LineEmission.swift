@@ -16,8 +16,8 @@ extension PortableText {
     /// `ShapedText.placedGlyphs(at:)` takes it, not a baseline as ``emit``
     /// does (ruling LB-H).
     ///
-    /// Line *i*'s baseline is `origin.y + i × lineHeight + ascent`, rounded
-    /// once at device scale. Each line's glyphs are the ones ``lines``
+    /// Line *i*'s baseline is `origin.y + i × lineHeight + round(ascent)` (the
+    /// baseline layout reports, `TE-AW`), rounded once at device scale. Each line's glyphs are the ones ``lines``
     /// measured — the paragraph's shaping sliced by the line's range, pen
     /// restarting at `origin.x` — and each glyph goes through ``emit``'s
     /// arithmetic. `contentMask`, `maskCornerRadii`, `order` and `layer` are
@@ -80,7 +80,7 @@ extension PortableText {
         let box = width ?? laidOut.map(\.line.advance).max() ?? 0
         var result: [GlyphPlacement] = []
         for (index, line) in laidOut.enumerated() {
-            let baseline = origin.y + Double(index) * metrics.lineHeight + metrics.ascent
+            let baseline = origin.y + Double(index) * metrics.lineHeight + metrics.ascent.rounded()
             let baselineY = Int((baseline * scale).rounded())
             let lineX = origin.x
                 + (factor == 0 ? 0 : alignmentOffset(box - (line.line.advance - line.trailingWhitespace), factor))

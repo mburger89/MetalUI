@@ -402,8 +402,8 @@ the separating run (spec §6.1 test 1.18's recorded mutation).
      `A3`/`K2` get none and Return runs nothing — the first draft's "first
      button neither cancel nor destructive" is refuted by `A5`);
    - a destructive button is marked (`hasDestructiveAction`).
-4. **Outcomes** — any button: `isPresented = false` first, then its action,
-   under `StateDispatch` to the declaring element (`A8`; a synthesized button
+4. **Outcomes** — any button: ~~`isPresented = false` first, then its action~~ **its action, then `isPresented = false`** (`SV-AS`: `A8` never measured the order; `A8b` did),
+   under `StateDispatch` to the declaring element (a synthesized button
    runs nothing); `isPresented` set `false` while shown dismisses, no action
    (`A9`). Actions and message are evaluated **at presentation**, not
    re-evaluated while shown (`MN-D` item 4's footing: content is data at open).
@@ -1636,3 +1636,13 @@ Not mutated: `panel.directoryURL = …` on a live panel (no panel under a locked
 pass of `default_location` to SDL (no SDL dialog runs here): human check `FD1`.
 
 **Cost if wrong.** None to the code.
+
+## SV-AS — An alert button's action runs before `isPresented = false` (amends `SV-I` item 4; record 451)
+
+**Measured.** Probe `docs/probes/swiftui-alert-action-order.swift`, arm `A8b`: a binding whose setter logs and clears an object, and button actions that log the getter and the object. For `.alert` and `.confirmationDialog`, on the action button and the cancel button alike, SwiftUI logs `action(...): getter=true payload=p` and only then `set(false)`. `SV-I` item 4 ("`isPresented = false` first, then its action") cited `A8`, which printed the log and `isPresented` after the click and never measured the order; it was wrong.
+
+**Ruling.** `Window.handleAlertResult` runs the pressed button's action, then writes `isPresented = false`, both under the declaring element's dispatch. It is the one place every answer passes through (the native `.alertResult`, `chooseAlertButton` from the drawn panel's pointer, Return, Escape, Space and its accessibility press), so one swap covers all. Unchanged: a synthesized button, or a dismissal (`nil`), runs no action and still writes `false`; `isPresented` set false while shown dismisses with no action. A file dialog's completion order (`isPresented = false; complete(outcome)`) is **not** changed: the panels are out of process and cannot be completed headlessly, so its order is unmeasured (`SV-AO` items stand).
+
+**Why it mattered (Alloy).** `.alert("Quit Alloy?", isPresented: Binding(get: { quitPrompt != nil }, set: { if !$0 { answerQuitPrompt(false) } }))` with `Button("Quit") { answerQuitPrompt(true) }`, and the untitled-save prompt with `Button("Save\u{2026}") { untitledPrompt?.answer(.save) }`: with the write first, the setter answered "cancel" and cleared the prompt, and the button's action then found nothing (`guard quitPrompt != nil`, `untitledPrompt?` nil) and did nothing. In SwiftUI the action runs with the prompt present and the setter's later `answerQuitPrompt(false)` hits the guard and is a no-op.
+
+**Cost if wrong.** None to a frame: the answer path only.

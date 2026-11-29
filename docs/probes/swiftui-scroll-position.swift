@@ -45,7 +45,30 @@
 // 8. ScrollView([.horizontal, .vertical]) is not probed: MetalUI's ScrollAxis is a closed enum and two-axis
 //    scrolling is carried (SP-K).
 //
-// WHOLE STDOUT (lines starting with // are this comment; run time about 40 seconds):
+// 9. SC ARMS, RECORDED 2026-11-29 by the record 452 session (`SP-P`), macOS 27.2, Apple Swift 6.4.2, a titled
+//    window made key and a `.regular` activation policy (the P and X arms above ran as an accessory app with a
+//    borderless window and saw nothing: THAT was the instrument, not SwiftUI). Sources that DID update the binding:
+//    `NSScrollView.pageDown`/`pageUp` (a keyboard scroll) and the legacy scroller's knob dragged with posted mouse events
+//    (`NSApp.postEvent` of the drag and the release, then `sendEvent` of the press, whose tracking loop consumes
+//    them). Sources that did NOT: `ScrollViewProxy.scrollTo` (SC4: the offset moves, the binding keeps its old value), a
+//    clip view moved by `scroll(to:)`, and a wheel event posted to the app (not delivered at all, SC5).
+// 10. THE RULE (SC2, SC3, SC1). The reported target is the one whose ANCHOR POINT (`start + f * length`, f = the anchor's
+//    y: 0 for no anchor and `.top`, .5, 1) is nearest the viewport's anchor point (`offset + f * viewport`). With
+//    targets of 60 140 20 100 100 110 500 500 and no anchor the id changes at 30 130 210 270 370 475 780 (SC2:
+//    33 -> 1, 139 -> 2, 212 -> 3, 277 -> 4, 375 -> 5, 481 -> 6, 783 -> 7), which are the midpoints of the targets, not their
+//    ends; `.center` and `.bottom` change at the midpoints of the anchor points (SC2). So a half-scrolled row leads
+//    once it is half gone, which the old MetalUI rule (the first target whose end is past the leading edge) did not do.
+// 11. THE BOTTOM EDGE (SC1). At the end of the content (offset 329 of 530 in 200) with the short last target of 30:
+//    no anchor and `.top` read 3, `.center` 4, `.bottom` 5, eager and lazy alike. A last target that cannot reach the
+//    leading edge is therefore NOT the position of a leading anchor in SwiftUI either (MetalUI read the same at the
+//    end; only its mid-list transitions differed).
+// 12. WRITES (SC4). A binding written to 5 (the short last target) scrolls to the end (329) and the id STAYS 5, though
+//    the rule would read 3; the next keyboard scroll (pageUp, offset 138) reads 1 by the rule. A written 4 or 3 stay as
+//    written. `ScrollViewProxy.scrollTo(5)` did not change the binding at all (nil stays nil): whether a real user
+//    session differs is not measured, so MetalUI keeps reporting where a `scrollTo` lands (`SP-C`) and records the
+//    difference as carried (`SP-P`).
+//
+// WHOLE STDOUT (lines starting with // are this comment; run time about 40 seconds before the SC arms, about 8 minutes with them):
 //
 //   === V: LazyVStack in a 200x200 ScrollView; 3 sections of header 30 + 10 rows of 20 + footer 30 = 260 each (780)
 //       per offset: (leading edge of every attached marker, a/b when two instances; gone = none)
@@ -117,6 +140,36 @@
 //   === B: @Bindable
 //   B1 Bindable(m).name type Binding<String> wrote through: b
 //   B2 count after += 1: 2
+//   === SC1: five targets of 100 and a last of 30 in 200 (content 530, travel 329), the id at the end of the content
+//   SC1 eager anchor nil: pageDown to the end (offset:id) 329:3; pageUp to the top 0:0
+//   SC1 eager anchor .top: pageDown to the end (offset:id) 329:3; pageUp to the top 0:0
+//   SC1 eager anchor .center: pageDown to the end (offset:id) 329:4; pageUp to the top 0:1
+//   SC1 eager anchor .bottom: pageDown to the end (offset:id) 329:5; pageUp to the top 0:1
+//   SC1 lazy  anchor nil: pageDown to the end (offset:id) 329:3; pageUp to the top 0:0
+//   SC1 lazy  anchor .top: pageDown to the end (offset:id) 329:3; pageUp to the top 0:0
+//   SC1 lazy  anchor .center: pageDown to the end (offset:id) 329:4; pageUp to the top 0:1
+//   SC1 lazy  anchor .bottom: pageDown to the end (offset:id) 329:5; pageUp to the top 0:1
+//   === SC4: scrollTo, a binding write and the clip view, each from the top, then the id (offset:id), anchor nil, eager
+//   SC4 initial: 0:nil
+//   SC4 proxy.scrollTo(5) from the top: 329:nil
+//   SC4 proxy.scrollTo(5, anchor: .top): 329:nil
+//   SC4 clip view scrolled to 150 (AppKit, no scroll event): 150:nil
+//   SC4 pageUp: 0:0
+//   SC4 binding = 5 (last target, cannot reach the top): 329:5
+//   SC4 pageUp from there: 138:1
+//   SC4 binding = 4: 299:4
+//   SC4 binding = 3: 299:3
+//   === SC5: the sources, eager, anchor nil, five of 100 and a last of 30: id after each (offset:id)
+//   SC5 pageDown (keyboard Page Down): 191:2
+//   SC5 pageDown again: 329:3
+//   SC5 pageUp: 138:1
+//   SC5 wheel event posted (-150): not delivered headless, offset unchanged: 138:1
+//   SC5 scroller knob dragged by 60 points: 170:2
+//   SC5 scroller knob dragged by 30 more: 255:3
+//   === SC2/SC3: targets of 60 140 20 100 100 110 500 500, the scroller knob dragged 1 point at a time from the top: where the id changes (offset:id)
+//   SC2 anchor nil: 0:nil 8:0 33:1 139:2 212:3 277:4 375:5 481:6 783:7
+//   SC2 anchor .center: 0:nil 8:1 73:2 147:3 220:4 326:5 530:6 938:7
+//   SC2 anchor .bottom: 0:nil 8:1 16:2 73:3 171:4 277:5 587:6
 //   DONE
 //
 import SwiftUI
@@ -220,6 +273,127 @@ func ftrColor(_ s: Int) -> SwiftUI.Color { [SwiftUI.Color(red: 0, green: 0, blue
     }.joined(separator: "/")
 }
 func pruneMarkers() { for k in markers.keys { markers[k] = markers[k]!.filter { $0.window != nil } } }
+
+// MARK: SC arms (record 452, `SP-P`): what id SwiftUI reports, and after which scroll sources
+
+@MainActor final class PosModel: ObservableObject { @Published var id: Int? = nil }
+nonisolated(unsafe) var scHeights: [Int] = [100, 100, 100, 100, 100, 30]
+struct ScRow: View {
+    let i: Int
+    var body: some View { SwiftUI.Color(red: 0.5, green: Double(i) / 10, blue: 0.5).frame(height: CGFloat(scHeights[i])).id(i) }
+}
+struct ScView: View {
+    @ObservedObject var m: PosModel
+    let anchor: UnitPoint?
+    let lazy: Bool
+    var body: some View {
+        ScrollViewReader { proxy in
+            VStack(spacing: 0) {
+                SwiftUI.Color.clear.frame(height: 1).onReceive(NotificationCenter.default.publisher(for: .init("sc-go"))) { n in
+                    if let t = n.object as? Int { proxy.scrollTo(t) } else if let t = n.object as? String, t == "last-top" { proxy.scrollTo(scHeights.count - 1, anchor: .top) }
+                }
+                let sv = ScrollView {
+                    if lazy { LazyVStack(spacing: 0) { ForEach(0..<scHeights.count, id: \.self) { ScRow(i: $0) } }.scrollTargetLayout() }
+                    else { VStack(spacing: 0) { ForEach(0..<scHeights.count, id: \.self) { ScRow(i: $0) } }.scrollTargetLayout() }
+                }
+                if let anchor { sv.scrollPosition(id: $m.id, anchor: anchor) } else { sv.scrollPosition(id: $m.id) }
+            }
+        }
+    }
+}
+@MainActor func scHost(_ m: PosModel, anchor: UnitPoint?, lazy: Bool) -> (NSWindow, NSHostingView<ScView>, NSScrollView?) {
+    let h = NSHostingView(rootView: ScView(m: m, anchor: anchor, lazy: lazy))
+    let win = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 200, height: 202), styleMask: [.titled], backing: .buffered, defer: false)
+    win.contentView = h; win.makeKeyAndOrderFront(nil); spin(0.6)
+    return (win, h, scrollViews(in: h).first)
+}
+/// Drags the legacy scroller's knob by `d` points with posted mouse events (the knob's tracking loop runs inside `sendEvent`).
+@MainActor func thumbDrag(_ s: NSScrollView, _ win: NSWindow, by d: CGFloat) {
+    guard let sc = s.verticalScroller else { return }
+    func mouse(_ type: NSEvent.EventType, _ p: NSPoint) -> NSEvent {
+        NSEvent.mouseEvent(with: type, location: sc.convert(p, to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+    }
+    let k = sc.rect(for: .knob), c = NSPoint(x: k.midX, y: k.midY), sign: CGFloat = sc.isFlipped ? 1 : -1
+    NSApp.postEvent(mouse(.leftMouseDragged, NSPoint(x: c.x, y: c.y + sign * d)), atStart: false)
+    NSApp.postEvent(mouse(.leftMouseUp, NSPoint(x: c.x, y: c.y + sign * d)), atStart: false)
+    win.sendEvent(mouse(.leftMouseDown, c))
+    spin(0.35)
+}
+@MainActor func scrollPositionProbes() {
+    NSApp.setActivationPolicy(.regular)
+    NSApp.activate(ignoringOtherApps: true)
+    func go(_ o: Any) { NotificationCenter.default.post(name: .init("sc-go"), object: o) }
+    let anchors: [(String, UnitPoint?)] = [("nil", nil), (".top", .top), (".center", .center), (".bottom", .bottom)]
+    print("=== SC1: five targets of 100 and a last of 30 in 200 (content 530, travel 329), the id at the end of the content")
+    scHeights = [100, 100, 100, 100, 100, 30]
+    for lazy in [false, true] {
+        for (name, anchor) in anchors {
+            let m = PosModel()
+            let (w, h, sv) = scHost(m, anchor: anchor, lazy: lazy)
+            guard let s = sv else { print("no scroll view"); continue }
+            for _ in 0..<6 { s.pageDown(nil); spin(0.1) }; spin(0.5)
+            let end = "\(Int(s.contentView.bounds.origin.y)):\(m.id.map { String($0) } ?? "nil")"
+            for _ in 0..<6 { s.pageUp(nil); spin(0.1) }; spin(0.5)
+            let top = "\(Int(s.contentView.bounds.origin.y)):\(m.id.map { String($0) } ?? "nil")"
+            print("SC1 \(lazy ? "lazy " : "eager") anchor \(name): pageDown to the end (offset:id) \(end); pageUp to the top \(top)")
+            _ = h; w.orderOut(nil); w.contentView = nil; spin(0.05)
+        }
+    }
+    print("=== SC4: scrollTo, a binding write and the clip view, each from the top, then the id (offset:id), anchor nil, eager")
+    do {
+        let m = PosModel()
+        let (w, _, sv) = scHost(m, anchor: nil, lazy: false)
+        if let s = sv {
+            func rep(_ what: String) { spin(1.0); print("SC4 \(what): \(Int(s.contentView.bounds.origin.y)):\(m.id.map { String($0) } ?? "nil")") }
+            rep("initial")
+            go(5); rep("proxy.scrollTo(5) from the top")
+            go("last-top"); rep("proxy.scrollTo(5, anchor: .top)")
+            s.contentView.scroll(to: NSPoint(x: 0, y: 150)); s.reflectScrolledClipView(s.contentView); rep("clip view scrolled to 150 (AppKit, no scroll event)")
+            s.pageUp(nil); rep("pageUp")
+            m.id = 5; rep("binding = 5 (last target, cannot reach the top)")
+            s.pageUp(nil); rep("pageUp from there")
+            m.id = 4; rep("binding = 4")
+            m.id = 3; rep("binding = 3")
+        }
+        w.orderOut(nil); w.contentView = nil; spin(0.05)
+    }
+    print("=== SC5: the sources, eager, anchor nil, five of 100 and a last of 30: id after each (offset:id)")
+    do {
+        let m = PosModel()
+        let (w, _, sv) = scHost(m, anchor: nil, lazy: false)
+        if let s = sv {
+            func rep(_ what: String) { spin(0.6); print("SC5 \(what): \(Int(s.contentView.bounds.origin.y)):\(m.id.map { String($0) } ?? "nil")") }
+            s.pageDown(nil); rep("pageDown (keyboard Page Down)")
+            s.pageDown(nil); rep("pageDown again")
+            s.pageUp(nil); rep("pageUp")
+            if let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -150, wheel2: 0, wheel3: 0), let ev = NSEvent(cgEvent: cg) { NSApp.postEvent(ev, atStart: true) }
+            rep("wheel event posted (-150): not delivered headless, offset unchanged")
+            s.scrollerStyle = .legacy; s.hasVerticalScroller = true; s.tile(); spin(0.4)
+            s.contentView.scroll(to: .zero); s.reflectScrolledClipView(s.contentView); spin(0.3)
+            thumbDrag(s, w, by: 60); rep("scroller knob dragged by 60 points")
+            thumbDrag(s, w, by: 30); rep("scroller knob dragged by 30 more")
+        }
+        w.orderOut(nil); w.contentView = nil; spin(0.05)
+    }
+    print("=== SC2/SC3: targets of 60 140 20 100 100 110 500 500, the scroller knob dragged 1 point at a time from the top: where the id changes (offset:id)")
+    scHeights = [60, 140, 20, 100, 100, 110, 500, 500]
+    for (name, anchor) in [("nil", nil), (".center", UnitPoint.center), (".bottom", UnitPoint.bottom)] as [(String, UnitPoint?)] {
+        let m = PosModel()
+        let (w, _, sv) = scHost(m, anchor: anchor, lazy: false)
+        guard let s = sv else { continue }
+        s.scrollerStyle = .legacy; s.hasVerticalScroller = true; s.tile(); spin(0.4)
+        var table: [String] = []
+        for d in stride(from: 0, through: 125, by: 1) {
+            s.contentView.scroll(to: .zero); s.reflectScrolledClipView(s.contentView); spin(0.3)
+            thumbDrag(s, w, by: CGFloat(d))
+            let e = "\(Int(s.contentView.bounds.origin.y.rounded())):\(m.id.map { String($0) } ?? "nil")"
+            if table.last.map({ $0.split(separator: ":")[1] != e.split(separator: ":")[1] }) ?? true { table.append(e) }
+        }
+        print("SC2 anchor \(name): " + table.joined(separator: " "))
+        w.orderOut(nil); w.contentView = nil; spin(0.05)
+    }
+    scHeights = [100, 100, 100, 100, 100, 30]
+}
 
 @MainActor func probes() {
     func vstack(_ pinned: PinnedScrollableViews) -> some View {
@@ -412,6 +586,7 @@ func pruneMarkers() { for k in markers.keys { markers[k] = markers[k]!.filter { 
         print("B2 count after += 1: \(m.count)")
         _ = Edit(model: m)
     }
+    scrollPositionProbes()
     fflush(stdout)
 }
 

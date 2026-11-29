@@ -455,6 +455,11 @@ public struct EnvironmentValues {
     /// snapshot) and the retained fingerprint carries it.
     var textSelectionEnabled = false
 
+    /// The narrowest a path's stroke draws on screen, in points (ruling `PZ-E`): written by
+    /// ``ElementGroup/minimumScreenLineWidth(_:)``; 0, the default, is no floor. MetalUI's own (SwiftUI has no way for a
+    /// shape to know its effective scale); carried by the retained fingerprint.
+    public var minimumScreenLineWidth: Pixels = Pixels(0)
+
     /// The `@Observable` objects `.environment(_ object:)` provided, keyed by the
     /// **static** type each was written as (port gaps, medium, ruling `MD-H`
     /// item 2; probe `swiftui-environment-object.swift` `K1`–`K2b`). Internal:
@@ -565,6 +570,7 @@ struct EnvironmentFingerprint: Equatable {
     var fieldStyle: TextFieldStyle
     var editorStyle: TextEditorStyle
     var textSelectionEnabled: Bool
+    var minimumScreenLineWidth: Pixels
     var theme: Theme
     /// Whether a text system is stamped: the box is new each frame and the system behind it is
     /// the window's, constant for its life.
@@ -644,6 +650,7 @@ extension EnvironmentFingerprint {
         if fieldStyle != other.fieldStyle { out.append("fieldStyle") }
         if editorStyle != other.editorStyle { out.append("editorStyle") }
         if textSelectionEnabled != other.textSelectionEnabled { out.append("textSelectionEnabled") }
+        if minimumScreenLineWidth != other.minimumScreenLineWidth { out.append("minimumScreenLineWidth") }
         if theme != other.theme { out.append("theme") }
         if hasTextSystem != other.hasTextSystem { out.append("hasTextSystem") }
         if objects != other.objects { out.append("objects") }
@@ -674,7 +681,7 @@ extension EnvironmentValues {
             fontWeight: fontWeight, italic: italic, isBold: isBold, textRich: textRich,
             textLineLimit: textLineLimit, contentMargins: contentMargins,
             fieldStyle: fieldStyles.field, editorStyle: fieldStyles.editor,
-            textSelectionEnabled: textSelectionEnabled, theme: theme,
+            textSelectionEnabled: textSelectionEnabled, minimumScreenLineWidth: minimumScreenLineWidth, theme: theme,
             hasTextSystem: textSystemBox != nil,
             objects: objects.mapValues { ObjectIdentifier($0) },
             custom: custom.mapValues(\.reading))

@@ -7,9 +7,11 @@ import MetalUILayout
 // **Reading.** Content marked by `scrollTargetLayout()` inside a scroller that carries a position binding notes
 // its targets during layout (a `ForEach` element, a lazy stack's `ForEach` unit); each target reports its extent
 // along the scroller's axis from PREPAINT (`Frame.noteScrollTarget`), and the scroller stores the list in the
-// window's `ScrollPositionRegistry`. The binding is written from a wheel event (`Window.scroll` ->
-// `didScroll`), and, for a scroll no wheel made (a `scrollTo`), once after the frame that resolved it. It is
-// never written from layout, prepaint or paint.
+// window's `ScrollPositionRegistry`. The binding follows the offset the scroller COMMITTED (`SP-P`): prepaint
+// hands the registry the offset it presented, and a scroller whose presented offset differs from the one before
+// is reported once after that frame (`Frame.applyScrollResolutions`), whoever moved it - the wheel and its
+// momentum, a `scrollTo`, an animated glide, a content anchor, a clamp, a keyboard or drag handler that writes the
+// scroller's state. No input path calls the registry. It is never written from layout, prepaint or paint.
 //
 // **Writing.** A binding value the registry did not put there is an external write: the scroller's layout
 // injects a `scrollTo` for it into the CURRENT frame (`Frame.injectScrollRequest`), so it resolves like any
@@ -56,6 +58,9 @@ final class ScrollPositionRegistry {
         var needsReport = false
         /// An animated `scrollTo` is still running: it reports where it lands, not on the way.
         var gliding = false
+        /// The scroller is moving, or about to settle, because the app wrote its binding (`SP-P`): SwiftUI keeps the id
+        /// the app wrote (probe `SC4`), so nothing is reported until it has landed.
+        var landing = false
     }
 
     private(set) var entries: [GlobalElementID: Entry] = [:]
@@ -71,23 +76,34 @@ final class ScrollPositionRegistry {
 
     func setKnown(_ value: AnyHashable?, for scroller: GlobalElementID) { known[scroller] = .some(value) }
 
+    /// Prepaint's commit (`SP-P`): the offset `scroller` presented this frame. One that differs from the last
+    /// frame's flags the scroller for the report after the frame, whichever path moved it; a frame that did not
+    /// move it changes nothing and costs no write.
     func update(_ scroller: GlobalElementID, _ entry: Entry) {
         var entry = entry
-        if let existing = entries[scroller], existing.needsReport { entry.needsReport = true }
+        if let existing = entries[scroller] {
+            if existing.needsReport { entry.needsReport = true }
+            entry.landing = existing.landing
+            if abs(existing.offset - entry.offset) > 0.01, !existing.landing { entry.needsReport = true }
+        }
+        if !entry.gliding { entry.landing = false }
         entries[scroller] = entry
         touched.insert(scroller)
     }
 
-    /// The target a scroller at `offset` reports: with no anchor (or the leading one) the first target whose
-    /// extent reaches the viewport's leading edge; with the trailing anchor the last target that starts before
-    /// the viewport's end; otherwise the target holding the anchor's point. `nil` when `offset` is outside what
-    /// the targets cover (a lazy container's unrealised range) or there are none.
+    /// The target a scroller at `offset` reports (`SP-P`, probe `SC2`, `SC3`): the one whose anchor point -
+    /// `start + fraction * length`, `fraction` being the anchor's - is nearest the viewport's anchor point (the
+    /// first on a tie, an outer target before an inner one). That is the target that would need the least scroll
+    /// to sit at the anchor, which is what SwiftUI reports: a row leads from the middle of its extent, not from
+    /// the first point of it that is on screen, and at the end of the content a last target too short to reach the
+    /// leading edge is not the position of a leading anchor (but is of a trailing one). `nil` when the anchor
+    /// point is outside what the targets cover (a lazy container's unrealised range) or there are none.
     static func target(in targets: [ScrollTargetNote], offset: Double, viewport: Double, content: Double,
                        anchor: UnitPoint?, axis: ScrollAxis, fresh: Bool = false,
                        inset: (start: Double, end: Double) = (0, 0)) -> AnyHashable? {
         guard let first = targets.min(by: { $0.start < $1.start }),
               let last = targets.max(by: { $0.end < $1.end }) else { return nil }
-        let fraction = (axis == .vertical ? anchor?.y : anchor?.x) ?? 0
+        let fraction = min(max((axis == .vertical ? anchor?.y : anchor?.x) ?? 0, 0), 1)
         let reference = offset + inset.start + fraction * (viewport - inset.start - inset.end)   // `CMG-D`
         // The ends of the content are always covered (a header above the first target, a footer below the last).
         // `fresh`: the targets are those the frame built around this very offset (a lazy window starts above the
@@ -96,34 +112,27 @@ final class ScrollPositionRegistry {
         let high = offset >= content - viewport - 0.5 ? Double.infinity : last.end + 0.5
         guard reference >= low, reference <= high else { return nil }
         let ordered = targets.sorted { ($0.start, $1.end) < ($1.start, $0.end) }   // earlier first, outer before inner
-        if fraction <= 0 { return ordered.first { $0.end > reference }?.key }
-        if fraction >= 1 { return ordered.last { $0.start < reference }?.key }
-        return (ordered.first { $0.start <= reference && reference < $0.end } ?? ordered.first { $0.end > reference })?.key
-    }
-
-    /// A wheel moved `scroller` to `offset` (`Window.scroll`): writes the binding if the target there is known
-    /// and differs, else flags the entry for the end of the frame that realises it.
-    func didScroll(_ scroller: GlobalElementID, offset: Double) {
-        guard var entry = entries[scroller] else { return }
-        let clamped = min(max(0, offset), max(0, entry.content - entry.viewport))
-        entry.offset = clamped
-        if let id = Self.target(in: entry.targets, offset: clamped, viewport: entry.viewport,
-                                content: entry.content, anchor: entry.anchor, axis: entry.axis, inset: entry.inset) {
-            entry.needsReport = false
-            entries[scroller] = entry
-            report(id, for: scroller, entry)
-        } else {
-            entry.needsReport = true
-            entries[scroller] = entry
+        var best: ScrollTargetNote?
+        var bestDistance = Double.infinity
+        for note in ordered {
+            let distance = abs(note.start + fraction * (note.end - note.start) - reference)
+            if distance < bestDistance { best = note; bestDistance = distance }
         }
+        return best?.key
     }
 
-    /// After a frame (`Frame.applyScrollResolutions`): reports the scrollers a wheel left unreported and the ones a
-    /// `scrollTo` moved last frame, now that a frame has been built around their offsets, and flags the ones
-    /// this frame's `scrollTo` moved for the next. Scrollers this frame did not prepaint are kept (`SP-C`).
-    func finishFrame(moved: [GlobalElementID: Double]) {
-        for scroller in Array(entries.keys) where touched.contains(scroller) {
-            guard var entry = entries[scroller], entry.needsReport, !entry.gliding else { continue }
+    /// After a frame (`Frame.applyScrollResolutions`): reports the scrollers whose committed offset moved (`SP-P`),
+    /// now that a frame has been built around their offsets, and flags the ones this frame's `scrollTo` moved for the
+    /// next. A scroll the app's own binding write caused is not reported back (`SP-P`). Scrollers this frame did
+    /// not prepaint are kept (`SP-C`).
+    func finishFrame(moved: [GlobalElementID: Double], written: [GlobalElementID: AnyHashable?]) {
+        for scroller in Array(entries.keys) {
+            guard var entry = entries[scroller] else { continue }
+            guard touched.contains(scroller) else {   // replayed, so not moving: nothing is landing
+                if entry.landing { entry.landing = false; entries[scroller] = entry }
+                continue
+            }
+            guard entry.needsReport, !entry.gliding else { continue }
             if let id = Self.target(in: entry.targets, offset: entry.offset, viewport: entry.viewport,
                                     content: entry.content, anchor: entry.anchor, axis: entry.axis, fresh: true,
                                     inset: entry.inset) {
@@ -135,7 +144,7 @@ final class ScrollPositionRegistry {
         for (scroller, offset) in moved {
             guard var entry = entries[scroller] else { continue }
             entry.offset = min(max(0, offset), max(0, entry.content - entry.viewport))
-            entry.needsReport = true
+            if let value = written[scroller], value != nil { entry.landing = true } else { entry.needsReport = true }
             entries[scroller] = entry
         }
         // A scroller replayed by a retained subtree is not prepainted, so an untouched one is not proof it is
@@ -229,14 +238,18 @@ extension ElementGroup {
 
 extension ScrollView {
     /// SwiftUI's `scrollPosition(id:anchor:)`: binds the identity of the scroll target at the viewport's
-    /// leading edge (`SP-A`).
+    /// leading edge (`SP-A`, `SP-P`).
     ///
-    /// - Reading: while the user scrolls, `id` becomes the topmost visible target (the first one whose extent
-    ///   reaches the leading edge; with `anchor`, the one holding that point of the viewport). It is written
-    ///   from the wheel event itself, never from layout, prepaint or paint.
+    /// - Reading: `id` follows the scroller whatever moves it - the wheel and its momentum, a `scrollTo`, an
+    ///   animated glide, a clamp - and becomes the target whose anchor point (its leading edge; with `anchor`, that
+    ///   fraction of its extent) is nearest the viewport's anchor point, as SwiftUI's does. It is written once
+    ///   after the frame that moved the scroller, only when the id changes, never from layout, prepaint or paint.
+    ///   A target too short to reach the leading edge at the end of the content is not the position of a leading
+    ///   anchor (it is of `.bottom`).
     /// - Writing: setting `id` scrolls to that target, its leading edge (or `anchor`'s point) at the viewport's,
     ///   the way `ScrollViewProxy.scrollTo` does, including under `withAnimation`. An initial non-nil value
-    ///   scrolls on the first frame.
+    ///   scrolls on the first frame. The scroll an app's own write causes is not reported back: `id` stays the
+    ///   value written, even when the content's end keeps that target from the edge.
     /// - Targets are the `ForEach` elements under ``ElementGroup/scrollTargetLayout(isEnabled:)``; a `List`
     ///   row is not a target (`SP-E`).
     public func scrollPosition<ID: Hashable>(id: Binding<ID?>, anchor: UnitPoint? = nil) -> Self {

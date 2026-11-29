@@ -32,6 +32,14 @@ struct RasterAnchor {
         /// A local mask (a clip pushed inside a rotation or non-uniform
         /// scale): 2155f1e's absolute key and raster, `R` and `S` zero (§9 D3).
         case localMask = 3
+        /// A path on the zoom ladder (`PZ-B`), its clip not cutting it: keyed by the rung map and the rung, never by a
+        /// fraction, so a pan and a zoom within the rung hit.
+        case ladderUncut = 4
+        /// A path on the zoom ladder whose clip cuts it: the rung-space clip is keyed.
+        case ladderCut = 5
+
+        /// Whether the raster is made on the zoom ladder.
+        var isLadder: Bool { self == .ladderUncut || self == .ladderCut }
     }
 
     let mode: Mode
@@ -59,6 +67,13 @@ struct RasterAnchor {
         self.init(mode: RasterAnchor.contains(placement.clip, extent) ? .uncut : .cut, rx: rx, ry: ry,
                   sx: Int(fx), sy: Int(fy),
                   map: Affine2D(a: full.a, b: full.b, c: full.c, d: full.d, tx: d.x - fx, ty: d.y - fy))
+    }
+
+    /// The anchor of a path on the zoom ladder (`PZ-B`): the geometry translated by `R`, rasterized under the rung map
+    /// `map` (a pure scale, zero fraction) and placed at the rung space's origin (`S` zero). `cut` says whether the rung-space
+    /// clip cuts the raster.
+    init(ladder map: Affine2D, rx: Double, ry: Double, cut: Bool) {
+        self.init(mode: cut ? .ladderCut : .ladderUncut, rx: rx, ry: ry, sx: 0, sy: 0, map: map)
     }
 
     /// The largest extent, in device pixels, a path is rasterized over instead
@@ -103,12 +118,12 @@ struct RasterAnchor {
     /// nothing), exceeds ``overscanLimit`` or leaves `target` by more than
     /// half its size on any side.
     func overscanned(extent: RasterRect, clip: RasterRect, target: RasterRect) -> RasterAnchor? {
-        guard mode == .cut, !extent.isEmpty, !extent.isDisjoint(with: clip),
+        guard mode == .cut || mode == .ladderCut, !extent.isEmpty, !extent.isDisjoint(with: clip),
               extent.width <= RasterAnchor.overscanLimit / max(extent.height, 1),
               extent.x >= target.x - target.width / 2, extent.maxX <= target.maxX + target.width / 2,
               extent.y >= target.y - target.height / 2, extent.maxY <= target.maxY + target.height / 2
         else { return nil }
-        return RasterAnchor(mode: .uncut, rx: rx, ry: ry, sx: sx, sy: sy, map: map)
+        return RasterAnchor(mode: mode == .ladderCut ? .ladderUncut : .uncut, rx: rx, ry: ry, sx: sx, sy: sy, map: map)
     }
 
     /// 2155f1e's absolute raster (`.localMask`).
@@ -145,8 +160,8 @@ struct RasterAnchor {
         key.add(mode.rawValue)
         key.add(map)
         switch mode {
-        case .uncut: break
-        case .cut: key.add(clip)
+        case .uncut, .ladderUncut: break
+        case .cut, .ladderCut: key.add(clip)
         case .localMask: placement.keyed(&key)
         }
     }
