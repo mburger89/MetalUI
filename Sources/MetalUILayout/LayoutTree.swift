@@ -1252,12 +1252,26 @@ public final class LayoutTree { // swiftlint:disable:this type_body_length - str
             let childProposal = ProposedSize(width: framedProposal(proposal.width, fixed: width, ideal: idealWidth, min: minWidth, max: maxWidth),
                                              height: framedProposal(proposal.height, fixed: height, ideal: idealHeight, min: minHeight, max: maxHeight))
             let child = children(id)[0]
-            let measurement = measureNative(child, proposal: childProposal, run: run)
+            var placedProposal = childProposal
+            var measurement = measureNative(child, proposal: childProposal, run: run)
+            // `SA-V`: an axis that was measured at no proposal, under a maximum, whose child answered more than the frame was
+            // placed in (the maximum clamped it) is re-measured at the placed extent and the child placed at that answer,
+            // so the content is capped, not centred at its own size. Nothing else re-measures: a child that fits, a minimum
+            // alone and a fixed size keep the one measure.
+            let overflowsWidth = proposal.width == nil && width == nil && maxWidth != nil
+                && measurement.size.width > bounds.width
+            let overflowsHeight = proposal.height == nil && height == nil && maxHeight != nil
+                && measurement.size.height > bounds.height
+            if overflowsWidth || overflowsHeight {
+                if overflowsWidth { placedProposal.width = bounds.width }
+                if overflowsHeight { placedProposal.height = bounds.height }
+                measurement = measureNative(child, proposal: placedProposal, run: run)
+            }
             place(child,
                   LayoutRect(x: bounds.x + (bounds.width - measurement.size.width) * alignment.horizontalFactor,
                              y: bounds.y + (bounds.height - measurement.size.height) * alignment.verticalFactor,
                              width: measurement.size.width, height: measurement.size.height),
-                  childProposal)
+                  placedProposal)
         case .padding(let insets):
             // `SA-N` item 4 (ruling `LR-AU`; stage-2 probe revision 4, group N):
             // SwiftUI places a padded child at the padding's origin plus the

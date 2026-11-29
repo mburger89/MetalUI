@@ -171,6 +171,11 @@ final class RetainLog {
     /// from a nested replay, which may then skip the scopes (`SB-AB`).
     var needsLeaves: Bool { recorders.contains { $0.taint == nil } }
 
+    /// Marks every open recorder as having culled something by the clip in force (`FS-AB`): its record is not re-masked for a changed entry clip.
+    func noteClipRead() {
+        for recorder in recorders { recorder.readClipForVisibility = true }
+    }
+
     /// Marks every open recorder (or, with `scopeIndex`, every one whose own scopes include that index)
     /// as unable to leave a record, naming the first reason.
     ///
@@ -417,6 +422,8 @@ final class SubtreeRecorder {
     var entryHeight = 0
     /// Whether any leaf of this occurrence passed a paint scope opened inside it (`FS-D`).
     var passedInnerScope = false
+    /// Whether the paint culled something by the clip in force (`FS-AB`): a spinner not visibly painted, a surface off the clip.
+    var readClipForVisibility = false
     /// Whether an occurrence nested in this one returned from paint without emitting (`RK-AF`): the record would hold a hole.
     var redoHole = false
     /// A scope this recorder saw through could not be counted (`FS-Z`): its record is made as master made it, the true stream as the scene, `innerScopes` set.
@@ -611,10 +618,15 @@ extension AmbientKey {
     /// The outer render-effect scopes of this ambient against `old`'s, with every differing effect scope replaced by `old`'s (`EL-C`:
     /// the one place that knows which parts of a scope an affine re-entry reproduces, read by `ReplayKey.effectRelation(from:)` and
     /// by the combined relation). `nil` when a scope that is not an effect differs or the counts differ (unrelated).
-    func effectScopeDiff(against old: AmbientKey) -> (normalized: AmbientKey, moved: Bool, refusal: String?)? {
+    ///
+    /// `allowingClip` (`FS-AB`): the outer mask's bounds and radii (words 11 through 18 of a scope that has one) may differ, the flag (10) and the depth
+    /// (19) not; `clipChanged` says one did. The compare loops over the words and builds no array.
+    func effectScopeDiff(against old: AmbientKey, allowingClip: Bool = false)
+        -> (normalized: AmbientKey, moved: Bool, refusal: String?, clipChanged: Bool)? {
         guard scopes.count == old.scopes.count else { return nil }
         var refusal: String?
         var moved = false
+        var clipChanged = false
         var normalized = self
         for index in scopes.indices where scopes[index] != old.scopes[index] {
             let new = scopes[index], was = old.scopes[index]
@@ -630,9 +642,19 @@ extension AmbientKey {
             // Indices 0...3: kind, alpha, entry clip depth, flattens; 4...9 the six affine numbers; 10... the outer clip.
             if new[3] != was[3] { refusal = refusal ?? "effectFlatteningChanged"; continue }
             if new[1] != was[1] || new[2] != was[2] { refusal = refusal ?? "effectScopeChanged"; continue }
-            if Array(new[10...]) != Array(was[10...]) { refusal = refusal ?? "effectClipChanged"; continue }
+            var word = 10
+            var same = true
+            while word < new.count {
+                if new[word] != was[word] {
+                    // Words 11...18 are the bounds and radii of an outer mask the flag at 10 says is there; the flag, the depth and
+                    // whatever follows (a shadow, a blur) must be equal (`FS-AB`).
+                    if allowingClip, new[10] == 1, was[10] == 1, word >= 11 && word <= 18 { clipChanged = true } else { same = false; break }
+                }
+                word += 1
+            }
+            if !same { refusal = refusal ?? "effectClipChanged"; clipChanged = false; continue }
         }
-        return (normalized, moved, refusal)
+        return (normalized, moved, refusal, clipChanged)
     }
 
     /// Whether the scopes differ from `old`'s only in the translation words (8, 9) of effect scopes.
@@ -655,7 +677,7 @@ extension AmbientKey {
 
     /// `ReplayKey.effectRelation(from:)` on the ambient alone (`RZ-B`).
     func effectRelation(from old: AmbientKey) -> EffectRelation {
-        guard let diff = effectScopeDiff(against: old), diff.moved, diff.normalized == old else { return .unrelated }
+        guard let diff = effectScopeDiff(against: old, allowingClip: true), diff.moved, diff.normalized == old else { return .unrelated }
         if let refusal = diff.refusal { return .refused(refusal) }
         return scopesDifferOnlyByTranslation(from: old) ? .translation : .affine
     }
@@ -753,6 +775,9 @@ final class RetainedRecord {
     var matched: [(key: GlobalElementID, range: Range<Int>)] = []
     /// Whether a leaf of the occurrence passed a paint scope opened inside it: such a record is not moved by an add (`FS-D`).
     var innerScopes = false
+    /// Whether the paint culled something by the clip it read (`FS-AB`): a larger clip would have emitted what the record never held, so a record
+    /// with this set is not re-masked for a changed entry clip (`RetainLog.noteClipRead`).
+    var readsClipForVisibility = false
     /// The clips the occurrence pushed, relative to its first top node (`FS-V`); `nil` when it pushed none.
     var innerClips: [InnerClip]?
     /// Whether a clip of the record opens a crossing mask scope at the position it stands at (`FS-Z`): its leaves are those before the mask.
@@ -1190,6 +1215,7 @@ extension Frame {
         for id in r.marks { stateTable.mark(id) }
         for id in r.lives { stateTable.touchLive(id); retainLog?.lives.append(id); prepaintLog?.lives.append(id) }
         if !r.surfaces.isEmpty { replaySurfaces(r.surfaces) }
+        if r.readsClipForVisibility { retainLog?.noteClipRead() }   // `FS-AB`: a record nested in another one carries what it read
         for (id, _) in r.versions { stateTable.noteRead(id) }
         for touch in r.touches { animationStore.replay(touch) }
         // A replay re-notes the unit ranges its paint stood for, at the sequence it started at (`XF-H` item 8); another
@@ -1429,9 +1455,23 @@ extension Frame {
             let invalidation = PaintInvalidation(inputs)
             let valid = invalidation.isValid
             var effectTranslated = false
+            // The entry clip changed with the effect's own outer mask and nothing moved (`FS-AB`): the leaves read at the entry depth are made over.
+            var moved: PaintTranslation?
             if valid, old.key != key, memos.replaysPrepaint {
                 if key.differsOnlyByEffectAffine(from: old.key) {
                     effectTranslated = true
+                } else if memos.relatesChangedClip, let reclip = key.reclippedEffects(from: old.key) {
+                    var reason: String?
+                    switch reclip {
+                    case .refused(let named): reason = named
+                    case .related:
+                        switch reclippedPaintRecord(old, to: key) {
+                        case .moved(let translation): moved = translation
+                        case .refused(let named): reason = named
+                        }
+                    }
+                    // The same rule as the arm above: the paint names what a replayed prepaint did not (`RZ-B`).
+                    if let reason, phase.replayed != nil { memos.retained.noteTranslationRefused(reason: reason) }
                 } else if phase.replayed != nil, case .refused(let reason) = key.effectRelation(from: old.key) {
                     // A prepaint that replayed has already counted its own refusals; one that ran counted what it saw. A refusal
                     // only the paint sees, after a replayed prepaint, is the paint's to name (`RZ-B`).
@@ -1440,8 +1480,7 @@ extension Frame {
             }
             // The occurrence's origin or scroll offset moved and nothing else did (`FS-D`): replay at the new position when the
             // add is exact, else refused by name and a miss.
-            var moved: PaintTranslation?
-            if valid, !effectTranslated, old.key != key, memos.replaysPrepaint, memos.translatesLayout,
+            if valid, !effectTranslated, moved == nil, old.key != key, memos.replaysPrepaint, memos.translatesLayout,
                let combined = key.shiftAndEffects(from: old.key, relatingClip: memos.relatesChangedClip) {
                 // `EL-B`: the delta is added in the occurrence's own space (the record's leaves are before every outer scope) and the
                 // live scopes then apply the effect, so a layout move with equal effects (`effect == nil`, the old arm) and one with
@@ -1642,6 +1681,7 @@ extension Frame {
             }
         }
         record.innerScopes = recorder.passedInnerScope
+        record.readsClipForVisibility = recorder.readClipForVisibility
         if !recorder.clips.isEmpty, key.rects.count >= 2, !fallback {
             // Relative to the first top node: a moved record's clips move with it and the record keeps its clips as it moves.
             var relative = recorder.clips
@@ -1707,6 +1747,7 @@ extension RetainedRecord {
         copy.marks = marks; copy.touches = touches; copy.lives = lives; copy.surfaces = surfaces
         copy.paintWork = paintWork; copy.coverageBuild = coverageBuild; copy.coveragePrepaint = coveragePrepaint; copy.prepaint = prepaint
         copy.innerScopes = innerScopes
+        copy.readsClipForVisibility = readsClipForVisibility
         copy.innerClips = clips
         copy.ranges = ranges; copy.emitted = emitted; copy.matched = matched
         return copy

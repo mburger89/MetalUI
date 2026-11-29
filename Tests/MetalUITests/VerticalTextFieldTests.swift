@@ -449,11 +449,10 @@ private func wheel(_ platform: FakePlatformWindow, over hit: Hitbox, _ dy: Float
     #expect(try fieldHit(window).bounds.size.height.value == 46, "small, 3 lines: 3 * 13 + 2 * 3.5 (SwiftUI: 50)")
 }
 
-/// **Divergence 240, finding K** (`SA-N` item 10; probe F): a flexible `.frame(minHeight: 16, maxHeight: 128)` under
-/// `.fixedSize(horizontal: false, vertical: true)` hands its child no proposal, and `LayoutTree.placeNative`'s `.frame` case places
-/// the child at its ideal, so a 20-line `TextEditor` is 320 tall here; SwiftUI clamps the child to the maximum (128, probe F) and
-/// grows it 16 -> 96 -> 128. Pinned wrong on purpose; not fixed in this PR.
-@Test @MainActor func aFlexibleFrameUnderFixedSizeDoesNotClampItsChildToTheMaximum() throws {
+/// **Finding K** (`SA-N` item 10; probe F; divergence 240, retired by `SA-V`, record 454): a flexible `.frame(minHeight: 16,
+/// maxHeight: 128)` under `.fixedSize(horizontal: false, vertical: true)` clamps its child to the maximum: a 20-line `TextEditor` is
+/// 128 tall (SwiftUI's, probe F). It was pinned at 320 until `SA-V` re-measured the overflowing child at the placed extent.
+@Test @MainActor func aFlexibleFrameUnderFixedSizeClampsItsChildToTheMaximum() throws {
     func height(_ count: Int) throws -> Float {
         let (window, _) = try open {
             Box { VStack(alignment: .leading, spacing: 0) {
@@ -464,7 +463,7 @@ private func wheel(_ platform: FakePlatformWindow, over hit: Hitbox, _ dy: Float
         return try fieldHit(window).bounds.size.height.value
     }
     #expect(try height(1) == 16, "the minimum holds")
-    #expect(try height(20) == 320, "pinned wrong on purpose: SwiftUI answers 128 (finding K)")
+    #expect(try height(20) == 128, "SwiftUI answers 128 (finding K)")
 }
 
 // MARK: - 21 the API
