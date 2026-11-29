@@ -176,11 +176,18 @@ func aRecordThatReadTheClipOrAChromeBlockerIsRefusedByNameAndEqualToAFreshFrame(
     }
 }
 
+/// The kinds that cull by the clip: a surface is a `MetalView`, which the fixture builds only on macOS (`MetalUIRender`), so off Darwin only the spinner does.
+#if os(macOS)
+private let ecCullingKinds: [DHKind] = [.spinner, .surface]
+#else
+private let ecCullingKinds: [DHKind] = [.spinner]
+#endif
+
 /// The record that culled by the clip says so: a spinner or a surface hidden by the clip marks its record, and the record around it (an `.equatable()`
 /// parent that was made again while the child replayed) carries the mark outward; a layer with nothing culled marks none.
 /// Mutations: `isVisiblyPainted` not noting the read (spinner arm), `drawSurface` not noting it (surface arm), a replayed record not handing its mark to
 /// the recorders around it (the parent is clean after its own change).
-@Test(.enabled(if: !rsVerifying, ecVerifyingNote), arguments: [DHKind.spinner, DHKind.surface]) @MainActor
+@Test(.enabled(if: !rsVerifying, ecVerifyingNote), arguments: ecCullingKinds) @MainActor
 func aThingHiddenByTheClipMarksItsRecordAndTheRecordsAroundIt(kind: DHKind) async throws {
     let pair = try dhPair(kind: kind)
     func marked() -> Int { pair.on.window.testingRetainedRecords().filter(\.readsClipForVisibility).count }
@@ -198,7 +205,7 @@ func aThingHiddenByTheClipMarksItsRecordAndTheRecordsAroundIt(kind: DHKind) asyn
 /// a record whose spinner the clip had hidden, so the revealed spinner was never drawn. The record is refused by name (`clipRead`) and the frame equals
 /// a fresh one.
 /// Mutation: the refusal in `movedPaintRecord` dropped (the revealed spinner is missing from the scene).
-@Test(.enabled(if: !rsVerifying, ecVerifyingNote), arguments: [DHKind.spinner, DHKind.surface]) @MainActor
+@Test(.enabled(if: !rsVerifying, ecVerifyingNote), arguments: ecCullingKinds) @MainActor
 func aThingRevealedByAGrowingClipIsDrawnWithNoEffectToo(kind: DHKind) async throws {
     let pair = try dhPair(kind: kind, effect: false, bare: true)
     await dhPress(pair, to: 1)
