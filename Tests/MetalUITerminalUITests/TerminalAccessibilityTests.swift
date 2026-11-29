@@ -184,3 +184,56 @@ private struct SiblingCounter: Component {
         VStack(spacing: 0) { Button("n\(count)") { count += 1 } }
     }
 }
+
+/// **9** (`TRM-BQ`) A full frame that replays the terminal's retained prepaint hands the client the rows as they are now, not
+/// the rows the ledger was made with. Found by `METALUI_VERIFY_RETAINED=1` (`accessibility records (1 vs 1)`: the replayed
+/// record held "" where a fresh prepaint read the viewport's blank rows). Mutation: drop the re-read in
+/// `Frame.replayPrepaintLedger` (the value stays the first build's until the next surface-only frame; red in plain mode).
+@MainActor @Test func aReplayedFrameHandsTheClientTheCurrentRows() async throws {
+    let rig = try TermRig()
+    await rig.settle()
+    rig.feed("hello\r\nworld")
+    await rig.frame()
+    #expect(try rig.areaValue().hasPrefix("hello\nworld"), "the surface-only refresh saw the output")
+    var replayed = 0
+    for _ in 0..<3 {
+        rig.window.window.setNeedsRedraw()
+        rig.window.tick()
+        await rig.frame()
+        replayed += rig.window.lastFrameWork.retainedPrepaintHits
+    }
+    #expect(replayed > 0, "the frames replayed the retained terminal")
+    let value = try rig.areaValue()
+    #expect(value.hasPrefix("hello\nworld"), "after full frames: \(value.prefix(20).debugDescription)")
+}
+
+/// **10** (`TRM-BQ`, cost) The re-read costs one rows string per replayed full frame while a client is present and nothing
+/// otherwise: a client's full frames and blink frames request exactly the elements a client-less window's do, a client-less
+/// window reads no rows over full frames, and an idle frame requests nothing. Mutation: revert the re-read (a client's reads
+/// are 0, not 1 to 3), read the value with no client (the client-less reads become nonzero), or request elements to refresh
+/// it (the equality of requests breaks).
+@MainActor @Test func theReplayRereadCostsNothingWithoutAClientAndNoRequestsWithOne() async throws {
+    func steps(_ rig: TermRig) async -> (full: [Int], blink: [Int], idle: [Int], reads: Int) {
+        await rig.settle()
+        rig.feed("hello")
+        await rig.frame()
+        let start = rig.model.accessibilityReads
+        var full: [Int] = [], blink: [Int] = [], idle: [Int] = []
+        for _ in 0..<3 {
+            rig.window.window.setNeedsRedraw(); rig.window.tick(); await rig.frame()
+            full.append(rig.window.lastFrameWork.elementRequests)
+        }
+        let reads = rig.model.accessibilityReads - start
+        for _ in 0..<3 { await rig.frame(0.6); blink.append(rig.window.lastFrameWork.elementRequests) }
+        for _ in 0..<3 { await rig.frame(0.0); idle.append(rig.window.lastFrameWork.elementRequests) }
+        return (full, blink, idle, reads)
+    }
+    let with = await steps(try TermRig()), without = await steps(try TermRig(accessibility: false))
+    #expect(with.full == without.full, "full frames: \(with.full) vs \(without.full)")
+    #expect(with.blink == without.blink, "blink frames: \(with.blink) vs \(without.blink)")
+    #expect(with.idle == without.idle && with.idle.allSatisfy { $0 == 0 }, "idle frames: \(with.idle) vs \(without.idle)")
+    #expect(without.reads == 0, "no client, no reads: \(without.reads)")
+    // Verify mode runs every replay fresh as well, so each full frame reads twice there.
+    let verifying = ProcessInfo.processInfo.environment["METALUI_VERIFY_RETAINED"] != nil
+    #expect(with.reads >= 1 && with.reads <= (verifying ? 6 : 3), "one read per replayed full frame at most: \(with.reads)")
+}

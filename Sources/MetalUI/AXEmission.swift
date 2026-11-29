@@ -17,7 +17,7 @@ import MetalUIPlatform
 struct AXEmission {
     let id: GlobalElementID
     /// `handlers.axNode` as written, `logicalIndex` included.
-    let declared: AXNode
+    var declared: AXNode
     /// The non-empty string of a text leaf, from `Text.prepaint` through
     /// `registerHandlers(…accessibleText:)`; read by the builder's text
     /// resolution (AB-F).
