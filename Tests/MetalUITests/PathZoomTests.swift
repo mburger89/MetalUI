@@ -150,6 +150,28 @@ private struct Work {
     #expect(!w.images.isEmpty, "the path draws")
 }
 
+/// **6b** (`PZ-A`). A rotation leaves `local` unscaled in every spelling the front end has, so the record case is made by
+/// hand: a path whose `local` is a 1.1 similarity, handed to `pathImage` with a rotation's record, draws the exact arm and
+/// does not consult the ladder (`pathLadderLookups` 0). Mutation: the ladder taken under a transform record (`transform == nil`
+/// dropped from the condition; its mask guard alone would still send the path to the exact arm, so the lookup count is the pin).
+@Test @MainActor func aPathHandedARecordKeepsTheExactArmAndReadsNoLadder() throws {
+    let h = TransitionHarness()
+    var captured: (PathPaint, PrimitiveTransform)?
+    h.store.rasters.onRaster = { kind, t in
+        if case let .path(p) = kind, let t { captured = (p, t) }
+    }
+    _ = h.frame(0, nil, wire().rotationEffect(.degrees(10)).frame(width: px(300), height: px(300), alignment: .topLeading),
+                side: 300, scaleFactor: 1)
+    h.store.rasters.onRaster = nil
+    var (paint, record) = try #require(captured)
+    paint.local = Affine2D(a: 1.1, d: 1.1, tx: paint.local.tx, ty: paint.local.ty)
+    record.outerMask = MUIBounds(origin: MUIPoint(x: -1e7, y: -1e7), size: MUISize(width: 2e7, height: 2e7))
+    let frame = h.frame(0, nil, Rectangle().frame(width: px(1), height: px(1)), side: 300, scaleFactor: 1)
+    let drawn = frame.pathImage(paint, transform: record)
+    #expect(drawn != nil, "the path draws")
+    #expect(frame.pathLadderLookups == 0 && frame.pathsLaddered == 0, "lookups \(frame.pathLadderLookups), laddered \(frame.pathsLaddered)")
+}
+
 // MARK: - 8. Sharpness
 
 /// A premultiplied-alpha bilinear sample of `texture` drawn into `quad`, at the centre of device pixel (x, y); 0 outside.
