@@ -1,7 +1,7 @@
 # Retained build skip — decisions
 
 Rulings for item C14b-2 of the gpui-gap priority list (user request 2026-10-02; **not a plan task**), the continuation of
-C14b (record §109, `SB-A`…`SB-AE`). Prefix `RK-`. **Next unused: `RK-AU`.**
+C14b (record §109, `SB-A`…`SB-AE`). Prefix `RK-`. **Next unused: `RK-AV`.**
 Spec: [`specs/2026-10-13-retained-build-skip-design.md`](specs/2026-10-13-retained-build-skip-design.md). Record:
 `../record/110-retained-build-skip.md`. Branch `perf/retained-build-skip` from `fb9a7e42`. Divergence labels reserved 405–414:
 **none taken** (no public API, no SwiftUI-visible behaviour). Probe: `../probes/retained-build-skip/`.
@@ -666,3 +666,15 @@ Per grafted outermost occurrence: **60.5 µs of build stood for, 10.7 µs of gra
 **Cost if wrong.** A field whose edit state changed but whose version did not replays a stale caret, selection or scroll: `theFocusedBoundFieldStillRepaintsWhenItsEditStateChanges` (typing, typing after a scroll, a backspace; the retention-off window equal at each), and the existing text-field retained suites under `METALUI_VERIFY_RETAINED=1`.
 
 **Carried.** The other `withState` bodies that only read (a grep of `withState(` with `{ x = $0 }` is the shape) are not swept; `Window.editState` is the one input-time path that fires per event.
+
+## RK-AU — A store of an unchanged edit state writes nothing; the sweep of read-only `withState` calls (record 447; extends `RK-AT`)
+
+**Question.** After `RK-AT`, which other `withState` calls only read, and fire per frame or input event on an entry a retained record reads?
+
+**Ruling.** (1) **`Window.setEditState` stores nothing when the new state equals the stored one** (`StateTable.stored` compared with `TextEditState ==`); a different state is written as before and an absent entry is created. (2) The other 51 calls were examined and none else fires: they are compared (`withState(unchanged:)`), guarded by a difference, mutating, or the framework's own per-frame writes that no record reads (`$focus`, `$ax`, animation baselines).
+
+**Evidence.** Record 447: a drag on one boundary moved the field's version on every event on master and does not here.
+
+**Cost if wrong.** A state change dropped as equal: `theFocusedBoundFieldStillRepaintsWhenItsEditStateChanges` (typing, a backspace) and the text-field suites.
+
+**Carried.** None known; a new writing accessor over an unchanged value is the shape to look for (`withState` with `{ $0 = x }` outside an `unchanged:` form).
