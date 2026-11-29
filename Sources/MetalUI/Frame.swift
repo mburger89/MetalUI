@@ -5169,6 +5169,8 @@ extension Frame {
             prepaintLog?.allowedStateWrites -= 1
         }
         for (id, value) in l.liveValues {   // `TRM-BH`
+            // The record's value is what the rows held when the ledger was made; a replay hands the client what a fresh prepaint reads now (`TRM-BQ`).
+            if let at = axEmissions[firstEmission...].lastIndex(where: { $0.id == id }) { axEmissions[at].declared.value = value() }
             liveAccessibilityValues[id] = value
             prepaintLog?.liveValues.append((id, value))
         }
