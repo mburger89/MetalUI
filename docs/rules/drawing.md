@@ -53,8 +53,8 @@ via `beginLeafGroup`/`endLeafGroup` — a new text-drawing site brackets its
 draw), silhouette on the CPU **unless the CPU cannot read the leaf** (a GPU surface, a leaf under a projective record, a leaf
 still inside an opacity group: an offscreen group the renderers filter, `GF-`, below), blur sigma = radius, a shadow never hits and a
 `Deferred` stops it; **text under a flattening scale is re-keyed to the scale it is drawn at
-in `insertIntoScene`'s `.glyph` arm** (`TZ-A`, `TextZoom.swift`: a ladder of `2^(1/8)`, the scale `f` alone, 1/4 floor,
-256 px cap; rotation, skew, anisotropy and projection stay resampled, divergence 106) and **a clip between two
+in `insertIntoScene`'s `.glyph` arm** (`TZ-A`, `TextZoom.swift`: a ladder of `2^(1/8)`, the scale `f` times the map's `sqrt(|det|)` when the map is a similarity, a uniform scale times a rotation in either order (`TZ-G`), 1/4 floor,
+256 px cap; a rotation alone, skew, anisotropy and projection stay resampled, divergence 106) and **a clip between two
 non-flattening effects is a masked group** (`TZ-B`, `nestedClipMask()`; divergence 109 retired), images are resampled. **A clip pushed inside a flattening effect (`.offset`, uniform
 `.scaleEffect`) is local and, once mapped, cut by the clip at the effect's entry**
 (`flatteningClipBase`, `cutToEntryClip`; `GX-X`, record §73 §12); **a nested flattening

@@ -19,6 +19,18 @@ enum TextZoom {
     /// MetalUI's, not SwiftUI's (probe `Z7`: SwiftUI shows no cap).
     static let maximumEmPixels = 256.0
 
+    /// The scale of `map` when it is a similarity (`TZ-G`): `sqrt(|det|)` of a map with no projective part whose linear part
+    /// `M` has `M * M^T = s^2 * I` to a relative `1e-4` (a uniform scale times a rotation, a reflection allowed); 1 for a
+    /// skew, a non-uniform scale, a projection or a singular map, which keep the device raster (divergence 106's residue).
+    static func similarityScale(_ map: Homography2D) -> Double {
+        guard map.isAffine else { return 1 }
+        let rows = map.a * map.a + map.c * map.c, cols = map.b * map.b + map.d * map.d
+        let sum = rows + cols
+        guard sum.isFinite, sum > 0, abs(rows - cols) <= 1e-4 * sum, abs(map.a * map.b + map.c * map.d) <= 5e-5 * sum else { return 1 }
+        let scale = abs(map.a * map.d - map.b * map.c).squareRoot()
+        return scale > 0 ? scale : 1
+    }
+
     /// The rung nearest `f` (the flattening scale already applied to a glyph's bounds), with no cap: `n` in `2^(n/8)`.
     /// Rungs within 1/16 of an octave of 1 are 1.
     static func rung(_ f: Double) -> Int {
@@ -47,18 +59,24 @@ enum TextZoom {
 extension Frame {
     /// `glyph` rasterized at the scale it is drawn at (`TZ-A`), or `nil` for "draw it as emitted": at its device scale (the
     /// common case, which costs one logarithm and reads no dictionary), or a fallback that `glyphRekeyFallbacks` counts.
-    func rekeyedGlyph(_ glyph: MUIGlyph) -> MUIGlyph? {
+    ///
+    /// `transform` is the glyph's map to the device: when it is a similarity (a uniform scale times a rotation, no projective
+    /// part, `TZ-G`) its scale joins the flattening scale in the raster scale, so a scale around a rotation is as sharp as a
+    /// scale inside it; any other map contributes 1 (`TZ-A`).
+    func rekeyedGlyph(_ glyph: MUIGlyph, transform: PrimitiveTransform? = nil) -> MUIGlyph? {
         let aw = Double(glyph.atlasBounds.size.width)
         guard aw > 0 else { return nil }
         let f = Double(glyph.bounds.size.width) / aw
-        guard TextZoom.rung(f) != 0 else { return nil }
+        let similarity = transform.map { TextZoom.similarityScale($0.homography) } ?? 1
+        let total = f * similarity
+        guard TextZoom.rung(total) != 0 else { return nil }
         glyphRekeyLookups += 1
         guard let base = glyphAtlas.key(forAtlasX: glyph.atlasBounds.origin.x, y: glyph.atlasBounds.origin.y,
                                          width: glyph.atlasBounds.size.width, height: glyph.atlasBounds.size.height), let basePacked = glyphAtlas.packedGlyph(for: base) else {
             glyphRekeyFallbacks += 1
             return nil
         }
-        let k = TextZoom.rasterScale(f, emPixels: base.size * Double(base.scaleFactor))
+        let k = TextZoom.rasterScale(total, emPixels: base.size * Double(base.scaleFactor))
         guard k != 1 else { return nil }
         let r = k / f
         let penX = Double(glyph.bounds.origin.x) + f * (Double(-basePacked.left) + GlyphImage.subpixelOffset(variant: base.subpixelVariant))

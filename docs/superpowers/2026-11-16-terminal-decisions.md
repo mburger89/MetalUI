@@ -563,4 +563,12 @@ Pinned by `holdingPrimaryOverALinkShowsThePointingHand`, `holdingPrimaryElsewher
 
 Why: `TRM-BK` item 6(d) and (e): the deferred pointer items.
 
-Next unused: `TRM-BQ` (`TRM-BN` was skipped and is unused).
+## TRM-BQ: a replayed terminal hands the client the current rows (record 446; amends `TRM-BH`)
+
+1. **The finding.** `METALUI_VERIFY_RETAINED=1` trapped in `TerminalFocusCursorTests` and `commandHoverQueriesOncePerCell` with `accessibility records (1 vs 1)`: the one `.textArea` record's `value` was "" in the replayed prepaint and the viewport's blank rows ("\n" x 14) in a fresh one. The record captured the rows at the build that made the ledger (`terminalDeclareAccessibility` calls `value()` once, in prepaint), and the retained key has no input for the rows (they change by surface-only frames, never by a build), so a later replayed full frame published that old string; the live closure, re-registered by the replay (`TRM-BH`), is read only after a surface-only frame. A screen reader could read stale terminal text after any full frame that replayed the terminal (a focus change, a sibling's redraw) until the next output. Plain mode shows it (`aReplayedFrameHandsTheClientTheCurrentRows`: "" instead of "hello\nworld").
+2. **The rule.** `Frame.replayPrepaintLedger` reads each replayed live value once and writes it into the replayed emission of the same id (`AXEmission.declared` is `var`), so a replay publishes what a fresh prepaint reads at that moment. The key is not touched (the rows stay out of it: a key input for them would rebuild the terminal on every output) and no comparison was weakened. Live values are recorded only while a client collects, so a window with no client reads nothing.
+3. **Cost.** One rows string per replayed terminal per full frame, with a client only (the cost a fresh prepaint pays); no element request, idle frames and surface-only frames unchanged (`theReplayRereadCostsNothingWithoutAClientAndNoRequestsWithOne`).
+
+Pinned by `aReplayedFrameHandsTheClientTheCurrentRows` and `theReplayRereadCostsNothingWithoutAClientAndNoRequestsWithOne` (`Tests/MetalUITerminalUITests/TerminalAccessibilityTests.swift`).
+
+Next unused: `TRM-BR` (`TRM-BN` was skipped and is unused).

@@ -122,7 +122,7 @@ import Testing
     #expect(m.log.isEmpty, "A's answer runs nothing: \(m.log)")
     #expect(m.shown == true)
     try window.respondToAlert(button: "Cancel")
-    #expect(m.log == ["isPresented=false", "cancel"])
+    #expect(m.log == ["cancel", "isPresented=false"])
 }
 
 // MARK: - From `ContextMenuTests` (the swap for 1.2)
