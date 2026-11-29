@@ -359,7 +359,7 @@ private struct Cost: Equatable { var requests: Int; var allocations: Int }
 /// **SP-Q.** Alloy's shape costs what master's did and no more: element requests equal and allocations at most master's in an idle
 /// frame and a wheel step, with and without the position binding (a window that does not use `scrollPosition` pays nothing for
 /// the new per-`ForEach` compare; the bound one notes fewer targets).
-@Test @MainActor func aNestedSectionsFrameCostsNoMoreThanMasters() throws {
+@Test(.enabled(if: !rsVerifying, "METALUI_VERIFY_RETAINED=1 builds every frame twice, so allocations are not comparable")) @MainActor func aNestedSectionsFrameCostsNoMoreThanMasters() throws {
     let plain = try nestedCost(bound: false)
     let bound = try nestedCost(bound: true)
     #expect(plain.idle.requests == 38 && plain.wheel.requests == 38 && bound.idle.requests == 38 && bound.wheel.requests == 38,
