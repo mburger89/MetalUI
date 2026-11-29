@@ -111,19 +111,20 @@ func aStrokedPathUnderAZoomIsRerasteredNotStale(step: Float) async throws {
 }
 
 /// Z5 — an effect change that is not an affine move of one scope is refused by name, the named reason is counted and only it, the
-/// frame equals fresh. Arms: `flattensChanged` (`scaleEffect(x:y:)` leaves the uniform class), `outerClipChanged` (the frame outside
-/// the effect, whose clip the effect opens under, moves with the scale), `namedSpaceNote` (a geometry note holding a space declared
+/// frame equals fresh. Arms: `flattensChanged` (`scaleEffect(x:y:)` leaves the uniform class), `namedSpaceNote` (a geometry note holding a space declared
 /// inside the node), `anchor` (a closed `.popover` declarer: a window-space anchor), `contextMenu` (a window-space menu record).
+/// **The `outerClipChanged` arm moved (`FS-AB`, record 453)**: the frame outside the effect, whose clip the effect opens under, moves with the scale, and a
+/// changed outer clip is related now, so that step is replayed and equal to a fresh frame (`anOuterClipChangeWithAZoomIsReplayedExactly`);
+/// `effectClipChanged` stays the name of a change in the outer mask's presence, depth or the clip base.
 /// `gateWithZoom` (a zoom step plus `.allowsHitTesting(false)` in the same frame: the `rest == oldRest` guard of
 /// `PrepaintExtras.change(from:)` refuses `prepaintContextChanged`).
 /// Mutations, one per arm: the `flattens` equality dropped (in `change(from:)` and `effectRelation`), the outer-clip equality
 /// dropped, the named-space guard dropped, the anchor guard dropped, the context-menu guard dropped.
 enum ZRefusalArm: CaseIterable, CustomStringConvertible, Sendable {
-    case flattensChanged, outerClipChanged, namedSpaceNote, anchor, contextMenu, gateWithZoom
+    case flattensChanged, namedSpaceNote, anchor, contextMenu, gateWithZoom
     var description: String {
         switch self {
         case .flattensChanged: "flattensChanged"
-        case .outerClipChanged: "outerClipChanged"
         case .namedSpaceNote: "namedSpaceNote"
         case .anchor: "anchor"
         case .contextMenu: "contextMenu"
@@ -133,7 +134,6 @@ enum ZRefusalArm: CaseIterable, CustomStringConvertible, Sendable {
     var extra: ZExtra {
         switch self {
         case .flattensChanged: .nonUniform
-        case .outerClipChanged: .outerClip
         case .gateWithZoom: .gateWithZoom
         default: .none
         }
@@ -149,7 +149,6 @@ enum ZRefusalArm: CaseIterable, CustomStringConvertible, Sendable {
     var reason: String {
         switch self {
         case .flattensChanged: "effectFlatteningChanged"
-        case .outerClipChanged: "effectClipChanged"
         case .namedSpaceNote: "geometryNamedSpace"
         case .anchor: "presentationAnchor"
         case .contextMenu: "contextMenus"
@@ -171,6 +170,26 @@ func anEffectChangeThatIsNotAnAffineMoveIsRefusedByName(arm: ZRefusalArm) async 
     }
     #expect(refusals[arm.reason, default: 0] > 0, "\(arm.reason) is counted: \(refusals)")
     #expect(Set(refusals.keys) == [arm.reason], "only \(arm.reason) refuses: \(refusals)")
+}
+
+/// Z5b — what Z5's `outerClipChanged` arm pinned as a refusal (`FS-AB`, record 453): a zoom step with the clip outside the effect changing in the same frame is
+/// replayed and equal to a fresh frame, scene, tree and hits, the effect's outer mask re-derived and the entries read at the effect's entry re-masked.
+/// Red on master: `effectClipChanged` counted at both steps. Mutation: the prepaint's `allowingClip` false (`effectClipChanged` again).
+@Test(.enabled(if: !rsVerifying, zVerifyingNote)) @MainActor
+func anOuterClipChangeWithAZoomIsReplayedExactly() async throws {
+    let pair = try zoomPair(extra: .outerClip, warm: 6, graft: false)
+    try pair.compare("warm")
+    var refusals: [String: Int] = [:]
+    var replayed = 0
+    for scale in [Float(1.1), 1.2] {
+        await zoomStep(pair, to: scale)
+        let f = try #require(pair.frames.last)
+        for (r, n) in f.retainedTranslationRefusedReasons { refusals[r, default: 0] += n }
+        replayed += f.retainedPrepaintHits
+        try pair.compare("step to \(scale)")
+    }
+    #expect(refusals["effectClipChanged"] == nil, "the outer clip change is related: \(refusals)")
+    #expect(replayed > 0, "the steps replay prepaint: \(replayed), refused \(refusals)")
 }
 
 /// Z6 — a rotation step together with a scale step is replayed exactly: scene, tree and hits equal fresh. Red at 1bdead8d:

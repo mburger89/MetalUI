@@ -21,6 +21,9 @@ enum DHKind: String, CaseIterable, CustomStringConvertible, Sendable {
     case disabled
     /// A `.rotationEffect` around the layers: the outer effect does not flatten.
     case rotated
+    /// One more occurrence, as large as the canvas, holding a clip of its own that is exactly the canvas's clip in device pixels (the old entry mask) and a
+    /// box taller than it: a leaf read **inside** the occurrence carries a mask equal to the entry's, and must keep it.
+    case innerClip
     /// A spinner on a canvas that does not grow, beside one that does: the culling flag only changes what a clip change may carry.
     var description: String { rawValue }
 }
@@ -50,6 +53,15 @@ struct DHLayer: Component, @MainActor Equatable {
 }
 
 /// The layer that straddles the old bottom edge (`fixed`: 380 to 410 in the canvas, so 400 to 410 is revealed by one press).
+/// An occurrence at the canvas's origin whose own clip is `500 x 400`, the canvas's clip before a press (`DHKind.innerClip`).
+struct DHBig: Component, @MainActor Equatable {
+    var content: some ElementGroup {
+        Box().frame(width: Pixels(500), height: Pixels(430)).background(Color(red: 0.1, green: 0.7, blue: 0.3))
+            .frame(width: Pixels(500), height: Pixels(400), alignment: .topLeading).clipped()
+    }
+    static func == (l: DHBig, r: DHBig) -> Bool { true }
+}
+
 struct DHEdge: Component, @MainActor Equatable {
     let log: HarnessLog
     var kind: DHKind = .plain
@@ -77,6 +89,7 @@ struct DHCanvas: Component {
         let log = side.log
         let height = Pixels(400 + 20 * Float(side.model.n))
         let layers = ZStack(alignment: .topLeading) {
+            if kind == .innerClip { DHBig().equatable() }
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(0..<5), id: \.self) { r in
                     HStack(spacing: 4) {

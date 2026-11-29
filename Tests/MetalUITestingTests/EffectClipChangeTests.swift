@@ -213,3 +213,130 @@ func aCanvasMovedByASiblingIsNoWorseThanBefore() async throws {
     }
     #expect(redos[true, default: 0] <= redos[false, default: 0], "redos \(redos)")
 }
+
+/// After a press the ledgers and the records are made over at the key now in force, so the frames that follow are exact hits and move nothing again: the
+/// ledgers hold the grown outer clip and no frame after the press translates a record.
+/// Mutation: the ledger left at its old key (its outer clip stays 400 and the next frames replay it moved again); the record's key left (`translated`).
+@Test(.enabled(if: !rsVerifying, ecVerifyingNote)) @MainActor
+func theLedgersAndRecordsAreMadeOverAtTheKeyNowInForce() async throws {
+    let pair = try dhPair()
+    await dhPress(pair, to: 1)
+    pair.redraw()
+    var held = 0
+    for record in pair.on.window.testingRetainedRecords() {
+        guard let effects = record.prepaint?.key.extras.effects, let last = effects.last else { continue }
+        #expect(last[PrepaintExtras.effectOuterClip + 3] == 420, "the ledger holds the clip now: \(last[PrepaintExtras.effectOuterClip + 3])")
+        held += 1
+    }
+    #expect(held >= 40, "the layers' ledgers: \(held)")
+    for frame in 1...3 {
+        pair.redraw()
+        let f = try #require(pair.frames.last)
+        #expect(f.retainedTranslated == 0, "frame \(frame): translated \(f.retainedTranslated)")
+    }
+}
+
+/// A leaf read inside the occurrence under a clip of its own that happens to be exactly the old entry mask keeps that clip: the re-mask is by depth, not by
+/// the mask's value alone. The grown canvas clip must not show the part of the box the occurrence's own clip hides.
+/// Mutation: the depth test dropped from `remaskedLeaf` (the box shows 20 points more, the compare differs).
+@Test(.enabled(if: !rsVerifying, ecVerifyingNote)) @MainActor
+func aMaskEqualToTheEntryClipButReadDeeperIsKept() async throws {
+    let (pair, press) = try await ecPress(kind: .innerClip, relation: true)
+    #expect(press.retainedRedos == 0, "redos \(press.retainedRedos)")
+    try pair.compare("press")
+    pair.redraw()
+    try pair.compare("settled")
+}
+
+// MARK: - The relation of two keys, and what it refuses
+
+private func ecEnvironment() -> EnvironmentFingerprint { EnvironmentValues().retainedFingerprint }
+
+/// One effect scope as `retainedAmbientKey()` writes it: kind, alpha, entry depth, flattens, six affine numbers, the outer mask (flag, bounds, radii, depth),
+/// no shadow, no blur.
+private func ecScope(tx: Double = 24, hasOuter: Bool = true, bounds: [Double] = [0, 0, 1000, 800], radii: [Double] = [0, 0, 0, 0], depth: Double = 1,
+                     flattens: Double = 1) -> [Double] {
+    var v: [Double] = [AmbientKey.effectKind, 1, 1, flattens, 1, 0, 0, 1, tx, -16]
+    v += hasOuter ? [1] + bounds + radii + [depth] : [0]
+    return v + [0, 0]
+}
+
+private func ecAmbient(clip: [Float] = [0, 0, 500, 400], scope: [Double], depths: [Int] = [1, 0, 1, 1]) -> AmbientKey {
+    AmbientKey(clip: clip, offset: [0, 0], layerOpacityScale: [1, 1, 2, 660, 460], depths: depths, scopes: [scope], environment: ecEnvironment(),
+               snappingTransaction: false, disablesAnimations: false)
+}
+
+private func ecKey(_ a: AmbientKey, rects: [Float] = [8, 4, 56, 40]) -> ReplayKey {
+    ReplayKey(rects: rects, interior: 1, shapeInterior: 7, nodeCount: 1, ambient: a)
+}
+
+/// The outer mask's bounds and radii (words 11 through 18) are the only words a relation lets differ: the flag (10), the depth (19), the affine numbers'
+/// own class (the flattening word), a shadow or blur word and a scope that is not an effect each refuse or relate to nothing, and the compare names the
+/// refusal of the word that changed. Without `allowingClip` any word at 10 or above refuses as it did.
+/// Mutations: the loop accepting word 19 (the depth arm), accepting word 10 (the flag arm), `allowingClip` ignored (the first arm).
+@Test @MainActor func onlyTheOuterMasksBoundsAndRadiiMayDiffer() {
+    let was = ecAmbient(scope: ecScope())
+    func diff(_ scope: [Double], allowing: Bool = true) -> (moved: Bool, refusal: String?, clipChanged: Bool)? {
+        guard let d = ecAmbient(scope: scope).effectScopeDiff(against: was, allowingClip: allowing) else { return nil }
+        return (d.moved, d.refusal, d.clipChanged)
+    }
+    let grown = diff(ecScope(bounds: [0, 0, 1000, 840]))
+    #expect(grown?.moved == true && grown?.refusal == nil && grown?.clipChanged == true, "grown bounds relate: \(String(describing: grown))")
+    #expect(diff(ecScope(radii: [4, 4, 4, 4]))?.refusal == nil, "radii relate")
+    #expect(diff(ecScope(bounds: [0, 0, 1000, 840]), allowing: false)?.refusal == "effectClipChanged", "off by default: master's refusal")
+    #expect(diff(ecScope(depth: 2))?.refusal == "effectClipChanged", "the depth (word 19) is not a clip change")
+    #expect(diff(ecScope(hasOuter: false))?.refusal != nil, "no outer mask against one: another scope")
+    #expect(diff(ecScope(tx: 30))?.refusal == nil && diff(ecScope(tx: 30))?.clipChanged == false, "a pan alone is not a clip change")
+    #expect(diff(ecScope(flattens: 0))?.refusal == "effectFlatteningChanged")
+    var shadow = ecScope(bounds: [0, 0, 1000, 840]); shadow[shadow.count - 2] = 1
+    #expect(diff(shadow)?.refusal == "effectClipChanged", "a word after the depth differs: not a clip change")
+    var flagged = ecScope(bounds: [0, 0, 1000, 840]); flagged[10] = 0
+    #expect(diff(flagged)?.refusal != nil, "the flag differs")
+}
+
+/// `reclippedEffects` relates two keys only when the occurrence stood where it stood, every other part but the clip and the scopes' outer masks is equal, the
+/// entry clip changed with an outer mask and the entry is the flattening entry; anything else is `nil` (an ordinary miss) or named.
+/// Mutations: `rects` not compared (a moved occurrence relates), the flattening-entry guard dropped (its arm names nothing: the guard is defence in depth
+/// beside `remaskRefusal`, record 453), `clipChanged` not required (a pan with a changed entry clip relates).
+@Test @MainActor func twoKeysRelateOnlyWhereTheOccurrenceStoodAndOnlyTheClipChanged() {
+    let old = ecKey(ecAmbient(scope: ecScope()))
+    let grown = ecKey(ecAmbient(clip: [0, 0, 500, 420], scope: ecScope(bounds: [0, 0, 1000, 840])))
+    #expect(grown.reclippedEffects(from: old) == .related)
+    #expect(old.reclippedEffects(from: old) == nil, "equal keys are no change")
+    #expect(ecKey(ecAmbient(clip: [0, 0, 500, 420], scope: ecScope(bounds: [0, 0, 1000, 840])), rects: [8, 14, 56, 40]).reclippedEffects(from: old) == nil,
+            "a moved occurrence is the layout arm's")
+    #expect(ecKey(ecAmbient(clip: [0, 0, 500, 420], scope: ecScope())).reclippedEffects(from: old) == nil, "an entry clip with no outer mask change is `FS-Y`'s, not this")
+    #expect(ecKey(ecAmbient(clip: [0, 0, 500, 420], scope: ecScope(bounds: [0, 0, 1000, 840], depth: 2))).reclippedEffects(from: old) == .refused("effectClipChanged"))
+    #expect(ecKey(ecAmbient(clip: [0, 0, 500, 420, 4, 4, 4, 4], scope: ecScope(bounds: [0, 0, 1000, 840]))).reclippedEffects(from: old) == nil, "a clip of another count")
+    let pushed = ecKey(ecAmbient(clip: [0, 0, 500, 420], scope: ecScope(bounds: [0, 0, 1000, 840]), depths: [2, 0, 1, 1]))
+    let pushedOld = ecKey(ecAmbient(scope: ecScope(), depths: [2, 0, 1, 1]))
+    #expect(pushed.reclippedEffects(from: pushedOld) == .refused("effectClipChanged"), "a clip was pushed since the effect opened: not the flattening entry")
+    var other = ecAmbient(clip: [0, 0, 500, 420], scope: ecScope(bounds: [0, 0, 1000, 840])); other.snappingTransaction = true
+    #expect(ecKey(other).reclippedEffects(from: old) == nil, "another ambient field")
+}
+
+#if os(macOS)
+/// The compare of two scopes allocates nothing of its own: a scope that differs in its outer mask costs the one copy of the scope array the normalised key
+/// needs and the key it hands back, the same as a scope that differs in its pan. (On master the compare built two arrays of the words from 10.)
+/// Mutation: the compare as `Array(new[10...]) != Array(was[10...])` (two allocations more).
+@Test @MainActor func theOuterMaskCompareBuildsNoArray() throws {
+    let was = ecAmbient(scope: ecScope())
+    let grown = ecAmbient(clip: [0, 0, 500, 420], scope: ecScope(bounds: [0, 0, 1000, 840]))
+    var sink = 0
+    _ = grown.effectScopeDiff(against: was, allowingClip: true)   // the first call pays for the statics it reads
+    let baseline = try #require(countAllocations {
+        var copy = grown
+        copy.scopes[0] = was.scopes[0]
+        sink &+= copy.scopes.count
+    })
+    let compare = try #require(countAllocations {
+        if let d = grown.effectScopeDiff(against: was, allowingClip: true) { sink &+= d.normalized.scopes.count }
+    })
+    // One more than the bare copy: the diff hands back its normalised key (a pan costs the same). The two arrays of the old compare were two more.
+    let pan = ecAmbient(scope: ecScope(tx: 99))
+    let panCost = try #require(countAllocations { if let d = pan.effectScopeDiff(against: was, allowingClip: true) { sink &+= d.normalized.scopes.count } })
+    #expect(compare == panCost, "the compare of a clip allocates \(compare), a pan \(panCost)")
+    #expect(compare <= baseline + 1, "the compare allocates \(compare) against the copy's \(baseline)")
+    #expect(sink > 0)
+}
+#endif
