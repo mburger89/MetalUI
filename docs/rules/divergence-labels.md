@@ -7,6 +7,7 @@ next sequential label or the next unused label of its milestone's block. Update 
 
 Moved verbatim from `CLAUDE.md` on 2026-11-18, one entry per item:
 
+- 253 is reserved by `feat/scroll-thumb-drag`; record 456 (`feat/scroll-page-keys`) takes no label (SwiftUI's measured behaviour, no divergence), so the label after 253 is 254 (255 is retired)
 - 252 used by `TE-AW` (the first baseline a text reports at a fractional scale is the point-rounded ascent, not SwiftUI's device-snapped guide); the next label is 253
 - 251 used by `PZ-B` (a path under an off-rung uniform scale is rasterized at the ladder's rung and resampled by at most 4.4 %); the next label is 252
 - 250 used by `SP-O` (an identifier on a `ScrollView` names a group node, not an `AXScrollArea`); the next label is 251 (251–254 were C21's block and are unused)
