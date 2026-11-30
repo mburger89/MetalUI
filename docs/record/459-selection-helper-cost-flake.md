@@ -1,0 +1,11 @@
+# 459: `aHelperFrameCostsWhatAPlainSelectionWriteCosts` compares total work, after the write's dirty mark has landed
+
+Branch `fix/selection-helper-cost-flake`, base master `c10d3214`. Test change only: no source, no ruling, no pin or ceiling moved, divergences unchanged.
+
+**Flake.** The test failed on Linux CI on #472 and #474 at `helper.perFrameEquals(plain)`; a rerun passed. Off Darwin a write's dirty mark reaches the window through `Task { @MainActor }` in `Window.markDirtyFromObservation` (the test is not on the main thread, so the main-thread arm is not taken). The test drew its frame with `setNeedsRedraw()` right after the write, so whether the hop landed before or after that frame decided between 1 frame and 2. The extra frame is a second real frame, not a split of the first (simulated with the Task arm forced and delayed two yields: helper 2 frames, 2 misses; plain 2 frames, 1 hit and 1 miss), and `perFrameEquals` cross-multiplies by the frame count, so it fails whenever the frame counts differ and the work does not scale (and compares nothing sensible for an extra frame that did work). Not a product bug: the framework draws one frame per delivered mark.
+
+**Fix.** `measure` waits with `runUntil { observationDirtyings > marks }` (the counter moves when the mark is delivered, synchronously on Darwin) and draws the one frame the write owes; the explicit `setNeedsRedraw()` is gone. Both arms reach the same quiescent state, so with the hop delayed by two yields the Darwin literal (`requests 1, misses 1, frames 1`, unchanged) still holds. The off-Darwin arm compares totals (`sameWork`: equal requests, hits, misses, ineligible) and asserts each frame count lies in 1...2.
+
+**Evidence.** Old test with the hop forced onto the Task arm and delayed: red. New test, same simulation: green on both arms (the off-Darwin arm run on macOS by switching the `#if`). Mutation: the helper arm drawing one more frame (one more element request) is red in `sameWork` (`requests 2 ... vs requests 1`).
+
+**`CodeViewMultiCaretCostTests`** has the same comparison, but its keystroke draws immediately in the key handler and the hop frame is a full frame of equal cost (simulated: 2 frames, exactly double), so per-frame equality is sound there; left unchanged.
