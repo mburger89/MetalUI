@@ -2,7 +2,7 @@
 
 Rulings for items S5 and S6 of the gpui-gap priority list (user request 2026-10-02; **not a plan task**),
 MetalCreator's SDL-port gaps 1 and 2 (developer-c0, 2026-10-13/14), RAISED: they block its xp-c track (GPU
-meshing of implicit geometry on all three platforms). Prefix `GA-`. **Next unused: `GA-T`.**
+meshing of implicit geometry on all three platforms). Prefix `GA-`. **Next unused: `GA-U`.**
 Spec: [`specs/2026-10-14-sdl-gpu-compute-design.md`](specs/2026-10-14-sdl-gpu-compute-design.md).
 Record: `../record/114-sdl-gpu-compute.md`. Branch `feat/sdl-gpu-compute` from `fb9a7e42`.
 Divergence labels reserved 445–454: **none taken** (`GA-J`).
@@ -436,3 +436,41 @@ call the others. Lock order: device lock -> SDL's `submitLock` -> `allocatorLock
 closures run outside it. Pinned by `SDLGPUSubmitLockTests` (record 195). **Cost if wrong.** A submit waits for a create or
 release in flight, and the reverse; SDL's own window-frame submits and the C bridge's (`SDLBridge.c`, the renderer's
 device) are outside this wrapper and not covered.
+
+## GA-T - Amends GA-E and GA-S: a process-wide lock covers every `direct3d12` device's create, release, submit, make and destroy (MetalCreator WC-a)
+
+**Question.** Two Windows CI runs (D3D12 on WARP) crashed inside WARP's shader JIT (`PixelJitProgram::ClassifyVars` read
+index -1; a null in `UAVShaderJIT`'s destructor under `D3D12_Submit` -> `CompileComputePipeline`), each with several SDL_GPU
+devices live and a short-lived one being made or destroyed. `GA-E` and `GA-S` serialise per device; is anything needed
+across devices?
+
+**Evidence.** MetalCreator's report (`warp-crash-report.md`): every SDL device on the WARP adapter sits on WARP's one
+`ID3D12Device` and its per-device JIT cache; WARP compiles a compute pipeline lazily inside `ExecuteCommandLists` and fans
+the work to its thread pool, so a second queue's compile, or a pipeline release or device destroy, meets the first's in one
+cache. The crash is timing dependent. The devices that can be live in an app process are the engine's
+(`SDLGPUDevice.make()`, any number) and the window renderer's (`SDLBridge.c`, C, `ReplayGPU`).
+**Ruling.** One process-wide lock, in C in `SDLBridge` (`SDLGPUProcessLock.c`; declared in `SDLBridge.h`, the one place
+both `MetalUISDLGPU` and the C renderer reach without a Swift public API: `MetalUISDLGPU` already depends on `SDLBridge`,
+and the header's functions are the only addition, `mui_gpu_*`). **Only for a `direct3d12` device**, and **only while two such
+devices are live**: Metal and Vulkan devices share no driver state, and the forced-lock stress loop on Metal ran 3 to 5
+times fewer rounds (28,000 against 85,000 to 146,000 in 10 s with 5 threads), a cost with nothing bought. The regions are
+`create` (shader, pipeline, sampler, texture, buffer, transfer buffer), `release`, `submit`, and a device's make and
+destroy. Map/unmap, claiming a window, acquiring a swapchain and every wait stay outside. Each region is one bare SDL call:
+never a fence wait, never another region, so a plain mutex suffices. (`SDL_DestroyGPUDevice` waits for its own device's
+idle inside the lock: bounded, the price of serialising destroy.) With one live `direct3d12` device a region takes no lock:
+it counts itself in an atomic, and a device make or destroy (which always locks) waits for those to drain after it raises
+an atomic `creating` that sends later regions to the lock (a Dekker handshake on full-barrier atomics). A device that is not
+`direct3d12` pays one atomic load. No allocation; an idle frame does nothing.
+**Lock order, everywhere: the process lock, then the device's own `lock` (`GA-E`, `GA-S`), then SDL's `submitLock`, then its
+`allocatorLock`/`disposeLock`.** SDL never calls back into the process lock, and the device lock is taken only inside a
+process-lock region (`create`, `release`, `submitWithFence`), never the other way: no inversion. `SDLGPUDevice.make` takes
+`makeLock`, then the process lock (which a make only holds across the SDL call).
+Pinned by `SDLGPUProcessLockTests` (record 458): `P1` the highest count of guarded regions at once is 1 with the lock forced
+for every driver (so it runs on Metal and lavapipe) and 2 ms spent inside each, every region kind entered locked; `P2` one
+device takes no lock on create, release or submit; `P3` allocations of a create-release loop equal master's (604 to 605 for
+50); `P4` the stress run (four devices creating shaders and pipelines, submitting and dropping, short-lived devices made
+and destroyed; the one that crashed WARP); `P5` the window renderer's own calls pass through it. **Cost if wrong.** A
+frame submit on a WARP machine waits behind another device's compile (software rendering anyway); a Windows machine with a
+hardware D3D12 adapter takes the lock too (the driver, not the adapter, decides) and pays the same wait only while two
+devices are live. A new SDL create, release or submit site in `SDLBridge.c` uses the `guarded_` wrappers, and one in Swift
+goes through `create`, `release` or `submitWithFence`.

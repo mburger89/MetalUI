@@ -11,6 +11,79 @@
 #include <string.h>
 #include <stdio.h>
 
+/* The process-wide SDL_GPU lock (ruling GA-T): every call below that creates, releases or submits goes through one of
+   these, so a `direct3d12` device never overlaps another device's call. Each is the bare SDL call (never a wait). */
+#define GPU_VOID(kind, call, device) do { int32_t region_ = mui_gpu_enter(device, kind); call; mui_gpu_exit(region_); } while (0)
+static SDL_GPUShader *guarded_CreateGPUShader(SDL_GPUDevice *device, const SDL_GPUShaderCreateInfo *info) {
+    int32_t region = mui_gpu_enter(device, MUI_GPU_REGION_CREATE);
+    SDL_GPUShader *made = SDL_CreateGPUShader(device, info);
+    mui_gpu_exit(region);
+    return made;
+}
+static SDL_GPUGraphicsPipeline *guarded_CreateGPUGraphicsPipeline(SDL_GPUDevice *device, const SDL_GPUGraphicsPipelineCreateInfo *info) {
+    int32_t region = mui_gpu_enter(device, MUI_GPU_REGION_CREATE);
+    SDL_GPUGraphicsPipeline *made = SDL_CreateGPUGraphicsPipeline(device, info);
+    mui_gpu_exit(region);
+    return made;
+}
+static SDL_GPUSampler *guarded_CreateGPUSampler(SDL_GPUDevice *device, const SDL_GPUSamplerCreateInfo *info) {
+    int32_t region = mui_gpu_enter(device, MUI_GPU_REGION_CREATE);
+    SDL_GPUSampler *made = SDL_CreateGPUSampler(device, info);
+    mui_gpu_exit(region);
+    return made;
+}
+static SDL_GPUTexture *guarded_CreateGPUTexture(SDL_GPUDevice *device, const SDL_GPUTextureCreateInfo *info) {
+    int32_t region = mui_gpu_enter(device, MUI_GPU_REGION_CREATE);
+    SDL_GPUTexture *made = SDL_CreateGPUTexture(device, info);
+    mui_gpu_exit(region);
+    return made;
+}
+static SDL_GPUBuffer *guarded_CreateGPUBuffer(SDL_GPUDevice *device, const SDL_GPUBufferCreateInfo *info) {
+    int32_t region = mui_gpu_enter(device, MUI_GPU_REGION_CREATE);
+    SDL_GPUBuffer *made = SDL_CreateGPUBuffer(device, info);
+    mui_gpu_exit(region);
+    return made;
+}
+static SDL_GPUTransferBuffer *guarded_CreateGPUTransferBuffer(SDL_GPUDevice *device, const SDL_GPUTransferBufferCreateInfo *info) {
+    int32_t region = mui_gpu_enter(device, MUI_GPU_REGION_CREATE);
+    SDL_GPUTransferBuffer *made = SDL_CreateGPUTransferBuffer(device, info);
+    mui_gpu_exit(region);
+    return made;
+}
+static void guarded_ReleaseGPUShader(SDL_GPUDevice *device, SDL_GPUShader *object) {
+    GPU_VOID(MUI_GPU_REGION_RELEASE, SDL_ReleaseGPUShader(device, object), device);
+}
+static void guarded_ReleaseGPUGraphicsPipeline(SDL_GPUDevice *device, SDL_GPUGraphicsPipeline *object) {
+    GPU_VOID(MUI_GPU_REGION_RELEASE, SDL_ReleaseGPUGraphicsPipeline(device, object), device);
+}
+static void guarded_ReleaseGPUSampler(SDL_GPUDevice *device, SDL_GPUSampler *object) {
+    GPU_VOID(MUI_GPU_REGION_RELEASE, SDL_ReleaseGPUSampler(device, object), device);
+}
+static void guarded_ReleaseGPUTexture(SDL_GPUDevice *device, SDL_GPUTexture *object) {
+    GPU_VOID(MUI_GPU_REGION_RELEASE, SDL_ReleaseGPUTexture(device, object), device);
+}
+static void guarded_ReleaseGPUBuffer(SDL_GPUDevice *device, SDL_GPUBuffer *object) {
+    GPU_VOID(MUI_GPU_REGION_RELEASE, SDL_ReleaseGPUBuffer(device, object), device);
+}
+static void guarded_ReleaseGPUTransferBuffer(SDL_GPUDevice *device, SDL_GPUTransferBuffer *object) {
+    GPU_VOID(MUI_GPU_REGION_RELEASE, SDL_ReleaseGPUTransferBuffer(device, object), device);
+}
+static void guarded_ReleaseGPUFence(SDL_GPUDevice *device, SDL_GPUFence *object) {
+    GPU_VOID(MUI_GPU_REGION_RELEASE, SDL_ReleaseGPUFence(device, object), device);
+}
+static bool guarded_SubmitGPUCommandBuffer(SDL_GPUDevice *device, SDL_GPUCommandBuffer *cmd) {
+    int32_t region = mui_gpu_enter(device, MUI_GPU_REGION_SUBMIT);
+    bool ok = SDL_SubmitGPUCommandBuffer(cmd);
+    mui_gpu_exit(region);
+    return ok;
+}
+static SDL_GPUFence *guarded_SubmitGPUCommandBufferAndAcquireFence(SDL_GPUDevice *device, SDL_GPUCommandBuffer *cmd) {
+    int32_t region = mui_gpu_enter(device, MUI_GPU_REGION_SUBMIT);
+    SDL_GPUFence *fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+    mui_gpu_exit(region);
+    return fence;
+}
+
 struct ReplayGPU {
     SDL_GPUDevice *device;
     SDL_GPUGraphicsPipeline *rect, *glyph, *image;
@@ -127,7 +200,7 @@ static SDL_GPUShader *stage(ReplayGPU *g, const char *source, const char *entry,
         .stage = fragment ? SDL_GPU_SHADERSTAGE_FRAGMENT : SDL_GPU_SHADERSTAGE_VERTEX,
         .num_storage_buffers = storage, .num_uniform_buffers = uniforms, .num_samplers = samplers
     };
-    SDL_GPUShader *result = SDL_CreateGPUShader(g->device, &info);
+    SDL_GPUShader *result = guarded_CreateGPUShader(g->device, &info);
     SDL_free(loaded);
     return result;
 }
@@ -147,8 +220,8 @@ static SDL_GPUShader *shader(ReplayGPU *g, const char *source, const char *entry
 enum { BLEND_NONE = 0, BLEND_OVER = 1, BLEND_DST_IN = 2 };
 static SDL_GPUGraphicsPipeline *make_pipeline(ReplayGPU *g, SDL_GPUShader *v, SDL_GPUShader *f, int blend) {
     if (!v || !f) {
-        if (v) SDL_ReleaseGPUShader(g->device, v);
-        if (f) SDL_ReleaseGPUShader(g->device, f);
+        if (v) guarded_ReleaseGPUShader(g->device, v);
+        if (f) guarded_ReleaseGPUShader(g->device, f);
         return NULL;
     }
     SDL_GPUColorTargetDescription target = {
@@ -168,9 +241,9 @@ static SDL_GPUGraphicsPipeline *make_pipeline(ReplayGPU *g, SDL_GPUShader *v, SD
         .primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP,
         .target_info = { .color_target_descriptions = &target, .num_color_targets = 1 }
     };
-    SDL_GPUGraphicsPipeline *result = SDL_CreateGPUGraphicsPipeline(g->device, &info);
-    SDL_ReleaseGPUShader(g->device, v);
-    SDL_ReleaseGPUShader(g->device, f);
+    SDL_GPUGraphicsPipeline *result = guarded_CreateGPUGraphicsPipeline(g->device, &info);
+    guarded_ReleaseGPUShader(g->device, v);
+    guarded_ReleaseGPUShader(g->device, f);
     return result;
 }
 
@@ -181,7 +254,7 @@ static SDL_GPUGraphicsPipeline *pipeline(ReplayGPU *g, const char *source, int k
     SDL_GPUShader *v = shader(g, source, vertex, false, kind);
     if (!v) return NULL;
     SDL_GPUShader *f = shader(g, source, fragment, true, kind);
-    if (!f) { SDL_ReleaseGPUShader(g->device, v); return NULL; }
+    if (!f) { guarded_ReleaseGPUShader(g->device, v); return NULL; }
     return make_pipeline(g, v, f, BLEND_OVER);
 }
 
@@ -208,8 +281,8 @@ static bool ensure_backdrop_pipelines(ReplayGPU *g) {
         passes[i] = make_pipeline(g, v, f, i == 3 ? BLEND_DST_IN : BLEND_NONE);
         if (!passes[i]) {
             char error[1024]; SDL_strlcpy(error, SDL_GetError(), sizeof(error));
-            SDL_ReleaseGPUGraphicsPipeline(g->device, backdrop);
-            for (int k = 0; k < i; k++) if (passes[k]) SDL_ReleaseGPUGraphicsPipeline(g->device, passes[k]);
+            guarded_ReleaseGPUGraphicsPipeline(g->device, backdrop);
+            for (int k = 0; k < i; k++) if (passes[k]) guarded_ReleaseGPUGraphicsPipeline(g->device, passes[k]);
             SDL_SetError("%s", error);
             return false;
         }
@@ -236,14 +309,18 @@ static ReplayGPU *create(const char *source, const char *directory, const char *
     else if (!strcmp(driver, "vulkan")) g->format = SDL_GPU_SHADERFORMAT_SPIRV;
     else if (!strcmp(driver, "direct3d12")) g->format = SDL_GPU_SHADERFORMAT_DXIL;
     else { SDL_SetError("unsupported driver: %s", driver); goto fail; }
-    g->device = SDL_CreateGPUDevice(g->format, true, driver);
+    {
+        int32_t region = mui_gpu_device_make_begin();
+        g->device = SDL_CreateGPUDevice(g->format, true, driver);
+        mui_gpu_device_make_end(g->device, region);
+    }
     if (!g->device) goto fail;
     g->rect = pipeline(g, source, KIND_RECT);
     if (!g->rect) goto fail;
     {
         SDL_GPUShader *v = shader(g, source, "rect_vertex", false, KIND_RECT);
         SDL_GPUShader *f = v ? stage(g, source, "rect_continuous_fragment", "continuous", true, 0, 2, 0) : NULL;
-        if (v && !f) SDL_ReleaseGPUShader(g->device, v);
+        if (v && !f) guarded_ReleaseGPUShader(g->device, v);
         g->continuous = f ? make_pipeline(g, v, f, BLEND_OVER) : NULL;
         if (!g->continuous) goto fail;
     }
@@ -257,7 +334,7 @@ static ReplayGPU *create(const char *source, const char *directory, const char *
         .address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
         .address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE
     };
-    g->sampler = SDL_CreateGPUSampler(g->device, &sampler);
+    g->sampler = guarded_CreateGPUSampler(g->device, &sampler);
     if (!g->sampler) goto fail;
     SDL_GPUSamplerCreateInfo point = {
         .min_filter = SDL_GPU_FILTER_NEAREST, .mag_filter = SDL_GPU_FILTER_NEAREST,
@@ -266,7 +343,7 @@ static ReplayGPU *create(const char *source, const char *directory, const char *
         .address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
         .address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE
     };
-    g->point = SDL_CreateGPUSampler(g->device, &point);
+    g->point = guarded_CreateGPUSampler(g->device, &point);
     if (!g->point) goto fail;
     return g;
 fail: {
@@ -288,9 +365,9 @@ bool replay_use_nearest_filter(ReplayGPU *g) {
         .address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
         .address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE
     };
-    SDL_GPUSampler *sampler = SDL_CreateGPUSampler(g->device, &info);
+    SDL_GPUSampler *sampler = guarded_CreateGPUSampler(g->device, &info);
     if (!sampler) return false;
-    SDL_ReleaseGPUSampler(g->device, g->sampler);
+    guarded_ReleaseGPUSampler(g->device, g->sampler);
     g->sampler = sampler;
     return true;
 }
@@ -299,19 +376,21 @@ void replay_destroy(ReplayGPU *g) {
     if (!g) return;
     if (g->device) {
         SDL_WaitForGPUIdle(g->device);
-        if (g->target) SDL_ReleaseGPUTexture(g->device, g->target);
-        if (g->sampler) SDL_ReleaseGPUSampler(g->device, g->sampler);
-        if (g->point) SDL_ReleaseGPUSampler(g->device, g->point);
-        if (g->backdrop) SDL_ReleaseGPUGraphicsPipeline(g->device, g->backdrop);
-        if (g->downsample) SDL_ReleaseGPUGraphicsPipeline(g->device, g->downsample);
-        if (g->gaussian) SDL_ReleaseGPUGraphicsPipeline(g->device, g->gaussian);
-        if (g->tint) SDL_ReleaseGPUGraphicsPipeline(g->device, g->tint);
-        if (g->mask) SDL_ReleaseGPUGraphicsPipeline(g->device, g->mask);
-        if (g->rect) SDL_ReleaseGPUGraphicsPipeline(g->device, g->rect);
-        if (g->continuous) SDL_ReleaseGPUGraphicsPipeline(g->device, g->continuous);
-        if (g->glyph) SDL_ReleaseGPUGraphicsPipeline(g->device, g->glyph);
-        if (g->image) SDL_ReleaseGPUGraphicsPipeline(g->device, g->image);
+        if (g->target) guarded_ReleaseGPUTexture(g->device, g->target);
+        if (g->sampler) guarded_ReleaseGPUSampler(g->device, g->sampler);
+        if (g->point) guarded_ReleaseGPUSampler(g->device, g->point);
+        if (g->backdrop) guarded_ReleaseGPUGraphicsPipeline(g->device, g->backdrop);
+        if (g->downsample) guarded_ReleaseGPUGraphicsPipeline(g->device, g->downsample);
+        if (g->gaussian) guarded_ReleaseGPUGraphicsPipeline(g->device, g->gaussian);
+        if (g->tint) guarded_ReleaseGPUGraphicsPipeline(g->device, g->tint);
+        if (g->mask) guarded_ReleaseGPUGraphicsPipeline(g->device, g->mask);
+        if (g->rect) guarded_ReleaseGPUGraphicsPipeline(g->device, g->rect);
+        if (g->continuous) guarded_ReleaseGPUGraphicsPipeline(g->device, g->continuous);
+        if (g->glyph) guarded_ReleaseGPUGraphicsPipeline(g->device, g->glyph);
+        if (g->image) guarded_ReleaseGPUGraphicsPipeline(g->device, g->image);
+        int32_t region = mui_gpu_device_destroy_begin(g->device);
         SDL_DestroyGPUDevice(g->device);
+        mui_gpu_device_destroy_end(region);
     }
     SDL_free(g->shader_dir);
     free(g); SDL_QuitSubSystem(SDL_INIT_VIDEO);
@@ -324,7 +403,7 @@ static SDL_GPUTexture *texture_of(ReplayGPU *g, uint32_t w, uint32_t h, bool tar
         .usage = target ? SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER : SDL_GPU_TEXTUREUSAGE_SAMPLER,
         .width = w, .height = h, .layer_count_or_depth = 1, .num_levels = 1
     };
-    return SDL_CreateGPUTexture(g->device, &info);
+    return guarded_CreateGPUTexture(g->device, &info);
 }
 /* A target, or the R8 glyph atlas. */
 static SDL_GPUTexture *texture(ReplayGPU *g, uint32_t w, uint32_t h, bool target) {
@@ -336,10 +415,10 @@ static SDL_GPUTransferBuffer *transfer(ReplayGPU *g, uint32_t size, bool downloa
         .usage = download ? SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD : SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
         .size = size
     };
-    SDL_GPUTransferBuffer *result = SDL_CreateGPUTransferBuffer(g->device, &info);
+    SDL_GPUTransferBuffer *result = guarded_CreateGPUTransferBuffer(g->device, &info);
     if (result && bytes) {
         void *mapped = SDL_MapGPUTransferBuffer(g->device, result, false);
-        if (!mapped) { SDL_ReleaseGPUTransferBuffer(g->device, result); return NULL; }
+        if (!mapped) { guarded_ReleaseGPUTransferBuffer(g->device, result); return NULL; }
         memcpy(mapped, bytes, size);
         SDL_UnmapGPUTransferBuffer(g->device, result);
     }
@@ -405,20 +484,20 @@ static void backdrop_begin_frame(BackdropState *b) {
 /* The frame target and every free pool slot dropped; a slot still held (an offscreen group's target, GO-F) stays.
    With no group in flight every slot is free, so this is `backdrop_release_all`. */
 static void backdrop_release_unused(ReplayGPU *g, BackdropState *b) {
-    if (b->frame) SDL_ReleaseGPUTexture(g->device, b->frame);
+    if (b->frame) guarded_ReleaseGPUTexture(g->device, b->frame);
     b->frame = NULL; b->frame_width = b->frame_height = 0;
     uint32_t kept = 0;
     for (uint32_t i = 0; i < b->slot_count; i++) {
-        if (b->slots[i].free) SDL_ReleaseGPUTexture(g->device, b->slots[i].texture);
+        if (b->slots[i].free) guarded_ReleaseGPUTexture(g->device, b->slots[i].texture);
         else b->slots[kept++] = b->slots[i];
     }
     b->slot_count = kept;
 }
 
 static void backdrop_release_all(ReplayGPU *g, BackdropState *b) {
-    if (b->frame) SDL_ReleaseGPUTexture(g->device, b->frame);
+    if (b->frame) guarded_ReleaseGPUTexture(g->device, b->frame);
     b->frame = NULL; b->frame_width = b->frame_height = 0;
-    for (uint32_t i = 0; i < b->slot_count; i++) SDL_ReleaseGPUTexture(g->device, b->slots[i].texture);
+    for (uint32_t i = 0; i < b->slot_count; i++) guarded_ReleaseGPUTexture(g->device, b->slots[i].texture);
     b->slot_count = 0;
 }
 
@@ -431,7 +510,7 @@ static void backdrop_destroy(ReplayGPU *g, BackdropState *b) {
 /* The frame target at w × h, replaced on a size change; NULL when it cannot be made. */
 static SDL_GPUTexture *backdrop_frame_target(ReplayGPU *g, BackdropState *b, uint32_t w, uint32_t h) {
     if (b->frame && b->frame_width == w && b->frame_height == h) return b->frame;
-    if (b->frame) SDL_ReleaseGPUTexture(g->device, b->frame);
+    if (b->frame) guarded_ReleaseGPUTexture(g->device, b->frame);
     b->frame = NULL;
     SDL_GPUTexture *made = texture(g, w, h, true);
     if (!made) return NULL;
@@ -479,7 +558,7 @@ static void backdrop_end_frame(ReplayGPU *g, BackdropState *b) {
             for (uint32_t u = 0; u < b->used_count; u++)
                 if (b->used[u].width == b->slots[i].width && b->used[u].height == b->slots[i].height) { drop = false; break; }
         }
-        if (drop) SDL_ReleaseGPUTexture(g->device, b->slots[i].texture);
+        if (drop) guarded_ReleaseGPUTexture(g->device, b->slots[i].texture);
         else b->slots[kept++] = b->slots[i];
     }
     b->slot_count = kept;
@@ -1039,7 +1118,7 @@ bool replay_render(ReplayGPU *g, uint32_t w, uint32_t h,
         group_slots = SDL_calloc(group_count ? group_count : 1, sizeof(*group_slots));
         if (!image_textures || !image_uploads || !group_slots) { SDL_SetError("allocation failed"); goto cleanup; }
     }
-    if (g->target) { SDL_ReleaseGPUTexture(g->device, g->target); g->target = NULL; }
+    if (g->target) { guarded_ReleaseGPUTexture(g->device, g->target); g->target = NULL; }
     g->target = texture(g, w, h, true);
     g->width = w; g->height = h;
     atlas_texture = texture(g, aw, ah, false);
@@ -1066,7 +1145,7 @@ bool replay_render(ReplayGPU *g, uint32_t w, uint32_t h,
         SDL_GPUBufferCreateInfo info = {
             .usage = SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, .size = sizes[i]
         };
-        buffers[i] = SDL_CreateGPUBuffer(g->device, &info);
+        buffers[i] = guarded_CreateGPUBuffer(g->device, &info);
         uploads[i] = transfer(g, sizes[i], false, data[i]);
         if (!buffers[i] || !uploads[i]) goto cleanup;
     }
@@ -1111,7 +1190,7 @@ bool replay_render(ReplayGPU *g, uint32_t w, uint32_t h,
     SDL_GPUTextureTransferInfo dst = { .transfer_buffer = download, .pixels_per_row = pitch / 4, .rows_per_layer = h };
     SDL_DownloadFromGPUTexture(copy, &src, &dst);
     SDL_EndGPUCopyPass(copy);
-    fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+    fence = guarded_SubmitGPUCommandBufferAndAcquireFence(g->device, cmd);
     cmd = NULL;
     if (!fence || !SDL_WaitForGPUFences(g->device, true, &fence, 1)) goto cleanup;
     const uint8_t *mapped = SDL_MapGPUTransferBuffer(g->device, download, false);
@@ -1121,16 +1200,16 @@ bool replay_render(ReplayGPU *g, uint32_t w, uint32_t h,
     ok = true;
 cleanup:
     if (cmd) SDL_CancelGPUCommandBuffer(cmd);
-    if (fence) SDL_ReleaseGPUFence(g->device, fence);
-    for (int i = 0; i < BUF_COUNT; i++) if (buffers[i]) SDL_ReleaseGPUBuffer(g->device, buffers[i]);
-    for (int i = 0; i < BUF_COUNT + 1; i++) if (uploads[i]) SDL_ReleaseGPUTransferBuffer(g->device, uploads[i]);
+    if (fence) guarded_ReleaseGPUFence(g->device, fence);
+    for (int i = 0; i < BUF_COUNT; i++) if (buffers[i]) guarded_ReleaseGPUBuffer(g->device, buffers[i]);
+    for (int i = 0; i < BUF_COUNT + 1; i++) if (uploads[i]) guarded_ReleaseGPUTransferBuffer(g->device, uploads[i]);
     for (uint32_t t = 0; t < texture_count && image_textures; t++) {
-        if (image_textures[t]) SDL_ReleaseGPUTexture(g->device, image_textures[t]);
-        if (image_uploads && image_uploads[t]) SDL_ReleaseGPUTransferBuffer(g->device, image_uploads[t]);
+        if (image_textures[t]) guarded_ReleaseGPUTexture(g->device, image_textures[t]);
+        if (image_uploads && image_uploads[t]) guarded_ReleaseGPUTransferBuffer(g->device, image_uploads[t]);
     }
     SDL_free(image_textures); SDL_free(image_uploads); SDL_free(group_slots);
-    if (download) SDL_ReleaseGPUTransferBuffer(g->device, download);
-    if (atlas_texture) SDL_ReleaseGPUTexture(g->device, atlas_texture);
+    if (download) guarded_ReleaseGPUTransferBuffer(g->device, download);
+    if (atlas_texture) guarded_ReleaseGPUTexture(g->device, atlas_texture);
     backdrop_destroy(g, &backdrop);
     free(packed[0]); free(packed[1]);
     return ok;
@@ -1160,7 +1239,7 @@ bool replay_show(ReplayGPU *g, uint32_t seconds) {
             };
             SDL_BlitGPUTexture(cmd, &info);
         }
-        if (!SDL_SubmitGPUCommandBuffer(cmd)) { ok = false; break; }
+        if (!guarded_SubmitGPUCommandBuffer(g->device, cmd)) { ok = false; break; }
         SDL_Delay(16);
     }
     SDL_WaitForGPUIdle(g->device);
@@ -1194,7 +1273,7 @@ struct MUIRenderer {
 static void release_fence(MUIRenderer *r) {
     if (!r->fence) return;
     if (!SDL_QueryGPUFence(r->gpu->device, r->fence)) r->unsignaled_fence_releases += 1;
-    SDL_ReleaseGPUFence(r->gpu->device, r->fence);
+    guarded_ReleaseGPUFence(r->gpu->device, r->fence);
     r->fence = NULL;
 }
 
@@ -1234,8 +1313,8 @@ void mui_renderer_destroy(MUIRenderer *r) {
     SDL_WaitForGPUIdle(d);
     if (r->cmd) SDL_CancelGPUCommandBuffer(r->cmd);
     release_fence(r); /* signalled: the device is idle */
-    if (r->offscreen) SDL_ReleaseGPUTexture(d, r->offscreen);
-    if (r->atlas) SDL_ReleaseGPUTexture(d, r->atlas);
+    if (r->offscreen) guarded_ReleaseGPUTexture(d, r->offscreen);
+    if (r->atlas) guarded_ReleaseGPUTexture(d, r->atlas);
     backdrop_destroy(r->gpu, &r->backdrop);
     if (r->window) SDL_ReleaseWindowFromGPUDevice(d, r->window);
     replay_destroy(r->gpu);
@@ -1251,7 +1330,7 @@ bool mui_renderer_claim_window(MUIRenderer *r, void *window) {
 bool mui_renderer_set_offscreen_size(MUIRenderer *r, uint32_t w, uint32_t h) {
     if (!w || !h || w > 8192 || h > 8192) return SDL_SetError("invalid offscreen size");
     if (r->offscreen && r->offscreen_width == w && r->offscreen_height == h) return true;
-    if (r->offscreen) SDL_ReleaseGPUTexture(r->gpu->device, r->offscreen);
+    if (r->offscreen) guarded_ReleaseGPUTexture(r->gpu->device, r->offscreen);
     r->offscreen = texture(r->gpu, w, h, true);
     r->offscreen_width = w; r->offscreen_height = h;
     return r->offscreen != NULL;
@@ -1297,18 +1376,18 @@ void *mui_renderer_create_texture(MUIRenderer *r, const uint8_t *rgba, uint32_t 
     SDL_UploadToGPUTexture(copy, &src, &dst, false);
     SDL_EndGPUCopyPass(copy);
     r->submissions += 1;
-    if (!SDL_SubmitGPUCommandBuffer(cmd)) { cmd = NULL; goto fail; }
-    SDL_ReleaseGPUTransferBuffer(d, upload);
+    if (!guarded_SubmitGPUCommandBuffer(d, cmd)) { cmd = NULL; goto fail; }
+    guarded_ReleaseGPUTransferBuffer(d, upload);
     return result;
 fail:
     if (cmd) SDL_CancelGPUCommandBuffer(cmd);
-    if (upload) SDL_ReleaseGPUTransferBuffer(d, upload);
-    if (result) SDL_ReleaseGPUTexture(d, result);
+    if (upload) guarded_ReleaseGPUTransferBuffer(d, upload);
+    if (result) guarded_ReleaseGPUTexture(d, result);
     return NULL;
 }
 
 void mui_renderer_release_texture(MUIRenderer *r, void *texture) {
-    if (texture) SDL_ReleaseGPUTexture(r->gpu->device, (SDL_GPUTexture *)texture);
+    if (texture) guarded_ReleaseGPUTexture(r->gpu->device, (SDL_GPUTexture *)texture);
 }
 
 /* ---- App-owned GPU surfaces (MetalView, ruling MV-H item 2) ---------------- */
@@ -1406,13 +1485,13 @@ bool mui_renderer_finish(MUIRenderer *r,
     for (int i = 0; i < BUF_COUNT; i++) {
         if (!sizes[i]) continue;
         SDL_GPUBufferCreateInfo info = { .usage = SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, .size = sizes[i] };
-        buffers[i] = SDL_CreateGPUBuffer(d, &info);
+        buffers[i] = guarded_CreateGPUBuffer(d, &info);
         uploads[i] = transfer(r->gpu, sizes[i], false, data[i]);
         if (!buffers[i] || !uploads[i]) goto cleanup;
     }
     bool atlas_new = !r->atlas || r->atlas_width != aw || r->atlas_height != ah;
     if (atlas_new) {
-        if (r->atlas) SDL_ReleaseGPUTexture(d, r->atlas);
+        if (r->atlas) guarded_ReleaseGPUTexture(d, r->atlas);
         r->atlas = texture(r->gpu, aw, ah, false);
         r->atlas_width = aw; r->atlas_height = ah;
         if (!r->atlas) goto cleanup;
@@ -1515,18 +1594,18 @@ bool mui_renderer_finish(MUIRenderer *r,
     if (!encoded) goto cleanup;
     r->submissions += 1;
     if (r->window) {
-        ok = SDL_SubmitGPUCommandBuffer(cmd);
+        ok = guarded_SubmitGPUCommandBuffer(d, cmd);
     } else {
         retire_fence(r);
-        r->fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+        r->fence = guarded_SubmitGPUCommandBufferAndAcquireFence(d, cmd);
         ok = r->fence != NULL;
     }
     cmd = NULL;
 cleanup:
     if (cmd) SDL_CancelGPUCommandBuffer(cmd);
     /* SDL releases these once the GPU no longer uses them. */
-    for (int i = 0; i < BUF_COUNT; i++) if (buffers[i]) SDL_ReleaseGPUBuffer(d, buffers[i]);
-    for (int i = 0; i < BUF_COUNT + 1; i++) if (uploads[i]) SDL_ReleaseGPUTransferBuffer(d, uploads[i]);
+    for (int i = 0; i < BUF_COUNT; i++) if (buffers[i]) guarded_ReleaseGPUBuffer(d, buffers[i]);
+    for (int i = 0; i < BUF_COUNT + 1; i++) if (uploads[i]) guarded_ReleaseGPUTransferBuffer(d, uploads[i]);
     free(packed[0]); free(packed[1]); free(atlas_packed); free(frame_textures); free(group_slots);
     return ok;
 }
@@ -1583,7 +1662,7 @@ bool mui_renderer_read_offscreen(MUIRenderer *r, uint8_t *out) {
     SDL_DownloadFromGPUTexture(copy, &src, &dst);
     SDL_EndGPUCopyPass(copy);
     r->submissions += 1;
-    fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+    fence = guarded_SubmitGPUCommandBufferAndAcquireFence(d, cmd);
     if (!fence || !SDL_WaitForGPUFences(d, true, &fence, 1)) goto done;
     const uint8_t *mapped = SDL_MapGPUTransferBuffer(d, download, false);
     if (!mapped) goto done;
@@ -1591,8 +1670,8 @@ bool mui_renderer_read_offscreen(MUIRenderer *r, uint8_t *out) {
     SDL_UnmapGPUTransferBuffer(d, download);
     ok = true;
 done:
-    if (fence) SDL_ReleaseGPUFence(d, fence);
-    SDL_ReleaseGPUTransferBuffer(d, download);
+    if (fence) guarded_ReleaseGPUFence(d, fence);
+    guarded_ReleaseGPUTransferBuffer(d, download);
     return ok;
 }
 
