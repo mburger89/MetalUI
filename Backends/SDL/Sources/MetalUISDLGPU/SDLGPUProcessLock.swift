@@ -13,9 +13,13 @@ import SDLBridge
 enum SDLGPUProcessLock {
     enum Kind: Int32 { case create = 0, release = 1, submit = 2, make = 3, destroy = 4 }
 
+    /// Test hook: the Swift layer's regions do nothing (master's calls); `false` in production.
+    nonisolated(unsafe) static var testingBypass = false
+
     @inline(__always)
     static func enter(_ device: OpaquePointer, _ kind: Kind) -> Int32 {
-        mui_gpu_enter(UnsafeMutableRawPointer(device), kind.rawValue)
+        if testingBypass { return 0 }
+        return mui_gpu_enter(UnsafeMutableRawPointer(device), kind.rawValue)
     }
 
     @inline(__always)

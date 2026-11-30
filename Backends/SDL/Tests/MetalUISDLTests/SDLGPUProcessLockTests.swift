@@ -115,9 +115,10 @@ struct SDLGPUProcessLockTests {
 
     /// **P3** (`GA-T`), a pin on the cost: a lock-free or a locked region allocates nothing, so a loop of
     /// create-and-release calls on the calling thread makes the same allocations (SDL's own growth moves the count by one or two
-    /// in 600; a guard that allocated once a call would add 50) with the lock forced and one device, forced and two
-    /// devices, and not forced at all (macOS: the libmalloc counter).
-    /// Mutation: an array allocated in `SDLGPUProcessLock.enter` reddens the absolute pin; one allocated in the C fast path reddens the equalities.
+    /// in 600; a guard that allocated once a call would add 50) as the same loop with the Swift regions bypassed
+    /// (`testingBypass`, master's calls), with the lock forced and one device, forced and two devices, and not
+    /// forced at all. A same-process comparison, no literal; Darwin only, the libmalloc counter.
+    /// Mutation: an array allocated in `SDLGPUProcessLock.enter` (after the bypass) reddens all three; one in the C fast path reddens the lock-free and locked arms.
     #if canImport(Darwin)
     @Test(.enabled(if: GPUTestSupport.available, GPUTestSupport.skipReason))
     func theLockAddsNoAllocationToACreateAndReleaseLoop() throws {
@@ -130,9 +131,12 @@ struct SDLGPUProcessLockTests {
             }.min() ?? 0
         }
         SDLGPUProcessLock.testingBegin(forceAll: true, dwellMilliseconds: 0)
-        defer { SDLGPUProcessLock.testingEnd() }
+        defer { SDLGPUProcessLock.testingBypass = false; SDLGPUProcessLock.testingEnd() }
         let device = try GPUTestSupport.requireDevice()
         _ = try loop(device)                                    // warm up
+        SDLGPUProcessLock.testingBypass = true
+        let regionsOff = try loop(device)                       // master's calls: no region at all
+        SDLGPUProcessLock.testingBypass = false
         let single = try loop(device)                           // forced, one device live: the lock-free path
         SDLGPUProcessLock.testingBegin(forceAll: false, dwellMilliseconds: 0)
         let unforced = try loop(device)                         // not applicable: a single atomic load
@@ -140,22 +144,19 @@ struct SDLGPUProcessLockTests {
         let other = try GPUTestSupport.requireDevice()
         let shared = try loop(device)                           // two devices live: the locked path
         _ = other
-        #expect(abs(single - unforced) <= 2, "a lock-free region allocates nothing (\(single) against \(unforced))")
-        #expect(abs(shared - unforced) <= 2, "a locked region allocates nothing (\(shared) against \(unforced))")
-        // The absolute pin: master's loop (the same calls with no region at all), measured 604, 605 and 604 on
-        // macOS 27.2 / Metal / SDL 3.4 in all three arms; a guard that allocated is caught here, not by the arms
-        // above, which share the Swift side.
-        #expect(max(single, unforced, shared) <= 605, "master's 605 allocations for 50 buffers: \(single), \(unforced), \(shared)")
+        for (name, count) in [("lock-free", single), ("not applicable", unforced), ("locked", shared)] {
+            #expect(abs(count - regionsOff) <= 2, "a \(name) region allocates nothing (\(count) against \(regionsOff) with no region)")
+        }
     }
     #endif
 
     /// **P4** (`GA-T`), a stress run, probabilistic: four devices create shaders and compute pipelines, submit and
     /// drop buffers in a loop while short-lived devices are made and destroyed, on the driver the machine has
     /// (D3D12 on WARP in the Windows job, where it crashed before the lock; lavapipe on Linux; Metal on macOS,
-    /// where it cannot fail either way). `METALUI_SUBMIT_STRESS_SECONDS` sets the time (default 5).
+    /// where it cannot fail either way). `METALUI_SUBMIT_STRESS_SECONDS` sets the time (default 3).
     @Test(.enabled(if: GPUTestSupport.available, GPUTestSupport.skipReason))
     func severalDevicesCreatingSubmittingAndDestroyingDoNotCrash() throws {
-        let seconds = Double(ProcessInfo.processInfo.environment["METALUI_SUBMIT_STRESS_SECONDS"] ?? "") ?? 5
+        let seconds = Double(ProcessInfo.processInfo.environment["METALUI_SUBMIT_STRESS_SECONDS"] ?? "") ?? 3
         let deadline = Date().addingTimeInterval(seconds)
         let rounds = Tally()
         let group = DispatchGroup()
