@@ -21,12 +21,15 @@ import MetalUILayout
 struct ScrollPositionBinding {
     var read: @MainActor () -> AnyHashable?
     var write: @MainActor (AnyHashable?) -> Void
+    /// Whether a target's id is a value of the binding's type (`SP-Q`): a target of another type is skipped.
+    var accepts: @MainActor (AnyHashable) -> Bool
     var anchor: UnitPoint?
 
     @MainActor
     init<ID: Hashable>(_ binding: Binding<ID?>, anchor: UnitPoint?) {
         read = { binding.wrappedValue.map { AnyHashable($0) } }
         write = { value in binding.wrappedValue = value.flatMap { $0.base as? ID } }
+        accepts = { $0.base is ID }
         self.anchor = anchor
     }
 }
@@ -53,6 +56,8 @@ final class ScrollPositionRegistry {
         var inset: (start: Double, end: Double) = (0, 0)
         var write: @MainActor (AnyHashable?) -> Void
         var read: @MainActor () -> AnyHashable?
+        /// Whether a target's id is of the binding's type (`SP-Q`); the report skips the others.
+        var accepts: @MainActor (AnyHashable) -> Bool = { _ in true }
         /// A wheel or a `scrollTo` moved the scroller to somewhere this frame's targets may not cover: the frame
         /// that realises the new window reports it once, after paint (`SP-C`).
         var needsReport = false
@@ -100,7 +105,8 @@ final class ScrollPositionRegistry {
     /// point is outside what the targets cover (a lazy container's unrealised range) or there are none.
     static func target(in targets: [ScrollTargetNote], offset: Double, viewport: Double, content: Double,
                        anchor: UnitPoint?, axis: ScrollAxis, fresh: Bool = false,
-                       inset: (start: Double, end: Double) = (0, 0)) -> AnyHashable? {
+                       inset: (start: Double, end: Double) = (0, 0),
+                       accepts: (AnyHashable) -> Bool = { _ in true }) -> AnyHashable? {
         guard let first = targets.min(by: { $0.start < $1.start }),
               let last = targets.max(by: { $0.end < $1.end }) else { return nil }
         let fraction = min(max((axis == .vertical ? anchor?.y : anchor?.x) ?? 0, 0), 1)
@@ -114,7 +120,7 @@ final class ScrollPositionRegistry {
         let ordered = targets.sorted { ($0.start, $1.end) < ($1.start, $0.end) }   // earlier first, outer before inner
         var best: ScrollTargetNote?
         var bestDistance = Double.infinity
-        for note in ordered {
+        for note in ordered where accepts(note.key) {   // `SP-Q`: an id of another type is not the binding's value
             let distance = abs(note.start + fraction * (note.end - note.start) - reference)
             if distance < bestDistance { best = note; bestDistance = distance }
         }
@@ -135,7 +141,7 @@ final class ScrollPositionRegistry {
             guard entry.needsReport, !entry.gliding else { continue }
             if let id = Self.target(in: entry.targets, offset: entry.offset, viewport: entry.viewport,
                                     content: entry.content, anchor: entry.anchor, axis: entry.axis, fresh: true,
-                                    inset: entry.inset) {
+                                    inset: entry.inset, accepts: entry.accepts) {
                 entry.needsReport = false
                 entries[scroller] = entry
                 report(id, for: scroller, entry)
@@ -190,8 +196,8 @@ public struct ScrollTargetLayout<Content: ElementGroup>: ElementGroup {
     public mutating func requestGroupLayout(under parent: GlobalElementID?, at cursor: inout Int,
                                             pass: inout LayoutPass) -> ([LayoutNodeID], Layout) {
         let enabled = isEnabled
-        if enabled { pass.frame.scrollTargetDepth += 1 }
-        defer { if enabled { pass.frame.scrollTargetDepth -= 1 } }
+        let opened = enabled && pass.frame.enterScrollTargetLayout()   // `SP-Q`
+        defer { if opened { pass.frame.scrollTargetLimit = -1 } }
         let (nodes, inner) = content.requestGroupLayout(under: parent, at: &cursor, pass: &pass)
         return (nodes, Layout(content: inner))
     }
@@ -209,8 +215,8 @@ extension ScrollTargetLayout: ProposalElementGroup where Content: ProposalElemen
     public mutating func requestProposalGroupLayout(under parent: GlobalElementID?, at cursor: inout Int,
                                                     pass: inout LayoutPass) -> ([ProposalNodeID], Layout) {
         let enabled = isEnabled
-        if enabled { pass.frame.scrollTargetDepth += 1 }
-        defer { if enabled { pass.frame.scrollTargetDepth -= 1 } }
+        let opened = enabled && pass.frame.enterScrollTargetLayout()   // `SP-Q`
+        defer { if opened { pass.frame.scrollTargetLimit = -1 } }
         let (nodes, inner) = content.requestProposalGroupLayout(under: parent, at: &cursor, pass: &pass)
         return (nodes, Layout(content: inner))
     }
@@ -227,9 +233,11 @@ extension ElementGroup {
     /// .scrollPosition(id: $topRow)
     /// ```
     ///
-    /// The wrapper is layout- and identity-transparent. Every `ForEach` element built inside it, at any
-    /// depth, is a target; a nested element and its ancestor are reported by the outermost one that reaches
-    /// the viewport's edge. Without it (or without a `scrollPosition(id:)` above) nothing is noted and
+    /// The wrapper is layout- and identity-transparent. The `ForEach` elements that are direct children of the
+    /// container it wraps are the targets (`SP-Q`): through an `if`, a component or another `ForEach`, but not
+    /// through a nested stack, whose rows are targets only under a `scrollTargetLayout()` of its own that is not
+    /// inside this one (SwiftUI configures the outermost layout). A target whose id is not the binding's type is
+    /// skipped when the position is read. Without it (or without a `scrollPosition(id:)` above) nothing is noted and
     /// the binding is never written.
     public func scrollTargetLayout(isEnabled: Bool = true) -> ScrollTargetLayout<Self> {
         ScrollTargetLayout(content: self, isEnabled: isEnabled)
@@ -300,7 +308,7 @@ extension ScrollPositionBinding {
         pass.frame.scrollRequestQueue.positions.update(id, ScrollPositionRegistry.Entry(
             targets: Array(notes), axis: scroller.axis, offset: scroller.offset,
             viewport: scroller.viewportExtent, content: scroller.contentExtent, anchor: anchor,
-            inset: scroller.inset, write: write, read: read,
+            inset: scroller.inset, write: write, read: read, accepts: accepts,
             needsReport: false,
             gliding: pass.readState(id, initial: ScrollState()).glide != nil))
     }

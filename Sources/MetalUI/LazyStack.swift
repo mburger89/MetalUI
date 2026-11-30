@@ -208,7 +208,7 @@ struct LazyStackEngine<Content: ProposalElementGroup> {
         var counts: [Int] = []
         var anchorSlot = 0
         var targetKeys: [Int: AnyHashable] = [:]
-        let notesTargets = pass.frame.notesScrollTargets   // `SP-B`
+        let notesTargets = pass.frame.notesLazyScrollTargets   // `SP-B`, `SP-Q`
         pass.frame.withStackAxis(axis) {
             for unit in plan.window {
                 // `LZ-G`: duplicate ids dedupe within the realised window only, first wins.

@@ -267,11 +267,33 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
 
     /// Position-tracking scrollers open around the layout being built, and `scrollTargetLayout()` wrappers.
     var positionTrackingDepth = 0
-    var scrollTargetDepth = 0
+    /// The deepest stack nesting at which a `ForEach` is still a direct child of the innermost
+    /// `scrollTargetLayout()` being built (`SP-Q`): that layout's entry depth of `stackAxes` plus one, its
+    /// container's own level. `-1` outside every layout, so no depth passes.
+    var scrollTargetLimit: Int32 = -1
 
-    /// Whether a `ForEach` or lazy unit built now is a scroll target (`SP-B`): a one-compare gate, so a tree
-    /// with no position binding pays nothing.
-    var notesScrollTargets: Bool { positionTrackingDepth > 0 && scrollTargetDepth > 0 }
+    /// (Both are `Int32`, adjacent: the frame object stays the size it was, which `theRedoneWorkFieldsAddNothingToAnIdleFrame` pins in bytes.)
+    /// How many `ForEach`es have made targets of their elements this frame (`SP-Q`): an element is not itself a target if
+    /// the count moved while its content was built, its content being a `ForEach` that flattens into the layout.
+    var scrollTargetForEachs: Int32 = 0
+
+    /// Whether a `ForEach` built now is a scroll target (`SP-B`, `SP-Q`): positions tracked, and no stack opened
+    /// between it and the layout's container (a nested container's rows are not targets; an `if`, a
+    /// scroll view or a component adds no stack). Two integer compares, so a tree with no position binding pays nothing.
+    var notesScrollTargets: Bool { positionTrackingDepth > 0 && stackAxes.count <= Int(scrollTargetLimit) }
+
+    /// The same for a lazy stack's units, asked before the stack pushes its own level: they sit one level below
+    /// the stack's request, so the stack must be the layout's own container.
+    var notesLazyScrollTargets: Bool { positionTrackingDepth > 0 && stackAxes.count < Int(scrollTargetLimit) }
+
+    /// Opens a `scrollTargetLayout()`: its container is the next stack level. SwiftUI configures the OUTERMOST layout
+    /// (probe `TD3`: a layout on a nested stack inside another reads none of its rows), so a layout inside an open one
+    /// opens nothing. `true` when this call opened the layout and so must close it (`scrollTargetLimit = -1`).
+    func enterScrollTargetLayout() -> Bool {
+        guard scrollTargetLimit < 0 else { return false }
+        scrollTargetLimit = Int32(truncatingIfNeeded: stackAxes.count + 1)
+        return true
+    }
 
     /// The targets prepaint noted this frame, in prepaint order; each scroller slices out its own.
     private(set) var scrollTargetNotes: [ScrollTargetNote] = []
@@ -3707,7 +3729,7 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
         let overlapHeight = min(translated.origin.y.value + translated.size.height.value,
                                 clip.origin.y.value + clip.size.height.value)
             - max(translated.origin.y.value, clip.origin.y.value)
-        guard overlapWidth > 0, overlapHeight > 0 else { note(nil); return }
+        guard overlapWidth > 0, overlapHeight > 0 else { retainLog?.noteClipRead(); note(nil); return }   // `FS-AB`: culled by the clip
 
         let target = SurfaceTarget(id: surfaceRegistry.id(for: id, occurrence: occurrence), width: width, height: height)
         let quad = MUIImage(bounds: translated.scaled(by: scaleFactor),
@@ -4984,10 +5006,29 @@ enum EffectChange: Equatable {
 }
 
 extension PrepaintExtras {
+    /// Whether two effect vectors differ in the outer clip's four numbers (`FS-AB`). A loop over the words: no array.
+    static func outerClipDiffers(_ a: [Double], _ b: [Double]) -> Bool {
+        var index = effectOuterClip
+        while index < effectOuterClip + 4 {
+            if a[index] != b[index] { return true }
+            index += 1
+        }
+        return false
+    }
+
+    /// Whether any effect's outer clip differs from `old`'s, the effects being the same in number (`FS-AB`).
+    func outerClipDiffers(from old: PrepaintExtras) -> Bool {
+        guard effects.count == old.effects.count else { return false }
+        for (new, was) in zip(effects, old.effects) where new.count > Self.effectOuterClip + 3 && was.count > Self.effectOuterClip + 3 {
+            if Self.outerClipDiffers(new, was) { return true }
+        }
+        return false
+    }
+
     /// What changed from `old`'s effects to these (`RZ-B`): the translation arm exactly as `translation(from:)` answers it, else an
     /// affine change when everything but the six affine numbers (and the inverse's six) of each effect is equal, else a named
     /// refusal. The paint-visible class of each effect (`flattens`) must be equal, so a prepaint replay never outlives its paint's.
-    func change(from old: PrepaintExtras) -> EffectChange {
+    func change(from old: PrepaintExtras, allowingClip: Bool = false) -> EffectChange {
         if let delta = translation(from: old) { return .translation(dx: delta.dx, dy: delta.dy) }
         guard effects.count == old.effects.count else { return .refused("effectCountChanged") }
         var rest = self, oldRest = old
@@ -5002,7 +5043,9 @@ extension PrepaintExtras {
             if new != was, Self.isProjective(new) || Self.isProjective(was) { return .refused("effectProjective") }
             if new[Self.effectFlattens] != was[Self.effectFlattens] { return .refused("effectFlatteningChanged") }
             if new[Self.effectHasInverse] != was[Self.effectHasInverse] { return .refused("effectInverseChanged") }
-            for index in Self.effectOuterClip...Self.effectClipBase where new[index] != was[index] {
+            // The outer clip's four numbers may differ (`FS-AB`: the occurrence's records are re-derived against the clip now in force); the saved clip
+            // base, the third change a re-entry cannot reproduce, may not.
+            if new[Self.effectClipBase] != was[Self.effectClipBase] || (!allowingClip && Self.outerClipDiffers(new, was)) {
                 return .refused("effectClipChanged")
             }
             if new != was { changed = true }
@@ -5255,6 +5298,8 @@ extension Frame {
         /// hitbox registered inside an effect the occurrence opened (`RL-I`).
         var recordedEffect: PrepaintEffect
         var base: Int
+        /// The outer clip of the innermost ambient effect now (`FS-AB`): a hitbox registered at the ambient depth carries it, whatever the ledger recorded.
+        var currentOuter: Bounds<Pixels>?
     }
 
     func hitboxRederivation(of ledger: PrepaintLedger) -> HitboxRederivation? {
@@ -5279,7 +5324,8 @@ extension Frame {
                                             inverse: ambient[PrepaintExtras.effectHasInverse] == 1 ? recorded : nil,
                                             outerClip: outer, savedClipBase: 0)
         return HitboxRederivation(outer: outer, recorded: recorded, current: prepaintEffects.last?.inverse,
-                                  recordedEffect: recordedEffect, base: ledger.key.extras.effects.count)
+                                  recordedEffect: recordedEffect, base: ledger.key.extras.effects.count,
+                                  currentOuter: prepaintEffects.last?.outerClip)
     }
 
     /// One hitbox of `ledger` (at `index`) with its transform rewritten against the effects now in force, or `nil` when it cannot be
@@ -5300,11 +5346,15 @@ extension Frame {
             return out
         }
         guard transform.outerClip == r.outer else { return nil }
-        guard let inverse = transform.inverse else { return out }
+        // A hitbox at the ambient depth takes the ambient effect's outer clip as it is now (`FS-AB`); one that carries another inverse, or none, is anchored to the
+        // clip it recorded and refuses when that changed (`hitboxOuterClip`).
+        let outerChanged = r.currentOuter != r.outer
+        guard let inverse = transform.inverse else { return outerChanged ? nil : out }
         if inverse == r.recorded, let current = r.current {
-            out.transform = HitboxTransform(inverse: current, outerClip: transform.outerClip)
+            out.transform = HitboxTransform(inverse: current, outerClip: r.currentOuter ?? transform.outerClip)
             return out
         }
+        if outerChanged { return nil }
         // Registered inside an effect opened within the occurrence, no chain recorded: moved by the delta, exact only under an
         // identity linear part.
         guard let delta, inverse.isAffine, inverse.a == 1, inverse.b == 0, inverse.c == 0, inverse.d == 1 else { return nil }

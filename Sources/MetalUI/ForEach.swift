@@ -117,6 +117,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: Eleme
         // per `ForEach` otherwise.
         let notesKeys = pass.frame.notesScrollKeys
         let notesTargets = pass.frame.notesScrollTargets   // `SP-B`
+        var targeted = 0
         for element in data {
             let key = element[keyPath: idKeyPath]
             let name = String(describing: key)
@@ -133,12 +134,17 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: Eleme
             pass.frame.animationStore.transitions.noteLoopElement(scope, of: slot)  // `AN-AE`
             if notesKeys { pass.frame.noteScrollKey(scope, AnyHashable(key)) }
             offset += 1
+            let marked = notesTargets ? pass.frame.scrollTargetForEachs : 0   // `SP-Q`
             var built = content(element)
             let (childNodes, childLayout) = register(&built, scope, &pass)
             nodes.append(contentsOf: childNodes)
+            // An element whose content is itself a `ForEach` is not a target, the inner elements are (probe `TD4e`).
+            let isTarget = notesTargets && pass.frame.scrollTargetForEachs == marked
+            if isTarget { targeted += 1 }
             members.append(Member(content: built, layout: childLayout, scope: scope,
-                                  target: notesTargets ? (AnyHashable(key), childNodes.map(layoutNode)) : nil))
+                                  target: isTarget ? (AnyHashable(key), childNodes.map(layoutNode)) : nil))
         }
+        if targeted > 0 { pass.frame.scrollTargetForEachs &+= 1 }
         pass.frame.forEachIdentityWork.elements += offset  // `FI-B`, counted per element
         if needsKey { pass.frame.forEachIdentityWork.keyed += offset }
         return (slot, offset, nodes, Layout(members: members))
