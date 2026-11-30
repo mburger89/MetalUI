@@ -47,7 +47,7 @@ private let frameChannels: [String: Channel] = [
     "scrollResolutions": .prepaintOnly, "scrollAnchorAdjustments": .prepaintOnly,
     // `scrollPosition(id:)` (`SP-B`): depths opened in layout, the notes prepaint takes (audited by count, `PrepaintAudit.scrollTargets`),
     // and the values a position scroller read, applied to the registry once the frame ends.
-    "positionTrackingDepth": .buildOnly, "scrollTargetDepth": .buildOnly, "scrollTargetNotes": .prepaintOnly,
+    "positionTrackingDepth": .buildOnly, "scrollTargetLimit": .buildOnly, "scrollTargetForEachs": .buildOnly, "scrollTargetNotes": .prepaintOnly,
     "pendingPositionKnown": .buildOnly, "forEachIdentityWork": .buildOnly, "listIdentityWork": .buildOnly, "lazyWork": .buildOnly, "codeWork": .buildOnly, "tableWork": .buildOnly,
     // Animation and lifecycle.
     "unrestorableChannels": .frameLocal,   // `RK-AM`: a channel the attempt wrote that no rollback undoes makes the redo window-wide

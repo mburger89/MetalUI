@@ -267,11 +267,33 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
 
     /// Position-tracking scrollers open around the layout being built, and `scrollTargetLayout()` wrappers.
     var positionTrackingDepth = 0
-    var scrollTargetDepth = 0
+    /// The deepest stack nesting at which a `ForEach` is still a direct child of the innermost
+    /// `scrollTargetLayout()` being built (`SP-Q`): that layout's entry depth of `stackAxes` plus one, its
+    /// container's own level. `-1` outside every layout, so no depth passes.
+    var scrollTargetLimit: Int32 = -1
 
-    /// Whether a `ForEach` or lazy unit built now is a scroll target (`SP-B`): a one-compare gate, so a tree
-    /// with no position binding pays nothing.
-    var notesScrollTargets: Bool { positionTrackingDepth > 0 && scrollTargetDepth > 0 }
+    /// (Both are `Int32`, adjacent: the frame object stays the size it was, which `theRedoneWorkFieldsAddNothingToAnIdleFrame` pins in bytes.)
+    /// How many `ForEach`es have made targets of their elements this frame (`SP-Q`): an element is not itself a target if
+    /// the count moved while its content was built, its content being a `ForEach` that flattens into the layout.
+    var scrollTargetForEachs: Int32 = 0
+
+    /// Whether a `ForEach` built now is a scroll target (`SP-B`, `SP-Q`): positions tracked, and no stack opened
+    /// between it and the layout's container (a nested container's rows are not targets; an `if`, a
+    /// scroll view or a component adds no stack). Two integer compares, so a tree with no position binding pays nothing.
+    var notesScrollTargets: Bool { positionTrackingDepth > 0 && stackAxes.count <= Int(scrollTargetLimit) }
+
+    /// The same for a lazy stack's units, asked before the stack pushes its own level: they sit one level below
+    /// the stack's request, so the stack must be the layout's own container.
+    var notesLazyScrollTargets: Bool { positionTrackingDepth > 0 && stackAxes.count < Int(scrollTargetLimit) }
+
+    /// Opens a `scrollTargetLayout()`: its container is the next stack level. SwiftUI configures the OUTERMOST layout
+    /// (probe `TD3`: a layout on a nested stack inside another reads none of its rows), so a layout inside an open one
+    /// opens nothing. `true` when this call opened the layout and so must close it (`scrollTargetLimit = -1`).
+    func enterScrollTargetLayout() -> Bool {
+        guard scrollTargetLimit < 0 else { return false }
+        scrollTargetLimit = Int32(truncatingIfNeeded: stackAxes.count + 1)
+        return true
+    }
 
     /// The targets prepaint noted this frame, in prepaint order; each scroller slices out its own.
     private(set) var scrollTargetNotes: [ScrollTargetNote] = []
