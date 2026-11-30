@@ -465,8 +465,8 @@ an atomic `creating` that sends later regions to the lock (a Dekker handshake on
 `allocatorLock`/`disposeLock`.** SDL never calls back into the process lock, and the device lock is taken only inside a
 process-lock region (`create`, `release`, `submitWithFence`), never the other way: no inversion. `SDLGPUDevice.make` takes
 `makeLock`, then the process lock (which a make only holds across the SDL call).
-Pinned by `SDLGPUProcessLockTests` (record 458): `P1` the highest count of guarded regions at once is 1 with the lock forced
-for every driver (so it runs on Metal and lavapipe) and 2 ms spent inside each, every region kind entered locked; `P2` one
+Pinned by `SDLGPUProcessLockTests` (record 458; its devices join a separate test lock domain, so other suites' devices never count): `P1` the highest count of guarded regions at once is 1 with the lock applied to any driver
+(so it runs on Metal and lavapipe) and 2 ms spent inside each, every region kind entered locked; `P2` one
 device takes no lock on create, release or submit; `P3` allocations of a create-release loop equal the same loop with the regions bypassed (master's calls); `P4` the stress run (four devices creating shaders and pipelines, submitting and dropping, short-lived devices made
 and destroyed; the one that crashed WARP); `P5` the window renderer's own calls pass through it. **Cost if wrong.** A
 frame submit on a WARP machine waits behind another device's compile (software rendering anyway); a Windows machine with a

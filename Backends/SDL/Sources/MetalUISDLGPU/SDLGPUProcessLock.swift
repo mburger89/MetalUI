@@ -26,7 +26,8 @@ enum SDLGPUProcessLock {
     static func exit(_ token: Int32) { mui_gpu_exit(token) }
 
     // Test hooks.
-    static func testingBegin(forceAll: Bool, dwellMilliseconds: Int32) { mui_gpu_testing_begin(forceAll, dwellMilliseconds) }
+    static func testingBegin(dwellMilliseconds: Int32) { mui_gpu_testing_begin(dwellMilliseconds) }
+    static func testingForceNextMake(_ force: Bool) { mui_gpu_testing_force_next_make(force) }
     static func testingEnd() { mui_gpu_testing_end() }
     static var testingMaxInside: Int { Int(mui_gpu_testing_max_inside()) }
     static var testingLive: Int { Int(mui_gpu_testing_live()) }

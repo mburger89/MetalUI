@@ -634,9 +634,11 @@ void mui_gpu_device_make_end(void *device, int32_t token);
 // Destruction: begin before SDL_DestroyGPUDevice (the device is still valid), end after it.
 int32_t mui_gpu_device_destroy_begin(void *device);
 void mui_gpu_device_destroy_end(int32_t token);
-// Test hooks: `force_all` treats every driver as shared; regions then count their entries per kind and the
-// highest number of locked regions running at once, and sleep `dwell_ms` inside each locked one.
-void mui_gpu_testing_begin(bool force_all, int32_t dwell_ms);
+// Test hooks: a device made on a thread that set `force_next_make` belongs to a separate test domain with its own
+// live count and mutex, applied to any driver, so a test sees no other suite's devices. Its regions count their entries
+// per kind and the highest number of locked regions running at once, and sleep `dwell_ms` inside each locked one.
+void mui_gpu_testing_force_next_make(bool force);
+void mui_gpu_testing_begin(int32_t dwell_ms);
 void mui_gpu_testing_end(void);
 int32_t mui_gpu_testing_max_inside(void);
 int32_t mui_gpu_testing_count(int32_t kind, bool locked);

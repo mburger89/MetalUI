@@ -8,7 +8,9 @@ import MetalUIScene
 // shader JIT cache, and two devices creating, submitting and destroying at once crashed WARP's JIT in two CI runs.
 // A process-wide lock (C, in SDLBridge, so the window renderer's calls take the same one) now covers device make and
 // destroy, shader and pipeline and resource create, release and submit of a `direct3d12` device while two such
-// devices are live. The tests force it on for any driver, so they run on Metal and lavapipe too.
+// devices are live. The tests make their devices through `forcedDevice()`, which puts them in a separate test domain
+// (its own live count, mutex and counters, any driver), so they run on Metal and lavapipe too and see no device of
+// another suite running beside them (the Linux and Windows jobs run the suites in parallel).
 
 private final class Tally: @unchecked Sendable {
     private let lock = NSLock()
@@ -29,6 +31,19 @@ private func work(on device: SDLGPUDevice, pipeline: Bool) {
     }
 }
 
+/// A device in the test lock domain: the lock applies to it whatever its driver, and only it and the other forced
+/// devices count. Set on the calling thread for the one make.
+private func forcedDevice() -> SDLGPUDevice? {
+    SDLGPUProcessLock.testingForceNextMake(true)
+    defer { SDLGPUProcessLock.testingForceNextMake(false) }
+    return SDLGPUDevice.make()
+}
+
+private func requireForcedDevice() throws -> SDLGPUDevice {
+    guard let device = forcedDevice() else { throw GPUUnavailable(reason: SDLGPUDevice.lastFailure) }
+    return device
+}
+
 @Suite(.serialized)
 struct SDLGPUProcessLockTests {
     /// **P1** (`GA-T`), deterministic. With the lock forced for every driver, four devices working at once and a
@@ -38,10 +53,10 @@ struct SDLGPUProcessLockTests {
     /// Mutation (record 458): `lock_mutex` made a no-op in `SDLGPUProcessLock.c` reddens the maximum (4 or more).
     @Test(.enabled(if: GPUTestSupport.available, GPUTestSupport.skipReason))
     func guardedRegionsOfSeveralDevicesNeverOverlap() throws {
-        SDLGPUProcessLock.testingBegin(forceAll: true, dwellMilliseconds: 2)
+        SDLGPUProcessLock.testingBegin(dwellMilliseconds: 2)
         defer { SDLGPUProcessLock.testingEnd() }
         var devices: [SDLGPUDevice] = []
-        for _ in 0..<4 { devices.append(try GPUTestSupport.requireDevice()) }
+        for _ in 0..<4 { devices.append(try requireForcedDevice()) }
         #expect(SDLGPUProcessLock.testingLive == 4)
         let group = DispatchGroup()
         for device in devices {
@@ -50,7 +65,7 @@ struct SDLGPUProcessLockTests {
         }
         group.enter()
         Thread {
-            for _ in 0..<3 { if let short = SDLGPUDevice.make() { work(on: short, pipeline: false) } }
+            for _ in 0..<3 { if let short = forcedDevice() { work(on: short, pipeline: false) } }
             group.leave()
         }.start()
         #expect(group.wait(timeout: .now() + 120) == .success, "every thread finished")
@@ -70,9 +85,9 @@ struct SDLGPUProcessLockTests {
     /// locking reddens the three locked counts.
     @Test(.enabled(if: GPUTestSupport.available, GPUTestSupport.skipReason))
     func oneDeviceTakesNoLockOnTheCallsAFrameMakes() throws {
-        SDLGPUProcessLock.testingBegin(forceAll: true, dwellMilliseconds: 0)
+        SDLGPUProcessLock.testingBegin(dwellMilliseconds: 0)
         defer { SDLGPUProcessLock.testingEnd() }
-        var device: SDLGPUDevice? = try GPUTestSupport.requireDevice()
+        var device: SDLGPUDevice? = try requireForcedDevice()
         for _ in 0..<5 { work(on: try #require(device), pipeline: false) }
         device = nil
         // A batch's fence thread may hold the device a moment longer.
@@ -87,37 +102,60 @@ struct SDLGPUProcessLockTests {
     }
 
     /// **P5** (`GA-T`). The window renderer's own SDL_GPU calls (C, in `SDLBridge.c`) take the same lock: an
-    /// offscreen renderer's make, its frames' creates, releases and submits, and its destroy all pass through it.
+    /// offscreen renderer's make, its frames' creates, releases and submits, and its destroy all pass through it, and
+    /// with an engine device live beside it (the app's case) the renderer's frames take it and never overlap the
+    /// engine device's calls.
     /// Mutation: `guarded_SubmitGPUCommandBuffer...` calling SDL directly reddens the submit count, the same for the
     /// releases and `mui_gpu_device_destroy_begin` (record 458).
     @MainActor
     @Test(.enabled(if: GPUTestSupport.available, GPUTestSupport.skipReason))
     func theWindowRenderersCallsPassThroughTheSameLock() throws {
-        SDLGPUProcessLock.testingBegin(forceAll: true, dwellMilliseconds: 0)
+        SDLGPUProcessLock.testingBegin(dwellMilliseconds: 0)
         defer { SDLGPUProcessLock.testingEnd() }
+        SDLGPUProcessLock.testingForceNextMake(true)
         var renderer: SDLWindowRenderer? = try SDLWindowRenderer(offscreenWidth: 64, height: 64)
+        SDLGPUProcessLock.testingForceNextMake(false)
         let atlas = GlyphAtlas(width: 64, height: 64)
         var scene = Scene()
         scene.finalize()
-        for _ in 0..<3 {
-            let drawing = try #require(renderer)
-            try #require(drawing.beginFrame() != nil && drawing.finishFrame(scene: scene, atlas: atlas))
+        func frames(_ count: Int) throws {
+            for _ in 0..<count {
+                let drawing = try #require(renderer)
+                try #require(drawing.beginFrame() != nil && drawing.finishFrame(scene: scene, atlas: atlas))
+            }
         }
-        _ = try renderer?.readPixels(width: 64, height: 64)
-        renderer = nil
-        #expect(SDLGPUProcessLock.testingLive == 0, "the renderer's device was registered and unregistered")
-        #expect(SDLGPUProcessLock.testingCount(.make, locked: true) >= 1)
-        #expect(SDLGPUProcessLock.testingCount(.destroy, locked: true) >= 1)
+        try frames(3)
         for kind in [SDLGPUProcessLock.Kind.create, .release, .submit] {
             #expect(SDLGPUProcessLock.testingCount(kind, locked: false) > 0, "\(kind) passed through the lock")
+            #expect(SDLGPUProcessLock.testingCount(kind, locked: true) == 0, "\(kind) took no lock with the renderer alone")
         }
+        // The product case: the renderer's device is live and an engine device is made beside it. The renderer's
+        // frames now take the lock, and run against the engine device's work without overlapping it.
+        SDLGPUProcessLock.testingBegin(dwellMilliseconds: 2)
+        let engine = try requireForcedDevice()
+        let group = DispatchGroup()
+        group.enter()
+        Thread { for _ in 0..<6 { work(on: engine, pipeline: true) }; group.leave() }.start()
+        try frames(6)
+        #expect(group.wait(timeout: .now() + 120) == .success)
+        for kind in [SDLGPUProcessLock.Kind.create, .release, .submit] {
+            #expect(SDLGPUProcessLock.testingCount(kind, locked: true) > 0, "\(kind) took the lock beside a second device")
+        }
+        #expect(SDLGPUProcessLock.testingMaxInside == 1, "the renderer and the engine device never overlap")
+        engine.waitForIdle()
+        _ = try renderer?.readPixels(width: 64, height: 64)
+        renderer = nil
+        let released = Date().addingTimeInterval(5)
+        while SDLGPUProcessLock.testingLive > 1, Date() < released { Thread.sleep(forTimeInterval: 0.01) }
+        #expect(SDLGPUProcessLock.testingLive == 1, "only the engine device is left")
+        #expect(SDLGPUProcessLock.testingCount(.destroy, locked: true) >= 1)
     }
 
     /// **P3** (`GA-T`), a pin on the cost: a lock-free or a locked region allocates nothing, so a loop of
-    /// create-and-release calls on the calling thread makes the same allocations (SDL's own growth moves the count by one or two
-    /// in 600; a guard that allocated once a call would add 50) as the same loop with the Swift regions bypassed
-    /// (`testingBypass`, master's calls), with the lock forced and one device, forced and two devices, and not
-    /// forced at all. A same-process comparison, no literal; Darwin only, the libmalloc counter.
+    /// create-and-release calls on the calling thread makes the same allocations (SDL's own growth moves the count by a few
+    /// in 600, either way, with other suites running; a guard that allocated once a call would add 50, so only a rise
+    /// of more than 2 fails) as the same loop with the Swift regions bypassed
+    /// (`testingBypass`, master's calls), with one device and two in the test lock domain, and on a device outside it. A same-process comparison, no literal; Darwin only, the libmalloc counter.
     /// Mutation: an array allocated in `SDLGPUProcessLock.enter` (after the bypass) reddens all three; one in the C fast path reddens the lock-free and locked arms.
     #if canImport(Darwin)
     @Test(.enabled(if: GPUTestSupport.available, GPUTestSupport.skipReason))
@@ -130,22 +168,27 @@ struct SDLGPUProcessLockTests {
                 })
             }.min() ?? 0
         }
-        SDLGPUProcessLock.testingBegin(forceAll: true, dwellMilliseconds: 0)
+        SDLGPUProcessLock.testingBegin(dwellMilliseconds: 0)
         defer { SDLGPUProcessLock.testingBypass = false; SDLGPUProcessLock.testingEnd() }
-        let device = try GPUTestSupport.requireDevice()
+        let device = try requireForcedDevice()
         _ = try loop(device)                                    // warm up
         SDLGPUProcessLock.testingBypass = true
         let regionsOff = try loop(device)                       // master's calls: no region at all
         SDLGPUProcessLock.testingBypass = false
-        let single = try loop(device)                           // forced, one device live: the lock-free path
-        SDLGPUProcessLock.testingBegin(forceAll: false, dwellMilliseconds: 0)
-        let unforced = try loop(device)                         // not applicable: a single atomic load
-        SDLGPUProcessLock.testingBegin(forceAll: true, dwellMilliseconds: 0)
-        let other = try GPUTestSupport.requireDevice()
+        let single = try loop(device)                           // one device live in the domain: the lock-free path
+        let other = try requireForcedDevice()
         let shared = try loop(device)                           // two devices live: the locked path
         _ = other
-        for (name, count) in [("lock-free", single), ("not applicable", unforced), ("locked", shared)] {
-            #expect(abs(count - regionsOff) <= 2, "a \(name) region allocates nothing (\(count) against \(regionsOff) with no region)")
+        // A device outside the test domain (not applicable on Metal and lavapipe): a single atomic load.
+        let natural = try GPUTestSupport.requireDevice()
+        _ = try loop(natural)
+        SDLGPUProcessLock.testingBypass = true
+        let naturalOff = try loop(natural)
+        SDLGPUProcessLock.testingBypass = false
+        let naturalOn = try loop(natural)
+        for (name, count, base) in [("lock-free", single, regionsOff), ("locked", shared, regionsOff),
+                                    ("not applicable", naturalOn, naturalOff)] {
+            #expect(count <= base + 2, "a \(name) region allocates nothing (\(count) against \(base) with no region)")
         }
     }
     #endif
