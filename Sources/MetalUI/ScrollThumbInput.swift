@@ -110,12 +110,14 @@ extension Window {
 
     // MARK: The system's setting
 
-    /// Whether a plain press on the track jumps the thumb to the pointer instead of paging (`XS-X`): macOS's "Jump to the spot that's
-    /// clicked" (`AppleScrollerPagingBehavior`, probe `TH5`), read at each press; never true elsewhere.
-    private func scrollerJumpsOnTrackClick() -> Bool {
-        if let forced = testingScrollerJumpsOnTrackClick { return forced }
+    /// Whether a press on the track jumps the thumb to the pointer instead of paging (`XS-X`): **a macOS convention only**. There, the
+    /// system's "Jump to the spot that's clicked" (`AppleScrollerPagingBehavior`, probe `TH5`), read at each press, inverted by Option.
+    /// Off macOS no press jumps: a click on the track pages and no modifier changes it (SDL has no such setting, and no platform's
+    /// convention was measured).
+    private func trackPressJumps(_ modifiers: Modifiers) -> Bool {
         #if os(macOS)
-        return UserDefaults.standard.bool(forKey: "AppleScrollerPagingBehavior")
+        let setting = testingScrollerJumpsOnTrackClick ?? UserDefaults.standard.bool(forKey: "AppleScrollerPagingBehavior")
+        return setting != modifiers.contains(.option)
         #else
         return false
         #endif
@@ -170,7 +172,7 @@ extension Window {
         var phase = ScrollThumbPhase.dragging(cross: hit.cross)
         if hit.onThumb {
             session.mode = .drag(grab: hit.along - geometry.thumbStart)   // `XS-W`: the thumb stays under the pointer where it was taken
-        } else if scrollerJumpsOnTrackClick() != mouse.modifiers.contains(Self.thumbJumpModifier) {
+        } else if trackPressJumps(mouse.modifiers) {
             // `XS-X`: the thumb's centre goes to the pointer, and the press carries on as a drag.
             offset = hit.chrome.offset(forThumbStart: hit.along - geometry.thumbLength / 2, in: geometry)
             session.mode = .drag(grab: geometry.thumbLength / 2)
@@ -228,15 +230,6 @@ extension Window {
         scrollThumbSession = nil
         writeScrollThumb(session.scroller, cross: session.cross, phase: .idle, stamp: now ?? lastTick)
         setNeedsRedraw()
-    }
-
-    /// The modifier that inverts the system's "jump to the spot" setting for one press: Option on the Mac (probe `TH5`), Shift elsewhere.
-    private static var thumbJumpModifier: Modifiers {
-        #if os(macOS)
-        return .option
-        #else
-        return .shift
-        #endif
     }
 
     /// The session's scroller in the last frame, with its axis' current geometry; `nil` when it is gone, or its thumb is.

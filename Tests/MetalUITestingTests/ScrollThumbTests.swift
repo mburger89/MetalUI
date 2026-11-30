@@ -15,6 +15,13 @@ import Testing
 // The fixture unless a test says otherwise: a 200 x 200 `ScrollView` over 100 rows of 20 (2000 of content): the thumb is 20 long
 // and travels 180, so a point of pointer moves the content 10; its centre is at x 196.5, its strip is x 183 ... 200.
 
+#if os(macOS)
+private let onMacOS = true
+#else
+private let onMacOS = false
+#endif
+private let macOnly: Comment = "the jump on a track press is a macOS convention (`XS-X`); off macOS a press on the track always pages"
+
 private let noContent = Size<Pixels>(width: Pixels(0), height: Pixels(0))
 
 /// A 200 x 200 plain `ScrollView` over `rows` rows of 20 points. `jump` stands in for the system's "Jump to the spot that's clicked".
@@ -168,7 +175,7 @@ private let noContent = Size<Pixels>(width: Pixels(0), height: Pixels(0))
 
 /// **XS-X (probe `TH5`).** Option-click in the track jumps the thumb's centre to the pointer (a thumb 20 long at 100 reads 900),
 /// and the press carries on as a drag (to 130: 1200). **Mutation:** the modifier ignored (a page: 190).
-@Test @MainActor func anOptionClickJumpsTheThumbCentreToThePointerAndKeepsDragging() throws {
+@Test(.enabled(if: onMacOS, macOnly)) @MainActor func anOptionClickJumpsTheThumbCentreToThePointerAndKeepsDragging() throws {
     let w = try rowsWindow()
     reveal(w)
     press(w, 190, 100, [.option])
@@ -180,13 +187,25 @@ private let noContent = Size<Pixels>(width: Pixels(0), height: Pixels(0))
 
 /// **XS-X (the system's setting).** With "Jump to the spot that's clicked" a plain click jumps and an Option-click pages (the
 /// modifier inverts the setting). **Mutation:** the setting ignored (the plain click pages).
-@Test @MainActor func theJumpSettingMakesAPlainClickJumpAndAnOptionClickPage() throws {
+@Test(.enabled(if: onMacOS, macOnly)) @MainActor func theJumpSettingMakesAPlainClickJumpAndAnOptionClickPage() throws {
     let w = try rowsWindow(jump: true)
     reveal(w)
     w.click(at: pt(190, 100))
     #expect(off(w) == 900, "plain: \(off(w))")
     w.click(at: pt(190, 5), modifierFlags: [.option])
     #expect(off(w) == 710, "option pages back: \(off(w))")
+}
+
+/// **XS-X.** Off macOS there is no jump: a plain click, an Option (Alt) click, a Shift-click and a click with the setting stood in as on
+/// all page toward the pointer by one page (190 of 200), and a press and drag from the track does not carry the thumb.
+/// **Mutation:** the macOS rule compiled everywhere (the Option click and the setting jump to 900).
+@Test(.enabled(if: !onMacOS, "the macOS arms are the two tests above")) @MainActor func offMacOSATrackPressAlwaysPages() throws {
+    for (flags, jump) in [([], false), ([.option], false), ([.shift], false), ([], true)] as [(EventModifiers, Bool)] {
+        let w = try rowsWindow(jump: jump)
+        reveal(w)
+        w.click(at: pt(190, 100), modifierFlags: flags)
+        #expect(off(w) == 190, "modifiers \(flags.rawValue), setting \(jump): \(off(w))")
+    }
 }
 
 // MARK: - The look of a held thumb
