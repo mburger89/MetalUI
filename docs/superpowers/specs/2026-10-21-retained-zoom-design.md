@@ -150,6 +150,6 @@ Divergence 346 is **narrowed in place** (the `@FocusState` clause removed, `aFoc
 |---|---|---|
 | layout move **and** effect change together (`effectAndLayoutMoved`) | two translations are not combined (`FS-O`); a zoom that also moves nodes is a different workload | next C14 round (`RZ-K`) |
 | crossing the identity effect (scale exactly 1 with no offset: the scope or effect entry may vanish and the count differ) | the fixture never crosses it; counted by name if met | `RZ-K`, C14 follow-up |
-| a graft under a changed **clip** inside the effect | refuses `effectClipChanged` | C14-d residue |
+| a graft under a changed **clip** inside the effect | related and re-derived at a zero shift (`FS-AB`, record 453); a changed clip **with** a layout move, a pushed clip, a spinner or surface culled by the clip, a disabled control and a transformed or shadowed leaf still refuse by name | `FS-AB` |
 | fillet-drag fixes whose site is in lane 1's files | disjoint-files rule | follow-up agent after lane 1 (`RZ-H`) |
 | `drawText` | unchanged, `GT-F` | C14 close-out |

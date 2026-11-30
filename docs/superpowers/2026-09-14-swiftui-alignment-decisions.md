@@ -9,7 +9,7 @@ starts here, at the design stage.**
 
 Prefixed **`SA-`** and **lettered** (`SA-A`, `SA-B`, …), per this repo's
 convention. **A bare `SA-3` is a typo, not a citation.** The next unused letter
-is `SA-V`.
+is `SA-W`.
 
 Read alongside:
 
@@ -1477,7 +1477,7 @@ behaviour noticed and not explained. None blocks task 2.
     `VT-G`). SwiftUI's growing-editor recipe `TextEditor.frame(minHeight: 16, maxHeight: 128).fixedSize(horizontal: false, vertical: true)` is 16, 96 and 128 at 1, 8 and 20 lines. In
     `LayoutTree.placeNative`'s `.frame` case `framedProposal(placementProposal)` is nil under `fixedSize`, so the child is placed at its ideal: a 20-line `TextEditor` is 320 here.
     Pinned wrong on purpose by `aFlexibleFrameUnderFixedSizeDoesNotClampItsChildToTheMaximum`; **not fixed in G18**, owner a kernel follow-up. This is a probe-run row, so `CLAUDE.md`'s
-    "probed, and the kernel disagrees" list is no longer empty.
+    "probed, and the kernel disagrees" list is no longer empty. **Closed 2026-11-29 by `SA-V`** (record 454): the overflowing child is re-measured at the placed extent; divergence 240 is retired and the pin is flipped to 128.
 
 **Fixed, not carried:** priority through `.overlay` (L2). The second pass's
 kernel read 0; `SA-D` now looks through overlay attachments.
@@ -1817,3 +1817,13 @@ tree's, not the kernel's in general.
 
 **Mutations:** item 1's are under `SA-J`, item 2's bisection under `SA-L`,
 item 3's under `SA-M`, item 4's under `SA-K`.
+
+## SA-V - a frame's maximum caps its child at placement (record 454, closes `SA-N` item 10, retires divergence 240)
+
+Probe `docs/probes/swiftui-fixed-size-scroll.swift` (arms `A2`, `A3b`, `A6b`; output in its header) and finding K's probe F: `ScrollView { page }.frame(maxHeight: 300).fixedSize(horizontal: false, vertical: true)` over a 900 pt page is 300 tall and scrolls in SwiftUI, and a 20-line `TextEditor` under `.frame(minHeight: 16, maxHeight: 128).fixedSize(...)` is 128. `measureNative` already answered the capped size (a nil proposal, then `framedSize` clamps); `placeNative`'s `.frame` case re-measured the child at the same nil proposal and placed it at its full answer, centred in the clamped frame.
+
+**Ruling.** In `placeNative`'s `.frame` case, per axis, when the frame was placed at no proposal on that axis, has no fixed size there and has a maximum, and the child's answer exceeds the placed bounds' extent (the maximum clamped it), the child is measured again with the bounds' extent proposed on that axis and placed at that answer, with that proposal. Sizing is untouched, so content under the cap stays content-tall (`A1`). Not changed: a child that fits, a minimum-only frame, a fixed frame, a frame given a proposal (those already propose the clamp). The width axis is the same rule by symmetry; no probe arm measures it (only the height idiom is measured), so it is unmeasured SwiftUI behaviour and pinned only by the absence of change in the fitting cases.
+
+**Paths.** There is one frame placement: `LayoutTree.placeNative`. The default app, the `METALUI_NATIVE_LAYOUT_PREVIEW` demo and `ProposalLayout` containers all lay frames out through it (`requestNativeFrame` is the one constructor); the old CSS engine is deleted (`CX-R`).
+
+**Cost.** One extra `measureNative` of the child, only on an overflowing axis of a frame being placed; an idle frame replays its layout and measures nothing more (`FrameMaxPlacementCostTests`).

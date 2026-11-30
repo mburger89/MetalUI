@@ -2686,6 +2686,13 @@ Run MetalCreator (or any app with a `.help { location in ... }` surface under `.
 - [ ] **FD2.** The same with `saveFile(defaultFilename: "notes.txt", directory: <folder>)` (Save As beside a file): the dialog starts in the folder with the name field "notes.txt". On SDL the location passed is `<folder>/notes.txt` (divergence 936); note on Linux and Windows whether the name lands in the name field and the folder is shown. **Observed:**
 - [ ] **FD3.** `.fileDialogDefaultDirectory(folder)` written after a `.fileImporter` and `.fileExporter`: both start in the folder; written on the content inside the presenter, neither does. **Observed:**
 
+## SCRK. A focused field's Page keys reach the scroller around it (record 456; rulings `KF-AN`..`KF-AQ`; probe `docs/probes/swiftui-scroll-keys.swift`)
+
+*An agent cannot: the tests send key events to a headless window, not the window server's keys on a focused real window, and the probe's SwiftUI arms were run with Full Keyboard Access off.*
+
+- [ ] **SCRK1.** In a window with a single-line `TextField` inside a long `ScrollView` (Alloy's composer inside a scrolled pane, if it has one): click the field and press Page Down and Page Up. The scroller moves by its height less 20 points, instantly, with the scroll indicator showing, and the field's text and caret do not change. Home and End move the caret, Space types. **Observed:**
+- [ ] **SCRK2.** In a `TextEditor`, a `CodeView`, a `Table`, a focused `Button` and a view with `.focusable()`: Page Up, Page Down, Home, End and Space never move the scroller around them (the editor, code view and table take their own keys). **Observed:**
+- [ ] **SCRK3.** With macOS Full Keyboard Access on (System Settings, Keyboard, Keyboard navigation), run a real SwiftUI `ScrollView { ... }.focusable()` and press Page Down and Space: the probe could not see this arm (`SK8`). If SwiftUI pages here, `KF-AN`'s "SwiftUI takes no key" holds only with the setting off. **Observed:**
 ## SCRT. A draggable thumb and a paging track (record 455; rulings `XS-W`..`XS-AA`; decisions `docs/superpowers/2026-11-07-two-axis-scroll-decisions.md`)
 
 *An agent cannot: a real hold repeats from the hardware button state, and the user's System Settings are not the agent's to change.*

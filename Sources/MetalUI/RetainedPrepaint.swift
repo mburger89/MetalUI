@@ -453,7 +453,10 @@ extension Frame {
                 // A pure pan keeps the translation arm (`RK-G`); a zoom or rotation re-derives everything from the current effect
                 // (`RZ-A`, `RZ-D`), with no delta; anything else is refused by name (`RZ-B`).
                 let delta: (dx: Double, dy: Double)?
-                switch key.extras.change(from: ledger.key.extras) {
+                // The outer clip of an effect around the occurrence grew or moved (`FS-AB`): its records are re-derived against the clip now in force
+                // and the ledger is rebased to this key, as a layout move's is. The shift is zero (`differsOnlyByEffects` holds the rects equal).
+                let reclipped = memos.relatesChangedClip && key.extras.outerClipDiffers(from: ledger.key.extras)
+                switch key.extras.change(from: ledger.key.extras, allowingClip: reclipped) {
                 case .translation(let dx, let dy): delta = (dx, dy)
                 case .affine:
                     delta = nil
@@ -462,6 +465,12 @@ extension Frame {
                     if !ledger.contextMenus.isEmpty { return refuseEffect("contextMenus", build: build, phase: phase) }
                 case .refused(let reason):
                     return refuseEffect(reason, build: build, phase: phase)
+                }
+                if reclipped {
+                    // Registered with the clip as it was and kept verbatim (`noteInertChromeBlocker`): not re-derivable.
+                    if !ledger.inertBlockers.isEmpty { return refuseEffect("inertBlockerClip", build: build, phase: phase) }
+                    // A replayed prepaint leaves nothing to paint from: the record must be re-maskable here, or the frame would be redone.
+                    if let reason = recordRemaskRefusal(old) { return refuseEffect(reason, build: build, phase: phase) }
                 }
                 // A noted frame moved with the effect: the transform runs again against the rebuilt proxy (`RL-E`, was `RG-C`).
                 var movedGeometry: [GeometryNoteRecord]?
@@ -481,6 +490,13 @@ extension Frame {
                         }
                         memos.retained.prepaintHits += 1
                         memos.retained.skippedPrepaints += ledger.prepaints
+                        if reclipped, !retainedVerifiesFromEnvironment {
+                            // Made over in place at this key, outer clip included, so the next frame is an exact hit (`FS-AB`).
+                            let rebased = ledger.rebased(to: key, LedgerTranslation(hitboxes: moved, elementBounds: ledger.elementBounds,
+                                                                                    accessibility: accessibility, geometry: movedGeometry))
+                            entry.record?.prepaint = rebased
+                            return .replay(rebased, moved: nil)
+                        }
                         // The anchors and context-menu records are drawn window rects (`MA-B`): a pure translation of the effects moves
                         // each by exactly that amount (`MA-H`). An affine change refused them above.
                         return .replay(ledger, moved: moved, elementBounds: nil, accessibility: accessibility, geometry: movedGeometry,

@@ -41,6 +41,9 @@ struct PaintTranslation {
     var entry: EntryClipChange?
     /// `Frame.unmovedAxisIsFree` when the move was made (`FS-W`): whether a zero shift skips the sixteenth check of its axis.
     var free = false
+    /// Nothing moves and only the entry clip changed under an outer effect whose own mask changed with it (`FS-AB`): the leaves read at the entry depth take
+    /// the new clip's mask and nothing else is touched, so a kind with a mask and no geometry to move (a path, a gradient) is carried too.
+    var remask = false
 }
 
 /// The entry clip of a moved record, folded as a leaf's mask where it stood and where it moves to (`FS-Y`): a leaf read at the entry depth
@@ -116,6 +119,12 @@ enum RetainedShape {
     }
 }
 
+/// `ReplayKey.reclippedEffects(from:)` (`FS-AB`).
+enum EffectReclip: Equatable {
+    case related
+    case refused(String)
+}
+
 /// The layout move and the effect change of one occurrence found together (`EL-C`, FS-O): `effect == nil` is "the effect scopes are
 /// equal", today's layout arm (`shift(from:)`/`shift(to:)` answer it, unchanged); otherwise the shape moved **and** the outer render
 /// effects differ, the delta to be applied in the occurrence's own space and the live effect scopes to be re-entered second (`EL-B`).
@@ -144,6 +153,24 @@ extension ReplayKey {
                                               oldNodeCount: old.nodeCount, oldShape: old.shapeInterior,
                                               oldOffset: old.ambient.offset, allowZero: true) else { return nil }
         return ambient.equalsIgnoringOffsetAndClip(old.ambient) ? shift : nil
+    }
+
+    /// Whether this (the new) key is `old` with the entry clip changed **with** the outer effect around it (`FS-AB`): the occurrence stands where it stood, every part
+    /// but the clip and the effect scopes' outer masks is equal, and the entry is the flattening entry (no clip pushed since the effect opened), so the clip the
+    /// occurrence reads is the effect's own entry clip. `nil` when the key is not that relation (an ordinary miss), else `.related` or the name of a part a re-entry
+    /// cannot reproduce. A changed clip of a scope with a transform, shadow or blur is not seen here: the leaves are asked (`Frame.reclippedPaintRecord`).
+    func reclippedEffects(from old: ReplayKey) -> EffectReclip? {
+        guard rects == old.rects, interior == old.interior, shapeInterior == old.shapeInterior, nodeCount == old.nodeCount,
+              ambient.offset == old.ambient.offset, ambient.clip != old.ambient.clip,
+              ambient.clip.count == old.ambient.clip.count,
+              let diff = ambient.effectScopeDiff(against: old.ambient, allowingClip: true), diff.moved,
+              diff.normalized.equalsIgnoringOffsetAndClip(old.ambient) else { return nil }
+        if let refusal = diff.refusal { return .refused(refusal) }
+        guard diff.clipChanged else { return nil }
+        // `depths` is [clip depth, clip base, flattening base or -1, paint scopes]: the flattening entry is `atFlatteningEntry`.
+        let d = ambient.depths
+        guard d.count >= 3, d[2] >= 0, d[2] == d[0], d[2] >= d[1] else { return .refused("effectClipChanged") }
+        return .related
     }
 
     /// The layout move and the change of the outer render effects found together (`EL-C`). With equal effect scopes this is
@@ -329,6 +356,8 @@ extension Frame {
         let entryDepth = key.ambient.depths[0]
         var entry: EntryClipChange?
         if old.key.ambient.clip != key.ambient.clip {
+            // A paint that culled by the clip it read (a spinner, a surface) recorded nothing for what the clip hid: a larger clip would show it (`FS-AB`).
+            if old.readsClipForVisibility { return .refused("clipRead") }
             // The entry clip changed and nothing else did (`FS-Y`): a leaf read at the entry depth is cut by the new clip, one read deeper is folded from it.
             guard old.key.ambient.clip.count == key.ambient.clip.count else { return .refused("unkeyedClip") }
             entry = EntryClipChange(was: Self.entryMask(old.key.ambient.clip, scale: s), now: Self.entryMask(key.ambient.clip, scale: s))
@@ -343,6 +372,110 @@ extension Frame {
         let translation = PaintTranslation(dx: dx, dy: dy, entryDepth: entryDepth, fold: fold, entry: entry, free: unmovedAxisIsFree)
         if let reason = Self.moveOps(old, mode: .check, translation).reason { return .refused(reason) }
         return .moved(translation)
+    }
+
+    /// `old` re-masked for an entry clip that changed with the outer effect around it (`FS-AB`), or the gate that refused: nothing moves, so only the leaves read at the
+    /// entry depth are written, and a leaf read deeper carries a clip the occurrence pushed, which a clip pushed at the flattening entry never intersects with the
+    /// entry clip (`pushedClip`): it is left as it is, and a chain that does not begin at the flattening entry refuses (`maskNotFolded`).
+    func reclippedPaintRecord(_ old: RetainedRecord, to key: ReplayKey) -> TranslationOutcome<PaintTranslation> {
+        guard key.ambient.clip.count >= 4, old.key.ambient.clip.count == key.ambient.clip.count, !key.ambient.depths.isEmpty
+        else { return .refused("unkeyedClip") }
+        if old.readsClipForVisibility { return .refused("clipRead") }
+        if let reason = Self.remaskRefusal(old, entry: Self.entryChange(old.key.ambient.clip, key.ambient.clip, scale: scaleFactor),
+                                           entryDepth: key.ambient.depths[0]) { return .refused(reason) }
+        return .moved(PaintTranslation(dx: 0, dy: 0, entryDepth: key.ambient.depths[0], fold: nil,
+                                       entry: Self.entryChange(old.key.ambient.clip, key.ambient.clip, scale: scaleFactor),
+                                       free: true, remask: true))
+    }
+
+    /// Why `old` could never be re-masked, whatever clip it takes (`FS-AB`): asked at prepaint, where the clip the paint will read is not known, and the answer
+    /// does not depend on it. A leaf read at the entry depth must carry the entry clip the record was made under, so the dry run puts the same clip on both sides.
+    func recordRemaskRefusal(_ old: RetainedRecord) -> String? {
+        if old.readsClipForVisibility { return "clipRead" }
+        guard old.key.ambient.clip.count >= 4, !old.key.ambient.depths.isEmpty else { return "unkeyedClip" }
+        let same = Self.entryChange(old.key.ambient.clip, old.key.ambient.clip, scale: scaleFactor)
+        return Self.remaskRefusal(old, entry: same, entryDepth: old.key.ambient.depths[0])
+    }
+
+    private static func entryChange(_ was: [Float], _ now: [Float], scale s: Float) -> EntryClipChange {
+        EntryClipChange(was: entryMask(was, scale: s), now: entryMask(now, scale: s))
+    }
+
+    /// The first gate a re-mask of `old` meets, or `nil` (`FS-AB`).
+    private static func remaskRefusal(_ old: RetainedRecord, entry: EntryClipChange, entryDepth: Int) -> String? {
+        if let clips = old.innerClips {
+            for clip in clips where clip.parent < 0 && !clip.atFlatteningEntry { return "maskNotFolded" }
+        }
+        let move = PaintTranslation(dx: 0, dy: 0, entryDepth: entryDepth, fold: nil, entry: entry, free: true, remask: true)
+        return moveOps(old, mode: .check, move).reason
+    }
+
+    /// One leaf re-masked (`FS-AB`): a mask read at the entry depth that is exactly the entry clip the record was made under takes the new one. The allow-list is
+    /// a rect, a glyph, an image, a path and a gradient; a mark's mask is a rect or a glyph. A transformed primitive, a shadow, a blur, a backdrop and a surface
+    /// refuse by name: they hold the clip in another shape or are drawn by something else than their mask.
+    private static func remaskedLeaf(_ primitive: CapturedPrimitive, emittedAt depth: Int, entryDepth: Int, entry: EntryClipChange?,
+                                     inMask: Bool) -> TranslationOutcome<CapturedPrimitive> {
+        guard primitive.transform == nil else { return .refused("transformedPrimitive") }
+        func masked(_ mask: MUIBounds, _ radii: MUICorners) -> TranslationOutcome<(MUIBounds, MUICorners)> {
+            guard depth <= entryDepth, let entry else { return .moved((mask, radii)) }
+            guard same(entry.was, mask, radii) else { return .refused("maskNotFolded") }
+            return .moved((entry.now.mask, entry.now.radii))
+        }
+        var out = primitive
+        for k in out.groups.indices where out.groups[k].isMasked {
+            for m in out.groups[k].mask.indices {
+                var unbounded = false
+                switch out.groups[k].mask[m].kind {
+                case let .rect(r): unbounded = r.contentMask.size.width >= PrimitiveTransform.unboundedThreshold
+                case let .glyph(g): unbounded = g.contentMask.size.width >= PrimitiveTransform.unboundedThreshold
+                default: break
+                }
+                switch remaskedLeaf(out.groups[k].mask[m], emittedAt: unbounded ? entryDepth : out.groups[k].maskDepth,
+                                    entryDepth: entryDepth, entry: entry, inMask: true) {
+                case .moved(let mask): out.groups[k].mask[m] = mask
+                case .refused(let reason): return .refused(reason)
+                }
+            }
+        }
+        switch primitive.kind {
+        case .rect(var r):
+            switch masked(r.contentMask, r.maskCornerRadii) {
+            case .moved(let (mask, radii)): r.contentMask = mask; r.maskCornerRadii = radii
+            case .refused(let reason): return .refused(reason)
+            }
+            out.kind = .rect(r)
+        case .glyph(var g):
+            switch masked(g.contentMask, g.maskCornerRadii) {
+            case .moved(let (mask, radii)): g.contentMask = mask; g.maskCornerRadii = radii
+            case .refused(let reason): return .refused(reason)
+            }
+            out.kind = .glyph(g)
+        case .image(var i, let texture):
+            switch masked(i.contentMask, i.maskCornerRadii) {
+            case .moved(let (mask, radii)): i.contentMask = mask; i.maskCornerRadii = radii
+            case .refused(let reason): return .refused(reason)
+            }
+            out.kind = .image(i, texture: texture)
+        case .path(var path):
+            guard !inMask else { return .refused("unlistedKind:path") }
+            switch masked(path.contentMask, path.maskCornerRadii) {
+            case .moved(let (mask, radii)): path.contentMask = mask; path.maskCornerRadii = radii
+            case .refused(let reason): return .refused(reason)
+            }
+            out.kind = .path(path)
+        case .gradient(var gradient):
+            guard !inMask else { return .refused("unlistedKind:gradient") }
+            switch masked(gradient.contentMask, gradient.maskCornerRadii) {
+            case .moved(let (mask, radii)): gradient.contentMask = mask; gradient.maskCornerRadii = radii
+            case .refused(let reason): return .refused(reason)
+            }
+            out.kind = .gradient(gradient)
+        case .surface: return .refused("unlistedKind:surface")
+        case .shadow: return .refused("unlistedKind:shadow")
+        case .blur: return .refused("unlistedKind:blur")
+        case .backdrop: return .refused("unlistedKind:backdrop")
+        }
+        return .moved(out)
     }
 
     /// The move made, **in place**: the record's leaves, key and final stream are what a fresh paint at `key` makes. The record is the only holder of its
@@ -484,8 +617,11 @@ extension Frame {
                 for member in 0..<size {
                     let primitive = old.scene[index].leaves[group].0[member]
                     let emitted = old.scene[index].leaves[group].1?[member] ?? opDepth
-                    switch movedLeaf(primitive, dx: move.dx, dy: move.dy, free: move.free, emittedAt: emitted,
-                                     entryDepth: move.entryDepth, fold: fold, entry: move.entry, push: current) {
+                    let outcome = move.remask
+                        ? remaskedLeaf(primitive, emittedAt: emitted, entryDepth: move.entryDepth, entry: move.entry, inMask: false)
+                        : movedLeaf(primitive, dx: move.dx, dy: move.dy, free: move.free, emittedAt: emitted,
+                                    entryDepth: move.entryDepth, fold: fold, entry: move.entry, push: current)
+                    switch outcome {
                     case .refused(let reason): return (reason, [])
                     case .moved(let leaf):
                         switch mode {
