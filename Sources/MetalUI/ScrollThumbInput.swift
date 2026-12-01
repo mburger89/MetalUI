@@ -188,6 +188,7 @@ extension Window {
         scrollThumbSession = session
         writeScrollThumb(region.id, cross: hit.cross, offset: offset, phase: phase, stamp: now)
         active = region.id   // the content under the thumb shows no pressed state
+        stateTable.scrollPhases?.thumbBegan(region.id)   // `SP-R`
         return true
     }
 
@@ -221,6 +222,7 @@ extension Window {
         scrollThumbSession = nil
         // Released: the thumb fades from now (`XS-Y`).
         writeScrollThumb(session.scroller, cross: session.cross, phase: .idle, stamp: now)
+        stateTable.scrollPhases?.thumbEnded(session.scroller)   // `SP-R`
         return true
     }
 
@@ -229,6 +231,7 @@ extension Window {
         guard let session = scrollThumbSession else { return }
         scrollThumbSession = nil
         writeScrollThumb(session.scroller, cross: session.cross, phase: .idle, stamp: now ?? lastTick)
+        stateTable.scrollPhases?.thumbEnded(session.scroller)   // `SP-R`
         setNeedsRedraw()
     }
 

@@ -25,6 +25,8 @@ public struct ProposalScrollView<Content: ProposalElementGroup>: Element {
     public var indicatorVisibility: ScrollIndicatorVisibility = .automatic
     /// The `scrollPosition(id:anchor:)` binding, if any (`SP-A`).
     var position: ScrollPositionBinding?
+    /// The `onScrollPhaseChange` action, if any (`SP-R`).
+    var phaseAction: ScrollPhaseAction?
     /// The `defaultScrollAnchor` declarations, if any (`DSA-A`).
     var defaultAnchors = DefaultScrollAnchors()
     /// The padding written directly on this scroller (`SP-M`): `nil` when none, so the scroller lays out exactly as it
@@ -178,6 +180,7 @@ public struct ProposalScrollView<Content: ProposalElementGroup>: Element {
             }
         }
         position?.finishPrepaint(id, scroller: scroller, since: noteMark, pass: pass)   // `SP-C`
+        if let phaseAction { ScrollPhaseRegistry.finishPrepaint(id, action: phaseAction, pass: pass) }   // `SP-R`
         return scopeResult(result)
     }
 

@@ -64,6 +64,7 @@ extension Window {
             $0.residue = 0
             $0.lastScrollTime = key.timestamp
         }
+        stateTable.scrollPhases?.wheel(region.id, phase: .none, momentum: .none, moves: true, at: key.timestamp)   // `SP-R`: a notch's phases
         return true
     }
 }

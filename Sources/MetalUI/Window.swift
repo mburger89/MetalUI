@@ -1165,6 +1165,8 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 self?.cancelPinchArena()   // its end is lost for certain (`IF-F` item 4)
                 self?.synthesizeTerminalScroll()   // `IF-H`
                 self?.endScrollThumbSession()   // a held thumb's release is lost for certain (`XS-W`)
+                self?.stateTable.scrollPhases?.endWheelGesture()   // `SP-R`
+                self?.deliverScrollPhases()
             }
         }
         platformWindow.onAccessibilityReduceMotionChange = { [weak self] reduceMotion in
@@ -1192,6 +1194,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 timing.noteDecline(why)
             }
             defer { if drawsImmediately { self.drawImmediatelyAfterInput() } }
+            defer { self.deliverScrollPhases() }   // `SP-R`: before that frame, so an action's write is in it
             // A bound text selection is published after every input that moved it
             // (`SL-B`); one site covers press, drag, key, ⌘A, Tab, text and undo.
             defer { self.publishFocusedSelection() }
@@ -1559,6 +1562,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 self?.dirtyContext = .timer
                 self?.advanceGestures(to: t)
                 self?.advanceScrollThumb(to: t)   // a held track press pages again (`XS-X`)
+                self?.advanceScrollPhases(to: t)   // a notch's wait runs out (`SP-R`)
                 self?.advanceTooltip(to: t)   // the tooltip's timer, on the same footing (MN-P item 2)
                 self?.dirtyContext = nil
                 self?.drawFrameIfNeeded()
@@ -1892,6 +1896,13 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // target, so the pause happens on the frame AFTER the last animation
         // ends rather than one frame later or never.
         guard needsRedraw || hasActiveAnimations || awaitsATimer || surfaceRedraw.hasPending else {
+            // A scroll phase's deadline (`SP-R`) is a clock the link keeps ticking for, and nothing else: the tick has already run
+            // `advanceScrollPhases`, an action that wrote state has marked the window dirty (and the next tick draws), and no frame is
+            // drawn for the wait itself. The link pauses on the first tick after the last deadline.
+            if stateTable.scrollPhases?.hasDeadline == true {
+                frameTiming?.discardTick()   // `FP-L`, as below: a deadline tick must not become a later frame's tick
+                return
+            }
             // Nothing to do: let the display idle rather than spinning.
             platformWindow.setDisplayLinkPaused(true)
             pausesEntered += 1
@@ -2081,6 +2092,9 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         reconcilePresentations()
         dirtyContext = nil
         updateHover(at: lastMousePosition, reportsMoves: false)
+        dirtyContext = .animation
+        finishScrollPhases()   // `SP-R`: a glide that began or landed in this frame, outside every phase
+        dirtyContext = nil
 
         // After the focus read-back, so a published focus is the frame's
         // decision (AB-J). Builds only while a client is active (AB-B). A
@@ -3002,6 +3016,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     func synthesizeTerminalScroll() {
         guard let latch = scrollLatch else { return }
         scrollLatch = nil
+        stateTable.scrollPhases?.endWheelGesture()   // `SP-R`: the gesture's end is lost
         guard let event = latch.terminalEvent, let cover = latchedScrollCover(latch) else { return }
         var cursor: GlobalElementID? = cover.id
         while let id = cursor {
@@ -3061,6 +3076,8 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             // current. One stamp for both axes of a two-axis scroller.
             $0.lastScrollTime = event.timestamp
         }
+        stateTable.scrollPhases?.wheel(region.id, phase: event.phase, momentum: event.momentumPhase,
+                                  moves: event.delta.x.value != 0 || event.delta.y.value != 0, at: event.timestamp)   // `SP-R`
     }
 
     /// Updates `lastMousePosition` and `active` from a raw input event —

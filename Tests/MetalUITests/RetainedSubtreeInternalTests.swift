@@ -206,6 +206,10 @@ private let stateTableChannels: [String: Channel] = [
     "departedOverlay": .buildOnly, "focusStates": .buildOnly, "departedRoots": .buildOnly, "prepaintLog": .frameLocal,
     "doomedKeys": .buildOnly, "resetFocusSlots": .buildOnly, "isDirty": .ledger, "onWrite": .frameLocal, "writer": .frameLocal,
     "writeCount": .ledger,
+    // The window's scroll-phase registry (`SP-R`, record 460): written by a scroller's prepaint (one idempotent registration per frame, derived
+    // from the scroller's own state) and by input; a replayed scroller is not prepainted and keeps its entry, which is why entries are forgotten
+    // only past 64 and only when no frame has prepainted them.
+    "scrollPhases": .prepaintOnly,
     // The attempt's undo log (`RK-AI`): armed by the window for a build that may be abandoned, closed by the sweep or the rollback.
     "attemptArmed": .frameLocal, "attemptUndo": .frameLocal, "attemptMarked": .frameLocal, "attemptReadCount": .frameLocal,
     "attemptMarkCount": .frameLocal, "attemptRestorables": .frameLocal, "lastAttempt": .frameLocal
