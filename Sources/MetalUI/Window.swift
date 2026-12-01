@@ -1899,7 +1899,10 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             // A scroll phase's deadline (`SP-R`) is a clock the link keeps ticking for, and nothing else: the tick has already run
             // `advanceScrollPhases`, an action that wrote state has marked the window dirty (and the next tick draws), and no frame is
             // drawn for the wait itself. The link pauses on the first tick after the last deadline.
-            if stateTable.scrollPhases?.hasDeadline == true { return }
+            if stateTable.scrollPhases?.hasDeadline == true {
+                frameTiming?.discardTick()   // `FP-L`, as below: a deadline tick must not become a later frame's tick
+                return
+            }
             // Nothing to do: let the display idle rather than spinning.
             platformWindow.setDisplayLinkPaused(true)
             pausesEntered += 1
