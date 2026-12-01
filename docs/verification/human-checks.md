@@ -2702,3 +2702,9 @@ Run MetalCreator (or any app with a `.help { location in ... }` surface under `.
 - [ ] **SCRT3.** (`XS-X`) Press and hold in the track below the thumb: one page at once, a short wait, then repeated pages until the thumb reaches the pointer. **Observe:** the cadence against Finder's (0.35 s then 0.05 s are defaults).
 - [ ] **SCRT4.** (`XS-X`) Toggle System Settings > Appearance > "Click in the scroll bar to": Jump to the next page / Jump to the spot that's clicked, and press in the track. Jump puts the thumb's centre at the pointer and Option-click pages instead; the next page reverses it.
 
+## SCRP. `onScrollPhaseChange` (record 460; ruling `SP-R`; probe `docs/probes/swiftui-scroll-phase.swift`)
+
+*An agent cannot: the probe could not post a trackpad's momentum or a resting touch, and the tests drive a headless window, not a real trackpad and thumb.*
+
+- [ ] **SCRP1.** In Alloy's Settings (or any window with an index that scrolls a pane with `scrollPosition(id:anchor: .top)` and a readout of the last phase): click an index entry, the pin holds and the readout never shows `interacting`; drag the pane's thumb, or press in its track, or wheel it: the pin releases at once and the readout reads `interacting`, then `idle` at the release (a notch a tenth of a second after).
+- [ ] **SCRP2.** (`decelerating`, unmeasured) A real trackpad flick over a scroller with the modifier: the readout reads `interacting`, then `decelerating` for the coast, then `idle`, with no `idle` between the first two. **Observe:** whether SwiftUI's own `onScrollPhaseChange` reads the same on this Mac (the probe's momentum arm could not be posted), and whether a finger resting on the trackpad ever reads `tracking` there (MetalUI reports nothing, divergence 254).

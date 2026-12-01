@@ -168,6 +168,11 @@ final class StateTable {
     /// receives this table; swept with it, at the end of `sweep()`.
     let contentMemos = ContentMemoStore()
 
+    /// The window's scroll-phase bookkeeping (`SP-R`), hosted here for the same reason: a field of `ScrollRequestQueue` or `Frame`, which
+    /// every frame allocates, would grow every idle frame's bytes. Made by the first scroller that reports its phase, so a window with
+    /// none holds nothing.
+    var scrollPhases: ScrollPhaseRegistry?
+
     /// The version of the entry at `id`, 0 when absent: changes on every
     /// `write` and `withState`, never repeats (`IV-D` item 1).
     func entryVersion(_ id: GlobalElementID) -> UInt64 { storage[id]?.version ?? 0 }

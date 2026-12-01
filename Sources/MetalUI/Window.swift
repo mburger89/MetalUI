@@ -1165,6 +1165,8 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 self?.cancelPinchArena()   // its end is lost for certain (`IF-F` item 4)
                 self?.synthesizeTerminalScroll()   // `IF-H`
                 self?.endScrollThumbSession()   // a held thumb's release is lost for certain (`XS-W`)
+                self?.stateTable.scrollPhases?.endWheelGesture()   // `SP-R`
+                self?.deliverScrollPhases()
             }
         }
         platformWindow.onAccessibilityReduceMotionChange = { [weak self] reduceMotion in
@@ -1192,6 +1194,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 timing.noteDecline(why)
             }
             defer { if drawsImmediately { self.drawImmediatelyAfterInput() } }
+            defer { self.deliverScrollPhases() }   // `SP-R`: before that frame, so an action's write is in it
             // A bound text selection is published after every input that moved it
             // (`SL-B`); one site covers press, drag, key, ⌘A, Tab, text and undo.
             defer { self.publishFocusedSelection() }
@@ -1559,6 +1562,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 self?.dirtyContext = .timer
                 self?.advanceGestures(to: t)
                 self?.advanceScrollThumb(to: t)   // a held track press pages again (`XS-X`)
+                self?.advanceScrollPhases(to: t)   // a notch's wait runs out (`SP-R`)
                 self?.advanceTooltip(to: t)   // the tooltip's timer, on the same footing (MN-P item 2)
                 self?.dirtyContext = nil
                 self?.drawFrameIfNeeded()
@@ -1824,7 +1828,8 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// not a change, and a frozen clock's window is idle (`TestWindow.runUntilIdle()`).
     /// Read live, not latched at the end of a frame: a timer that starts after
     /// the frame (a hover's tooltip, set in `updateHover`) counts at the next tick.
-    var awaitsATimer: Bool { gestureArena?.needsTicks == true || tooltipTracker.isPending || scrollThumbSession?.needsTicks == true }
+    var awaitsATimer: Bool { gestureArena?.needsTicks == true || tooltipTracker.isPending || scrollThumbSession?.needsTicks == true
+        || stateTable.scrollPhases?.hasDeadline == true }
 
     /// Immediate input (`FP-M`): whether `event`, arriving now, may draw its frame at the end of its handler: a
     /// key, text (composition included) or button event, to a window that is idle (clean, nothing animating, no
@@ -2081,6 +2086,9 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         reconcilePresentations()
         dirtyContext = nil
         updateHover(at: lastMousePosition, reportsMoves: false)
+        dirtyContext = .animation
+        finishScrollPhases()   // `SP-R`: a glide that began or landed in this frame, outside every phase
+        dirtyContext = nil
 
         // After the focus read-back, so a published focus is the frame's
         // decision (AB-J). Builds only while a client is active (AB-B). A
@@ -3002,6 +3010,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     func synthesizeTerminalScroll() {
         guard let latch = scrollLatch else { return }
         scrollLatch = nil
+        stateTable.scrollPhases?.endWheelGesture()   // `SP-R`: the gesture's end is lost
         guard let event = latch.terminalEvent, let cover = latchedScrollCover(latch) else { return }
         var cursor: GlobalElementID? = cover.id
         while let id = cursor {
@@ -3061,6 +3070,8 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             // current. One stamp for both axes of a two-axis scroller.
             $0.lastScrollTime = event.timestamp
         }
+        stateTable.scrollPhases?.wheel(region.id, phase: event.phase, momentum: event.momentumPhase,
+                                  moves: event.delta.x.value != 0 || event.delta.y.value != 0, at: event.timestamp)   // `SP-R`
     }
 
     /// Updates `lastMousePosition` and `active` from a raw input event —

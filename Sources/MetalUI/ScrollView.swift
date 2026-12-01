@@ -277,6 +277,9 @@ public struct ScrollView<Content: ElementGroup>: Element {
     /// The `scrollPosition(id:anchor:)` binding, if any (`SP-A`).
     var position: ScrollPositionBinding?
 
+    /// The `onScrollPhaseChange` action, if any (`SP-R`).
+    var phaseAction: ScrollPhaseAction?
+
     /// The `defaultScrollAnchor` declarations, if any (`DSA-A`).
     var defaultAnchors = DefaultScrollAnchors()
     /// The padding written directly on this scroller (`SP-M`): `nil` when none. Folded into its layout as one native padding
@@ -522,6 +525,7 @@ public struct ScrollView<Content: ElementGroup>: Element {
             }
         }
         position?.finishPrepaint(id, scroller: scroller, since: noteMark, pass: pass)   // `SP-C`
+        if let phaseAction { ScrollPhaseRegistry.finishPrepaint(id, action: phaseAction, pass: pass) }   // `SP-R`
         return scopeResult(result)
     }
 
