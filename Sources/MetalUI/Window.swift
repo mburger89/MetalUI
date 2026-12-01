@@ -596,7 +596,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// is discarded at the end of every `drawFrameIfNeeded`. `internal` rather
     /// than `private`, on `lastScene`'s footing: a test reads it back through
     /// `@testable import MetalUI`.
-    private(set) var active: GlobalElementID?
+    internal(set) var active: GlobalElementID?   // `internal(set)`: `ScrollThumbInput.swift` presses a scroller (`XS-W`)
 
     /// The element holding keyboard focus, or `nil` — **window state, because
     /// focus is singular per window** (design spec §4.2).
@@ -891,7 +891,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// the clipping/scroll design): a borrowed M4 primitive, read once here so
     /// every element in one frame sees the same instant rather than each
     /// sampling a wall clock independently.
-    private var lastTick: Double = 0
+    var lastTick: Double = 0   // not `private`: `ScrollThumbInput.swift` stamps a press the platform gave no time
 
     /// Written once per frame to flush observation sessions armed by previous
     /// frames. See `RedrawSentinel` for why, with the measurement.
@@ -1164,6 +1164,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 self?.hideTooltip()   // `MN-P` item 2
                 self?.cancelPinchArena()   // its end is lost for certain (`IF-F` item 4)
                 self?.synthesizeTerminalScroll()   // `IF-H`
+                self?.endScrollThumbSession()   // a held thumb's release is lost for certain (`XS-W`)
             }
         }
         platformWindow.onAccessibilityReduceMotionChange = { [weak self] reduceMotion in
@@ -1336,6 +1337,12 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             // a claimed wheel event does not also reach whoever opened the
             // window.
             if case .scrollWheel(let scroll) = event, self.applyScroll(scroll) {
+                self.setNeedsRedraw()
+                return true
+            }
+            // A press on a scroller's thumb or track, its drag and its release (record 455, `XS-W`, `XS-X`): taken before focus and
+            // content, so a press under the thumb presses nothing beneath it.
+            if self.dispatchScrollThumb(event) {
                 self.setNeedsRedraw()
                 return true
             }
@@ -1551,6 +1558,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 // in the frame drawn below and is not a phase write.
                 self?.dirtyContext = .timer
                 self?.advanceGestures(to: t)
+                self?.advanceScrollThumb(to: t)   // a held track press pages again (`XS-X`)
                 self?.advanceTooltip(to: t)   // the tooltip's timer, on the same footing (MN-P item 2)
                 self?.dirtyContext = nil
                 self?.drawFrameIfNeeded()
@@ -1816,7 +1824,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// not a change, and a frozen clock's window is idle (`TestWindow.runUntilIdle()`).
     /// Read live, not latched at the end of a frame: a timer that starts after
     /// the frame (a hover's tooltip, set in `updateHover`) counts at the next tick.
-    var awaitsATimer: Bool { gestureArena?.needsTicks == true || tooltipTracker.isPending }
+    var awaitsATimer: Bool { gestureArena?.needsTicks == true || tooltipTracker.isPending || scrollThumbSession?.needsTicks == true }
 
     /// Immediate input (`FP-M`): whether `event`, arriving now, may draw its frame at the end of its handler: a
     /// key, text (composition included) or button event, to a window that is idle (clean, nothing animating, no
@@ -2263,6 +2271,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     func runDisappearancesForClose() {
         cancelLiveArenas()   // `IF-F` item 5: before any `onDisappear`
         synthesizeTerminalScroll()   // `IF-H`
+        endScrollThumbSession()   // a close counts as the release (`XS-W`)
         endSliderEdit()   // a close counts as the release (`LK-B` item 5)
         for id in Array(secureEdited) { forgetSecureEdits(of: id) }   // `SCF-I`
         syncSecureTextInput()   // `SCF-B`: the closed window releases secure keyboard entry, once
@@ -4067,6 +4076,20 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// `LK-Q`): set by a press on a track, ended by `endSliderEdit()`. On
     /// `Window`, never in `StateTable`, so no id path or reserved slot moves.
     private var sliderEdit: (id: GlobalElementID, end: @MainActor () -> Void)?
+
+    /// The open thumb drag or track press (record 455, `XS-W`, `XS-X`): set by a press on a scroller's thumb or track, ended by the
+    /// release, a lost release, the window leaving key, or its close. On `Window`, never in `StateTable`, so no id path moves.
+    var scrollThumbSession: ScrollThumbSession?
+    /// How many times input looked for a thumb under a point (`XS-Z`): a press, or a move that reached a strip. Nothing else counts, so
+    /// a frame or a wheel step reads zero.
+    var scrollThumbLookups = 0
+    /// The indices of the last frame's hitboxes that carry a thumb, rebuilt on the first input after a frame (bounded by the number of
+    /// scrollers, and never touched by a frame).
+    var scrollThumbRegions: (frame: Int, hitboxes: Int, indices: [Int]) = (-1, -1, [])
+    /// Tests only: no thumb input at all (the control of `ScrollThumbCostTests`).
+    var testingDisablesScrollThumb = false
+    /// Tests only: stands in for the system's "Jump to the spot that's clicked" (`XS-X`); `nil` reads the system.
+    var testingScrollerJumpsOnTrackClick: Bool?
 
     /// Ends the open slider edit, if any — `onEditingChanged(false)` under
     /// `StateDispatch` to the slider that began it (`ID-F`), whether or not it

@@ -82,6 +82,14 @@ public struct ScrollState: Sendable {
     /// above are the PRIMARY axis, which is vertical for a two-axis scroller; a one-axis scroller never touches this.
     var cross = ScrollAxisSlot()
 
+    /// What the pointer is doing to this scroller's thumb (record 455, `XS-Y`): written only at input time, on a transition (the
+    /// strip entered or left, a press, a release), so a pointer moving inside the strip writes nothing.
+    var thumb = ScrollThumbPhase.idle
+
+    /// What a press reads of the indicator's margins and visibility (`XS-Z`): written by prepaint's compared write from the
+    /// resolved chrome, so it changes only when a modifier or a margin does.
+    var indicator = ScrollIndicatorFacts()
+
     /// A scroll state; every field defaults to an unscrolled, unmeasured view.
     public init(offset: Double = 0, lastScrollTime: Double = -.infinity, viewportExtent: Double = 0) {
         self.offset = offset

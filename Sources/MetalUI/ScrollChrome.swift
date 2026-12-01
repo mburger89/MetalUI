@@ -158,7 +158,7 @@ struct ScrollChrome {
     /// Whether two stored scroll states are the same value (`RW-H`): the compared write's `unchanged:`.
     static func sameScrollState(_ a: ScrollState, _ b: ScrollState) -> Bool {
         a.offset == b.offset && a.viewportExtent == b.viewportExtent && a.lastScrollTime == b.lastScrollTime
-            && a.glide == b.glide && a.anchor == b.anchor && a.cross == b.cross
+            && a.glide == b.glide && a.anchor == b.anchor && a.cross == b.cross && a.thumb == b.thumb && a.indicator == b.indicator
     }
 
     /// The offset a phase of the frame stamped `now` sees (`SP-F`): the stored one, or the animated value of
@@ -271,7 +271,9 @@ struct ScrollChrome {
         let scale = pass.frame.scaleFactor
         var gliding = false
         // A compared write (`RW-H`): a settled scroller re-stores what is there, which bumps no version and taints nothing.
+        let facts = indicatorFacts   // `XS-Z`: what a press reads of the indicator, from the same margins paint uses
         pass.withState(id, initial: ScrollState(), unchanged: Self.sameScrollState) {
+            $0.indicator = facts
             gliding = resolveSlot(offset: &$0.offset, residue: &$0.residue, glide: &$0.glide, anchor: &$0.anchor,
                                   viewportExtent: &$0.viewportExtent, content: content, viewport: viewport, scale: scale, now: now)
             resolved = $0.offset
@@ -372,10 +374,12 @@ struct ScrollChrome {
     func paintIndicator(_ id: GlobalElementID, bounds: Bounds<Pixels>, offset: Double, cross: Double = 0,
                         contentNode: LayoutNodeID, pass: inout PaintPass) {
         let size = pass.bounds(of: contentNode).size
-        let lastScroll = pass.readState(id, initial: ScrollState()).lastScrollTime   // `RW-H`
+        let state = pass.readState(id, initial: ScrollState())   // `RW-H`
+        let lastScroll = state.lastScrollTime
+        let phase = state.thumb
         guard crossAxis else {
             paintIndicator(bounds: bounds, offset: offset, content: extent(size), viewport: extent(bounds.size),
-                           lastScroll: lastScroll, pass: &pass)
+                           lastScroll: lastScroll, held: phase.holds(cross: false), pass: &pass)
             return
         }
         // `XS-D`: one indicator per axis from the one numeric painter; where both thumbs show, each track stops short of the
@@ -384,10 +388,10 @@ struct ScrollChrome {
         let both = extent(size) > extent(bounds.size) && horizontal.extent(size) > horizontal.extent(bounds.size)
         let inset = both ? Self.cornerInset : 0
         paintIndicator(bounds: bounds, offset: offset, content: extent(size), viewport: extent(bounds.size),
-                       lastScroll: lastScroll, trackInset: inset, pass: &pass)
+                       lastScroll: lastScroll, trackInset: inset, held: phase.holds(cross: false), pass: &pass)
         horizontal.paintIndicator(bounds: bounds, offset: cross, content: horizontal.extent(size),
                                   viewport: horizontal.extent(bounds.size), lastScroll: lastScroll, trackInset: inset,
-                                  pass: &pass)
+                                  held: phase.holds(cross: true), pass: &pass)
     }
 
     /// How far a two-axis scroller's tracks stop short of the corner they share, in points (`XS-D`).
@@ -396,10 +400,11 @@ struct ScrollChrome {
     /// The same indicator from numbers instead of a content node and a `ScrollState` (`CV-O`): the content
     /// and viewport extents along the axis, the scroll offset, and when the wheel last moved the view. What
     /// a scroller that owns its offset (a `CodeView`, later a two-axis `ScrollView`) paints with; each axis
-    /// is one call, so two axes are two.
+    /// is one call, so two axes are two. `held`: the pointer holds this thumb (`XS-Y`: dragged or paging), so it is painted opaque
+    /// and, being static, asks for no animation frame.
     @MainActor
     func paintIndicator(bounds: Bounds<Pixels>, offset: Double, content: Double, viewport: Double,
-                        lastScroll: Double, trackInset: Double = 0, pass: inout PaintPass) {
+                        lastScroll: Double, trackInset: Double = 0, held: Bool = false, pass: inout PaintPass) {
         // Checked first and unconditionally: `.hidden` must cost nothing at
         // all, not paint a suppressed-alpha rect, and must never reach
         // `noteActiveAnimation()` below — a hidden indicator that kept
@@ -412,14 +417,14 @@ struct ScrollChrome {
         case .hidden, .never: return
         case .automatic, .visible: break
         }
-        let scrollable = max(0, content - viewport)
         // Nothing to scroll: no thumb, and — just as important for spec
         // §4.4 — no `noteActiveAnimation()` either. A scroller whose content
         // fits must cost exactly as little as a `Box`.
-        guard scrollable > 0 else { return }
+        guard let geometry = thumbGeometry(bounds: bounds, offset: offset, content: content, viewport: viewport,
+                                           trackInset: trackInset) else { return }
 
         let age = pass.timestamp - lastScroll
-        let alpha = age < 0.6 ? 1.0 : max(0, 1.0 - (age - 0.6) / 0.4)
+        let alpha = held || age < 0.6 ? 1.0 : max(0, 1.0 - (age - 0.6) / 0.4)   // `XS-Y`: a held thumb does not fade
         guard alpha > 0 else { return }
         // Unconditional here on purpose: the guard just above is what stops
         // the asking. Once `alpha` has reached zero this point is
@@ -428,12 +433,7 @@ struct ScrollChrome {
         // `if age < 1.0` here would read as a second guard but can never be
         // false when reached (`alpha > 0` above already implies it), so it
         // stayed as a comment instead of a condition that cannot fail.
-        pass.frame.noteActiveAnimation()   // `HT-Z` item 1: a fade, not a change
-
-        // `XS-D`: shorter by the corner it shares with the other axis's thumb; `CMG-C`: and by the indicator margins
-        let track = max(0, viewport - trackInset - indicatorInset.start - indicatorInset.end)
-        let thumb = max(20, track * (viewport / content))
-        let travel = (offset / scrollable) * (track - thumb) + indicatorInset.start
+        if !held { pass.frame.noteActiveAnimation() }   // `HT-Z` item 1: a fade, not a change; a held thumb is static (`XS-Y`)
 
         var color = pass.theme[.scrollIndicator]
         color.a *= Float(alpha)
@@ -452,16 +452,15 @@ struct ScrollChrome {
         // reproduce exactly the bug painting inside the block would.
         pass.clipped(to: bounds, offsetBy: Point(x: Pixels(0), y: Pixels(0)),
                      cornerRadii: Corners(all: cornerRadius)) {
-            pass.fill(indicatorBounds(bounds: bounds, thumb: thumb, travel: travel),
-                      color: color, cornerRadii: Corners(all: Pixels(3)))
+            pass.fill(geometry.rect, color: color, cornerRadii: Corners(all: Pixels(3)))
         }
     }
 
     /// The thumb's rect: 3pt wide (or tall, for `.horizontal`), inset 2pt from
     /// the viewport's trailing edge, `thumb` long and `travel` from the start
     /// along the scroll axis.
-    func indicatorBounds(bounds: Bounds<Pixels>, thumb: Double,
-                         travel: Double) -> Bounds<Pixels> {
+    func indicatorBounds(bounds: Bounds<Pixels>, thumb: Double, travel: Double) -> Bounds<Pixels> {
+        let width = Self.thumbWidth
         // `LD-E`: a mirrored horizontal indicator travels from the right edge.
         let startX = mirrored
             ? bounds.origin.x.value + bounds.size.width.value - Float(travel) - Float(thumb)
@@ -469,14 +468,14 @@ struct ScrollChrome {
         switch axis {
         case .vertical:
             return Bounds(
-                origin: Point(x: Pixels(bounds.origin.x.value + bounds.size.width.value - 5 - Float(indicatorAcross)),
+                origin: Point(x: Pixels(bounds.origin.x.value + bounds.size.width.value - (2 + width) - Float(indicatorAcross)),
                               y: Pixels(bounds.origin.y.value + Float(travel))),
-                size: Size(width: Pixels(3), height: Pixels(Float(thumb))))
+                size: Size(width: Pixels(width), height: Pixels(Float(thumb))))
         case .horizontal:
             return Bounds(
                 origin: Point(x: Pixels(startX),
-                              y: Pixels(bounds.origin.y.value + bounds.size.height.value - 5 - Float(indicatorAcross))),
-                size: Size(width: Pixels(Float(thumb)), height: Pixels(3)))
+                              y: Pixels(bounds.origin.y.value + bounds.size.height.value - (2 + width) - Float(indicatorAcross))),
+                size: Size(width: Pixels(Float(thumb)), height: Pixels(width)))
         }
     }
 }

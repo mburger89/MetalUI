@@ -145,7 +145,8 @@ struct Hitbox {
     /// (`Frame.clipDepth`): what a translated prepaint ledger recomputes `bounds` from when the occurrence moved (`FS-P`: a rect cut
     /// by the ambient clip is `clip ∩ rect`, so it moves as `clip ∩ (rect + delta)`). `nil` for a hitbox made by hand; read by nothing else.
     var unclipped: Bounds<Pixels>? = nil
-    var clipDepth = 0
+    /// `Int32`, not `Int`: narrowed so `scrollContent` (record 455) leaves the hitbox's stride where it was (736 bytes).
+    var clipDepth: Int32 = 0
 
     /// Whether a horizontal scroller lays its content out right-to-left (`LD-E`): its wheel moves the
     /// logical offset the other way (`Window.scroll`). `false` for everything else.
@@ -163,6 +164,12 @@ struct Hitbox {
     /// Which way the scroller can still move, from the same prepaint (`XS-E`): at its end in the wheel's direction it passes
     /// the wheel to the scroller above (probe `N8`, `N8b`: a one-axis scroller chains at its edge).
     var scrollRoom: ScrollRoom = []
+
+    /// The content's extent in layout points, set by the built-in scrollers' registration only (record 455, `XS-Z`): what a press on
+    /// the thumb or the track maps the pointer through. **Zero means "no thumb"** (the public `registerScrollRegion`, a custom
+    /// scroller). On the record, not in a side table, because a retained replay and a `FS-AA` translation copy hitboxes whole;
+    /// it is in `fingerprint`, so verify mode compares it.
+    var scrollContent = Size<Pixels>(width: Pixels(0), height: Pixels(0))
 
     /// Whether `point` lands in this hitbox — **the single region test** (ruling
     /// `IX-D` item 1): `topmostOpaqueHitbox(in:at:)`, the gesture arena's
@@ -324,7 +331,7 @@ extension Hitbox {
             if value.displayStyle == .optional, value.children.isEmpty { continue }
             members.append(label)
         }
-        return "\(id)|\(bounds)|\(layer)|\(opaque)|\(String(describing: scroll))|\(scrollMirrored)|\(scrollAxes.rawValue)|\(scrollTakes.rawValue)|\(scrollRoom.rawValue)|\(origin)|"
+        return "\(id)|\(bounds)|\(layer)|\(opaque)|\(String(describing: scroll))|\(scrollMirrored)|\(scrollAxes.rawValue)|\(scrollTakes.rawValue)|\(scrollRoom.rawValue)|\(scrollContent)|\(origin)|"
             + "\(String(describing: shape))|\(String(describing: transform))|\(contextualEnabled)|"
             + members.joined(separator: ",")
     }

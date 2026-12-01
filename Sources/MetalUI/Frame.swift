@@ -1751,21 +1751,22 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
     /// The scroll region with what the wheel chain needs (`XS-E`): whether the content exceeds the viewport on the axis
     /// (`takes`) and which way the offset can still move (`room`). The built-in scrollers call this after resolving their offset.
     func registerScrollRegion(_ bounds: Bounds<Pixels>, id: GlobalElementID, axis: ScrollAxis,
-                              takes: Bool, room: ScrollRoom) {
+                              takes: Bool, room: ScrollRoom, content: Size<Pixels> = Size(width: Pixels(0), height: Pixels(0))) {
         let set = Axis.Set(axis == .horizontal ? .horizontal : .vertical)
-        registerScrollRegion(bounds, id: id, axis: axis, axes: set, takes: takes ? set : [], room: takes ? room : [])
+        registerScrollRegion(bounds, id: id, axis: axis, axes: set, takes: takes ? set : [], room: takes ? room : [], content: content)
     }
 
     /// The same for a scroller on `axes` (`XS-E`): `takes` is the subset whose content exceeds the viewport and `room` the
     /// directions open on those axes. `axis` stays the primary axis (`Hitbox.scroll`), vertical for a two-axis scroller.
     func registerScrollRegion(_ bounds: Bounds<Pixels>, id: GlobalElementID, axis: ScrollAxis, axes: Axis.Set,
-                              takes: Axis.Set, room: ScrollRoom) {
+                              takes: Axis.Set, room: ScrollRoom, content: Size<Pixels> = Size(width: Pixels(0), height: Pixels(0))) {
         let mirrored = axes.contains(.horizontal) && environmentTop.layoutDirection == .rightToLeft   // `LD-E`
         let box = insertHitbox(bounds, id: id, opaque: true, scroll: axis)
         if mirrored { hitboxes[box.index].scrollMirrored = true }
         hitboxes[box.index].scrollAxes = axes
         hitboxes[box.index].scrollTakes = takes
         hitboxes[box.index].scrollRoom = takes.isEmpty ? [] : room
+        hitboxes[box.index].scrollContent = content   // `XS-Z`: the built-in scrollers only; zero is "no thumb"
     }
 
     /// Hitboxes registered this frame, in prepaint order — **the one list**.
@@ -1899,7 +1900,7 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
                                transform: prepaintEffects.last.map {
                                    HitboxTransform(inverse: $0.inverse, outerClip: $0.outerClip)
                                },
-                               unclipped: translated, clipDepth: clipDepth))
+                               unclipped: translated, clipDepth: Int32(clipDepth)))
         snapshotNamedSpaces(forHitbox: hitboxes.count - 1)   // OV-E item 3
         // The effects a hitbox was registered under, for a translated replay that re-derives its transform (`RL-I`, `AT-G`).
         if prepaintLog != nil, !prepaintEffects.isEmpty { hitboxChains[hitboxes.count - 1] = currentEffectChain() }

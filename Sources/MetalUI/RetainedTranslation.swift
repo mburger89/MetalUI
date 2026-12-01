@@ -819,7 +819,7 @@ extension Frame {
         let b = hitbox.bounds
         guard exactShift(hitbox.origin.x.value, by: dx), exactShift(hitbox.origin.y.value, by: dy)
         else { return .refused("inexactTranslation") }
-        if hitbox.clipDepth == entryDepth, let u = hitbox.unclipped {
+        if Int(hitbox.clipDepth) == entryDepth, let u = hitbox.unclipped {
             // Cut by the ambient clip itself: the cut of the moved rect is recomputed, as `insertHitbox` computes it.
             guard exactShift(u.origin.x.value, by: dx), exactShift(u.origin.y.value, by: dy)
             else { return .refused("inexactTranslation") }
@@ -838,7 +838,7 @@ extension Frame {
             guard fold != nil, let u = hitbox.unclipped, let movedU else { return .refused("hitboxClipped") }
             guard exactShift(u.origin.x.value, by: dx), exactShift(u.origin.y.value, by: dy)
             else { return .refused("inexactTranslation") }
-            switch fold?.bounds(ofHitbox: index, depth: hitbox.clipDepth, oldUnclipped: u, oldBounds: b, newUnclipped: movedU) {
+            switch fold?.bounds(ofHitbox: index, depth: Int(hitbox.clipDepth), oldUnclipped: u, oldBounds: b, newUnclipped: movedU) {
             case .moved(let cut)?: return .moved(hitbox.moved(dx: dx, dy: dy, bounds: cut, unclipped: movedU))
             case .refused(let reason)?: return .refused(reason)
             case nil: return .refused("hitboxClipped")
