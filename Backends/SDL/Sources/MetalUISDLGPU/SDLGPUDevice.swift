@@ -2,6 +2,7 @@
 #if SDL
 import Foundation
 import MetalUISDL
+import SDLBridge
 
 /// A failure of an SDL_GPU call, carrying SDL's own message.
 public struct SDLGPUError: Error, CustomStringConvertible, Sendable {
@@ -24,8 +25,9 @@ public struct SDLGPUError: Error, CustomStringConvertible, Sendable {
 /// window renderer's device taken from a surface draw's context. Named after
 /// SDL_GPU, so its documentation applies; ``raw`` is always the escape hatch.
 ///
-/// Threads (rulings `GA-E`, `GA-S`): creation, release, submit and map/unmap
-/// take one lock; a batch is recorded and submitted on the device's worker
+/// Threads (rulings `GA-E`, `GA-S`, `GA-T`): creation, release, submit and map/unmap
+/// take one lock, and creation, release, submit and the device's own make and destroy
+/// first take the process-wide lock for a `direct3d12` device (see ``SDLGPUProcessLock``); a batch is recorded and submitted on the device's worker
 /// thread; its fence is awaited on a second thread (never under the lock). A buffer must not be used while another thread releases
 /// it: batches retain what they touch until their fence signals.
 public final class SDLGPUDevice: @unchecked Sendable {
@@ -129,7 +131,10 @@ public final class SDLGPUDevice: @unchecked Sendable {
         let videoFailure = video ? "" : "; SDL_InitSubSystem(VIDEO): \(String(cString: SDL_GetError()))"
         let formats = SDL_GPUShaderFormat(UInt32(SDL_GPU_SHADERFORMAT_SPIRV) | UInt32(SDL_GPU_SHADERFORMAT_DXIL)
                                           | UInt32(SDL_GPU_SHADERFORMAT_MSL))
-        guard let device = SDL_CreateGPUDevice(formats, debug, driver) else {
+        let region = mui_gpu_device_make_begin()
+        let created = SDL_CreateGPUDevice(formats, debug, driver)
+        mui_gpu_device_make_end(created.map { UnsafeMutableRawPointer($0) }, region)
+        guard let device = created else {
             let asked = driver.map { "driver \"\($0)\"" } ?? "any driver"
             fail("SDL_CreateGPUDevice(\(asked)) failed: \(String(cString: SDL_GetError()))\(videoFailure)")
             if video { quitVideo() }
@@ -166,7 +171,9 @@ public final class SDLGPUDevice: @unchecked Sendable {
         _submitWorker?.stop()
         _waiterWorker?.stop()
         guard owned else { return }
+        let region = mui_gpu_device_destroy_begin(UnsafeMutableRawPointer(raw))
         SDL_DestroyGPUDevice(raw)
+        mui_gpu_device_destroy_end(region)
         if videoInitialised { Self.quitVideo() }
         Self.stateLock.lock(); Self.destroyedByHandle[UInt(bitPattern: raw), default: 0] += 1; Self.stateLock.unlock()
     }
@@ -194,12 +201,14 @@ public final class SDLGPUDevice: @unchecked Sendable {
 
     /// Runs a creation call under the device lock.
     func create<T>(_ body: (OpaquePointer) -> T) -> T {
+        let region = SDLGPUProcessLock.enter(raw, .create); defer { SDLGPUProcessLock.exit(region) }
         lock.lock(); defer { lock.unlock() }
         return body(raw)
     }
 
     /// Runs a release call under the device lock.
     func release(_ body: (OpaquePointer) -> Void) {
+        let region = SDLGPUProcessLock.enter(raw, .release); defer { SDLGPUProcessLock.exit(region) }
         lock.lock(); defer { lock.unlock() }
         body(raw)
     }
@@ -223,13 +232,15 @@ public final class SDLGPUDevice: @unchecked Sendable {
 
     /// Submits `handle` with a fence under the device lock (ruling `GA-S`).
     ///
-    /// **Lock order: `lock` (this) -> SDL's `submitLock` -> `allocatorLock` /
+    /// **Lock order: the process lock (ruling `GA-T`, only for a `direct3d12`
+    /// device) -> `lock` (this) -> SDL's `submitLock` -> `allocatorLock` /
     /// `disposeLock`.** SDL's Vulkan submit may defragment and re-point every
     /// live buffer's container; a release on another thread would race it.
     /// The lock is never held across `SDL_WaitForGPUFences` (the submit only
     /// queues), and no path takes it and then calls another helper that does:
     /// the body here is the bare SDL call; record closures run outside it.
     func submitWithFence(_ handle: OpaquePointer) -> OpaquePointer? {
+        let region = SDLGPUProcessLock.enter(raw, .submit); defer { SDLGPUProcessLock.exit(region) }
         lock.lock(); defer { lock.unlock() }
         noteLockState(locked: &Self.submitLockedCount, unlocked: &Self.submitUnlockedCount)
         return SDL_SubmitGPUCommandBufferAndAcquireFence(handle)

@@ -618,3 +618,28 @@ bool mui_open_url(const char *url);
 int32_t mui_sc_loads(void);
 // Test hook: while set, every failure's text is emptied (RC-J, the self test's broken-kernel arm).
 void mui_sc_test_empty_diagnostics(bool empty);
+
+// ---- The process-wide SDL_GPU lock (ruling GA-T). Regions of the SDL_GPU calls that create, release or submit,
+// and device creation and destruction, are taken through these by MetalUISDLGPU and by the renderer below. Taken
+// only for a `direct3d12` device (WARP shares one device and shader JIT cache across SDL devices), and then only
+// while two such devices are live. Lock order: this lock, then a device's own lock, then SDL's own. A region is one
+// bare SDL call; never wait on a fence inside one.
+enum { MUI_GPU_REGION_CREATE = 0, MUI_GPU_REGION_RELEASE = 1, MUI_GPU_REGION_SUBMIT = 2,
+       MUI_GPU_REGION_DEVICE_MAKE = 3, MUI_GPU_REGION_DEVICE_DESTROY = 4, MUI_GPU_REGION_COUNT = 5 };
+int32_t mui_gpu_enter(void *device, int32_t kind);
+void mui_gpu_exit(int32_t token);
+// Device creation: begin before SDL_CreateGPUDevice, end after it (`device` NULL when it failed).
+int32_t mui_gpu_device_make_begin(void);
+void mui_gpu_device_make_end(void *device, int32_t token);
+// Destruction: begin before SDL_DestroyGPUDevice (the device is still valid), end after it.
+int32_t mui_gpu_device_destroy_begin(void *device);
+void mui_gpu_device_destroy_end(int32_t token);
+// Test hooks: a device made on a thread that set `force_next_make` belongs to a separate test domain with its own
+// live count and mutex, applied to any driver, so a test sees no other suite's devices. Its regions count their entries
+// per kind and the highest number of locked regions running at once, and sleep `dwell_ms` inside each locked one.
+void mui_gpu_testing_force_next_make(bool force);
+void mui_gpu_testing_begin(int32_t dwell_ms);
+void mui_gpu_testing_end(void);
+int32_t mui_gpu_testing_max_inside(void);
+int32_t mui_gpu_testing_count(int32_t kind, bool locked);
+int32_t mui_gpu_testing_live(void);
