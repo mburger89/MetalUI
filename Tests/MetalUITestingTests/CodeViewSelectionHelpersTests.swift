@@ -107,11 +107,11 @@ private struct Card: Component, @MainActor Equatable {
 private struct Cost: Equatable, CustomStringConvertible {
     var requests = 0, hits = 0, misses = 0, ineligible = 0, frames = 1
     var description: String { "requests \(requests) hits \(hits) misses \(misses) ineligible \(ineligible) frames \(frames)" }
-    /// The same work per frame: off Darwin a write's dirty mark hops through a `Task`, so a write can take one more
-    /// frame than on Apple platforms (as in `CodeViewMultiCaretCostTests`).
-    func perFrameEquals(_ o: Cost) -> Bool {
-        frames > 0 && o.frames > 0 && requests * o.frames == o.requests * frames && hits * o.frames == o.hits * frames
-            && misses * o.frames == o.misses * frames && ineligible * o.frames == o.ineligible * frames
+    /// The same total work, whatever the number of frames it was spread over: the counts are compared as totals, never
+    /// cross-multiplied by the frame count (that fails for an extra frame that did work or none, e.g. 1 request in 1
+    /// frame against 1 request in 2).
+    func sameWork(_ o: Cost) -> Bool {
+        requests == o.requests && hits == o.hits && misses == o.misses && ineligible == o.ineligible
     }
 }
 
@@ -123,9 +123,12 @@ private struct Cost: Equatable, CustomStringConvertible {
         r.state.select(r.needle(0), reveal: false)
         try await r.settle()
         r.window.resetFrameWork()
+        let marks = r.window.window.observationDirtyings
         write(r)
-        r.window.window.setNeedsRedraw()
-        try await r.window.runUntilIdle()
+        // Off Darwin the write's dirty mark hops to the main actor through a `Task`, so a frame drawn before the hop
+        // lands is followed by another. Wait for the mark (`observationDirtyings` moves when it is delivered; on
+        // Darwin it is synchronous and already moved), then draw the one frame the write owes.
+        try await r.window.runUntil { r.window.window.observationDirtyings > marks }
         let f = totalWork(r.window)
         return Cost(requests: f.elementRequests, hits: f.retainedHits, misses: f.retainedMisses, ineligible: f.retainedIneligible,
                     frames: r.window.frameWork.count)
@@ -136,6 +139,8 @@ private struct Cost: Equatable, CustomStringConvertible {
     #expect(helper == plain, "\(helper) vs \(plain)")
     #expect(helper == Cost(requests: 1, hits: 0, misses: 1, ineligible: 0, frames: 1), "\(helper)")
     #else
-    #expect(helper.perFrameEquals(plain), "\(helper) vs \(plain)")
+    // The same total work as a plain write (equal requests, hits, misses and ineligible), whatever the frame count.
+    #expect(helper.sameWork(plain), "\(helper) vs \(plain)")
+    #expect((1...2).contains(helper.frames) && (1...2).contains(plain.frames), "\(helper) vs \(plain)")
     #endif
 }
