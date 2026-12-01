@@ -126,3 +126,57 @@ nonisolated(unsafe) private var phaseChanges = 0
     withExtendedLifetime((on, off)) {}
     #endif
 }
+
+/// **SP-R.** Waiting on a deadline draws no frame. With `.scrollIndicators(.hidden)` (no fade to draw frames anyway), a notch from the event
+/// through the idle transition draws the frames and element requests the same notch draws without the modifier, and only the delivery of its two actions in allocations. **Mutation:**
+/// the deadline in `awaitsATimer` again (a frame per tick until it runs out: about six more frames), or the early return in
+/// `drawFrameIfNeeded` removed (the link never pauses, and the frames count differs).
+@Test(.enabled(if: !rsVerifying, "METALUI_VERIFY_RETAINED=1 compares every hit with a fresh run: the allocation count is not its to read"))
+@MainActor func aPendingDeadlineDrawsNoFrameFromTheNotchThroughTheIdleTransition() async throws {
+    #if canImport(Darwin)
+    phaseChanges = 0
+    func hidden(reporting: Bool) throws -> TestWindow {
+        if reporting {
+            return try harnessWindow(size: sz(200, 200)) {
+                ScrollView { VStack(spacing: Pixels(0)) { ForEach(0..<30, id: \.self) { i in Text("row \(i)").frame(height: Pixels(20)) } } }
+                    .scrollIndicators(.hidden).onScrollPhaseChange { _, _ in phaseChanges += 1 }
+            }
+        }
+        return try harnessWindow(size: sz(200, 200)) {
+            ScrollView { VStack(spacing: Pixels(0)) { ForEach(0..<30, id: \.self) { i in Text("row \(i)").frame(height: Pixels(20)) } } }
+                .scrollIndicators(.hidden)
+        }
+    }
+    func notch(_ w: TestWindow) async throws -> (frames: Int, requests: Int, allocations: Int)? {
+        try await w.runUntilIdle()
+        for _ in 0..<6 { w.window.setNeedsRedraw(); w.tick() }
+        let before = w.framesDrawn
+        var requests = 0
+        guard let allocations = countAllocations({
+            w.scroll(at: pt(100, 100), byDeltaX: 0, deltaY: -40)
+            requests += w.lastFrameWork.elementRequests
+            for _ in 0..<30 {
+                let drawn = w.framesDrawn
+                w.advance(by: 1.0 / 60)
+                if w.framesDrawn != drawn { requests += w.lastFrameWork.elementRequests }
+            }
+        }) else { return nil }
+        return (w.framesDrawn - before, requests, allocations)
+    }
+    let on = try hidden(reporting: true), off = try hidden(reporting: false)
+    let a = try #require(try await notch(on)), b = try #require(try await notch(off))
+    print("SP deadline cost with the modifier \(a), without \(b); changes \(phaseChanges)")
+    #expect(phaseChanges == 2, "the notch reported its two changes: \(phaseChanges)")
+    #expect(a.frames == b.frames && a.requests == b.requests, "frames and requests: \(a) against \(b)")
+    // What the modifier adds is the delivery of its two actions (the queued transitions), not a frame: 7 allocations measured.
+    #expect(a.allocations - b.allocations <= 4 * phaseChanges, "allocations: \(a) against \(b)")
+    #expect(on.window.stateTable.scrollPhases?.hasDeadline == false)
+    #expect(on.platformWindow.displayLinkPauses.last == true, "the link pauses once no deadline is left")
+    // The link keeps ticking while a deadline is pending: a notch's tick before its tenth of a second is not a pause.
+    on.scroll(at: pt(100, 100), byDeltaX: 0, deltaY: -40)
+    for _ in 0..<5 { on.advance(by: 0.01) }
+    #expect(on.window.stateTable.scrollPhases?.hasDeadline == true)
+    #expect(on.platformWindow.displayLinkPauses.last != true, "the link is not paused while the deadline is pending")
+    withExtendedLifetime((on, off)) {}
+    #endif
+}

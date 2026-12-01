@@ -498,9 +498,10 @@ private final class FieldText { var text = "" }
     let log = PhaseLog()
     let w = try rowsWindow(log)
     w.scroll(at: pt(100, 100), byDeltaX: 0, deltaY: -30)
-    #expect(w.window.awaitsATimer, "a notch's wait is a timer while it is pending")
+    #expect(w.window.stateTable.scrollPhases?.hasDeadline == true, "a notch's wait is a deadline while it is pending")
+    #expect(!w.window.awaitsATimer, "and it is not a timer that draws frames")
     w.advance(by: 0.2)
-    #expect(!w.window.awaitsATimer, "and none once it has run out")
+    #expect(w.window.stateTable.scrollPhases?.hasDeadline == false, "and none once it has run out")
     w.advance(by: 3)   // the thumb's fade is the scroll's own, with or without the modifier
     try await w.runUntilIdle()
     let drawn = w.framesDrawn

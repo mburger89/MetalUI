@@ -13,7 +13,8 @@ import MetalUIPlatform
 // prepaint of a scroller that carries the modifier, never a field of `ScrollState`, `Frame` or `Hitbox`. Input (wheel, keys, the thumb)
 // moves a scroller's phase at input time and the transition is delivered when the input's handler ends; a glide is read from the
 // scroller's state at prepaint (`animating` while it runs) and delivered after the frame; a delayed return to idle (a notch waits
-// about 100 ms, `P1`) is a deadline the display link's tick reaches (`Window.awaitsATimer`), exactly while one is pending.
+// about 100 ms, `P1`) is a deadline the display link's tick reaches, exactly while one is pending: the link keeps ticking and the tick draws
+// NO frame for the wait (`drawFrameIfNeeded` returns early; an action that wrote state marks the window dirty and the next tick draws).
 
 /// SwiftUI's `ScrollPhase`: what a scroll view is doing, as ``View/onScrollPhaseChange(_:)`` reports it (`SP-R`).
 public enum ScrollPhase: Hashable, Sendable, CustomDebugStringConvertible {
@@ -213,8 +214,8 @@ final class ScrollPhaseRegistry {
     /// (`StateDispatch`) so a `@State` write lands on the occurrence that declared it.
     func deliver() {
         while !pending.isEmpty {
-            let batch = pending
-            pending.removeAll(keepingCapacity: true)
+            var batch: [Transition] = []
+            swap(&batch, &pending)
             for transition in batch {
                 delivered += 1
                 StateDispatch.dispatching(to: transition.scroller) { transition.action(transition.old, transition.new) }

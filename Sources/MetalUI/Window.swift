@@ -1828,8 +1828,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// not a change, and a frozen clock's window is idle (`TestWindow.runUntilIdle()`).
     /// Read live, not latched at the end of a frame: a timer that starts after
     /// the frame (a hover's tooltip, set in `updateHover`) counts at the next tick.
-    var awaitsATimer: Bool { gestureArena?.needsTicks == true || tooltipTracker.isPending || scrollThumbSession?.needsTicks == true
-        || stateTable.scrollPhases?.hasDeadline == true }
+    var awaitsATimer: Bool { gestureArena?.needsTicks == true || tooltipTracker.isPending || scrollThumbSession?.needsTicks == true }
 
     /// Immediate input (`FP-M`): whether `event`, arriving now, may draw its frame at the end of its handler: a
     /// key, text (composition included) or button event, to a window that is idle (clean, nothing animating, no
@@ -1897,6 +1896,10 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // target, so the pause happens on the frame AFTER the last animation
         // ends rather than one frame later or never.
         guard needsRedraw || hasActiveAnimations || awaitsATimer || surfaceRedraw.hasPending else {
+            // A scroll phase's deadline (`SP-R`) is a clock the link keeps ticking for, and nothing else: the tick has already run
+            // `advanceScrollPhases`, an action that wrote state has marked the window dirty (and the next tick draws), and no frame is
+            // drawn for the wait itself. The link pauses on the first tick after the last deadline.
+            if stateTable.scrollPhases?.hasDeadline == true { return }
             // Nothing to do: let the display idle rather than spinning.
             platformWindow.setDisplayLinkPaused(true)
             pausesEntered += 1
