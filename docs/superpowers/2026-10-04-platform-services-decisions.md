@@ -1646,3 +1646,11 @@ pass of `default_location` to SDL (no SDL dialog runs here): human check `FD1`.
 **Why it mattered (Alloy).** `.alert("Quit Alloy?", isPresented: Binding(get: { quitPrompt != nil }, set: { if !$0 { answerQuitPrompt(false) } }))` with `Button("Quit") { answerQuitPrompt(true) }`, and the untitled-save prompt with `Button("Save\u{2026}") { untitledPrompt?.answer(.save) }`: with the write first, the setter answered "cancel" and cleared the prompt, and the button's action then found nothing (`guard quitPrompt != nil`, `untitledPrompt?` nil) and did nothing. In SwiftUI the action runs with the prompt present and the setter's later `answerQuitPrompt(false)` hits the guard and is a no-op.
 
 **Cost if wrong.** None to a frame: the answer path only.
+
+## SV-AT — A presented alert's title and message stay as presented (no code change)
+
+**Measured.** Probe `docs/probes/swiftui-alert-live-message.swift`, two identical runs and a third by the reviewing session: while an `.alert` or `.confirmationDialog` is up, changing the state its title or message reads leaves the sheet's texts as first shown and its height unchanged (arms `message`, `title`, `dialog`, `long`, `both`). Only a button's label follows the state (arms `button`, `both`).
+
+**Ruling.** MetalUI keeps an alert's title and message fixed at presentation, as it already does; no live message is added. Alloy asked for one ("Counting sessions…" then the count) and withdrew the request on this evidence: it counts before presenting, as a SwiftUI app must.
+
+**Carried.** A button label that changes while its alert is shown is not measured in MetalUI; no app has asked for it.
