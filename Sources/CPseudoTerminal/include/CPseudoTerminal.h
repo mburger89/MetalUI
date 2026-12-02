@@ -92,8 +92,11 @@ int cpw_available(cpw_pty *pty);
 /// when its last byte has been written to the input pipe or when it is dropped (pipe error, teardown), and every
 /// retirement is reported as CPW_EVENT_WRITTEN carrying the running count of retired chunks (wrapping, so compare
 /// as a signed difference; reports from different threads may arrive out of order). Returns 0 when no chunk was
-/// queued (empty, out of memory, closing): nothing will be reported for it.
-int cpw_write(cpw_pty *pty, const void *bytes, size_t count);
+/// queued (empty, out of memory, closing): nothing will be reported for it. `*retiredOut` always receives the
+/// count of retired chunks as of the return, including a queue this very call dropped on a pipe error. This
+/// function never calls the callback (its caller holds its own lock, which the callback takes), so the caller
+/// applies that count itself.
+int cpw_write(cpw_pty *pty, const void *bytes, size_t count, uint32_t *retiredOut);
 /// ResizePseudoConsole.
 void cpw_resize(cpw_pty *pty, unsigned short cols, unsigned short rows);
 /// TerminateJobObject: ends the child and everything it started.

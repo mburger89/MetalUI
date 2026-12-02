@@ -204,16 +204,18 @@ static VOID CALLBACK write_done(PTP_CALLBACK_INSTANCE instance, PVOID context, P
     if (retired != before) notify(pty, CPW_EVENT_WRITTEN, (int32_t)retired);   // outside the lock, like every callback
 }
 
-int cpw_write(cpw_pty *pty, const void *bytes, size_t count) {
+int cpw_write(cpw_pty *pty, const void *bytes, size_t count, uint32_t *retiredOut) {
+    EnterCriticalSection(&pty->lock);
+    *retiredOut = pty->retired;
+    LeaveCriticalSection(&pty->lock);
     if (count == 0) return 0;
     cpw_chunk *chunk = malloc(sizeof(cpw_chunk) + count);
-    if (!chunk) return 0;
+    if (!chunk) return 0;   // *retiredOut is the count before
     chunk->next = NULL;
     chunk->length = count;
     memcpy(chunk->data, bytes, count);
     EnterCriticalSection(&pty->lock);
     int queued = 0;
-    uint32_t before = pty->retired;
     if (pty->discard) {   // closing
         free(chunk);
     } else {
@@ -222,10 +224,9 @@ int cpw_write(cpw_pty *pty, const void *bytes, size_t count) {
         queued = 1;
         start_write(pty);
     }
-    uint32_t retired = pty->retired;
+    *retiredOut = pty->retired;   // a failed pipe write retires the queue from in here
     LeaveCriticalSection(&pty->lock);
-    // A failed pipe write retires the queue from in here; its report comes from this thread, after the lock.
-    if (retired != before) notify(pty, CPW_EVENT_WRITTEN, (int32_t)retired);
+    // No callback from here: the caller holds its own lock, and the callback takes it. The caller applies the count.
     return queued;
 }
 

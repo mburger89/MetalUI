@@ -248,7 +248,10 @@ private final class WindowsPTYCore: @unchecked Sendable {
     // retirement count to reach the number issued when it was made. The plain `write(_:)` costs one counter bump.
     // Lock order: `lock`, then `writes`; the engine's callback takes `writes` only, and the engine never calls
     // back under its own lock, so no cycle exists. `cpw_write` runs under `writes` so a report cannot beat the
-    // bookkeeping of the chunk it reports.
+    // bookkeeping of the chunk it reports, and it never calls back itself (it would re-enter `writes` on this
+    // thread): it returns the retired count instead, which `queue` applies. Every other engine call made under
+    // `lock` (`cpw_read`, `cpw_available`, `cpw_resize`, `cpw_terminate`) is callback-free, and `cpw_close` runs
+    // after `lock` is dropped.
     private let writes = NSLock()
     private var issued: UInt32 = 0
     private var retired: UInt32 = 0
@@ -257,8 +260,12 @@ private final class WindowsPTYCore: @unchecked Sendable {
     private let completionQueue = DispatchQueue(label: "MetalUITerminal.PseudoTerminal.writeCompletion")
 
     private func queue(_ bytes: [UInt8], _ pty: OpaquePointer) {   // `writes` held
-        guard !bytes.isEmpty else { return }
-        if bytes.withUnsafeBytes({ cpw_write(pty, $0.baseAddress, $0.count) }) != 0 { issued &+= 1 }
+        // `cpw_write` never calls back (the callback takes `writes`, held here); the engine's count comes out
+        // through `retiredNow` and is applied after `issued` has been bumped for this chunk.
+        var retiredNow: UInt32 = 0
+        let queued = bytes.withUnsafeBytes { cpw_write(pty, $0.baseAddress, $0.count, &retiredNow) }
+        if queued != 0 { issued &+= 1 }
+        apply(retired: retiredNow)
     }
 
     func write(_ bytes: [UInt8]) {
@@ -288,7 +295,10 @@ private final class WindowsPTYCore: @unchecked Sendable {
     func written(total: Int32) {
         writes.lock()
         defer { writes.unlock() }
-        let now = UInt32(bitPattern: total)
+        apply(retired: UInt32(bitPattern: total))
+    }
+
+    private func apply(retired now: UInt32) {   // `writes` held
         guard Int32(bitPattern: now &- retired) > 0 else { return }
         retired = now
         releaseReady()
