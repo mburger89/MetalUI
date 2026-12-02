@@ -51,7 +51,13 @@ public final class PseudoTerminal: @unchecked Sendable {
     private let writeQueue: DispatchQueue
     private var writeSource: DispatchSourceWrite?
     private var writeSourceResumed = false
-    private var pending: [[UInt8]] = []   // writeQueue only
+    /// One `write` call: its bytes and, for ``write(_:completion:)``, what to run when they have left.
+    private struct WriteEntry {
+        var bytes: [UInt8]
+        var completion: (@Sendable () -> Void)?
+    }
+    private var pending: [WriteEntry] = []   // writeQueue only
+    private var writeClosed = false      // writeQueue only: `close()`'s block has run
     private var pendingHead = 0           // bytes of pending[0] already written
     private var fdUsers = 0               // sources whose cancel handler has yet to run (lock)
 
@@ -191,33 +197,56 @@ public final class PseudoTerminal: @unchecked Sendable {
         guard !bytes.isEmpty else { return }
         writeQueue.async { [self] in
             if isClosed { return }
-            pending.append(bytes)
+            pending.append(WriteEntry(bytes: bytes, completion: nil))
             drainWrites()
         }
     }
 
+    /// Queues `bytes` for the child and calls `completion` when they have left (ruling `TRM-BR`, amending `TRM-N`).
+    ///
+    /// Bytes are written in call order together with those of ``write(_:)``. `completion` runs exactly once: when
+    /// the pty's master has accepted every byte of this call, or when they are dropped (the pty closed, the write
+    /// failed, or the call came after ``close()``). Completions run in call order. It never runs inside this call
+    /// and never while an internal lock is held, so it may call `write` again; it runs on an unspecified queue,
+    /// so hop to your own. An empty `bytes` completes at once (asynchronously, after earlier entries). A child
+    /// that does not read keeps the later completions from running: that is the back-pressure.
+    public func write(_ bytes: [UInt8], completion: @escaping @Sendable () -> Void) {
+        writeQueue.async { [self] in
+            // After `close()` ran its block nothing is pending, so completing here keeps the order. Between
+            // `closed` and that block the entry joins `pending` unsent, and the block completes it in turn.
+            if writeClosed { completion(); return }
+            pending.append(WriteEntry(bytes: bytes, completion: completion))
+            if !isClosed { drainWrites() }
+        }
+    }
+
     // Writes queue only. A non-blocking write drains what the pty accepts; the
-    // write source stays resumed only while something is pending.
+    // write source stays resumed only while something is pending. Completions of
+    // the entries that left run after the drain, in order, outside every lock.
     private func drainWrites() {
+        var finished: [@Sendable () -> Void] = []
         while let first = pending.first {
-            let n = first.withUnsafeBytes { raw in
-                guard let base = raw.baseAddress else { return 0 }   // `write` queues no empty array
+            let n = first.bytes.withUnsafeBytes { raw in
+                guard let base = raw.baseAddress else { return 0 }   // an empty entry has a completion
                 return sysWrite(master, base + pendingHead, raw.count - pendingHead)
             }
             if n < 0 {
                 if errno == EINTR { continue }
                 if errno == EAGAIN { break }
+                finished.append(contentsOf: pending.compactMap(\.completion))
                 pending.removeAll()
                 pendingHead = 0
                 break
             }
             pendingHead += n
-            if pendingHead == first.count {
+            if pendingHead == first.bytes.count {
+                if let completion = first.completion { finished.append(completion) }
                 pending.removeFirst()
                 pendingHead = 0
             }
         }
         setWriteSourceActive(!pending.isEmpty)
+        for completion in finished { completion() }
     }
 
     private func setWriteSourceActive(_ active: Bool) {
@@ -295,7 +324,11 @@ public final class PseudoTerminal: @unchecked Sendable {
         read?.cancel()
         if wasSuspended { read?.resume() }   // a suspended source cannot run its cancel handler
         writeQueue.async { [self] in
+            let dropped = pending.compactMap(\.completion)
             pending.removeAll()
+            pendingHead = 0
+            writeClosed = true
+            defer { for completion in dropped { completion() } }
             guard let source = writeSource else { return }
             writeSource = nil
             // A suspended source must be resumed before it can be cancelled.

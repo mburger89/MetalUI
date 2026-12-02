@@ -101,6 +101,18 @@ public final class PseudoTerminal: @unchecked Sendable {
         core.write(bytes)
     }
 
+    /// Queues `bytes` for the child and calls `completion` when they have left (ruling `TRM-BR`, amending `TRM-N`).
+    ///
+    /// Bytes are written in call order together with those of ``write(_:)``. `completion` runs exactly once: when
+    /// the engine has written every byte of this call to the console's input pipe, or when they are dropped (the
+    /// pty closed, the pipe failed, or the call came after ``close()``). The pipe has a finite buffer, so a child
+    /// that does not read keeps the completion back. Completions run in call order. It never runs inside this call
+    /// and never while an internal lock is held, so it may call `write` again; it runs on an unspecified queue,
+    /// so hop to your own. An empty `bytes` completes at once (asynchronously, after earlier entries).
+    public func write(_ bytes: [UInt8], completion: @escaping @Sendable () -> Void) {
+        core.write(bytes, completion: completion)
+    }
+
     // MARK: Control
 
     /// Resizes the pseudo console (`ResizePseudoConsole`); conhost reflows and the child sees the new size.
@@ -230,11 +242,81 @@ private final class WindowsPTYCore: @unchecked Sendable {
         return Int(cpw_read(pty, base, count))
     }
 
+    // Write completions. The engine retires each chunk `cpw_write` queued, once, when its last byte is in the
+    // pipe or it is dropped, and reports the running count of retirements (`CPW_EVENT_WRITTEN`) from a thread of
+    // its own, never under an engine lock. `issued` counts the chunks queued, so a completion waits for the
+    // retirement count to reach the number issued when it was made. The plain `write(_:)` costs one counter bump.
+    // Lock order: `lock`, then `writes`; the engine's callback takes `writes` only, and the engine never calls
+    // back under its own lock, so no cycle exists. `cpw_write` runs under `writes` so a report cannot beat the
+    // bookkeeping of the chunk it reports, and it never calls back itself (it would re-enter `writes` on this
+    // thread): it returns the retired count instead, which `queue` applies. Every other engine call made under
+    // `lock` (`cpw_read`, `cpw_available`, `cpw_resize`, `cpw_terminate`) is callback-free, and `cpw_close` runs
+    // after `lock` is dropped.
+    private let writes = NSLock()
+    private var issued: UInt32 = 0
+    private var retired: UInt32 = 0
+    private var waiting: [(upTo: UInt32, completion: @Sendable () -> Void)] = []   // in `upTo` order
+    /// The completions run on one serial queue, enqueued under `writes` so they keep the order of the writes.
+    private let completionQueue = DispatchQueue(label: "MetalUITerminal.PseudoTerminal.writeCompletion")
+
+    private func queue(_ bytes: [UInt8], _ pty: OpaquePointer) {   // `writes` held
+        // `cpw_write` never calls back (the callback takes `writes`, held here); the engine's count comes out
+        // through `retiredNow` and is applied after `issued` has been bumped for this chunk.
+        var retiredNow: UInt32 = 0
+        let queued = bytes.withUnsafeBytes { cpw_write(pty, $0.baseAddress, $0.count, &retiredNow) }
+        if queued != 0 { issued &+= 1 }
+        apply(retired: retiredNow)
+    }
+
     func write(_ bytes: [UInt8]) {
         lock.lock()
         defer { lock.unlock() }
         guard !closed, let pty else { return }
-        bytes.withUnsafeBytes { cpw_write(pty, $0.baseAddress, $0.count) }
+        writes.lock()
+        queue(bytes, pty)
+        writes.unlock()
+    }
+
+    func write(_ bytes: [UInt8], completion: @escaping @Sendable () -> Void) {
+        lock.lock()
+        defer { lock.unlock() }
+        writes.lock()
+        defer { writes.unlock() }
+        if !closed, let pty { queue(bytes, pty) }
+        // Nothing queued (empty, closed, no memory) still waits for the chunks before it.
+        if waiting.isEmpty && Int32(bitPattern: issued &- retired) <= 0 {
+            completionQueue.async(execute: completion)
+        } else {
+            waiting.append((issued, completion))
+        }
+    }
+
+    /// The engine's report: `total` chunks have been retired. Reports may arrive out of order; a stale one is ignored.
+    func written(total: Int32) {
+        writes.lock()
+        defer { writes.unlock() }
+        apply(retired: UInt32(bitPattern: total))
+    }
+
+    private func apply(retired now: UInt32) {   // `writes` held
+        guard Int32(bitPattern: now &- retired) > 0 else { return }
+        retired = now
+        releaseReady()
+    }
+
+    /// Teardown is over: nothing more is reported, so whatever waits is dropped, and completes.
+    func dropWaiting() {
+        writes.lock()
+        defer { writes.unlock() }
+        retired = issued
+        releaseReady()
+    }
+
+    private func releaseReady() {   // `writes` held
+        var ready = 0
+        while ready < waiting.count, Int32(bitPattern: waiting[ready].upTo &- retired) <= 0 { ready += 1 }
+        for entry in waiting[0..<ready] { completionQueue.async(execute: entry.completion) }
+        waiting.removeFirst(ready)
     }
 
     func resize(_ cols: UInt16, _ rows: UInt16) {
@@ -296,12 +378,17 @@ private func windowsPTYNotify(_ context: UnsafeMutableRawPointer?, _ event: Int3
     guard let context else { return }
     if event == Int32(CPW_EVENT_RELEASED) {
         let core = Unmanaged<WindowsPTYCore>.fromOpaque(context)
+        core.takeUnretainedValue().dropWaiting()
         core.takeUnretainedValue().released(clean: value != 0)
         core.release()
         return
     }
     let core = Unmanaged<WindowsPTYCore>.fromOpaque(context).takeUnretainedValue()
-    if event == Int32(CPW_EVENT_EXITED) { core.exited(value) } else { core.readable() }
+    switch event {
+    case Int32(CPW_EVENT_EXITED): core.exited(value)
+    case Int32(CPW_EVENT_WRITTEN): core.written(total: value)
+    default: core.readable()
+    }
 }
 
 #endif
