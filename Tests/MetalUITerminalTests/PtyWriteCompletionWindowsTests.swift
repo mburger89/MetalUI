@@ -55,8 +55,8 @@ private func cmdExe() throws -> PseudoTerminal {
             if i.isMultiple(of: 2) { pty.write(Array("rem b\r\n".utf8)) } else { pty.write(Array("rem c\r\n".utf8)) { seen.record(i) } }
         }
         pty.write([]) { seen.record(50) }
-        #expect(seen.wait(for: 26, timeout: 30))
-        #expect(!seen.wait(for: 27, timeout: 0.3))
+        #expect(seen.wait(for: 27, timeout: 30))   // 0, the 25 odd writes, 50
+        #expect(!seen.wait(for: 28, timeout: 0.3))
         #expect(seen.all == [0] + stride(from: 1, to: 50, by: 2).map { $0 } + [50])
         #expect(observed.isSet)
     }
