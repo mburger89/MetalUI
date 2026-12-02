@@ -104,12 +104,11 @@ public final class PseudoTerminal: @unchecked Sendable {
     /// Queues `bytes` for the child and calls `completion` when they have left (ruling `TRM-BR`, amending `TRM-N`).
     ///
     /// Bytes are written in call order together with those of ``write(_:)``. `completion` runs exactly once: when
-    /// the engine has taken every byte of this call (`cpw_write` returned), or when they are dropped (the pty
-    /// closed, or the call came after ``close()``). Completions run in call order. It never runs inside this call
+    /// the engine has written every byte of this call to the console's input pipe, or when they are dropped (the
+    /// pty closed, the pipe failed, or the call came after ``close()``). The pipe has a finite buffer, so a child
+    /// that does not read keeps the completion back. Completions run in call order. It never runs inside this call
     /// and never while an internal lock is held, so it may call `write` again; it runs on an unspecified queue,
-    /// so hop to your own. An empty `bytes` completes at once (asynchronously, after earlier entries). The engine
-    /// copies the bytes into its own chunk list, so on Windows this reports acceptance by the engine, not by the
-    /// child.
+    /// so hop to your own. An empty `bytes` completes at once (asynchronously, after earlier entries).
     public func write(_ bytes: [UInt8], completion: @escaping @Sendable () -> Void) {
         core.write(bytes, completion: completion)
     }
@@ -243,24 +242,71 @@ private final class WindowsPTYCore: @unchecked Sendable {
         return Int(cpw_read(pty, base, count))
     }
 
+    // Write completions. The engine retires each chunk `cpw_write` queued, once, when its last byte is in the
+    // pipe or it is dropped, and reports the running count of retirements (`CPW_EVENT_WRITTEN`) from a thread of
+    // its own, never under an engine lock. `issued` counts the chunks queued, so a completion waits for the
+    // retirement count to reach the number issued when it was made. The plain `write(_:)` costs one counter bump.
+    // Lock order: `lock`, then `writes`; the engine's callback takes `writes` only, and the engine never calls
+    // back under its own lock, so no cycle exists. `cpw_write` runs under `writes` so a report cannot beat the
+    // bookkeeping of the chunk it reports.
+    private let writes = NSLock()
+    private var issued: UInt32 = 0
+    private var retired: UInt32 = 0
+    private var waiting: [(upTo: UInt32, completion: @Sendable () -> Void)] = []   // in `upTo` order
+    /// The completions run on one serial queue, enqueued under `writes` so they keep the order of the writes.
+    private let completionQueue = DispatchQueue(label: "MetalUITerminal.PseudoTerminal.writeCompletion")
+
+    private func queue(_ bytes: [UInt8], _ pty: OpaquePointer) {   // `writes` held
+        guard !bytes.isEmpty else { return }
+        if bytes.withUnsafeBytes({ cpw_write(pty, $0.baseAddress, $0.count) }) != 0 { issued &+= 1 }
+    }
+
     func write(_ bytes: [UInt8]) {
         lock.lock()
         defer { lock.unlock() }
         guard !closed, let pty else { return }
-        bytes.withUnsafeBytes { cpw_write(pty, $0.baseAddress, $0.count) }
+        writes.lock()
+        queue(bytes, pty)
+        writes.unlock()
     }
-
-    /// The completions run on one serial queue, in the order the writes were made under `lock`.
-    private let completionQueue = DispatchQueue(label: "MetalUITerminal.PseudoTerminal.writeCompletion")
 
     func write(_ bytes: [UInt8], completion: @escaping @Sendable () -> Void) {
         lock.lock()
-        if !closed, let pty, !bytes.isEmpty {
-            bytes.withUnsafeBytes { cpw_write(pty, $0.baseAddress, $0.count) }
+        defer { lock.unlock() }
+        writes.lock()
+        defer { writes.unlock() }
+        if !closed, let pty { queue(bytes, pty) }
+        // Nothing queued (empty, closed, no memory) still waits for the chunks before it.
+        if waiting.isEmpty && Int32(bitPattern: issued &- retired) <= 0 {
+            completionQueue.async(execute: completion)
+        } else {
+            waiting.append((issued, completion))
         }
-        // Enqueued under the lock so completions keep the order of the writes; run outside it.
-        completionQueue.async(execute: completion)
-        lock.unlock()
+    }
+
+    /// The engine's report: `total` chunks have been retired. Reports may arrive out of order; a stale one is ignored.
+    func written(total: Int32) {
+        writes.lock()
+        defer { writes.unlock() }
+        let now = UInt32(bitPattern: total)
+        guard Int32(bitPattern: now &- retired) > 0 else { return }
+        retired = now
+        releaseReady()
+    }
+
+    /// Teardown is over: nothing more is reported, so whatever waits is dropped, and completes.
+    func dropWaiting() {
+        writes.lock()
+        defer { writes.unlock() }
+        retired = issued
+        releaseReady()
+    }
+
+    private func releaseReady() {   // `writes` held
+        var ready = 0
+        while ready < waiting.count, Int32(bitPattern: waiting[ready].upTo &- retired) <= 0 { ready += 1 }
+        for entry in waiting[0..<ready] { completionQueue.async(execute: entry.completion) }
+        waiting.removeFirst(ready)
     }
 
     func resize(_ cols: UInt16, _ rows: UInt16) {
@@ -322,12 +368,17 @@ private func windowsPTYNotify(_ context: UnsafeMutableRawPointer?, _ event: Int3
     guard let context else { return }
     if event == Int32(CPW_EVENT_RELEASED) {
         let core = Unmanaged<WindowsPTYCore>.fromOpaque(context)
+        core.takeUnretainedValue().dropWaiting()
         core.takeUnretainedValue().released(clean: value != 0)
         core.release()
         return
     }
     let core = Unmanaged<WindowsPTYCore>.fromOpaque(context).takeUnretainedValue()
-    if event == Int32(CPW_EVENT_EXITED) { core.exited(value) } else { core.readable() }
+    switch event {
+    case Int32(CPW_EVENT_EXITED): core.exited(value)
+    case Int32(CPW_EVENT_WRITTEN): core.written(total: value)
+    default: core.readable()
+    }
 }
 
 #endif

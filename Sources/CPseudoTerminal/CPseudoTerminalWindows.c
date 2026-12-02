@@ -63,6 +63,7 @@ struct cpw_pty {
     cpw_chunk *current;
     size_t currentOffset;
     int writeInflight;
+    uint32_t retired;   // chunks finished or dropped so far (lock); reported as CPW_EVENT_WRITTEN's value
 
     int exitRecorded;
     LONG closeStarted;   // the closer thread
@@ -71,13 +72,15 @@ struct cpw_pty {
 
 static void notify(cpw_pty *pty, int event, int32_t value) { pty->callback(pty->context, event, value); }
 
-static void free_chunks(cpw_pty *pty) {   // lock held
+static void free_chunks(cpw_pty *pty) {   // lock held; every chunk freed here is retired
     while (pty->first) {
         cpw_chunk *next = pty->first->next;
         free(pty->first);
+        pty->retired++;
         pty->first = next;
     }
     pty->last = NULL;
+    if (pty->current) pty->retired++;
     free(pty->current);
     pty->current = NULL;
     pty->currentOffset = 0;
@@ -183,6 +186,7 @@ static VOID CALLBACK write_done(PTP_CALLBACK_INSTANCE instance, PVOID context, P
     (void)instance; (void)overlapped; (void)io;
     cpw_pty *pty = context;
     EnterCriticalSection(&pty->lock);
+    uint32_t before = pty->retired;
     pty->writeInflight = 0;
     if (result != NO_ERROR) {
         free_chunks(pty);
@@ -190,29 +194,39 @@ static VOID CALLBACK write_done(PTP_CALLBACK_INSTANCE instance, PVOID context, P
         pty->currentOffset += bytes;
         if (pty->currentOffset >= pty->current->length) {
             free(pty->current);
+            pty->retired++;
             pty->current = NULL;
         }
         start_write(pty);
     }
+    uint32_t retired = pty->retired;
     LeaveCriticalSection(&pty->lock);
+    if (retired != before) notify(pty, CPW_EVENT_WRITTEN, (int32_t)retired);   // outside the lock, like every callback
 }
 
-void cpw_write(cpw_pty *pty, const void *bytes, size_t count) {
-    if (count == 0) return;
+int cpw_write(cpw_pty *pty, const void *bytes, size_t count) {
+    if (count == 0) return 0;
     cpw_chunk *chunk = malloc(sizeof(cpw_chunk) + count);
-    if (!chunk) return;
+    if (!chunk) return 0;
     chunk->next = NULL;
     chunk->length = count;
     memcpy(chunk->data, bytes, count);
     EnterCriticalSection(&pty->lock);
+    int queued = 0;
+    uint32_t before = pty->retired;
     if (pty->discard) {   // closing
         free(chunk);
     } else {
         if (pty->last) pty->last->next = chunk; else pty->first = chunk;
         pty->last = chunk;
+        queued = 1;
         start_write(pty);
     }
+    uint32_t retired = pty->retired;
     LeaveCriticalSection(&pty->lock);
+    // A failed pipe write retires the queue from in here; its report comes from this thread, after the lock.
+    if (retired != before) notify(pty, CPW_EVENT_WRITTEN, (int32_t)retired);
+    return queued;
 }
 
 // MARK: Control, exit and teardown
@@ -273,10 +287,12 @@ static DWORD WINAPI teardown_main(LPVOID argument) {
     EnterCriticalSection(&pty->lock);
     pty->discard = 1;
     free_chunks(pty);
+    uint32_t retired = pty->retired;
     HANDLE job = pty->job;
     pty->job = NULL;
     start_read(pty);
     LeaveCriticalSection(&pty->lock);
+    notify(pty, CPW_EVENT_WRITTEN, (int32_t)retired);   // everything still queued is dropped, and reported
     if (job) CloseHandle(job);   // kill-on-close: the child and all it started
     start_closer(pty);
     int clean = WaitForSingleObject(pty->closerDone, 30000) == WAIT_OBJECT_0;

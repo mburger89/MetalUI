@@ -4,8 +4,9 @@ import Foundation
 import Testing
 @testable import MetalUITerminal
 
-// Ruling TRM-BR on Windows: `cpw_write` copies into the engine's own chunk list, so a completion reports the
-// engine's acceptance. Every wait is bounded. Run with `--no-parallel`.
+// Ruling TRM-BR on Windows: the engine retires a chunk when its last byte is in the console's input pipe (or it is
+// dropped) and reports it (`CPW_EVENT_WRITTEN`). A child that does not read, `ping -n 600`, holds the later
+// completions back. Every wait is bounded. Run with `--no-parallel`.
 
 private final class Seen: @unchecked Sendable {
     private let condition = NSCondition()
@@ -58,6 +59,62 @@ private func cmdExe() throws -> PseudoTerminal {
         #expect(!seen.wait(for: 27, timeout: 0.3))
         #expect(seen.all == [0] + stride(from: 1, to: 50, by: 2).map { $0 } + [50])
         #expect(observed.isSet)
+    }
+
+    /// `ping -n 600` never reads its console input
+    /// (ConPTY's input pipe is finite, so 4 MiB cannot all be accepted).
+    private func nonReader() throws -> PseudoTerminal {
+        let comSpec = ProcessInfo.processInfo.environment["ComSpec"] ?? "C:\\Windows\\System32\\cmd.exe"
+        return try PseudoTerminal.spawn(executable: comSpec, argv: ["cmd.exe", "/c", "ping -n 600 127.0.0.1 > nul"],
+                                        env: ProcessInfo.processInfo.environment, cwd: "C:\\",
+                                        size: TerminalSize(cols: 80, rows: 24))
+    }
+
+    @Test func aChildThatDoesNotReadHoldsTheLaterCompletionsUntilItIsKilled() throws {
+        let pty = try nonReader()
+        defer { finish(pty) }
+        _ = Capture(pty)
+        let seen = Seen()
+        let chunk = [UInt8](repeating: 0x61, count: 64 * 1024)
+        let count = 64   // 4 MiB
+        for i in 0..<count { pty.write(chunk) { seen.record(i) } }
+        #expect(!seen.wait(for: count, timeout: 2.0), "every completion fired with the child not reading")
+        pty.signalGroup(.kill)
+        #expect(seen.wait(for: count, timeout: 30), "the dropped writes never completed")
+        #expect(!seen.wait(for: count + 1, timeout: 0.3), "a completion ran twice")
+        #expect(seen.all == Array(0..<count))
+    }
+
+    @Test func closeWithPendingWritesCompletesEachOnceInOrder() throws {
+        let pty = try nonReader()
+        defer { finish(pty) }
+        _ = Capture(pty)
+        let seen = Seen()
+        let chunk = [UInt8](repeating: 0x62, count: 64 * 1024)
+        let count = 64
+        for i in 0..<count { pty.write(chunk) { seen.record(i) } }
+        #expect(seen.all.count < count)
+        pty.write([]) { seen.record(count) }
+        pty.close()
+        #expect(seen.wait(for: count + 1, timeout: 60))
+        pty.write(chunk) { seen.record(count + 1) }
+        #expect(seen.wait(for: count + 2, timeout: 10))
+        #expect(!seen.wait(for: count + 3, timeout: 0.3), "a completion ran twice")
+        #expect(seen.all == Array(0...(count + 1)))
+    }
+
+    @Test func aChainedWriterFinishesWhileTheChildReads() throws {
+        let pty = try cmdExe()
+        defer { finish(pty) }
+        _ = Capture(pty)
+        let seen = Seen()
+        let chunk = [UInt8](repeating: 0x20, count: 16 * 1024)
+        @Sendable func send(_ index: Int) {
+            if index == 32 { seen.record(index); return }
+            pty.write(chunk) { send(index + 1) }
+        }
+        send(0)
+        #expect(seen.wait(for: 1, timeout: 60), "the chained writer never finished")
     }
 
     @Test func aCompletionMayWriteAgainAndAfterCloseCompletes() throws {

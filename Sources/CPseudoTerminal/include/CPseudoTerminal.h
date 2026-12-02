@@ -53,6 +53,7 @@ int cpt_pidfd_open(pid_t pid);
 /// What a callback reports.
 #define CPW_EVENT_READABLE 0   ///< output is buffered or the stream ended
 #define CPW_EVENT_EXITED 1     ///< the child ended; `value` is its exit code
+#define CPW_EVENT_WRITTEN 3    ///< chunks left the queue (written to the pipe, or dropped); `value` is the running count
 #define CPW_EVENT_RELEASED 2   ///< teardown finished: no callback follows, release the context
 
 /// Called from a thread-pool thread, never with a lock of the engine held. `value` is the exit code for
@@ -87,8 +88,12 @@ void cpw_spawn(const uint16_t *application, uint16_t *commandLine, const uint16_
 long cpw_read(cpw_pty *pty, void *buffer, size_t capacity);
 /// Nonzero when output is buffered or the stream has ended (a read would not return 0).
 int cpw_available(cpw_pty *pty);
-/// Queues bytes for the child; returns at once, never drops.
-void cpw_write(cpw_pty *pty, const void *bytes, size_t count);
+/// Queues bytes for the child; returns at once. Returns 1 when a chunk was queued: it is retired exactly once,
+/// when its last byte has been written to the input pipe or when it is dropped (pipe error, teardown), and every
+/// retirement is reported as CPW_EVENT_WRITTEN carrying the running count of retired chunks (wrapping, so compare
+/// as a signed difference; reports from different threads may arrive out of order). Returns 0 when no chunk was
+/// queued (empty, out of memory, closing): nothing will be reported for it.
+int cpw_write(cpw_pty *pty, const void *bytes, size_t count);
 /// ResizePseudoConsole.
 void cpw_resize(cpw_pty *pty, unsigned short cols, unsigned short rows);
 /// TerminateJobObject: ends the child and everything it started.
