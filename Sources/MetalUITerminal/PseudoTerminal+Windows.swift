@@ -101,6 +101,19 @@ public final class PseudoTerminal: @unchecked Sendable {
         core.write(bytes)
     }
 
+    /// Queues `bytes` for the child and calls `completion` when they have left (ruling `TRM-BR`, amending `TRM-N`).
+    ///
+    /// Bytes are written in call order together with those of ``write(_:)``. `completion` runs exactly once: when
+    /// the engine has taken every byte of this call (`cpw_write` returned), or when they are dropped (the pty
+    /// closed, or the call came after ``close()``). Completions run in call order. It never runs inside this call
+    /// and never while an internal lock is held, so it may call `write` again; it runs on an unspecified queue,
+    /// so hop to your own. An empty `bytes` completes at once (asynchronously, after earlier entries). The engine
+    /// copies the bytes into its own chunk list, so on Windows this reports acceptance by the engine, not by the
+    /// child.
+    public func write(_ bytes: [UInt8], completion: @escaping @Sendable () -> Void) {
+        core.write(bytes, completion: completion)
+    }
+
     // MARK: Control
 
     /// Resizes the pseudo console (`ResizePseudoConsole`); conhost reflows and the child sees the new size.
@@ -235,6 +248,19 @@ private final class WindowsPTYCore: @unchecked Sendable {
         defer { lock.unlock() }
         guard !closed, let pty else { return }
         bytes.withUnsafeBytes { cpw_write(pty, $0.baseAddress, $0.count) }
+    }
+
+    /// The completions run on one serial queue, in the order the writes were made under `lock`.
+    private let completionQueue = DispatchQueue(label: "MetalUITerminal.PseudoTerminal.writeCompletion")
+
+    func write(_ bytes: [UInt8], completion: @escaping @Sendable () -> Void) {
+        lock.lock()
+        if !closed, let pty, !bytes.isEmpty {
+            bytes.withUnsafeBytes { cpw_write(pty, $0.baseAddress, $0.count) }
+        }
+        // Enqueued under the lock so completions keep the order of the writes; run outside it.
+        completionQueue.async(execute: completion)
+        lock.unlock()
     }
 
     func resize(_ cols: UInt16, _ rows: UInt16) {

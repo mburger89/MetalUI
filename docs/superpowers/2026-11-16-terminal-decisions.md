@@ -571,4 +571,13 @@ Why: `TRM-BK` item 6(d) and (e): the deferred pointer items.
 
 Pinned by `aReplayedFrameHandsTheClientTheCurrentRows` and `theReplayRereadCostsNothingWithoutAClientAndNoRequestsWithOne` (`Tests/MetalUITerminalUITests/TerminalAccessibilityTests.swift`).
 
-Next unused: `TRM-BR` (`TRM-BN` was skipped and is unused).
+## TRM-BR: a write that reports when its bytes have left (record 461; amends `TRM-N`)
+
+1. `PseudoTerminal.write(_ bytes: [UInt8], completion: @escaping @Sendable () -> Void)` on both platforms (class M). `completion` runs exactly once: when the master has accepted every byte of this call (POSIX: the non-blocking `write(2)`s returned them; Windows: `cpw_write` returned), or when they are dropped (the pty closed, the write failed, or the call came after `close()`). Completions run in call order and the bytes go out in call order together with `write(_:)`'s, through the one queue. Never inside `write`, never under an internal lock, on an unspecified queue (POSIX: the write queue, after the entry left `pending`; Windows: one serial queue, enqueued under the lock in write order); a completion may call `write` again. An empty `bytes` completes asynchronously, after the entries before it.
+2. `TRM-N`'s "no cap" stands, but a caller that waits for the completion before sending more now has one: a child that does not read keeps the completions back, so a credit-flow-controlled channel stops granting credit at the pty. `write(_:)` is unchanged in behaviour and cost (the queue holds a small struct of the bytes and an optional closure; nothing new is allocated per plain call).
+3. `close()` completes every entry still pending (dropped), in order, on the write queue after `pending` is emptied; a write whose block runs after `close()` set `closed` but before the close block joins `pending` and is completed by it, so no completion overtakes an earlier one; a write after that block completes at once. All of it runs on the serial write queue, so a completion is never lost or doubled.
+4. Windows: the engine copies the bytes into its own chunk list (`cpw_write`), so the completion reports the engine's acceptance, not the child's reading; real back-pressure there needs a C-level completion (carried). The Windows arm builds on CI and was not run locally (record 461).
+
+Pinned by `PseudoTerminalWriteCompletionTests` (`Tests/MetalUITerminalTests`, record 461's mutation list) and `PtyWriteCompletionWindowsTests`.
+
+Next unused: `TRM-BS` (`TRM-BN` was skipped and is unused).
