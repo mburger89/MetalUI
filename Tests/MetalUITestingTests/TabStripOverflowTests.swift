@@ -56,13 +56,16 @@ import Testing
             strips.filter { $0.bounds.origin.x >= edge - 24 && $0.bounds.origin.x < edge }.count)
 }
 
+#if canImport(Darwin)  // `countAllocatedBytes` exists only on Darwin (`PA-J`)
 /// A frame's (element requests, allocations) after `body`.
 @MainActor private func measure(_ w: TestWindow, _ body: () -> Void) throws -> (requests: Int, allocations: Int) {
     w.resetFrameWork()
     let seen = try #require(countAllocatedBytes { body() })
     return (w.lastFrameWork.elementRequests, seen.allocations)
 }
+#endif
 
+#if canImport(Darwin)  // `countAllocatedBytes` exists only on Darwin (`PA-J`)
 /// **C** Cost without the modifier, on a strip that fits (3 tabs) and one that overflows (14), idle, after a selection write
 /// and after a sideways scroll step: master's `b8fc6144` numbers (measured there with this file's shapes under
 /// `SWIFT_DETERMINISTIC_HASHING=1` and without it, identical): fits 70 / 4649, 140 / 9422, 72 / 7274; overflows 279 / 16673,
@@ -87,6 +90,7 @@ import Testing
         #expect(scroll.requests == row.scroll.0 && scroll.allocations <= row.scroll.1, "\(row.count) scroll \(scroll)")
     }
 }
+#endif
 
 /// **1** Strips that fit show nothing, with the modifier on (3 tabs of 96 in 400 points): no fade strip, no "More tabs".
 /// Mutation: paint the ramps without the clipped test, or show the button unconditionally.
@@ -160,6 +164,7 @@ import Testing
     #expect(fadeStrips(w).isEmpty && moreTabs(w) == nil)
 }
 
+#if canImport(Darwin)  // `countAllocatedBytes` exists only on Darwin (`PA-J`)
 /// **7** An opted-in overflowing strip is idle at rest: no pending redraw and no active animation after it settles, and
 /// an idle frame's requests do not move. Mutation: note an active animation in `ScrollEdgeFade.paint`.
 @MainActor @Test func anOverflowingStripIsIdleAtRest() throws {
@@ -178,6 +183,7 @@ import Testing
     print("TBS-S cost with the modifier, fitting, idle: \(fitting)")
     #expect(fitting.requests == 71 && fitting.allocations <= 4_806, "fitting \(fitting)")
 }
+#endif
 
 /// **8** Stored colour: a flat bar colour is the fade's colour, and a clear bar has no fade (the button still shows).
 /// Mutation: fade a `.clear` bar with the surface colour.
