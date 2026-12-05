@@ -129,7 +129,7 @@ public struct Toggle<Label: ElementGroup>: Element, StyledElement {
         var labelEnvironment: EnvironmentValues?
         switch look {
         case .checkbox:
-            indicator.size = Size(width: .length(.pixels(Pixels(14))), height: .length(.pixels(Pixels(14))))
+            indicator.size = Size(width: .length(.pixels(Pixels(Self.checkboxSide))), height: .length(.pixels(Pixels(Self.checkboxSide))))
             // The on indicator's accent only in the key window (`IX-H` item 1).
             indicatorDecoration = Decoration(background: on ? controlAccent(environment) : .surface,
                                              cornerRadius: Pixels(3),
@@ -219,6 +219,7 @@ public struct Toggle<Label: ElementGroup>: Element, StyledElement {
                     box.paint(id, bounds: bounds, layout: &builtIn, prepaint: &builtInPrepaint, pass: &pass)
                 }
                 if look == .switch { paintKnob(id, bounds: bounds, on: on, pass: &pass) }
+                if look == .checkbox, on { paintCheckmark(bounds: bounds, pass: &pass) }
             }
             layout.inner = .builtIn(builtIn, labelEnvironment, look)
         case .custom(var element):
@@ -259,6 +260,37 @@ public struct Toggle<Label: ElementGroup>: Element, StyledElement {
                           size: Size(width: Pixels(knob), height: Pixels(knob)))
         pass.fill(rect, color: Hsla(h: 0, s: 0, l: 1, a: 1), cornerRadii: Corners(all: Pixels(knob / 2)))
     }
+
+    /// The checkbox's checkmark (`BY-Q`, probe `swiftui-checkbox-checkmark.swift` C3/C4): a round-capped, round-joined
+    /// stroke through three points, measured on SwiftUI's 16-point box (`(4.05, 8.73)`, `(6.81, 11.99)`,
+    /// `(11.69, 4.82)`, width 2.13, fitted to the captured pixels) and scaled to this box's 14. White on the accent
+    /// while the window is key (SwiftUI: `#FFFFFF` on `#008EFB`); in a window that is not key the box is the grey
+    /// `controlAccent` falls back to, and SwiftUI's mark is then the primary text colour (probe `#2C2C2C` light,
+    /// `#E8E7E7` dark). Placed as the indicator is: the row's leading edge (its trailing edge right-to-left, `LD-A`),
+    /// vertically centred. One path primitive per checked box; an unchecked box draws none.
+    private func paintCheckmark(bounds: Bounds<Pixels>, pass: inout PaintPass) {
+        let side = Self.checkboxSide
+        let unit = side / Self.checkmarkBox
+        let rightToLeft = pass.frame.environmentTop.layoutDirection == .rightToLeft
+        let originX = rightToLeft ? bounds.origin.x.value + bounds.size.width.value - side : bounds.origin.x.value
+        let originY = bounds.origin.y.value + (bounds.size.height.value - side) / 2
+        func point(_ x: Float, _ y: Float) -> Point<Pixels> {
+            Point(x: Pixels(originX + (rightToLeft ? Self.checkmarkBox - x : x) * unit), y: Pixels(originY + y * unit))
+        }
+        let path = Path { path in
+            path.move(to: point(4.05, 8.73))
+            path.addLine(to: point(6.81, 11.99))
+            path.addLine(to: point(11.69, 4.82))
+        }
+        let key = pass.frame.environmentTop.controlActiveState == .key
+        let color = key ? Hsla(h: 0, s: 0, l: 1, a: 1) : pass.theme[.textPrimary]
+        pass.drawPath(path, stroke: StrokeStyle(lineWidth: Pixels(2.13 * unit), lineCap: .round, lineJoin: .round),
+                      color: color)
+    }
+
+    /// The checkbox's box side and the box the checkmark was measured on (`BY-Q`).
+    static var checkboxSide: Float { 14 }
+    static var checkmarkBox: Float { 16 }
 
     /// The knob's one curve: a 0.25 s spring with bounce 0.25 (zeta 0.75), which settles within 0.3% by 0.3 s and
     /// overshoots 2.8%. SwiftUI's switch settles in 0.27-0.31 s with a 3% overshoot (probe K1-K3); the shape in between

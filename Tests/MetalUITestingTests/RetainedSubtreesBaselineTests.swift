@@ -82,7 +82,7 @@ func theBracketNodeDragRebuildsTheWholeWindow(arm: BracketArm) throws {
     // The demo's selected segmented-picker segment draws a hairline border rect (`SD-C`, record 260): 181.
     #expect(f.rects == 181)
     #expect(f.glyphs == 516)
-    #expect(f.images == 6)
+    #expect(f.images == 9)
     // The two changed wires: rasterized on the CPU every frame whatever retention does (`GX-B`).
     #expect(f.rasterizedPixels == 78312)
     #expect(f.newTextures == 2)

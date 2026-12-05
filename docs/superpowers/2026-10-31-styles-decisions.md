@@ -167,6 +167,18 @@ Pinned by `aMenuPickersTitleNeverWrapsWhenTheRowIsNarrow` (`Mode`, `Model`, `Eff
 
 **Cost if wrong.** Restoring the floor brings back the wrapped title in any row narrower than about 360 (Alloy's row at 300 to 320).
 
+## BY-Q: the checkbox draws a checkmark when it is on (Alloy Settings, record 466)
+
+Alloy's Settings page showed an on checkbox as a bare accent square, indistinguishable from an off one at a glance. **Probe (`docs/probes/swiftui-checkbox-checkmark.swift` C1-C4, macOS 27.2, 1x, light and dark, key and not key, enabled and disabled; two identical runs):** SwiftUI's on checkbox is a 16 by 16 flat box with a round-capped checkmark stroke inside it, ink spanning x 3...12 and y 3...12; `#FFFFFF` on the accent while the window is key, the primary label colour on the grey box (`#2C2C2C` light, `#E8E7E7` dark) while it is not, a dim mark on a grey box when disabled. A least-squares fit of a round-capped stroke to the key-window pixels gives (4.05, 8.73), (6.81, 11.99), (11.69, 4.82), width 2.13, in the 16-point box.
+
+**Ruling.** `Toggle.paintCheckmark` draws that stroke (a `Path` through `pass.drawPath`, the one primitive a bundled icon uses) over an on `.checkbox` box, scaled by 14/16 to MetalUI's 14-point box (`DD-S`), placed as the indicator is (leading edge, vertically centred, reflected under right-to-left, `LD-A`), white while `controlActiveState` is `.key` and `textPrimary` otherwise (the box is `controlAccent`'s grey then). An off box draws nothing; a disabled on box keeps the 0.5-opacity scope over the accent box and a white mark. The box itself (14 points, the separator border when off) is untouched: SwiftUI's 16-point flat box is divergence 257, not changed here. The `.switch` and `.button` looks have no mark. The mixed dash is not drawn: `isMixed` is never true (`Toggle(sources:)` is carried).
+
+**Cost.** No element, no layout node: a window of 20 checkboxes asks 60 element requests off or on, as master; an on box adds one image quad and, on a redrawn frame, about 60 allocations over master's (20 on boxes: master's frame costs 266 over the all-off frame, this one 1461), a path build and its raster lookup, the raster cached across frames. A frame in which nothing changes does not redraw and costs nothing more. Pinned by `aWindowOfCheckboxesCostsMastersElementRequests`.
+
+Pinned by `anOnCheckboxDrawsOneMarkInsideItsBoxAndAnOffBoxNone`, `theMarkIsWhiteInAKeyWindowAndTheTextColourOtherwise` and `theMarkFollowsTheBoxUnderRightToLeft`.
+
+**Cost if wrong.** Reverting restores the bare accent square: an on checkbox cannot be told from an off one in a window that is not key, where the grey box is nearly the off box's colour.
+
 ## Carried
 
 - A custom `PickerStyle` protocol, and `ProgressViewStyle`/`TextFieldStyle`/`LabeledContentStyle` as protocols.
