@@ -494,11 +494,9 @@ public struct Text: Element, StyledElement {
         let glyphs = system.placeGlyphs(string, font: font, wrappingAt: width, options: laid.options,
                                         origin: (x: Double(origin.x.value), y: Double(origin.y.value)),
                                         scaleFactor: pass.scaleFactor)
-        // A gradient foreground style paints across the glyphs' ink (`TG-C`); a colour is today's call byte for byte.
-        if let gradient = textStyle.gradient {
-            pass.drawGradientGlyphs(glyphs, fill: gradient, color: color)
-        } else {
-            pass.drawGlyphs(glyphs, color: color)
-        }
+        // A gradient foreground style paints across the glyphs' ink (`TG-C`); a colour is today's call byte for byte; a
+        // cluster wider than its frame is cut at the frame (`TE-AX`).
+        pass.drawTextGlyphs(glyphs, color: color, gradient: textStyle.gradient, laid: laid, origin: origin,
+                            width: width, height: height)
     }
 }
