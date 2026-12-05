@@ -200,6 +200,20 @@ public struct TextEditor: Element, StyledElement {
 
     // MARK: Layout
 
+    /// The text view's line fragment padding, in points, on each side (`MD-AA`): SwiftUI's `TextEditor` hosts an
+    /// `NSTextView` whose text container has 0 inset and 5 points of padding, so the first glyph sits 5 points in
+    /// from the frame's left edge and at its top edge (probe `swiftui-text-editor-inset.swift`). Wrapping,
+    /// caret, selection, hit-testing and scroll all read the rect inside it.
+    static let linePadding: Double = 5
+
+    /// `bounds` inside the line fragment padding: the rect the text is laid out and drawn in.
+    static func textBounds(_ bounds: Bounds<Pixels>) -> Bounds<Pixels> {
+        let pad = Float(linePadding)
+        let width = max(0, bounds.size.width.value - 2 * pad)
+        return Bounds(origin: Point(x: Pixels(bounds.origin.x.value + pad), y: bounds.origin.y),
+                      size: Size(width: Pixels(width), height: bounds.size.height))
+    }
+
     /// The height `text` needs wrapped at `width`: one line height per
     /// display line, a trailing line break opening one more.
     @MainActor
@@ -223,10 +237,11 @@ public struct TextEditor: Element, StyledElement {
         let node = pass.lowerLegacyLeaf(style, declared: style, site: .textEditor) {
             pass.frame.requestNativeLeaf { proposal in
                 MainActor.assumeIsolated {
+                    let pad = 2 * Self.linePadding
                     let width = proposal.width
-                        ?? TextField.naturalWidth(text: text, placeholder: placeholder, font: key, system: system)
+                        ?? (TextField.naturalWidth(text: text, placeholder: placeholder, font: key, system: system) + pad)
                     let height = proposal.height
-                        ?? Self.contentHeight(text, width: width.isFinite ? width : nil, font: key, system: system)
+                        ?? Self.contentHeight(text, width: width.isFinite ? width - pad : nil, font: key, system: system)
                     return LayoutMeasurement(size: SizeD(width: width, height: height))
                 }
             }
@@ -274,7 +289,7 @@ public struct TextEditor: Element, StyledElement {
     @MainActor
     func geometry(bounds: Bounds<Pixels>, state: TextEditState, system: any TextSystem,
                   font: FontKey) -> Geometry {
-        MultilineText.geometry(text: text, bounds: bounds, state: state, system: system, font: font)
+        MultilineText.geometry(text: text, bounds: Self.textBounds(bounds), state: state, system: system, font: font)
     }
 
     // MARK: Phases
@@ -363,7 +378,7 @@ public struct TextEditor: Element, StyledElement {
         let textColor = pass.resolve(foregroundColor ?? .textPrimary)
         MultilineText.paintLines(g, placeholder: placeholder, font: font, system: system, textColor: textColor,
                                  placeholderColor: MultilineText.placeholderColor(placeholderColor, in: pass.environment),
-                                 wrapWidth: Double(bounds.size.width.value), clip: bounds, cull: bounds,
+                                 wrapWidth: Double(Self.textBounds(bounds).size.width.value), clip: bounds, cull: bounds,
                                  focused: focused, pass: &pass)
     }
 }

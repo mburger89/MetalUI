@@ -167,6 +167,18 @@ Pinned by `aMenuPickersTitleNeverWrapsWhenTheRowIsNarrow` (`Mode`, `Model`, `Eff
 
 **Cost if wrong.** Restoring the floor brings back the wrapped title in any row narrower than about 360 (Alloy's row at 300 to 320).
 
+## BY-Q: the checkbox draws a checkmark when it is on (Alloy Settings, record 466)
+
+Alloy's Settings page showed an on checkbox as a bare accent square, indistinguishable from an off one at a glance. **Probe (`docs/probes/swiftui-checkbox-checkmark.swift` C1-C4, macOS 27.2, 1x, light and dark, key and not key, enabled and disabled; two identical runs):** SwiftUI's on checkbox is a 16 by 16 flat box with a round-capped checkmark stroke inside it, ink spanning x 3...12 and y 3...12; `#FFFFFF` on the accent while the window is key, the primary label colour on the grey box (`#2C2C2C` light, `#E8E7E7` dark) while it is not, a dim mark on a grey box when disabled. A least-squares fit of a round-capped stroke to the key-window pixels gives (4.05, 8.73), (6.81, 11.99), (11.69, 4.82), width 2.13, in the 16-point box.
+
+**Ruling.** `Toggle.paintCheckmark` draws that stroke over an on `.checkbox` box as **one cached image quad**: `CheckmarkImage` rasterizes it once (`PathRaster.stroke` through `RasterCache.tint`) per box device size, colour and direction and `pass.drawImage` places it, scaled by 14/16 to MetalUI's 14-point box (`DD-S`), at the indicator's place (leading edge, vertically centred, snapped to a device pixel, reflected under right-to-left, `LD-A`). Colour: white while `controlActiveState` is `.key`, `textPrimary` otherwise (the box is `controlAccent`'s grey then). A disabled on box is the `separator` token under the control's 0.5 scope (not the accent) and its mark `textPrimary` at 0.6, so 0.3 under the scope (the probe's `#BDBDBD` on `#F0F0F0` is 0.26 of the way to the label, `#757575` on `#3E3C3C` 0.32; the theme's tokens are MetalUI's palette, not SwiftUI's greys). An off box draws nothing; `.switch` and `.button` have no mark. The cache holds 16 textures at most and clears at the limit. The box itself (14 points, the separator border when off) is untouched: SwiftUI's 16-point flat box is divergence 257. The mixed dash is not drawn: `isMixed` is never true (`Toggle(sources:)` is carried). A first version drew a `Path` per box per frame and cost about 60 allocations a box; a path's raster key and its translated geometry were the bulk.
+
+**Cost.** No element, no layout node: a window of 20 checkboxes asks 60 element requests off or on, as master. A rebuilt frame (`SWIFT_DETERMINISTIC_HASHING=1`): all off 8337 as master; all on 8908 against master's 8603 (+305, about 15 a box); a lone on box 491 against 480 (+11). One texture is rasterized per scale, colour and direction, never per box or per frame. Under a `scaleEffect` the texture is resampled like any image. A frame in which nothing changes does not redraw.
+
+Pinned by `anOnCheckboxDrawsOneMarkInsideItsBoxAndAnOffBoxNone`, `theMarkIsWhiteInAKeyWindowAndTheTextColourOtherwise`, `theMarkFollowsTheBoxUnderRightToLeft`, `aWindowOfCheckboxesCostsMastersElementRequests`, `aDisabledOnBoxIsGreyWithADimMark` and `theMarkIsRasterizedOnceAndTheCacheIsBounded`.
+
+**Cost if wrong.** Reverting restores the bare accent square: an on checkbox cannot be told from an off one in a window that is not key, where the grey box is nearly the off box's colour.
+
 ## Carried
 
 - A custom `PickerStyle` protocol, and `ProgressViewStyle`/`TextFieldStyle`/`LabeledContentStyle` as protocols.

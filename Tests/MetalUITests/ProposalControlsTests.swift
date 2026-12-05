@@ -158,7 +158,7 @@ private let longLabel = "A much longer label"
               [(0, 24), (48.25, 24), (.infinity, 24), (200, 24), (48.25, 24), (50, 24)])
     // FL5: greedy on both axes (`PE-D`).
     expectRow("TextEditor(Hello)", try answers(TextEditor(text: .constant("Hello"))),
-              [(0, 0), (31.95, 16), (.infinity, .infinity), (200, 16), (31.95, 200), (50, 16)])
+              [(0, 0), (41.95, 16), (.infinity, .infinity), (200, 16), (41.95, 200), (50, 16)])
     // FL6: greedy width (`PE-D`), 30 at nil.
     expectRow("Slider", try answers(Slider(value: .constant(0.5))),
               [(0, 16), (30, 16), (.infinity, 16), (200, 16), (30, 16), (50, 16)])
