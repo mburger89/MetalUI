@@ -31,35 +31,44 @@ def cov(pts,w,x,y,n): ...                    # n x n supersampled coverage of a 
 
 ## Design
 
-`Toggle.paintCheckmark` (`Sources/MetalUI/Toggle.swift`): after the box is painted, an on `.checkbox` draws a `Path` through
-`pass.drawPath(_:stroke:color:)`, the primitive bundled icons and the progress spinner use, so SDL and the portable
-backends draw it the same way (the raster is the portable `PathRaster`; nothing in it is AppKit's). The three points are
-the fit's, scaled by 14/16 (MetalUI's box is 14, `DD-S`), placed as the knob is: at the row's leading edge, centred on the
-row's height, reflected under right-to-left. Colour: white while `controlActiveState == .key` (the accent box), the theme's
-`textPrimary` otherwise (the grey box `controlAccent` falls back to). A disabled on box keeps `paintControl(disabled:)`'s
-0.5 scope, so its mark is half-white on the half accent box. An off box and the `.switch` and `.button` looks draw none.
+`Toggle.paintCheckmark` (`Sources/MetalUI/Toggle.swift`) draws the mark as **one cached image quad**. `CheckmarkImage`
+(`Sources/MetalUI/CheckmarkImage.swift`) rasterizes the three-point round-capped stroke once per box device size, colour and
+direction with `PathRaster.stroke` (the portable rasterizer the SDL and portable backends use too) and `RasterCache.tint`, and
+`pass.drawImage` places it: scaled by 14/16 into MetalUI's 14-point box (`DD-S`), at the row's leading edge, centred on the
+row's height, snapped to a device pixel, reflected under right-to-left. At most 16 textures (about 3 KB each at 2x) are held;
+one more clears them. Colour: white while `controlActiveState == .key`; `textPrimary` otherwise (the grey box `controlAccent`
+falls back to). **A disabled on box** is the `separator` token under `paintControl(disabled:)`'s 0.5 scope (not the accent)
+and its mark `textPrimary` at 0.6, which reads 0.3 under the scope (the probe's mark sits 0.26 and 0.32 of the way from the
+box to the label); the theme's tokens are MetalUI's palette, not SwiftUI's `#F0F0F0`/`#3E3C3C`/`#BDBDBD`/`#757575`.
+An off box and the `.switch` and `.button` looks draw none.
 
-What was left alone, on purpose, and is divergence 257: SwiftUI's box is 16 points of flat fill with no border and a
-disabled box is grey, while MetalUI's is 14 with the separator border when off and a 0.5 scope when disabled. Changing the
-size or the border moves `aToggleIsAFourteenPointCheckboxSevenPointsBeforeItsLabel` and every layout that holds a
-checkbox; that is a separate change, with its own measure of the 21-point box-plus-gap.
+**First version, replaced.** The mark was a `Path` through `pass.drawPath`: +60 allocations per checked box on a rebuilt frame
+(20 on boxes 1461 over the all-off frame against master's 266), the bulk being the path's translated geometry, its
+`RasterKey` arrays and the per-frame lookup. A cached texture drops that to one quad.
+
+What was left alone, on purpose, and is divergence 257: SwiftUI's box is 16 points of flat fill with no border, while
+MetalUI's is 14 with the separator border when off; the colours are the theme's tokens. Changing the size or the border moves
+`aToggleIsAFourteenPointCheckboxSevenPointsBeforeItsLabel` and every layout that holds a checkbox; that is a separate change,
+with its own measure of the 21-point box-plus-gap.
 
 ## Cost
 
 20 checkboxes, one `TestWindow` frame forced with `setNeedsRedraw` after four settling frames
 (`SWIFT_DETERMINISTIC_HASHING=1`, two identical runs):
 
-| | master | this branch |
-|---|---|---|
-| element requests, all off / all on | 60 / 60 | 60 / 60 |
-| image quads, all off / all on | 0 / 0 | 0 / 20 |
-| allocations, all off | 8337 | 8337 |
-| allocations, all on, over all off | 266 | 1461 |
-| the frame in which one box turns on, requests | 60 | 60 |
+| | master | first version (path) | this branch |
+|---|---|---|---|
+| element requests, all off / all on | 60 / 60 | 60 / 60 | 60 / 60 |
+| image quads, all off / all on | 0 / 0 | 0 / 20 | 0 / 20 |
+| allocations, all off | 8337 | 8337 | 8337 |
+| allocations, all on | 8603 | 9798 | 8908 |
+| all on over master | | +1195 | +305 (about 15 a box) |
+| a lone on box | 480 | | 491 (+11) |
+| the frame in which one box turns on, requests | 60 | 60 | 60 |
 
-So a checked box adds one image quad and about 60 allocations (1195 over 20 boxes) to a frame that is rebuilt; no element,
-no request, no layout node. A frame in which nothing changes is not redrawn and costs zero, and the path raster is cached
-across frames by `RasterCache` like any path.
+The per-count differences are not linear in the box count (retained and layout state changes with the content: master's
+own all-on frame is 266 over all-off at 20 boxes and 394 under it at 10), so the pins are the two fixtures' absolute
+numbers. Textures rasterized for 20 boxes over six rebuilt frames: one. A frame in which nothing changes is not redrawn.
 
 ## Pins moved
 
@@ -68,10 +77,10 @@ Four count pins of the same fixture, the bracket-node window, whose demo content
 `theBracketNodeDragIsCountedAfterTheGraft` (`RetainedGraftTests`), `theBracketNodeDragIsCountedAtFb9a7e42` and
 `theBracketNodeDragIsCountedAfterPrepaintReplay` (`RetainedPrepaintTests`) and `theBracketNodeDragRebuildsTheWholeWindow`
 (`RetainedSubtreesBaselineTests`), each over its three arms. They count what is drawn, not what it costs; no ceiling, no
-element-request or allocation pin and no golden or primitive hash moved. The full run (7792 tests) had exactly those 12
-issues; the four tests pass by filter after the edit.
+element-request or allocation pin and no golden or primitive hash moved. The full run, 7794 tests in 83 suites, is
+green with the four edited.
 
-## Tests and mutations (`ToggleCheckmarkTests`, 4)
+## Tests and mutations (`ToggleCheckmarkTests`, 6)
 
 | mutation | reddened |
 |---|---|
@@ -79,9 +88,12 @@ issues; the four tests pass by filter after the edit.
 | not centred on the row (`originY = bounds.origin.y`) | `anOnCheckboxDrawsOneMarkInsideItsBoxAndAnOffBoxNone` |
 | always white | `theMarkIsWhiteInAKeyWindowAndTheTextColourOtherwise` |
 | unmirrored under right-to-left | `theMarkFollowsTheBoxUnderRightToLeft` |
+| the texture cache bypassed | `aWindowOfCheckboxesCostsMastersElementRequests` (8908 and 491), `theMarkIsRasterizedOnceAndTheCacheIsBounded` |
+| no clear at the limit | `theMarkIsRasterizedOnceAndTheCacheIsBounded` |
+| a disabled mark in white | `aDisabledOnBoxIsGreyWithADimMark` |
+| a disabled box in the accent | `aDisabledOnBoxIsGreyWithADimMark` |
 
 ## Carried
 
-- The 16-point flat box, the grey disabled box and the mixed dash (divergence 257, `Toggle(sources:)`).
-- The mark is one path primitive per on box; a window of hundreds of on checkboxes pays about 60 allocations each per
-  rebuilt frame. If that matters, a mark baked into one cached unit-box raster is the fix.
+- The 16-point flat box, SwiftUI's own greys and the mixed dash (divergence 257, `Toggle(sources:)`).
+- The remaining cost, about 11 allocations for the quad of a lone box, is `drawImage`'s own.

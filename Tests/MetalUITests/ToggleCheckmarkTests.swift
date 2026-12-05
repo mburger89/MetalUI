@@ -9,7 +9,8 @@ import MetalUIScene
 
 // The checkbox's checkmark (ruling `BY-Q`, record 466; probe `swiftui-checkbox-checkmark.swift` C3/C4): an on checkbox
 // draws one round-capped white stroke inside its 14-point box, the primary text colour in a window that is not key;
-// an off box draws nothing. Counts are work (element requests, image quads, allocations), never time.
+// an off box draws nothing; a disabled on box is the separator grey with the text colour at 0.6 (0.3 inside the control's
+// 0.5 scope). The mark is a cached texture (`CheckmarkImage`): a repeat frame rasterizes nothing. Counts are work (element requests, image quads, allocations), never time.
 
 @MainActor private final class Flags {
     var values: [Bool]
@@ -95,7 +96,7 @@ import MetalUIScene
 /// **K4** What a window of checkboxes costs: an idle (forced) frame of 20 off and of 20 on boxes asks master's 60
 /// element requests (the mark is no element), the on frame adds one image quad per box and nothing else; a toggled
 /// box's frame asks what the same frame asks with the mark off. Allocations: the off frame is master's; each on box
-/// adds 1461 / 20 (about 73) per redrawn frame, master's 266 / 20 included: a path build and its raster lookup, no element.
+/// adds about 15 per redrawn frame (one image quad from the cached texture, no path build, no raster key); 11 for a lone box.
 @Test @MainActor func aWindowOfCheckboxesCostsMastersElementRequests() throws {
     func idle(_ values: [Bool]) throws -> (requests: Int, images: Int, allocations: Int) {
         let w = try window(Flags(values))
@@ -112,7 +113,9 @@ import MetalUIScene
     #expect(off.requests == 60 && on.requests == 60, "master's requests: \(off.requests), \(on.requests)")
     #expect(off.images == 0 && on.images == 20, "one quad per on box: \(off.images), \(on.images)")
     #expect(off.allocations == 8337, "the off frame is master's: \(off.allocations)")
-    #expect(on.allocations - off.allocations == 1461, "the marks' cost (master's on frame costs 266 more than off, with no mark): \(on.allocations - off.allocations)")
+    // Master's all-on frame (no mark) is 8603: the 20 marks add 305, about 15 a box (one quad each, no path work).
+    #expect(on.allocations == 8908, "20 marks over master's 8603: \(on.allocations)")
+    #expect(try idle([true]).allocations == 491, "one mark over master's 480 (11)")
     // A toggle: one box turns on in a window of 20 off ones.
     let flags = Flags(Array(repeating: false, count: 20))
     let w = try window(flags)
@@ -121,4 +124,43 @@ import MetalUIScene
     w.window.setNeedsRedraw(); w.advance(by: 0.05)
     #expect(w.lastFrameWork.elementRequests == 60, "the toggled frame: \(w.lastFrameWork.elementRequests)")
     #expect(w.allImages.count == 1)
+}
+
+private func rgba(_ c: MUIHsla) -> Rgba { Hsla(h: c.h, s: c.s, l: c.l, a: c.a).toRgba() }
+
+/// **K5** A disabled on box is the separator grey with a dim mark, not the accent: the box rect carries the separator
+/// colour and the mark's alpha is 0.6 (0.3 under the control's 0.5 scope; probe: `#BDBDBD` on `#F0F0F0` is 0.26 of the way
+/// to the label, `#757575` on `#3E3C3C` 0.32). Mutation: paint the disabled box in the accent, or the mark white.
+@Test @MainActor func aDisabledOnBoxIsGreyWithADimMark() throws {
+    let flags = Flags([true])
+    let w = try TestWindow(size: Size(width: Pixels(300), height: Pixels(100))) {
+        Toggle("Option", isOn: flags.binding(0)).disabled(true)
+    }
+    let mark = try #require(w.allImages.first)
+    let ink = inkOf(w, mark)
+    #expect(ink[3] == 153, "alpha 0.6: \(ink)")
+    let text = w.window.theme[.textPrimary].toRgba()
+    #expect(abs(ink[0] - Int((text.r * 255).rounded())) <= 3, "the text colour, not white: \(ink)")
+    let separator = w.window.theme[.separator].toRgba()
+    let boxes = w.allRects.filter { $0.background.a > 0 }
+    #expect(boxes.contains { abs(rgba($0.background).r - separator.r) < 0.01 }, "the separator-grey box")
+    let accent = w.window.theme[.accent].toRgba()
+    #expect(!boxes.contains { abs(rgba($0.background).r - accent.r) < 0.01 && abs(rgba($0.background).b - accent.b) < 0.01 },
+            "no accent box")
+}
+
+/// **K6** The mark is rasterized once per scale, colour and direction, not per box or per frame: 20 on boxes over six
+/// rebuilt frames make exactly one texture, and the cache holds at most its limit however many colours ask. Mutations:
+/// key the texture by something per call (the box's position); drop the clear at the limit.
+@Test @MainActor func theMarkIsRasterizedOnceAndTheCacheIsBounded() throws {
+    let w = try window(Flags(Array(repeating: true, count: 20)))
+    let before = CheckmarkImage.rasterizations
+    for _ in 0..<6 { w.window.setNeedsRedraw(); w.advance(by: 0.05) }
+    #expect(CheckmarkImage.rasterizations == before, "a repeat frame rasterizes nothing: \(CheckmarkImage.rasterizations - before)")
+    let textures = Set(w.allImages.map { ObjectIdentifier(w.scene.textures[Int($0.texture)]) })
+    #expect(w.allImages.count == 20 && textures.count == 1, "twenty quads, one texture: \(textures.count)")
+    for step in 0..<(CheckmarkImage.limit * 3) {
+        _ = CheckmarkImage.entry(side: 14, scale: 1, color: Hsla(h: Float(step) / 100, s: 0.5, l: 0.5, a: 1), mirrored: false)
+    }
+    #expect(CheckmarkImage.held <= CheckmarkImage.limit, "bounded: \(CheckmarkImage.held)")
 }

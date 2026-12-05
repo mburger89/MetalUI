@@ -7,7 +7,7 @@ next sequential label or the next unused label of its milestone's block. Update 
 
 Moved verbatim from `CLAUDE.md` on 2026-11-18, one entry per item:
 
-- 257 used by `BY-Q` (the checkbox `Toggle`'s box and mark: a 14-point box with the separator border and the mark scaled by 14/16, a disabled box the 0.5 scope over the accent box; 256 is another branch's); the next label is 258
+- 257 used by `BY-Q` (the checkbox `Toggle`'s box and mark: a 14-point box with the separator border and the mark scaled by 14/16, theme-token colours; no mixed dash; 256 is another branch's); the next label is 258
 - 254 used by `SP-R` (`onScrollPhaseChange`: no (idle, idle) at appearance, `.tracking` never reported, no context overload, a track press idles at the release); the next label is 256 (255 is retired)
 - 253 used by `XS-Y` (an overlay scroller is neither revealed nor widened under the pointer and has no track; a press works only on a visible thumb; a page is instant); the next label is 254 (255 is retired)
 - 252 used by `TE-AW` (the first baseline a text reports at a fractional scale is the point-rounded ascent, not SwiftUI's device-snapped guide); the next label is 253
