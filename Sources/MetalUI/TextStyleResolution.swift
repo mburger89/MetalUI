@@ -188,3 +188,24 @@ func proposalTextMeasurement(_ string: String, font: FontKey, system: any TextSy
     let last = first + Double(laid.lines - 1) * laid.metrics.lineHeight
     return LayoutMeasurement(size: SizeD(width: width, height: height), firstBaseline: first, lastBaseline: last)
 }
+
+extension PaintPass {
+    /// A plain text's glyphs, painted as `Text` and `ProposalText` always did, except that a limited text whose widest
+    /// kept line is wider than the box it was measured at is cut at that box's trailing edge (`TE-AX`, probe `N3`): the
+    /// one-cluster line `TE-T` item 4 keeps when even the token does not fit. SwiftUI clips that cluster at its frame;
+    /// unclipped it was drawn whole over whatever sits beside the narrow frame. A text that fits, and any text without
+    /// a line limit, takes the first branch and pays nothing but two comparisons — `laid` is the measurement paint
+    /// already made. The clip is one-sided in effect: it is generous above and below the lines.
+    func drawTextGlyphs<S: Sequence>(_ glyphs: S, color: Hsla, gradient: GradientFill?, laid: TextLines,
+                                     origin: Point<Pixels>, width: Double, height: Double) where S.Element == TextGlyph {
+        func draw() {
+            if let gradient { drawGradientGlyphs(glyphs, fill: gradient, color: color) }   // `TG-C`
+            else { drawGlyphs(glyphs, color: color) }
+        }
+        guard laid.options.maxLines != nil, laid.measured.widestLine > width + 0.5 else { return draw() }
+        let reach = Pixels(Float(Swift.max(height, laid.metrics.lineHeight)))
+        let box = Bounds(origin: Point(x: origin.x, y: Pixels(origin.y.value - reach.value)),
+                         size: Size(width: Pixels(Float(width)), height: Pixels(reach.value * 3)))
+        clipped(to: box, offsetBy: Point(x: Pixels(0), y: Pixels(0)), draw)
+    }
+}

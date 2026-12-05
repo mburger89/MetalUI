@@ -176,11 +176,8 @@ public struct ProposalText: ProposalElement {
         let glyphs = system.placeGlyphs(string, font: font, wrappingAt: width, options: laid.options,
                                         origin: (x: Double(bounds.origin.x.value), y: Double(bounds.origin.y.value)),
                                         scaleFactor: pass.scaleFactor)
-        if let gradient = style.gradient {
-            pass.drawGradientGlyphs(glyphs, fill: gradient, color: color)   // `TG-C`
-        } else {
-            pass.drawGlyphs(glyphs, color: color)
-        }
+        pass.drawTextGlyphs(glyphs, color: color, gradient: style.gradient, laid: laid, origin: bounds.origin,
+                            width: width, height: Double(bounds.size.height.value))   // `TG-C`, `TE-AX`
     }
 }
 

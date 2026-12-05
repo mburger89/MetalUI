@@ -4,7 +4,7 @@ Rulings for [`specs/2026-09-28-text-semantics-design.md`](specs/2026-09-28-text-
 on `feat/text-semantics` from `169d166` (part 1, `TE-A`…`TE-AB`), and for
 [`specs/2026-09-28-shapes-and-rendering-design.md`](specs/2026-09-28-shapes-and-rendering-design.md),
 on `feat/shapes-and-rendering` from `ff2ae92` (part 2, `TE-AC` onward). Ids
-are **lettered**, `TE-A`…`TE-AW`; next unused is **`TE-AX`**. A bare `TE-3` is
+are **lettered**, `TE-A`…`TE-AX`; next unused is **`TE-AY`**. A bare `TE-3` is
 a typo, not a citation. **A round that appends a ruling moves this line in the
 same commit.**
 
@@ -2315,3 +2315,19 @@ until the parity job or a real multi-window image consumer finds it.
 **Ruling.** The glyph side moves, the layout side does not: the baseline of line `i` is `origin.y + i x lineHeight + round(ascent)`, device-rounded once, in `PlacedGlyph.swift` (`ShapedText.placedGlyphs`), `StyledShaping.swift`, and the portable `LineEmission.swift` and `StyledLayout.swift`. a styled text's `TextLineBox.baseline` is now `top + round(ascent)` (it was the unrounded `top + ascent`, which `richTextMeasurement` rounded for the report), so its glyph rows, its underline and strikethrough rects and the reported baseline share one number. Layout stays scale-independent: no layout cache key gains a scale, no measurement changes, and the placement caches are unaffected (the rounding is origin-free). At scale 1 and 2 (any integer scale) the reported baseline times the scale and the drawn row are equal; at a fractional scale the drawn row is that product device-rounded, at most half a device pixel away. SwiftUI's guide is itself snapped at a fractional scale (11 reports 11.333 at 1.5) where MetalUI's stays 11, but the glyph lands on the same row (round(16.5) = 17), so no drawn pixel differs; the reported-value difference is divergence 252; making layout scale-dependent to report 11.333 was not done. A styled text's `lineMetrics` ascent (the max over runs, with a raised run's offset) is rounded as a sum, as `richTextMeasurement` rounds it. The terminal's cell grid (`TerminalCellMetrics`) places its own baseline and is untouched.
 
 **Tests.** `DeviceBaselineTests` (cross-platform, both systems where CoreText exists): `theBaselineAReportedIsTheBaselineADrawn`, `firstBaselineAlignedTextsShareADrawnRow`.
+
+---
+
+## TE-AX — A cluster wider than its frame is clipped at the frame (Alloy gap, record 462; amends `TE-T` item 4; no divergence)
+
+**Bug as reported.** `HStack { Text("weather/format.py").lineLimit(1).truncationMode(.middle); Text("Pyright not installed").layoutPriority(1) }` in a narrow stack drew the path as a bare "w", with no ellipsis.
+
+**What SwiftUI does** (probe `docs/probes/swiftui-truncation-narrow.swift`, output recorded in its header). The layout is the same: at HStack widths 20 to 60 and 130 SwiftUI gives the path 0 to 1 pt, at 70 to 110 and 140 to 150 7 to 11 pt, from 160 pt 28 and more (`N6`); MetalUI's widths agree to within the wrapped text's trailing space (below). A text narrower than its token draws no token in any mode: the cluster "w" at widths 4, 8 and 10 and the token "…" alone from 11 (`N3`; this is `TE-T` item 4 exactly). So a bare "w" is SwiftUI's answer at those widths too, not a MetalUI truncation bug.
+
+**What differed: the ink.** SwiftUI clips that cluster at the text's frame (the 4 pt arm reads "w" in a 4 pt clip, 0 px); MetalUI, which does not clip text, drew the whole 8 pt "w" from a frame 1 pt wide, over the neighbouring text. `TE-T` item 4 recorded this as "a difference of ink inside one character's width, given no divergence number"; Alloy found it is visible next to another text.
+
+**Ruling.** A plain `Text` or `ProposalText` with a line limit whose widest kept line is more than half a point wider than the box it was measured at (`laid.measured.widestLine > width + 0.5`, read from the measurement paint already makes) paints its glyphs inside a clip of that box's width, tall enough not to cut ascenders or descenders (`PaintPass.drawTextGlyphs`, both text systems, plain and gradient). A text that fits, and any text without a limit, takes the old branch: two comparisons, no clip, no allocation. The styled (rich) path is not changed. A divergence is not needed: this closes the ink difference `TE-T` item 4 carried; the widths, the token rule and the cluster choice are unchanged.
+
+**Carried, not changed.** SwiftUI counts a wrapped line's trailing space in its width and in its fit test (`N7`: `Text("Pyright not installed")` answers 51 below 75 pt and 75 from 75, MetalUI 51 and about 71), so in Alloy's stack the priority text is a few points narrower in MetalUI and the path a few points wider (e.g. 46 vs 43 at HStack 120 with no spacing, 27 vs 11 at 110 with the default spacing, where SwiftUI draws the token alone). That is a text-wrapping measurement difference over every wrapped `Text`; it moves no truncation rule and is not changed here.
+
+**Tests.** `TruncationNarrowTests`: `aClusterWiderThanItsFrameIsClippedAtTheFrame` (Alloy's repro, 130 pt), `aNarrowFrameClipsItsClusterInBothSystems` (three modes, CoreText and portable), `aTextThatFitsItsFrameIsNotClipped`, `aTextThatNeverTruncatesToAClusterCostsWhatItCost` (6 element requests, 888 allocations on an idle frame, equal to the frame with the clip forced off).

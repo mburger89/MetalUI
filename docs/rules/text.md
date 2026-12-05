@@ -48,7 +48,7 @@ a draw (`reclaim()` traps mid-frame, `theGlyphAtlasIsReclaimedOnlyAtTheTopOfADra
 `BuildKey`, the raster key, transition captures, drag snapshots): a new holder
 owes the same. **A glyph under a flattening scale is re-keyed at `Frame.insertIntoScene` (`TZ-A`): the atlas keeps a `package` slot-to-key map (written on a pack miss, emptied by `reclaim()`) so a holder of a slot can find the key again — a new holder keeps keys, not slots, and a text-drawing site emits the base key and slot as before.** Past the cap a glyph is dropped and `droppedGlyphs` counts it; a
 new `GlyphAtlas(width:height:)` never grows unless given a `maximumExtent`. Baseline alignment works in a horizontal
-stack only. **A text's glyphs are placed at `round(ascent)`, the baseline layout reports, in both text systems and the styled underline baseline (`TE-AW`, record 449): a new text path takes the rounded ascent, never `metrics.ascent`.**
+stack only. **A text's glyphs are placed at `round(ascent)`, the baseline layout reports, in both text systems and the styled underline baseline (`TE-AW`, record 449): a new text path takes the rounded ascent, never `metrics.ascent`.** **A limited text whose widest kept line is wider than its box (the one cluster narrower than the token) is clipped at the box, as SwiftUI's is (`TE-AX`, record 462): a new plain-text paint path draws through `PaintPass.drawTextGlyphs`.**
 
 **Rich text (`RT-`, record §83).** Styled runs in one `Text` cross the seam as
 `StyledText` (`MetalUITextSystem`, Foundation-free: text plus runs of
