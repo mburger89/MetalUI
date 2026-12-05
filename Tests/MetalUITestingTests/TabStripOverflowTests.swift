@@ -80,11 +80,11 @@ import Testing
         let idle = try measure(w) { w.window.setNeedsRedraw(); w.tick() }
         let select = try measure(w) { m.selected = "t2"; w.window.setNeedsRedraw(); w.tick() }
         let scroll = try measure(w) { w.scroll(at: pt(100, 15), byDeltaX: -30, deltaY: 0) }
-        // Requests exactly; allocations within 2: a full run's process leaves the dictionaries' growth one allocation either
-        // way (9421 against 9422 measured), while a field or a branch on `TabStrip` moved them by 1 to 4, 8 and 174.
-        #expect(idle.requests == row.idle.0 && abs(idle.allocations - row.idle.1) <= 2, "\(row.count) idle \(idle)")
-        #expect(select.requests == row.select.0 && abs(select.allocations - row.select.1) <= 2, "\(row.count) select \(select)")
-        #expect(scroll.requests == row.scroll.0 && abs(scroll.allocations - row.scroll.1) <= 2, "\(row.count) scroll \(scroll)")
+        // Requests exactly; allocations at most master's: a full run's process leaves the dictionaries' growth one allocation
+        // lower (9421 against 9422 measured), never higher, while a field or a branch on `TabStrip` raised them by 1 to 4, 8 and 174.
+        #expect(idle.requests == row.idle.0 && idle.allocations <= row.idle.1, "\(row.count) idle \(idle)")
+        #expect(select.requests == row.select.0 && select.allocations <= row.select.1, "\(row.count) select \(select)")
+        #expect(scroll.requests == row.scroll.0 && scroll.allocations <= row.scroll.1, "\(row.count) scroll \(scroll)")
     }
 }
 
@@ -172,9 +172,11 @@ import Testing
     let second = try measure(w) { w.window.setNeedsRedraw(); w.tick() }
     #expect(first.requests == second.requests)
     print("TBS-S cost with the modifier, overflowing, idle: \(first)")
+    #expect(first.requests == 291 && first.allocations <= 17_394, "overflowing \(first)")
     let fits = try stripWindow(OverflowModel(count: 3), overflow: true)
     let fitting = try measure(fits) { fits.window.setNeedsRedraw(); fits.tick() }
     print("TBS-S cost with the modifier, fitting, idle: \(fitting)")
+    #expect(fitting.requests == 71 && fitting.allocations <= 4_806, "fitting \(fitting)")
 }
 
 /// **8** Stored colour: a flat bar colour is the fade's colour, and a clear bar has no fade (the button still shows).
@@ -185,4 +187,32 @@ import Testing
     #expect(TabStrip<String>.fadeColor(for: .automatic) != nil)
     let red = Color(red: 1, green: 0, blue: 0)
     #expect(TabStrip<String>.fadeColor(for: .color(red)) == red)
+}
+
+/// **9** Right to left: the strip mirrors, so the content starts at the physical right and the tabs past the viewport lie to
+/// the left. At the start only the physical LEFT end of the scroller fades (beside the button, nothing is hidden at the
+/// right), after a step to the middle both, and the button sits at the strip's physical left (its trailing side as the strip
+/// mirrors). Mutation: `startIsLeft` ignores `mirrored` in `ProposalScrollView.paint`.
+@MainActor @Test func underRightToLeftTheFadeSitsOnThePhysicallyClippedEnd() throws {
+    let m = OverflowModel(count: 14)
+    let w = try harnessWindow(size: sz(400, 120), options: .init(presentsMenusNatively: true)) {
+        VStack(spacing: Pixels(0)) {
+            TabStrip(selection: m.binding, tabs: m.tabs).tabOverflowIndicator(.visible)
+            Color.clear
+        }
+        .environment(\.layoutDirection, LayoutDirection.rightToLeft)
+    }
+    settle(w)
+    let button = try #require(moreTabs(w))
+    let strips = fadeStrips(w)
+    let left = button.frame.origin.x.value + button.frame.size.width.value
+    print("TBS-S RTL: button \(button.frame), strips x \(strips.map { $0.bounds.origin.x }.sorted())")
+    #expect(button.frame.origin.x.value < 40, "the button is at the physical left: \(button.frame)")
+    #expect(!strips.isEmpty)
+    #expect(strips.count == ScrollEdgeFade.steps && strips.allSatisfy { $0.bounds.origin.x >= left && $0.bounds.origin.x < left + 24 },
+            "at the start only the physical left, beside the button, fades")
+    m.selected = "t7"; settle(w)
+    let both = fadeStrips(w)
+    #expect(both.contains { $0.bounds.origin.x >= 400 - 24 } && both.contains { $0.bounds.origin.x >= left && $0.bounds.origin.x < left + 24 },
+            "scrolled: both ends, the left one beside the button")
 }

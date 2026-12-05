@@ -78,7 +78,7 @@ does, plus those strips.
 
 ## Tests
 
-`Tests/MetalUITestingTests/TabStripOverflowTests.swift`, 9 tests, all green; each reddened by a reverted mutation (the
+`Tests/MetalUITestingTests/TabStripOverflowTests.swift`, 10 tests, all green; each reddened by a reverted mutation (the
 mutation script applied one change, ran the file, and restored it):
 
 | mutation | red |
@@ -92,12 +92,20 @@ mutation script applied one change, ran the file, and restored it):
 | choosing writes nothing | `theMenuListsAllTabsAndChoosingOneSelectsAndShowsIt` |
 | the button's label changed | four tests that find "More tabs" |
 | the two ends swapped | `atTheStartOnlyTheTrailingEndFades`, `aScrolledStripFadesEachClippedEndOnly` |
+| `startIsLeft` ignores `mirrored` | `underRightToLeftTheFadeSitsOnThePhysicallyClippedEnd` |
 
 The existing `TabSplitSteadyCostTests` (70 requests, 76 shaped) and the other `TabStrip` suites pass unchanged.
 
+## Right to left and the pins
+
+Under `.environment(\.layoutDirection, .rightToLeft)` the content starts at the physical right, so at the start only the
+physical left end of the scroller (beside the button) fades, both ends after a step, and the button sits at the strip's
+physical left: correct as built, pinned by `underRightToLeftTheFadeSitsOnThePhysicallyClippedEnd`. The plain-strip
+allocation pins are `<=` master's numbers (requests exact; the full run's jitter was downward, 9421 against 9422), and the
+with-modifier numbers are pinned the same way (fitting 71 requests, at most 4806 allocations; overflowing 291, at most 17,394).
+
 ## Carried
 
-The demo (`TabStripDemo`) does not opt in (the default demo frame's golden hashes are not to move); a right-to-left strip
-(the fade follows `ProposalScrollView`'s `mirrored`, unmeasured by a test); the pull-down's own button chrome (a bordered
+The demo (`TabStripDemo`) does not opt in (the default demo frame's golden hashes are not to move); the pull-down's own button chrome (a bordered
 `Menu` button, 28 x 31) is the platform's default for a `Menu`, not a borderless tab-bar glyph; and no human check ran (the
 fade's look over a real theme is for a person to judge).
