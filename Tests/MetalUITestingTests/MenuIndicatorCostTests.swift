@@ -41,7 +41,7 @@ private struct MenuCostFixture: Component {
 /// **Menus with no `menuIndicator` cost what they cost on master** (`b8fc6144`, this fixture measured before the change: a text `Menu`, an
 /// image-only `Menu` and a `.menu` Picker, one warm window first; 19 element requests and 2965 allocations for an idle frame, 19 and 3425
 /// (3421 on a cold first window) for the frame after the text menu opened). With the change the indicator's `Text(String)` is cheaper than
-/// the literal's path, 2929 and 3389, so the pins are master's numbers as ceilings. Mutation: a per-frame registration for the indicator
+/// the literal's path, 2929 and 3389, so the pins are the branch's exact numbers (a ceiling at master's would let 36 allocations through). Mutation: a per-frame registration for the indicator
 /// (the idle allocations exceed master's).
 @Test(.enabled(if: !rsVerifying, miVerifyingNote)) @MainActor func menusWithNoIndicatorModifierCostWhatTheyCostOnMaster() throws {
     _ = try menuCostWindow()   // warms the process-wide caches
@@ -54,7 +54,7 @@ private struct MenuCostFixture: Component {
     #expect(w.window.menuSession != nil, "the menu is open")
     #expect(open.requests == 19, "open requests \(open.requests)")
     #if canImport(Darwin)
-    #expect(idle.allocations <= 2965, "idle allocations \(idle.allocations)")
-    #expect(open.allocations <= 3425, "open allocations \(open.allocations)")
+    #expect(idle.allocations == 2929, "idle allocations \(idle.allocations)")
+    #expect(open.allocations == 3389, "open allocations \(open.allocations)")
     #endif
 }
