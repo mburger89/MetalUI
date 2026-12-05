@@ -132,14 +132,14 @@ private func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.01 }
 
     let editor = try answers(TextEditor(text: "Hello", onChange: { _ in }))
     let editorIdeal = try #require(editor["ideal"])
-    #expect(near(editorIdeal.width, 31.95) && editorIdeal.height == 16, "TextEditor ideal: \(editorIdeal)")
+    #expect(near(editorIdeal.width, 41.95) && editorIdeal.height == 16, "TextEditor ideal: \(editorIdeal)")
     let editorInf = try #require(editor["inf"])
     #expect(editorInf.width == .infinity && editorInf.height == .infinity,
             "M1.9c — TextEditor at ∞×∞: \(editorInf)")
     let editorW200 = try #require(editor["w200"])
     #expect(editorW200 == SizeD(width: 200, height: 16), "TextEditor w200: \(editorW200)")
     let editorH200 = try #require(editor["h200"])
-    #expect(near(editorH200.width, 31.95) && editorH200.height == 200,
+    #expect(near(editorH200.width, 41.95) && editorH200.height == 200,
             "TextEditor h200: \(editorH200)")
 }
 

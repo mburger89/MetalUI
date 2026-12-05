@@ -10,7 +10,7 @@ keys arrive as `.textInput` — **plain-letter `Keymap` bindings are silent**.
 `Window.editedText` lets two edits between frames compose. Caret positions
 come only from `TextSystem.caretOffsets` (`TI-E`) — never re-derive from
 advances. Undo history (`TI-G`) is valid only for the text its last edit
-produced.
+produced. **A `TextEditor`'s text sits inside 5 points of line fragment padding on each side and at the frame's top (`MD-AA`, probe `swiftui-text-editor-inset.swift`); `contentMargins` and `.padding` inside the frame do not move it, as in SwiftUI.**
 
 **Text selection (`SL-`, record §96).** `TextField(_:text:selection:)`/`TextEditor(_:text:selection:)`
 over `Binding<TextSelection?>` (macOS 15 like `RangeSet`; the field's state holds it type-erased,

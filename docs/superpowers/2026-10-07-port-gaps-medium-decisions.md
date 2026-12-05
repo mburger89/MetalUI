@@ -27,7 +27,7 @@ Record: `../record/79-port-gaps-medium.md`. Evidence:
 
 Every probe header carries its recorded output and how to run it (`SA-O`).
 
-Prefix **`MD-`**, lettered. **Next unused: `MD-AA`.** (This line moves in the
+Prefix **`MD-`**, lettered. **Next unused: `MD-AB`.** (This line moves in the
 commit that appends a ruling; read the last `## MD-` heading.)
 
 Branch `feat/port-gaps-medium` from `d48b26d` (master: proposal controls
@@ -935,3 +935,29 @@ every following proposal sibling's identity (and reset its state) unnoticed.
 window whose layout work counters report the strip's run. (4) A
 content-sized window 39 points too short. (5) An extra build after
 presentations had already read the first build.
+
+---
+
+## MD-AA — `TextEditor`: SwiftUI's 5-point line fragment padding (amends `MD-F` item 3)
+
+**Evidence.** Probe `docs/probes/swiftui-text-editor-inset.swift` (record 468, two identical runs): the first glyph of a
+`TextEditor` is at (5, 0) in its frame, read two ways (`firstRect` and the first ink pixel); an empty editor's caret is
+at (5, 0); the text view has container inset 0x0 and padding 5, so there is **no vertical inset** and 5 points each side
+horizontally. `.contentMargins(_, for: .scrollContent / .automatic / .scrollIndicators)`, `.padding` inside the frame,
+`.scrollContentBackground(.hidden)` and `.textEditorStyle(.plain)` move nothing: SwiftUI's editor does not inset its text
+for `contentMargins` (only the scroll view's `scrollerInsets` change). A `.padding` outside the frame moves the editor,
+fill included.
+
+**Ruling.**
+
+1. The text is laid out and drawn in `TextEditor.textBounds(bounds)`: the bounds inset by `linePadding` (5) on the left
+   and right, none above or below. Wrapping, caret, selection fill, hit-testing, scroll and the input method's caret
+   rect all read that rect (`MultilineText.geometry` already takes the text's own rect); the fill, the clip and the
+   frame stay the editor's bounds.
+2. The editor's own measure follows: its ideal width is the text's natural width plus the 10 points, and its ideal
+   height wraps at the width less 10. (SwiftUI's ideal width is 0 for any text, `ED1`; MetalUI's natural width is its
+   own choice and now includes the padding so the text fits.)
+3. `contentMargins` is **not** read by `TextEditor`: nothing to add; SwiftUI's is a no-op for the text.
+4. The 12-point default font stays divergence 133 (narrowed to the font). No new label.
+
+**Cost if wrong.** Text 5 points off; none per frame (arithmetic on the text rect).
