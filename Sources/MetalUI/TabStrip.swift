@@ -139,6 +139,8 @@ enum TabStripMetrics {
         // The glyph is centred in the slot, so the slot's own margin is part of the distance.
         return (fillInsetX + edge - (closeSlot - closeGlyph) / 2).rounded(.up)
     }
+    /// The width of an ``OverflowTabStrip``'s "More tabs" button (`TBS-S`).
+    static let overflowButton: Float = 28
     static let iconSide: Float = 14
     /// A drag shorter than this begins nothing: a click stays a click.
     static let dragSlop: Float = 4
@@ -292,6 +294,19 @@ public struct TabStrip<ID: Hashable>: Component, @MainActor Equatable {
         return copy
     }
 
+    /// Marks where the tabs do not fit (`TBS-S`, MetalUI-only, class M). With `.visible` each end of the strip whose tabs are cut
+    /// off fades into the bar over its last 24 points (an end with nothing hidden past it stays clean), and while the tabs
+    /// together are wider than the strip a trailing button labelled "More tabs" opens a menu of every tab, the selected one
+    /// checked; choosing one selects it and scrolls it into view as a click does. `.automatic` and `.hidden` add neither.
+    /// Neither AppKit's tab views nor SwiftUI's `ScrollView` mark clipped tabs (probe `appkit-tab-overflow.swift`), so this
+    /// is MetalUI's own design, opt-in: **a strip that does not call this costs exactly what it did**. It returns an
+    /// ``OverflowTabStrip``, so write it **last**, after ``onCloseTab(_:)``, ``onMoveTab(_:)`` and the other modifiers. The
+    /// fade ramps to the bar's colour: with `stripBackground(.clear)` or a material there is no flat colour to fade to, so
+    /// only the button shows.
+    public func tabOverflowIndicator(_ visibility: Visibility) -> OverflowTabStrip<ID> {
+        OverflowTabStrip(strip: self, showsIndicator: visibility == .visible)
+    }
+
     /// The index tab `from` would take if released with its pointer moved `translation` points along the strip, from the
     /// recorded widths: the number of other tabs whose middle lies left of the dragged tab's middle.
     static func destination(from: Int, translation: Float, tabs: [TabStripItem<ID>], widths: [ID: Float]) -> Int {
@@ -311,6 +326,13 @@ public struct TabStrip<ID: Hashable>: Component, @MainActor Equatable {
 
     /// The strip: a bar of tabs in a horizontal scroller over a rule (`TBS-B`).
     public var content: some ElementGroup {
+        body(drag: drag, dragBinding: $drag, widths: $widths, fade: nil)
+    }
+
+    /// The strip over the states it reads: `content` over its own, `OverflowTabStrip` over its own (`TBS-S`). `fade` is the colour
+    /// the scroller fades its clipped ends to, `nil` for none.
+    func body(drag: TabStripDrag<ID>?, dragBinding: Binding<TabStripDrag<ID>?>, widths: Binding<[ID: Float]>,
+              fade: Color?) -> some ElementGroup {
         let tabs = tabs, selection = selection, closeHandler = closeHandler, moveHandler = moveHandler
         let tabMenu = tabMenu
         let menuFor: @MainActor (ID) -> (@MainActor () -> MenuItems)? = { id in
@@ -318,9 +340,7 @@ public struct TabStrip<ID: Hashable>: Component, @MainActor Equatable {
             return { build(id) }
         }
         let selected = selection.wrappedValue
-        let drag = drag, shape = selectionShape, barPaint = barPaint, selectedPaint = selectedPaint
-        let widths = $widths
-        let dragBinding = $drag
+        let shape = selectionShape, barPaint = barPaint, selectedPaint = selectedPaint
         let target = drag.flatMap { current in
             tabs.firstIndex { $0.id == current.id }.map { from in
                 (from: from, to: Self.destination(from: from, translation: current.translation, tabs: tabs,
@@ -353,6 +373,7 @@ public struct TabStrip<ID: Hashable>: Component, @MainActor Equatable {
                     }
                 }
                 .scrollIndicators(.never)
+                .scrollEdgeFade(fade)
                 .onChange(of: selected, initial: true) { proxy.scrollTo(selected) }
             }
             .frame(height: Pixels(TabStripMetrics.barHeight - 1))
@@ -371,6 +392,15 @@ public struct TabStrip<ID: Hashable>: Component, @MainActor Equatable {
         .accessibilityLabel("Tabs")
     }
 
+    /// The colour the edge fade ramps from (`TBS-S`): the bar's own fill, or `nil` where it is not a flat colour.
+    static func fadeColor(for paint: TabStripPaint) -> Color? {
+        switch paint.kind {
+        case .automatic: return Color(.surfaceSecondary)
+        case .color(let color): return color
+        case .clear, .material: return nil
+        }
+    }
+
     /// Which side of tab `index` the drop marker is drawn on, if any: the leading edge of the destination when the dragged
     /// tab moves left, its trailing edge when it moves right.
     static func dropEdge(index: Int, target: (from: Int, to: Int)?) -> TabStripDropEdge? {
@@ -383,6 +413,82 @@ public struct TabStrip<ID: Hashable>: Component, @MainActor Equatable {
               l.selection.wrappedValue == r.selection.wrappedValue, l.tabs.count == r.tabs.count else { return false }
         for (a, b) in zip(l.tabs, r.tabs) where !a.isSame(as: b) { return false }
         return true
+    }
+}
+
+extension ProposalScrollView {
+    /// This scroller with an edge fade of `color`, or unchanged for `nil` (`TBS-S`).
+    func scrollEdgeFade(_ color: Color?) -> Self {
+        guard let color else { return self }
+        var copy = self
+        copy.edgeFade = ScrollEdgeFade(color: color)
+        return copy
+    }
+}
+
+/// A ``TabStrip`` that marks where its tabs do not fit (`TBS-S`, MetalUI-only, class M): what
+/// ``TabStrip/tabOverflowIndicator(_:)`` returns. With the indicator on, a clipped end fades into the bar and a trailing
+/// "More tabs" menu of every tab appears while the tabs are wider than the strip; with it off it is the strip it wraps.
+///
+/// It is a separate component so that a ``TabStrip`` without the modifier is the strip it always was: no branch, no field,
+/// no cost. It takes no modifiers of the strip's: apply them before ``TabStrip/tabOverflowIndicator(_:)``. `Equatable` over
+/// the strip's data and the visibility, as the strip is (the closures are not compared).
+public struct OverflowTabStrip<ID: Hashable>: Component, @MainActor Equatable {
+    var strip: TabStrip<ID>
+    var showsIndicator: Bool
+    @State private var widths: [ID: Float] = [:]
+    @State private var drag: TabStripDrag<ID>?
+    @State private var barWidth: Float = 0
+
+    init(strip: TabStrip<ID>, showsIndicator: Bool) {
+        self.strip = strip
+        self.showsIndicator = showsIndicator
+    }
+
+    /// The strip, with its fade and "More tabs" button when the indicator is on.
+    public var content: some ElementGroup {
+        let strip = strip, shows = showsIndicator
+        let widths = $widths, drag = drag, dragBinding = $drag
+        let tabs = strip.tabs, selected = strip.selection.wrappedValue, selection = strip.selection
+        let paint = strip.barPaint
+        let color = TabStrip<ID>.fadeColor(for: paint)
+        let tabsWidth: Float = shows ? tabs.reduce(0) { $0 + (widths.wrappedValue[$1.id] ?? 0) } : 0
+        // Measured on the whole bar, not the scroller the button narrows, so the button's appearing cannot flip its own condition.
+        let overflows = shows && barWidth > 0 && tabsWidth > barWidth
+        let bar = $barWidth
+        if shows {
+            HStack(spacing: Pixels(0)) {
+                strip.body(drag: drag, dragBinding: dragBinding, widths: widths, fade: color)
+                if overflows {
+                    VStack(spacing: Pixels(0)) {
+                        Menu(content: {
+                            for tab in tabs {
+                                Toggle(tab.title, isOn: Binding(get: { tab.id == selected }, set: { _ in selection.wrappedValue = tab.id }))
+                            }
+                        }, label: { Text("\u{00BB}") })
+                        .accessibilityLabel("More tabs")
+                        .frame(width: Pixels(TabStripMetrics.overflowButton), height: Pixels(TabStripMetrics.barHeight - 1))
+                        Color(.separator).frame(height: Pixels(1))
+                    }
+                    .frame(width: Pixels(TabStripMetrics.overflowButton), height: Pixels(TabStripMetrics.barHeight))
+                    .background {
+                        switch paint.kind {
+                        case .automatic: Color(.surfaceSecondary)
+                        case .clear: EmptyGroup()
+                        case .color(let color): color
+                        case .material(let material): Rectangle().fill(material)
+                        }
+                    }
+                }
+            }
+            .onGeometryChange(for: Float.self, of: { $0.size.width.value }, action: { bar.wrappedValue = $0 })
+        } else {
+            strip
+        }
+    }
+
+    public static func == (l: OverflowTabStrip<ID>, r: OverflowTabStrip<ID>) -> Bool {
+        l.showsIndicator == r.showsIndicator && l.strip == r.strip
     }
 }
 
