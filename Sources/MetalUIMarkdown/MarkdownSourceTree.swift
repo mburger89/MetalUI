@@ -24,8 +24,9 @@ public struct MarkdownSourceNode: Hashable, Sendable {
         /// blocks of an item.
         case list(ordered: Bool, start: Int, tight: Bool)
         /// One item of a list; its children are the item's blocks. `task` is nil for an ordinary item, false
-        /// for a GFM task item written `[ ]`, true for `[x]` or `[X]`. The box is followed by a space or a
-        /// tab and sits at the start of the item's first paragraph, whose text does not include it.
+        /// for a GFM task item written `[ ]`, true for `[x]` or `[X]`. The box is followed by a space, a tab or
+        /// the end of the item's text (`- [ ]` is a task with no text) and sits at the start of the item's first
+        /// paragraph, whose text does not include it.
         case listItem(task: Bool?)
         /// A thematic break (`---`, `***`, `___`).
         case thematicBreak
@@ -110,15 +111,19 @@ extension BlockParser {
         }
     }
 
-    /// The task box at the start of paragraph `p`'s text (`[ ]`, `[x]` or `[X]` followed by a space or a tab),
+    /// The task box at the start of paragraph `p`'s text (`[ ]`, `[x]` or `[X]` followed by a space, a tab or the
+    /// end of the paragraph),
     /// and where the paragraph's text continues once the box and the whitespace after it are gone.
     func taskBox(in p: Int) -> (checked: Bool, textStart: Int, textEnd: Int)? {
         let content = nodes[p].content
         var end = content.count
         while end > 0, content[end - 1] == 10 || content[end - 1] == 32 || content[end - 1] == 9 { end -= 1 }
-        guard end >= 4, content[0] == 91, content[2] == 93, content[3] == 32 || content[3] == 9 else { return nil }
+        guard end >= 3, content[0] == 91, content[2] == 93 else { return nil }
         let mark = content[1]
         guard mark == 32 || mark == 120 || mark == 88 else { return nil }
+        // the box ends the paragraph (`- [ ]`, trailing whitespace included): a task with no text
+        if end == 3 { return (mark != 32, 3, 3) }
+        guard content[3] == 32 || content[3] == 9 else { return nil }
         var start = 4
         while start < end, content[start] == 32 || content[start] == 9 { start += 1 }
         if start < end, content[start] == 10 { start += 1 }

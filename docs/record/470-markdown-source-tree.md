@@ -17,7 +17,7 @@ range, its list items as nodes and its task boxes, and the inline runs without i
   hand-written). Its entry points are `package` (with an explicit `MarkdownRun` initialiser), so `MetalUI`, `Text`,
   `LocalizedStringKey` and the oracle tests are unchanged. `markdownInlineRuns(_:)` and `MarkdownInlineRun` are the public
   surface, in `MetalUIMarkdown` (`BM-O`).
-- GFM task items are read by the tree only (`BM-P`); `MarkdownBlock` and `.blocks` still read the box as paragraph text.
+- GFM task items (a box followed by a space, a tab or the end of the text, so `- [ ]` is an empty task) are read by the tree only (`BM-P`); `MarkdownBlock` and `.blocks` still read the box as paragraph text.
 
 ## Tests (`MarkdownSourceTreeTests`, nine) and the mutation that reddens each
 
@@ -27,7 +27,7 @@ range, its list items as nodes and its task boxes, and the inline runs without i
 | `rangesAreWholeLinesAscendingAndNested`, `rangesAreTheLinesABlockOccupies` | the line terminator left out of the end offset |
 | `everyByteOutsideARangeIsBlankLineWhitespace` | a closing fence line no longer extends its fence |
 | `taskItemsAreRead` | `[X]` no longer accepted; or the box left in the paragraph text (two mutations) |
-| `aTaskBoxIsReadOnlyWhereTheSpecSaysAndTheBlocksStillSeeItAsText` | the space-or-tab rule after the box dropped |
+| `aTaskBoxIsReadOnlyWhereTheSpecSaysAndTheBlocksStillSeeItAsText` | the rule that a box ends the item or is followed by a space or a tab dropped (`end >= 4` back: `- [ ]` is text again) |
 | `theStreamingPathCostsWhatItDid` | `append` no longer drops the bytes before the last block |
 | `inlineRunsEqualWhatTextParses` | the wrapper drops `link` |
 

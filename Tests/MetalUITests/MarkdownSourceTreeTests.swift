@@ -149,7 +149,16 @@ private func walk(_ nodes: [MarkdownSourceNode], _ visit: (MarkdownSourceNode) -
     @Test func aTaskBoxIsReadOnlyWhereTheSpecSaysAndTheBlocksStillSeeItAsText() {
         func items(_ text: String) -> [MarkdownSourceNode.Kind] { MarkdownDocument.sourceTree(parsing: text)[0].children.map(\.kind) }
         #expect(items("1. [x]\ttab\n2. [ ]  two spaces") == [.listItem(task: true), .listItem(task: false)])
-        #expect(items("- [x]no space\n- [y] other\n- [ ]\n- a [ ] b\n- [ x] c") == Array(repeating: .listItem(task: nil), count: 5))
+        #expect(items("- [x]no space\n- [y] other\n- a [ ] b\n- [ x] c\n- [ ]x") == Array(repeating: .listItem(task: nil), count: 5))
+        // a box that ends the item's text is a task with no text: Foil's empty to-do, `- [ ]`
+        for (source, checked) in [("- [ ]", false), ("- [x]", true), ("- [X]\n", true), ("- [ ] ", false), ("- [ ] \t\n", false)] {
+            let tree = MarkdownDocument.sourceTree(parsing: source)
+            #expect(tree[0].children.map(\.kind) == [.listItem(task: checked)], "\(source.debugDescription)")
+            #expect(tree[0].children[0].children.map(\.kind) == [.paragraph("")], "\(source.debugDescription)")
+            #expect(tree[0].range == 0..<source.utf8.count && tree[0].children[0].range == tree[0].range, "\(source.debugDescription)")
+        }
+        // a box on a later line of the paragraph is text
+        #expect(items("- a\n  [ ]") == [.listItem(task: nil)])
         // only the item's first paragraph, and only its start
         let tree = MarkdownDocument.sourceTree(parsing: "- a\n\n  [ ] b\n- > [ ] c\n- # [ ] d\n")
         #expect(tree[0].children.map(\.kind) == Array(repeating: .listItem(task: nil), count: 3))
