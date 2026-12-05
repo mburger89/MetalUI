@@ -47,7 +47,7 @@ struct PickerMenuButton<Content: ElementGroup>: Element {
             // one on (`P1` `state=on`) and highlighted on an in-window open
             // (`SV-Q`); choosing one writes its tag (`P1` pick=1).
             let selected = scope.options.firstIndex { scope.matches($0.tag) }
-            presenter?.openPullDown(id, isEnabled: isEnabled, initialHighlight: selected) {
+            presenter?.openPullDown(id, isEnabled: isEnabled, initialHighlight: selected, flipGap: 0) {
                 MenuItems([PickerMenuOptions(scope: scope)])
             }
         }

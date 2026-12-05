@@ -309,7 +309,7 @@ extension Window {
     /// point, `nil` for a keyboard or accessibility open.
     func openContextMenu(_ attachment: ContextualAttachment, isEnabled: Bool, declaringID: GlobalElementID,
                          at point: Point<Pixels>, location: Point<Pixels>? = nil, openingPress: Bool,
-                         initialHighlight: Int? = nil) -> Bool {
+                         initialHighlight: Int? = nil, anchor: MenuFlipAnchor? = nil) -> Bool {
         guard let content = attachment.menu else { return false }
         let nodes = StateDispatch.dispatching(to: declaringID) { content(location).menuNodes(isEnabled: isEnabled) }
         guard !nodes.isEmpty else { return false }
@@ -320,7 +320,8 @@ extension Window {
                                        actions: &actions, toggles: &toggles,
                                        resolveTint: { $0.resolved(theme: theme, scheme: colorScheme).toRgba() })
         lastMenuToken += 1
-        let menu = PlatformMenu(token: lastMenuToken, items: items)
+        let menu = PlatformMenu(token: lastMenuToken, items: items, anchorTop: anchor?.top,
+                              anchorGap: anchor?.gap ?? 3)
         menuSession = nil
         if presentMenuOnPlatform(menu, at: point) {
             menuSession = MenuSession(token: menu.token, menu: menu, isNative: true, levels: [], actions: actions,
@@ -330,7 +331,7 @@ extension Window {
         let layout = MenuPanel.layout(items: items, textSystem: menuTextSystem, font: menuFont)
         let clamped = MenuPanel.clampedHeight(layout.size, in: contentSizeForDrag)
         let size = Size(width: layout.size.width, height: Pixels(clamped ?? layout.size.height.value))
-        let origin = MenuPanel.place(size: size, at: point, in: contentSizeForDrag)
+        let origin = MenuPanel.place(size: size, at: point, in: contentSizeForDrag, flipTo: anchor.map { $0.top - $0.gap })
         var level = MenuSession.Level(items: items, layout: layout, origin: origin, clampedHeight: clamped)
         // A menu picker's open (`SV-Q`, `SV-P` item 4): its selection
         // highlighted and scrolled into view.
@@ -346,11 +347,13 @@ extension Window {
 
     /// Opens a recorded element's menu at its bottom-leading corner — the
     /// keyboard and accessibility openers (`MN-G`).
-    func openContextMenu(of id: GlobalElementID, _ record: ContextMenuRecord, initialHighlight: Int? = nil) -> Bool {
+    func openContextMenu(of id: GlobalElementID, _ record: ContextMenuRecord, initialHighlight: Int? = nil,
+                         flipGap: Float = 3) -> Bool {
         let corner = Point(x: record.bounds.origin.x,
                            y: Pixels(record.bounds.origin.y.value + record.bounds.size.height.value))
         return openContextMenu(record.attachment, isEnabled: record.isEnabled, declaringID: id, at: corner,
-                               openingPress: false, initialHighlight: initialHighlight)
+                               openingPress: false, initialHighlight: initialHighlight,
+                               anchor: MenuFlipAnchor(top: record.bounds.origin.y.value, gap: flipGap))
     }
 
     /// Dismisses an open in-window menu — a resize, the window losing key
@@ -702,4 +705,11 @@ extension Window {
         setNeedsRedraw()
         return true
     }
+}
+
+/// The top edge of the button a pull-down opens from and the gap a menu
+/// flipped above it keeps (`MN-AU`).
+struct MenuFlipAnchor: Equatable {
+    var top: Float
+    var gap: Float
 }
