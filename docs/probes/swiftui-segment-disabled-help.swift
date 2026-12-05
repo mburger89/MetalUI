@@ -54,7 +54,7 @@ func axDump(_ e: Any, _ depth: Int, _ maxDepth: Int = 4) {
         guard let v = o.accessibilityAttributeValue?(NSAccessibility.Attribute(rawValue: n)) else { return "-" }
         return "\(v)"
     }
-    print(String(repeating: "  ", count: depth + 2) + "AX role=\(attr("AXRole")) title=\(attr("AXTitle")) enabled=\(attr("AXEnabled")) help=\(attr("AXHelp")) value=\(attr("AXValue"))")
+    print(String(repeating: "  ", count: depth + 2) + "AX role=\(attr("AXRole")) title=\(attr("AXTitle")) enabled=\(attr("AXEnabled")) help=\(attr("AXHelp")) value=\(attr("AXValue").hasPrefix("<") ? "<obj>" : attr("AXValue"))")
     if let kids = o.accessibilityAttributeValue?(.children) as? [Any] { for k in kids { axDump(k, depth + 1, maxDepth) } }
 }
 
@@ -106,7 +106,7 @@ for n in ["D1", "H1", "DH", "WD", "SD", "M", "R"] { run(n) }
     seg 1 enabled=true tip=nil label=B
     seg 2 enabled=true tip=nil label=C
     AX role=AXUnknown title=- enabled=1 help=- value=-
-      AX role=AXRadioGroup title=- enabled=1 help=- value=<NSAccessibilitySegment: 0x7c9ef90870>
+      AX role=AXRadioGroup title=- enabled=1 help=- value=<obj>
         AX role=AXRadioButton title=- enabled=1 help=- value=1
         AX role=AXRadioButton title=- enabled=1 help=- value=0
         AX role=AXRadioButton title=- enabled=1 help=- value=0
@@ -119,7 +119,7 @@ for n in ["D1", "H1", "DH", "WD", "SD", "M", "R"] { run(n) }
     seg 1 enabled=true tip=Widen the pane label=B
     seg 2 enabled=true tip=nil label=C
     AX role=AXUnknown title=- enabled=1 help=- value=-
-      AX role=AXRadioGroup title=- enabled=1 help=- value=<NSAccessibilitySegment: 0x7c9e0a1620>
+      AX role=AXRadioGroup title=- enabled=1 help=- value=<obj>
         AX role=AXRadioButton title=- enabled=1 help=- value=1
         AX role=AXRadioButton title=- enabled=1 help=Widen the pane value=0
         AX role=AXRadioButton title=- enabled=1 help=- value=0
@@ -132,7 +132,7 @@ for n in ["D1", "H1", "DH", "WD", "SD", "M", "R"] { run(n) }
     seg 1 enabled=true tip=Widen the pane label=B
     seg 2 enabled=true tip=nil label=C
     AX role=AXUnknown title=- enabled=1 help=- value=-
-      AX role=AXRadioGroup title=- enabled=1 help=- value=<NSAccessibilitySegment: 0x7c9e1c4c00>
+      AX role=AXRadioGroup title=- enabled=1 help=- value=<obj>
         AX role=AXRadioButton title=- enabled=1 help=- value=1
         AX role=AXRadioButton title=- enabled=1 help=Widen the pane value=0
         AX role=AXRadioButton title=- enabled=1 help=- value=0
@@ -145,7 +145,7 @@ for n in ["D1", "H1", "DH", "WD", "SD", "M", "R"] { run(n) }
     seg 1 enabled=true tip=nil label=B
     seg 2 enabled=true tip=nil label=C
     AX role=AXUnknown title=- enabled=0 help=- value=-
-      AX role=AXRadioGroup title=- enabled=0 help=- value=<NSAccessibilitySegment: 0x7c9e21c330>
+      AX role=AXRadioGroup title=- enabled=0 help=- value=<obj>
         AX role=AXRadioButton title=- enabled=0 help=- value=1
         AX role=AXRadioButton title=- enabled=0 help=- value=0
         AX role=AXRadioButton title=- enabled=0 help=- value=0
@@ -158,7 +158,7 @@ for n in ["D1", "H1", "DH", "WD", "SD", "M", "R"] { run(n) }
     seg 1 enabled=true tip=nil label=B
     seg 2 enabled=true tip=nil label=C
     AX role=AXUnknown title=- enabled=1 help=- value=-
-      AX role=AXRadioGroup title=- enabled=1 help=- value=<NSAccessibilitySegment: 0x7c9e2841b0>
+      AX role=AXRadioGroup title=- enabled=1 help=- value=<obj>
         AX role=AXRadioButton title=- enabled=1 help=- value=1
         AX role=AXRadioButton title=- enabled=1 help=- value=0
         AX role=AXRadioButton title=- enabled=1 help=- value=0
