@@ -21,24 +21,34 @@
 
 /// One unit of a format: a Unicode scalar, or the position of an interpolated
 /// value (ruling RT-C item 3).
-enum MarkdownUnit: Equatable, Sendable {
+package enum MarkdownUnit: Equatable, Sendable {
     case scalar(Unicode.Scalar)
     case placeholder(Int)
 }
 
 /// One run of parsed inline Markdown: its text and the attributes the
 /// Markdown gave it (ruling RT-B item 5).
-struct MarkdownRun: Equatable, Sendable, CustomStringConvertible {
-    var text: String
-    var bold = false
-    var italic = false
-    var strikethrough = false
-    var code = false
+package struct MarkdownRun: Equatable, Sendable, CustomStringConvertible {
+    package var text: String
+    package var bold = false
+    package var italic = false
+    package var strikethrough = false
+    package var code = false
     /// A link's destination (`RT-K`), as Foundation's `URL.absoluteString`
     /// prints it.
-    var link: String?
+    package var link: String?
 
-    var description: String {
+    package init(text: String, bold: Bool = false, italic: Bool = false, strikethrough: Bool = false,
+                 code: Bool = false, link: String? = nil) {
+        self.text = text
+        self.bold = bold
+        self.italic = italic
+        self.strikethrough = strikethrough
+        self.code = code
+        self.link = link
+    }
+
+    package var description: String {
         var parts = [text.debugDescription]
         if bold { parts.append("bold") }
         if italic { parts.append("italic") }
@@ -49,7 +59,7 @@ struct MarkdownRun: Equatable, Sendable, CustomStringConvertible {
     }
 
     /// Whether every attribute but the text equals `other`'s.
-    func hasSameAttributes(as other: MarkdownRun) -> Bool {
+    package func hasSameAttributes(as other: MarkdownRun) -> Bool {
         bold == other.bold && italic == other.italic && strikethrough == other.strikethrough
             && code == other.code && link == other.link
     }
@@ -57,18 +67,23 @@ struct MarkdownRun: Equatable, Sendable, CustomStringConvertible {
 
 /// One piece of a parsed format: text, or the interpolated value at that
 /// position (its index), each with the attributes the Markdown gave it.
-struct MarkdownPiece: Equatable, Sendable {
-    enum Content: Equatable, Sendable {
+package struct MarkdownPiece: Equatable, Sendable {
+    package enum Content: Equatable, Sendable {
         case text(String)
         case placeholder(Int)
     }
-    var content: Content
-    var attributes: MarkdownRun
+    package var content: Content
+    package var attributes: MarkdownRun
+
+    package init(content: Content, attributes: MarkdownRun) {
+        self.content = content
+        self.attributes = attributes
+    }
 }
 
 /// `source` parsed as SwiftUI's inline Markdown (ruling RT-B): runs in order,
 /// neighbours with equal attributes joined.
-func parseInlineMarkdown(_ source: String) -> [MarkdownRun] {
+package func parseInlineMarkdown(_ source: String) -> [MarkdownRun] {
     joinedMarkdownRuns(parseInlineMarkdown(units: source.unicodeScalars.map { .scalar($0) }).compactMap { piece in
         guard case .text(let text) = piece.content else { return nil }
         var run = piece.attributes
@@ -79,7 +94,7 @@ func parseInlineMarkdown(_ source: String) -> [MarkdownRun] {
 
 /// `runs` with neighbours whose attributes agree joined, and empty runs
 /// dropped.
-func joinedMarkdownRuns(_ runs: [MarkdownRun]) -> [MarkdownRun] {
+package func joinedMarkdownRuns(_ runs: [MarkdownRun]) -> [MarkdownRun] {
     var result: [MarkdownRun] = []
     for run in runs where !run.text.isEmpty {
         if let last = result.last, last.hasSameAttributes(as: run) {
@@ -96,7 +111,7 @@ func joinedMarkdownRuns(_ runs: [MarkdownRun]) -> [MarkdownRun] {
 /// `<`, `&`, a backslash, `@`, `://` (every extended URL autolink, whatever its
 /// scheme or its case) or `www.`. A format with none parses to itself, so it
 /// never reaches the parser.
-func markdownMayApply(_ format: String) -> Bool {
+package func markdownMayApply(_ format: String) -> Bool {
     var last3: (Unicode.Scalar, Unicode.Scalar, Unicode.Scalar) = (" ", " ", " ")
     for scalar in format.unicodeScalars {
         switch scalar {
@@ -113,7 +128,7 @@ func markdownMayApply(_ format: String) -> Bool {
 /// `units` parsed as one inline Markdown format (rulings RT-B, RT-C item 3):
 /// pieces in order, a placeholder at each value's position carrying the
 /// attributes the format gives it there.
-func parseInlineMarkdown(units: [MarkdownUnit]) -> [MarkdownPiece] {
+package func parseInlineMarkdown(units: [MarkdownUnit]) -> [MarkdownPiece] {
     var parser = InlineMarkdownParser(units)
     parser.parse()
     return parser.pieces()

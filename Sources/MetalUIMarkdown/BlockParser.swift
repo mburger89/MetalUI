@@ -71,6 +71,13 @@ struct BlockParser {
     var blank = false
     var partiallyConsumedTab = false
 
+    /// The source-tree path (`BM-N`): when true, `ends` holds the end offset of every node (whole lines, the
+    /// terminator included). The streaming path leaves it false and pays one test per line.
+    var records = false
+    var ends: [Int] = []
+    /// The fence a closing line just closed (`checkOpenBlocks` returns before the line reaches a container).
+    var closedFence = -1
+
     init(bytes: [UInt8]) {
         b = bytes
         nodes.append(BlockNode(kind: .document, parent: -1, startLine: 0, startOffset: 0))
@@ -180,10 +187,30 @@ struct BlockParser {
         partiallyConsumedTab = false
 
         var allMatched = false
-        guard let lastMatched = checkOpenBlocks(&allMatched) else { return }
+        guard let lastMatched = checkOpenBlocks(&allMatched) else {
+            if records { noteLine(from: closedFence) }
+            return
+        }
         var container = lastMatched
         openNewBlocks(&container, allMatched: allMatched)
         addTextToContainer(container, lastMatched: lastMatched)
+        if records { noteLine(from: current) }
+    }
+
+    /// Source-tree path: the line just processed ends every block from `node` up to the document, unless the
+    /// line holds nothing but spaces and tabs (a blank line belongs to no block, so bytes between siblings
+    /// stay outside every range).
+    mutating func noteLine(from node: Int) {
+        var i = lineStart
+        while i < lineEnd, isSpaceOrTab(b[i]) { i += 1 }
+        if i >= lineEnd { return }
+        var end = lineEnd
+        if end < b.count { end += b[end] == 13 && end + 1 < b.count && b[end + 1] == 10 ? 2 : 1 }
+        var n = node
+        while n >= 0 {
+            ends[n] = end
+            n = nodes[n].parent
+        }
     }
 
     /// Walks the open blocks while the line continues them. Returns the last block that matched, or nil when
@@ -204,6 +231,7 @@ struct BlockParser {
                     }
                     if matched >= nodes[container].fenceLength {
                         nodes[container].closed = true
+                        closedFence = container
                         current = finalize(container)
                         return nil
                     }
@@ -420,6 +448,7 @@ struct BlockParser {
         nodes[parent].lastChild = index
         node.isOpen = true
         nodes.append(node)
+        if records { ends.append(lineStart) }
         return index
     }
 
@@ -670,6 +699,8 @@ struct BlockParser {
         nodes[p].content = Array(content[0..<headerStart])
         nodes[p].lineStarts = Array(lines.dropLast())
         nodes[p].isOpen = false
+        // the header line now belongs to the table, not to the paragraph's earlier lines
+        if records { ends[p] = headerLineStart }
         let parent = nodes[p].parent
         let t = addChild(parent, .table)
         nodes[t].tableIndex = tables.count - 1
