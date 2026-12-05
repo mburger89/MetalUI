@@ -27,6 +27,8 @@ public struct ProposalScrollView<Content: ProposalElementGroup>: Element {
     var position: ScrollPositionBinding?
     /// The `onScrollPhaseChange` action, if any (`SP-R`).
     var phaseAction: ScrollPhaseAction?
+    /// The edge fade a clipped end paints, if any (`TBS-S`): `nil` for every scroller but a `TabStrip`'s that opted in.
+    var edgeFade: ScrollEdgeFade?
     /// The `defaultScrollAnchor` declarations, if any (`DSA-A`).
     var defaultAnchors = DefaultScrollAnchors()
     /// The padding written directly on this scroller (`SP-M`): `nil` when none, so the scroller lays out exactly as it
@@ -204,6 +206,10 @@ public struct ProposalScrollView<Content: ProposalElementGroup>: Element {
         // and radii with a ZERO offset.
         chrome.paintIndicator(id, bounds: bounds, offset: offset, cross: crossOffset,
                               contentNode: layout.contentNode, pass: &pass)
+        if let edgeFade, axes == .horizontal {   // `TBS-S`
+            edgeFade.paint(bounds: bounds, offset: offset, content: chrome.extent(pass.bounds(of: layout.contentNode).size),
+                           viewport: chrome.extent(bounds.size), startIsLeft: !chrome.mirrored, pass: &pass)
+        }
     }
 }
 
