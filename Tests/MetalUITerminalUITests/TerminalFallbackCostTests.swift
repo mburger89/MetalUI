@@ -1,3 +1,4 @@
+#if canImport(Darwin)   // countAllocations is Darwin's malloc_logger (PA-J)
 import MetalUITestSupport
 import Testing
 @testable import MetalUITerminalUI
@@ -26,3 +27,4 @@ import Testing
     #expect(first.idleRequests == 0 && first.outputRequests == 0, "element requests: \(first)")
     #expect(second.idleAllocations == 545 && second.outputAllocations == 97, "allocations: \(second)")
 }
+#endif
