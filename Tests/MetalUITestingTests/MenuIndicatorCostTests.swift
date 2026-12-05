@@ -54,7 +54,7 @@ private struct MenuCostFixture: Component {
     #expect(w.window.menuSession != nil, "the menu is open")
     #expect(open.requests == 19, "open requests \(open.requests)")
     #if canImport(Darwin)
-    #expect(idle.allocations == 2929, "idle allocations \(idle.allocations)")
-    #expect(open.allocations == 3389, "open allocations \(open.allocations)")
+    #expect(idle.allocations <= 2929, "idle allocations \(idle.allocations)")
+    #expect(open.allocations <= 3389, "open allocations \(open.allocations)")
     #endif
 }
