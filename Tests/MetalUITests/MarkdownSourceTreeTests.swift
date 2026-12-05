@@ -16,7 +16,7 @@ private let fixtures: [String] = [
     "|a|b|\n|-|-|\n|1|2|\n|3|4|\n\nafter", "x\n|a|b|\n|:-|-:|\n|1|2|", "a | b\n--|--\nc | d",
     "> - a\n>   b\n> - c\n\n1. > q\n   > r", "- > a\n  > b\n- c", "text\n- list after text\n\n# h\n> q\n\n```\nc\n```\n---\n",
     "a\r\nb\r\n\r\n- c\r\n- d\r\n", "# h\r\n\r\n```\r\nx\r\n```\r\n", "- a\r\n\r\n- b", "x   \n   \ny",
-    "\t- tab item\n\t\tnested", "- [ ] a\n- [x] b\n- [X] c\n- d",
+    "\t- tab item\n\t\tnested", "- [ ] a\n- [x] b\n- [X] c\n- d"
 ]
 
 /// The 13 line kinds the block-parser suites draw their exhaustive corpus from, every three-line source.
@@ -189,7 +189,7 @@ private func walk(_ nodes: [MarkdownSourceNode], _ visit: (MarkdownSourceNode) -
         let sources = [
             "plain", "**bold** and *italic* and ***both***", "~~gone~~ `code` text", "[a link](https://example.com/a b)",
             "[empty]()", "a\\*b", "line  \nbreak", "<https://x.org> and https://y.org/z", "**unclosed", "", " ",
-            "emoji 😀 **é\u{301}**", "![alt](img.png) after", "_a_b_ __c__d",
+            "emoji 😀 **é\u{301}**", "![alt](img.png) after", "_a_b_ __c__d"
         ]
         for source in sources {
             let expected = parseInlineMarkdown(source).map {
@@ -204,7 +204,7 @@ private func walk(_ nodes: [MarkdownSourceNode], _ visit: (MarkdownSourceNode) -
             MarkdownInlineRun(text: "c", italic: true), MarkdownInlineRun(text: " "),
             MarkdownInlineRun(text: "d", strikethrough: true), MarkdownInlineRun(text: " "),
             MarkdownInlineRun(text: "e", code: true), MarkdownInlineRun(text: " "),
-            MarkdownInlineRun(text: "f", link: "https://x.org/y"),
+            MarkdownInlineRun(text: "f", link: "https://x.org/y")
         ])
     }
 }
