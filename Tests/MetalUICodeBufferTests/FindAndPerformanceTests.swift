@@ -5,8 +5,16 @@ import Testing
 
 private func naiveFind(_ hay: [UInt8], _ query: String, fold: Bool, whole: Bool, limit: Int?) -> [Range<Int>] {
     func f(_ b: UInt8) -> UInt8 { fold && b >= 0x41 && b <= 0x5A ? b | 0x20 : b }
-    func isWord(_ b: UInt8) -> Bool {
-        (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || b == 0x5F || b >= 0x80
+    // The word rule is the scalar one (`CV-CB`): the neighbours are decoded, not read as bytes.
+    func isWord(before i: Int) -> Bool {
+        var lo = i - 1
+        while lo > 0 && hay[lo] & 0xC0 == 0x80 { lo -= 1 }
+        return isWord(at: lo)
+    }
+    func isWord(at i: Int) -> Bool {
+        var end = i + 1
+        while end < hay.count && hay[end] & 0xC0 == 0x80 { end += 1 }
+        return String(decoding: hay[i..<end], as: UTF8.self).unicodeScalars.first.map { CodeFolding.isWord($0.value) } ?? false
     }
     let q = query.utf8.map(f)
     var out: [Range<Int>] = []
@@ -14,7 +22,7 @@ private func naiveFind(_ hay: [UInt8], _ query: String, fold: Bool, whole: Bool,
     var i = 0
     while i + q.count <= hay.count {
         if (0..<q.count).allSatisfy({ f(hay[i + $0]) == q[$0] }),
-           !whole || ((i == 0 || !isWord(hay[i - 1])) && (i + q.count == hay.count || !isWord(hay[i + q.count]))) {
+           !whole || ((i == 0 || !isWord(before: i)) && (i + q.count == hay.count || !isWord(at: i + q.count))) {
             out.append(i..<i + q.count)
             if let limit, out.count >= limit { break }
             i += q.count
