@@ -2,7 +2,7 @@
 
 Rulings for the per-segment accessibility elements of `Picker` (MetalFlow clicks a segment by identifier). Prefix `SE-`. Branch `feat/mf-segments`. Code: `Sources/MetalUI/Picker.swift`
 (`PickerScope.identifier`, `TaggedElement.makeChrome`), `Sources/MetalUI/AXNode.swift` (`AXDeclarations.derivedIdentifier`), `Sources/MetalUI/AccessibilityTreeBuilder.swift`; tests:
-`Tests/MetalUITestingTests/SegmentAccessibilityTests.swift` (plain imports). **Next unused: `SE-C`.** No divergence label was taken (SE-B).
+`Tests/MetalUITestingTests/SegmentAccessibilityTests.swift` (plain imports). **Next unused: `SE-D`.** No divergence label was taken (SE-B).
 
 ## SE-A - segments were already elements; the gap was the identifier
 
@@ -22,6 +22,19 @@ picker identifier is the one declared directly on the `Picker` and the tag is `S
 
 **Ruling.** AppKit exposes segments as radio-button children and so do we, so nothing differs; the derived `<picker>.<tag>` identifier is an addition (SwiftUI derives none), not a difference in
 an existing behaviour. The content-identifier fold on a radio button is unprobed against SwiftUI. Label 207 is unused; the header count is untouched.
+
+## SE-C - a per-option `.help` is honoured, a per-option `.disabled` is ignored (record 469)
+
+**Ruling.** Probe `docs/probes/swiftui-segment-disabled-help.swift` on macOS 27.2 (two identical runs): in SwiftUI's segmented `Picker`, `.help` written on one option is that segment's `toolTip(forSegment:)` and its
+`AXRadioButton`'s `AXHelp` (arms H1, DH), the other segments none; `.disabled(true)` on one option changes nothing (`isEnabled(forSegment:)` true and `AXEnabled` 1 for every segment, D1, DH, and with the selected option
+disabled, SD); `.disabled` on the whole `Picker` disables the control and every element (WD). MetalUI matches: `Text("B").help("...").tag(1)` lifts the content's help onto the segment's chrome (a new `StyledElement.tag(_:)`
+overload carries the text, `TaggedElement.help`), which registers the tooltip over the segment's whole hit area (padding included, no other segment) and declares the segment's accessibility hint; a `.disabled` on an
+option is ignored, nothing is built for it; the whole-picker `.disabled` already disabled every segment and is pinned now. Segmented style only: `.menu` and `.radioGroup` were not measurable under an `NSHostingView`
+(the probe found no control), so they are carried. Click and arrow-key behaviour on a disabled option is unmeasured (a synthesized `mouseDown` selected nothing even when enabled), moot as SwiftUI leaves it enabled.
+**Pins.** `Tests/MetalUITestingTests/SegmentHelpTests.swift`: `aSegmentsHelpIsItsAccessibilityHelpAndOnlyItsOwn`, `aSegmentsHelpShowsOverItsWholeHitAreaAndNoOtherSegments`, `aDisabledOptionIsStillEnabledAndSelectable`,
+`aDisabledPickerDisablesEverySegment`, `aPickerWithoutOptionHelpCostsWhatItDid` (12 element requests, 2236 idle and 2201 after a selection change allocations, equal to master `b8fc6144`).
+**Cost if wrong.** A picker with no per-option help pays one `String?` field per option and nothing else; a dynamic `as? any StyledElement` in `Element.tag` instead cost 3 more allocations a frame (so the overload).
+No divergence (label 260 unused).
 
 ## Mutations
 

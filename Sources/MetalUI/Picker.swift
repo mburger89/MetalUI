@@ -615,6 +615,8 @@ struct EqualWidthRow: ProposalLayout {
 public struct TaggedElement<Content: Element>: Element {
     var content: Content
     var tag: AnyHashable
+    /// The `.help` text written on the option's content, lifted onto a segmented option's chrome (`SE-C`).
+    var help: String?
     private var chrome: Chrome?
 
     /// The option's title — the content's `Text` string, else the tag's
@@ -624,9 +626,10 @@ public struct TaggedElement<Content: Element>: Element {
 
     typealias Chrome = Box<Pair<Box<EmptyGroup>, Content>>
 
-    init(content: Content, tag: AnyHashable) {
+    init(content: Content, tag: AnyHashable, help: String? = nil) {
         self.content = content
         self.tag = tag
+        self.help = help
     }
 
     public var elementID: ElementID? { content.elementID }
@@ -688,6 +691,12 @@ public struct TaggedElement<Content: Element>: Element {
         chrome.handlers.onClick = { scope.write(tag) }
         chrome.handlers.axNode = AXNode(role: .radioButton, value: selected ? "1" : "0",
                                         traits: selected ? [.selected] : [])
+        if scope.kind == .segmented, let help {
+            // `SE-C`: a segment's tooltip over its whole hit area, and its AXHelp (SwiftUI's
+            // `toolTip(forSegment:)`); a `.disabled` on the option is ignored there, so here.
+            chrome.handlers.contextual = ContextualAttachment(locatedMenu: nil, help: help)
+            chrome.handlers.axNode.declarations.hint = help
+        }
         if let pickerIdentifier = scope.identifier {
             chrome.handlers.axNode.declarations.derivedIdentifier = "\(pickerIdentifier).\(tag.base)"
         }
@@ -830,5 +839,15 @@ extension Element {
     /// changes nothing** (`DD-V` item 6).
     public func tag<V: Hashable>(_ value: V) -> TaggedElement<Self> {
         TaggedElement(content: self, tag: AnyHashable(value))
+    }
+}
+
+extension StyledElement {
+    /// `Element.tag(_:)` for a styled option, which also takes the option's own `.help` text (`SE-C`): in a
+    /// segmented `Picker`, `Text("B").help("Widen the pane").tag(1)` gives that whole segment the tooltip and its
+    /// accessibility element the help, as SwiftUI's `toolTip(forSegment:)` and `AXHelp` do. A `.disabled` written on
+    /// an option is ignored, as in SwiftUI. Elsewhere it is `tag(_:)`.
+    public func tag<V: Hashable>(_ value: V) -> TaggedElement<Self> {
+        TaggedElement(content: self, tag: AnyHashable(value), help: handlers.contextual?.help)
     }
 }

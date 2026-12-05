@@ -1,4 +1,4 @@
-# 469 — The Markdown source tree and public inline runs (`BM-N`..`BM-P`)
+# 470 — The Markdown source tree and public inline runs (`BM-N`..`BM-P`)
 
 Branch `feat/markdown-source-tree`, on master `2176702f`. Class `M`; no divergence added (live count and next label unchanged).
 Consumer: Foil, a notes app that must save an untouched Markdown page byte for byte, so it needs each block's exact byte

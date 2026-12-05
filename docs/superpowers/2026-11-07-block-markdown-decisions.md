@@ -1,6 +1,6 @@
 # Block markdown - decisions (prefix `BM-`)
 
-Rulings for Alloy gap G2, block markdown for chat replies. Plan: four PRs, the pure parser first. Branch `feat/markdown-parser` from master `b0fa5ae5`; record 231 (230 is the symbol-images line). Class `M` (MetalUI-only; SwiftUI has no block Markdown): no divergence added or retired (labels untouched). **Next unused id: `BM-Q`.** `BM-A`..`BM-D` are PRs 1 and 2, the parser and streaming append (record 231); `BM-E`..`BM-J` are PRs 3 and 4, the views, theme, code fences, tables and demo (record 235, branch `feat/markdown-views` from master `1fa45020`); `BM-N`..`BM-P` are the source tree for Foil, a notes app that must save untouched Markdown byte for byte (record 469, branch `feat/markdown-source-tree` from master `2176702f`).
+Rulings for Alloy gap G2, block markdown for chat replies. Plan: four PRs, the pure parser first. Branch `feat/markdown-parser` from master `b0fa5ae5`; record 231 (230 is the symbol-images line). Class `M` (MetalUI-only; SwiftUI has no block Markdown): no divergence added or retired (labels untouched). **Next unused id: `BM-Q`.** `BM-A`..`BM-D` are PRs 1 and 2, the parser and streaming append (record 231); `BM-E`..`BM-J` are PRs 3 and 4, the views, theme, code fences, tables and demo (record 235, branch `feat/markdown-views` from master `1fa45020`); `BM-N`..`BM-P` are the source tree for Foil, a notes app that must save untouched Markdown byte for byte (record 470, branch `feat/markdown-source-tree` from master `2176702f`).
 
 ## BM-A: a pure portable target that imports nothing
 
