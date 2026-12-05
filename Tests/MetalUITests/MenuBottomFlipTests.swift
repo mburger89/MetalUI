@@ -162,3 +162,43 @@ private func centre(_ b: Bounds<Pixels>) -> Point<Pixels> {
     }
     #expect(Set(results).count == 1, "the idle frame costs the same wherever the button is: \(results)")
 }
+
+@MainActor private final class FlipChoice {
+    var value = 0
+    var binding: Binding<Int> { Binding(get: { self.value }, set: { self.value = $0 }) }
+}
+
+/// A `.menu` Picker near the bottom asks the platform for gap 0 (probe E4:
+/// menu 788..918 for a button at 918) and its drawn panel's bottom sits ON the
+/// button's top, unlike a `Menu`'s 3 pt. Mutation: the Picker passes gap 3
+/// (`PickerMenu.swift`'s `flipGap: 0` removed) reddens both arms.
+@MainActor
+@Test(arguments: [true, false]) func aMenuPickerNearTheBottomFlipsWithNoGap(native: Bool) throws {
+    let model = FlipChoice()
+    let (window, platform) = try makeFakeWindowOnDefaultDevice(size: 400) {
+        Column {
+            Box().frame(width: px(100), height: px(340))
+            Picker("Mode", selection: model.binding) {
+                for index in 0..<5 { Text("Item \(index)").tag(index) }
+            }.pickerStyle(.menu)
+            Box().frame(width: px(100), height: px(36))
+        }.frame(width: px(400), height: px(400))
+    }
+    platform.presentsMenusNatively = native
+    platform.simulateAccessibilityRequest(.activate)
+    window.drawFrameIfNeeded()
+    window.setNeedsRedraw()
+    window.drawFrameIfNeeded()
+    let tree = try #require(platform.publishedAccessibilityTrees.last)
+    let (node, _) = try #require(tree.nodes.first { $0.value.role == .popUpButton })
+    let frame = try #require(tree.geometry[node]?.frame)
+    open(platform, frame)
+    if native {
+        let menu = try #require(platform.presentedMenus.last).menu
+        #expect(menu.anchorTop == frame.origin.y.value && menu.anchorGap == 0)
+    } else {
+        let panel = try #require(window.menuSession?.levels.first).frame
+        #expect(panel.origin.y.value + panel.size.height.value == frame.origin.y.value,
+                "bottom on the button's top: panel \(panel), button \(frame)")
+    }
+}
