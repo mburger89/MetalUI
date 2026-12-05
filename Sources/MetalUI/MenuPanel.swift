@@ -138,10 +138,13 @@ enum MenuPanel {
     /// A root panel's origin for a press at `point` (`MN-F` item 1): its
     /// top-left corner at the point, flipped left or up on an axis where it
     /// would leave the window, then clamped inside it with `margin`.
-    static func place(size: Size<Pixels>, at point: Point<Pixels>, in window: Size<Pixels>) -> Point<Pixels> {
+    /// A pull-down passes `flipTo`, the y its bottom edge takes when flipped
+    /// (the button's top less the gap, `MN-AU`); a press point flips onto itself.
+    static func place(size: Size<Pixels>, at point: Point<Pixels>, in window: Size<Pixels>,
+                      flipTo: Float? = nil) -> Point<Pixels> {
         Point(x: Pixels(placeAxis(start: point.x.value, flippedEnd: point.x.value, extent: size.width.value,
                                   window: window.width.value)),
-              y: Pixels(placeAxis(start: point.y.value, flippedEnd: point.y.value, extent: size.height.value,
+              y: Pixels(placeAxis(start: point.y.value, flippedEnd: flipTo ?? point.y.value, extent: size.height.value,
                                   window: window.height.value)))
     }
 

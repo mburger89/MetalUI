@@ -125,12 +125,23 @@ public struct PlatformMenu: Sendable, Equatable {
     public var title: String
     /// The items, in order.
     public var items: [PlatformMenuItem]
+    /// The top edge of the button a pull-down opens from, in the coordinates
+    /// of the `position` it is presented at; `nil` for a menu with no button
+    /// (a context menu at a point). A presenter that cannot fit the menu below
+    /// `position` places it above this edge instead, `anchorGap` clear of it
+    /// (`MN-AU`).
+    public var anchorTop: Float?
+    /// The clear space between a flipped menu's bottom edge and `anchorTop`.
+    public var anchorGap: Float
 
     /// A menu of `items` under `token`.
-    public init(token: Int, title: String = "", items: [PlatformMenuItem]) {
+    public init(token: Int, title: String = "", items: [PlatformMenuItem], anchorTop: Float? = nil,
+                anchorGap: Float = 3) {
         self.token = token
         self.title = title
         self.items = items
+        self.anchorTop = anchorTop
+        self.anchorGap = anchorGap
     }
 
     /// The item whose `accessibilityIdentifier` is `identifier`, searched

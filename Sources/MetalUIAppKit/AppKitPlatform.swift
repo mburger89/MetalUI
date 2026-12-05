@@ -1449,10 +1449,28 @@ final class AppKitWindow: NSObject, PlatformWindow, NSWindowDelegate {
     func presentMenu(_ menu: PlatformMenu, at position: Point<Pixels>) -> Bool {
         let target = AppKitMenuTarget()
         let built = AppKitMenuBuilder.menu(from: menu, target: target)
-        menuPresenter(built, NSPoint(x: CGFloat(position.x.value), y: CGFloat(position.y.value)), hostView)
+        var point = NSPoint(x: CGFloat(position.x.value), y: CGFloat(position.y.value))
+        // A pull-down the screen cannot fit below its button opens above it,
+        // SwiftUI's placement (`MN-AU`); AppKit alone would put its bottom edge
+        // on the button's bottom edge. Nothing else changes the point.
+        if let anchorTop = menu.anchorTop, let room = screenRoomBelow(point) {
+            point.y = CGFloat(AppKitMenuPlacement.popUpY(corner: Float(point.y), anchorTop: anchorTop,
+                                                          gap: menu.anchorGap, menuHeight: Float(built.size.height),
+                                                          roomBelow: room))
+        }
+        menuPresenter(built, point, hostView)
         let outcome = MenuActionEvent(menu: menu.token, item: target.chosen)
         scheduleMenuOutcome { [weak self] in _ = self?.onInput?(.menuAction(outcome)) }
         return true
+    }
+
+    /// The points between `point` (host-view coordinates) and the bottom of
+    /// its screen's visible frame; `nil` without a window or screen.
+    private func screenRoomBelow(_ point: NSPoint) -> Float? {
+        guard let window = hostView.window, let screen = window.screen ?? NSScreen.main else { return nil }
+        let inWindow = hostView.convert(point, to: nil)
+        let onScreen = window.convertPoint(toScreen: inWindow)
+        return Float(onScreen.y - screen.visibleFrame.minY)
     }
 
     /// Pops `menu` up at `point` (host-view coordinates) in `view` and returns
@@ -1711,3 +1729,19 @@ public final class AppKitPlatform: Platform {
     }
 }
 #endif
+
+/// Where a pull-down's `NSMenu` is popped up (`MN-AU`), apart from AppKit so a
+/// test can pin it.
+enum AppKitMenuPlacement {
+    /// How far above the point it is popped up at AppKit starts a menu's
+    /// window (probe `swiftui-menu-edge.swift` E5: 607 for a point at 612).
+    static let topInset: Float = 5
+
+    /// The y, in the flipped host view, to pop a menu of `menuHeight` up at:
+    /// `corner` (the button's bottom edge) while the screen has `roomBelow` for
+    /// it, else the point that puts its bottom edge `gap` above `anchorTop`
+    /// (`popUp` places the menu's top-left corner).
+    static func popUpY(corner: Float, anchorTop: Float, gap: Float, menuHeight: Float, roomBelow: Float) -> Float {
+        menuHeight <= roomBelow ? corner : anchorTop - gap - menuHeight + topInset
+    }
+}

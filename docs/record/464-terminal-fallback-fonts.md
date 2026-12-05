@@ -25,6 +25,16 @@ PostScript name. An unreadable source is skipped. The palette's equality (so the
 
 No font is bundled (every app would pay its size). Symbols Nerd Font Mono is in the Nerd Fonts project's
 "NerdFontsSymbolsOnly" release; an app that ships it must check and comply with the licenses included in that release.
+
+Checked 2026-12-05 against `ryanoasis/nerd-fonts` release v3.5.1 (published 2026-08-21), for an app deciding whether to
+bundle it; this is not a legal review:
+
+- Sizes: `SymbolsNerdFontMono-Regular.ttf` 2,610,012 bytes, `SymbolsNerdFont-Regular.ttf` 2,538,772 bytes; the release's
+  `NerdFontsSymbolsOnly.zip` 3,055,824 bytes and `.tar.xz` 2,362,384 bytes.
+- Licenses: the folder's `LICENSE` is MIT (Ryan L McIntyre, 2014). Its `README.md` lists each icon set's own licence:
+  Codicons and Font Awesome CC BY 4.0 (attribution), Material Design Apache 2.0, Pomicons OFL 1.1 with a reserved font
+  name, Weather Icons OFL 1.1, Devicons, Octicons, Seti, Powerline, Power Symbols and Font Awesome Extension MIT, and
+  Font Logos listed as "unlicensed".
 This record states no license and no size. Left for a later decision.
 
 Terminal.app's answer was not measured (no GUI keystrokes); CoreText's own is the `LastResort` box above. No SwiftUI

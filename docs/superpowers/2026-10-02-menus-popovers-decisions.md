@@ -35,7 +35,7 @@ key), the tooltip's appearance and delay (H7), and the key-window order of a
 shortcut both a menu item and a window `Button` claim (the commands probe ran
 with `keyWindow=nil`).
 
-Prefix **`MN-`**, lettered. **Next unused: `MN-AU`.** (This line moves in the
+Prefix **`MN-`**, lettered. **Next unused: `MN-AV`.** (This line moves in the
 commit that appends a ruling; read the last `## MN-` heading.)
 
 Branch `feat/menus-popovers` from `b9da519` (master: paths, shadows and
@@ -1534,4 +1534,14 @@ an extra `.accessibilityLabel` wrapper reddens the cost literal.
 
 **Tests** (`CommandsTests`): `theDefaultFileMenuIsUnchangedByTheSaveItemPlacement`, `theSaveItemGroupTakesBeforeAfterAndReplacing`, `anAppItemOnCommandWRunsAndTheStandardCloseIsGone`. **Mutation:** building Close outside `group(.saveItem, …)` reddens the second and third.
 
-Next unused: `MN-AU`.
+## MN-AU — A pull-down that cannot fit below its button opens above it (Alloy request; record 463; class `A`, no divergence)
+
+**Ruling.**
+
+1. SwiftUI bounds a menu by the screen, not the window (probe `swiftui-menu-edge.swift` E1): a button near the window's bottom opens below and extends past the window. Nothing flips for the window's edge, so MetalUI's native path (AppKit does the same) keeps it.
+2. Where the screen's visible frame cannot fit the menu below the button, it opens above it with its bottom edge 3 pt clear of the button's top (E2); a menu `Picker` 0 pt (E4). AppKit: `presentMenu` measures `NSMenu.size` and pops up at `AppKitMenuPlacement.popUpY` (`PlatformMenu.anchorTop`, `anchorGap`); with room or no anchor the point is the corner as before. The drawn panel flips to the same edge (`MenuPanel.place(flipTo:)`) instead of onto the press point, and keeps its in-window clamp.
+3. A context menu opened at a point has no anchor and flips onto the point as before.
+
+**Tests** (`MenuBottomFlipTests`). **Mutations:** `flipTo` dropped, `anchor:` dropped, `+ topInset` dropped, no flip.
+
+Next unused: `MN-AV`.
