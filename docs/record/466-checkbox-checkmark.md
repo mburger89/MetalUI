@@ -68,7 +68,8 @@ with its own measure of the 21-point box-plus-gap.
 
 The per-count differences are not linear in the box count (retained and layout state changes with the content: master's
 own all-on frame is 266 over all-off at 20 boxes and 394 under it at 10), so the pins are the two fixtures' absolute
-numbers. Textures rasterized for 20 boxes over six rebuilt frames: one. A frame in which nothing changes is not redrawn.
+numbers, as ceilings (`<=`): exact allocation counts differ by a few between machines (record 465's CI read 4 under
+the local count), and the test is macOS-only (`#if canImport(Darwin)`), as the allocation counter is. Textures rasterized for 20 boxes over six rebuilt frames: one. A frame in which nothing changes is not redrawn.
 
 ## Pins moved
 
