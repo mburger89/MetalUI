@@ -1,13 +1,14 @@
 # Divergence labels: reservations and use
 
-`docs/divergences.md` labels are stable ids: a retired label is never reused. **247 live, next label 258**
+`docs/divergences.md` labels are stable ids: a retired label is never reused. **248 live, next label 258**
 (also in `CLAUDE.md`). A milestone that expects divergences reserves a block of ten; a new divergence takes the
 next sequential label or the next unused label of its milestone's block. Update this list and `CLAUDE.md`'s
 "next label" in the commit that adds the row.
 
 Moved verbatim from `CLAUDE.md` on 2026-11-18, one entry per item:
 
-- 257 used by `BY-Q` (the checkbox `Toggle`'s box and mark: a 14-point box with the separator border and the mark scaled by 14/16, theme-token colours; no mixed dash; 256 is another branch's); the next label is 258
+- 256 used by `MN-AV` (an image-only `Menu` with `menuIndicator(.hidden)` keeps its button chrome and height; no `menuStyle`)
+- 257 used by `BY-Q` (the checkbox `Toggle`'s box and mark: a 14-point box with the separator border and the mark scaled by 14/16, theme-token colours; no mixed dash); the next label is 258
 - 254 used by `SP-R` (`onScrollPhaseChange`: no (idle, idle) at appearance, `.tracking` never reported, no context overload, a track press idles at the release); the next label is 256 (255 is retired)
 - 253 used by `XS-Y` (an overlay scroller is neither revealed nor widened under the pointer and has no track; a press works only on a visible thumb; a page is instant); the next label is 254 (255 is retired)
 - 252 used by `TE-AW` (the first baseline a text reports at a fractional scale is the point-rounded ascent, not SwiftUI's device-snapped guide); the next label is 253
