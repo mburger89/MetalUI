@@ -152,7 +152,9 @@ struct PickerMenuLabel: Element {
         // titles: the `Picker.menu` pin at 67), and truncates, so a squeezed picker shows a shorter value and keeps its
         // indicator (`BY-O`). The cap keeps a long option list from holding the capsule wide while the picker's own title
         // wraps (`BY-P`): SwiftUI shortens the capsule first.
-        let chevronWidth = Float(frame.textSystem.measure(" \u{2304}", font: font, wrappingAt: nil).widestLine)
+        let indicator = frame.environmentTop.menuIndicatorText
+        let chevronWidth = indicator.isEmpty ? 0
+            : Float(frame.textSystem.measure(indicator, font: font, wrappingAt: nil).widestLine)
         let ideal = Pixels(width.rounded(.up)), floor = Pixels(min(24, max(0, width.rounded(.up) - chevronWidth)))
         var row = Style()
         row.flexDirection = .row
@@ -164,7 +166,7 @@ struct PickerMenuLabel: Element {
         var inner = Inner(style: row, content: Pair(Text(scope.selectedTitle).lineLimit(1)
                                                         .frame(minWidth: floor, idealWidth: ideal, maxWidth: ideal, alignment: .leading),
                                                     Box(style: chevronStyle,
-                                                        content: Text(" \u{2304}").accessibilityHidden(true).lineLimit(1))))
+                                                        content: Text(indicator).accessibilityHidden(true).lineLimit(1))))
         let (node, layout) = inner.requestLayout(id, pass: &pass)
         return (node, LayoutState(inner: inner, layout: layout))
     }

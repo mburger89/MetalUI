@@ -45,9 +45,10 @@ extension Menu: Element, StyledElement {
     public mutating func requestLayout(_ id: GlobalElementID, pass: inout LayoutPass)
         -> (LayoutNodeID, LayoutState) {
         let label = label
+        let indicator = pass.frame.environmentTop.menuIndicatorText
         var button = Button(action: {}) {
             label
-            Text(" \u{2304}").accessibilityHidden(true)
+            Text(indicator).accessibilityHidden(true)
         }
         button.style = style
         button.decoration = decoration

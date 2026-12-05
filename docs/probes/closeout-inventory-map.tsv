@@ -898,3 +898,5 @@ M	MetalUI	TableColumnContent.swift	TableColumnForEach	.*	.*	table-column-foreach
 M	MetalUI	TableColumnContent.swift	.*	.*	.*	table-columns
 M	MetalUI	TableColumn.swift	.*	.*	.*	table-columns
 M	MetalUI	TableEnvironment.swift	.*	.*	.*	table-headers-visibility
+F	menu-indicator	D	swiftui-menu-indicator.swift	I0	hiddenRemovesTheIndicatorAndTheOthersKeepIt	256	MN-AV MN-AW	menuIndicator(_:) on every element group: .hidden removes the chevron and its width from a Menu and a .menu Picker through containers, .automatic and .visible keep it for text, Label and image-only labels; a hidden icon menu keeps its chrome (256); a destructive menu item is drawn like any other, as SwiftUI's (MN-AW)
+M	MetalUI	MenuIndicator.swift	ElementGroup	menuIndicator	.*	menu-indicator
