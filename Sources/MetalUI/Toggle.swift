@@ -129,9 +129,9 @@ public struct Toggle<Label: ElementGroup>: Element, StyledElement {
         var labelEnvironment: EnvironmentValues?
         switch look {
         case .checkbox:
-            indicator.size = Size(width: .length(.pixels(Pixels(14))), height: .length(.pixels(Pixels(14))))
+            indicator.size = Size(width: .length(.pixels(Pixels(Self.checkboxSide))), height: .length(.pixels(Pixels(Self.checkboxSide))))
             // The on indicator's accent only in the key window (`IX-H` item 1).
-            indicatorDecoration = Decoration(background: on ? controlAccent(environment) : .surface,
+            indicatorDecoration = Decoration(background: on ? (environment.isEnabled ? controlAccent(environment) : Color(.separator)) : .surface,
                                              cornerRadius: Pixels(3),
                                              border: on ? nil : BorderStyle(.separator, width: Pixels(1)))
         case .switch:
@@ -219,6 +219,7 @@ public struct Toggle<Label: ElementGroup>: Element, StyledElement {
                     box.paint(id, bounds: bounds, layout: &builtIn, prepaint: &builtInPrepaint, pass: &pass)
                 }
                 if look == .switch { paintKnob(id, bounds: bounds, on: on, pass: &pass) }
+                if look == .checkbox, on { paintCheckmark(bounds: bounds, pass: &pass) }
             }
             layout.inner = .builtIn(builtIn, labelEnvironment, look)
         case .custom(var element):
@@ -259,6 +260,41 @@ public struct Toggle<Label: ElementGroup>: Element, StyledElement {
                           size: Size(width: Pixels(knob), height: Pixels(knob)))
         pass.fill(rect, color: Hsla(h: 0, s: 0, l: 1, a: 1), cornerRadii: Corners(all: Pixels(knob / 2)))
     }
+
+    /// The checkbox's checkmark (`BY-Q`, probe `swiftui-checkbox-checkmark.swift` C3/C4): a round-capped stroke measured
+    /// on SwiftUI's 16-point box and scaled to this box's 14 (``CheckmarkImage``). White on the accent while the window is
+    /// key (SwiftUI: `#FFFFFF` on `#008EFB`); in a window that is not key the box is the grey `controlAccent` falls back
+    /// to, and SwiftUI's mark is then the primary text colour (probe `#2C2C2C` light, `#E8E7E7` dark); a disabled box is
+    /// the separator grey and its mark the text colour at 0.6, so that inside the control's 0.5 scope it reads 0.3 (the
+    /// probe's `#BDBDBD` on `#F0F0F0` is 0.26 of the way to the label, `#757575` on `#3E3C3C` 0.32). Placed as the
+    /// indicator is: the row's leading edge (its trailing edge right-to-left, `LD-A`), vertically centred, on a device
+    /// pixel. **One cached image quad per checked box** and no per-frame path work: the stroke is rasterized once per
+    /// scale, colour and direction (`CheckmarkImage`), so a rebuilt frame costs a dictionary probe and one quad.
+    private func paintCheckmark(bounds: Bounds<Pixels>, pass: inout PaintPass) {
+        let side = Self.checkboxSide
+        let environment = pass.frame.environmentTop
+        let rightToLeft = environment.layoutDirection == .rightToLeft
+        let color: Hsla
+        if !environment.isEnabled {
+            var dim = pass.theme[.textPrimary]
+            dim.a *= 0.6
+            color = dim
+        } else {
+            color = environment.controlActiveState == .key ? Hsla(h: 0, s: 0, l: 1, a: 1) : pass.theme[.textPrimary]
+        }
+        let scale = pass.frame.scaleFactor
+        guard let mark = CheckmarkImage.entry(side: side, scale: scale, color: color, mirrored: rightToLeft) else { return }
+        let originX = rightToLeft ? bounds.origin.x.value + bounds.size.width.value - side : bounds.origin.x.value
+        let originY = bounds.origin.y.value + (bounds.size.height.value - side) / 2
+        let snappedX = (originX * scale).rounded() / scale, snappedY = (originY * scale).rounded() / scale
+        let rect = Bounds(origin: Point(x: Pixels(snappedX + Float(mark.x) / scale), y: Pixels(snappedY + Float(mark.y) / scale)),
+                          size: Size(width: Pixels(Float(mark.width) / scale), height: Pixels(Float(mark.height) / scale)))
+        pass.drawImage(mark.texture, in: rect)
+    }
+
+    /// The checkbox's box side and the box the checkmark was measured on (`BY-Q`).
+    static var checkboxSide: Float { 14 }
+    static var checkmarkBox: Float { 16 }
 
     /// The knob's one curve: a 0.25 s spring with bounce 0.25 (zeta 0.75), which settles within 0.3% by 0.3 s and
     /// overshoots 2.8%. SwiftUI's switch settles in 0.27-0.31 s with a 3% overshoot (probe K1-K3); the shape in between
