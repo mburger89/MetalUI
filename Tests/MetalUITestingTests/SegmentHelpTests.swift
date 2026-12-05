@@ -98,6 +98,7 @@ private struct PlainPicker: Component {
     #expect(selected == [true, false, false])
 }
 
+#if canImport(Darwin)  // `countAllocations` exists only on Darwin (`PA-J`)
 /// `Element.tag` spelled through a generic helper, so the option takes the plain overload (no help read).
 @MainActor private func plainTag<E: Element>(_ element: E, _ value: Int) -> TaggedElement<E> { element.tag(value) }
 
@@ -132,3 +133,4 @@ private struct ControlPicker: Component {
     #expect(plain.idle == control.idle, "idle \(plain.idle) against \(control.idle)")
     #expect(plain.changed == control.changed, "after a selection change \(plain.changed) against \(control.changed)")
 }
+#endif
