@@ -98,7 +98,8 @@ struct TerminalViewField: Component, @MainActor Equatable {
         model.onPaste = onPaste
         model.openURL = { url in openURL(url) }
         if let system = measurer.terminalTextSystem {
-            model.prepare(system: system, font: environmentFont.terminalDescriptor, scale: Float(displayScale))
+            model.prepare(system: system, font: environmentFont.terminalDescriptor, scale: Float(displayScale),
+                          fallbackFonts: theme.fallbackFonts)
         }
         return TerminalSurfaceElement(model: model, palette: theme, boldIsBright: boldIsBright || theme.boldIsBright,
                                accessibilityLabel: accessibilityLabel)

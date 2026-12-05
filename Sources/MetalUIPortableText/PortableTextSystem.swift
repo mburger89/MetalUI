@@ -260,3 +260,8 @@ public final class PortableTextSystem: TextSystem {
         }
     }
 }
+
+extension PortableTextSystem: FontDataRegistering {
+    /// Registers `data` in the resolver outside its cascade and returns its PostScript name (`TRM-BS`).
+    package func registerFont(data: [UInt8]) -> String? { resolver.registerOutsideCascade(data) }
+}

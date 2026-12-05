@@ -79,8 +79,11 @@ package final class TerminalGlyphCache {
 
     /// A cache over `family` at `size` points and `scale`. `family` names a monospace face (`nil`: the system's
     /// default face, which is rarely monospace, so a caller passes one); bold uses weight 0.4 (SwiftUI's `.bold`).
-    package init(system: any TextSystem, family: String?, size: Double, scale: Float, design: FontDesign = .default) {
+    package init(system: any TextSystem, family: String?, size: Double, scale: Float, design: FontDesign = .default,
+                 fallbackFonts: [TerminalFallbackFont] = []) {
         self.system = system
+        self.fallbackSources = fallbackFonts
+        self.fallbackSize = size
         let styles: [(Double?, Bool)] = [(nil, false), (0.4, false), (nil, true), (0.4, true)]
         fonts = styles.map { weight, italic in
             system.resolveFont(FontDescriptor(family: family, size: size, weight: weight, italic: italic, design: design))
@@ -165,10 +168,62 @@ package final class TerminalGlyphCache {
     /// The synthesised glyph of entry `index`.
     package func synthetic(at index: Int) -> SyntheticEntry { syntheticEntries[index] }
 
+    // MARK: Supplied fallback fonts (`TRM-BS`)
+
+    private let fallbackSources: [TerminalFallbackFont]
+    private let fallbackSize: Double
+    /// Per source: not yet asked for (`nil` outside the array), a resolved font, or `.some(nil)` when unusable.
+    private var fallbackFonts: [FontKey??] = []
+    /// How many supplied fonts were read and registered, since creation (a test's count; at most one per font).
+    package private(set) var fallbackFontsLoaded = 0
+    /// How many clusters a supplied font drew.
+    package private(set) var fallbackClusters = 0
+    private var primaryBaseline: Int?
+
+    /// Whether `placed` drew a missing glyph: glyph 0 (`.notdef`) or CoreText's "LastResort" box.
+    private func isMissing(_ placed: [TextGlyph]) -> Bool {
+        placed.contains { $0.key.glyph == 0 || $0.key.font.postScriptName == "LastResort" }
+    }
+
+    /// The supplied font `index`, read, registered and resolved on first use.
+    private func fallbackFont(_ index: Int) -> FontKey? {
+        if fallbackFonts.count <= index { fallbackFonts.append(contentsOf: repeatElement(nil, count: index + 1 - fallbackFonts.count)) }
+        if let known = fallbackFonts[index] { return known }
+        var resolved: FontKey?
+        if let registrar = system as? any FontDataRegistering, let bytes = fallbackSources[index].bytes(),
+           let name = registrar.registerFont(data: bytes) {
+            fallbackFontsLoaded += 1
+            resolved = system.resolveFont(FontDescriptor(family: name, size: fallbackSize))
+        }
+        fallbackFonts[index] = .some(resolved)
+        return resolved
+    }
+
+    /// `cluster` placed by the first supplied font that has all its glyphs, on the primary font's baseline.
+    private func placedByFallback(_ cluster: String) -> [TextGlyph]? {
+        for index in fallbackSources.indices {
+            guard let font = fallbackFont(index) else { continue }
+            let placed = system.placeGlyphs(cluster, font: font, wrappingAt: nil, options: TextLayoutOptions(),
+                                            origin: (x: 0, y: 0), scaleFactor: metrics.scale)
+            guard !placed.isEmpty, !isMissing(placed) else { continue }
+            let baseline: Int
+            if let known = primaryBaseline { baseline = known } else {
+                let reference = system.placeGlyphs("M", font: fonts[0], wrappingAt: nil, options: TextLayoutOptions(),
+                                                   origin: (x: 0, y: 0), scaleFactor: metrics.scale)
+                baseline = reference.first?.baselineY ?? placed[0].baselineY
+                primaryBaseline = baseline
+            }
+            fallbackClusters += 1
+            return placed.map { TextGlyph(key: $0.key, pixelX: $0.pixelX, baselineY: baseline) }
+        }
+        return nil
+    }
+
     private func shape(_ cluster: String, style: Int) -> Int {
         shapedClusters += 1
-        let placed = system.placeGlyphs(cluster, font: fonts[style], wrappingAt: nil, options: TextLayoutOptions(),
+        var placed = system.placeGlyphs(cluster, font: fonts[style], wrappingAt: nil, options: TextLayoutOptions(),
                                         origin: (x: 0, y: 0), scaleFactor: metrics.scale)
+        if !fallbackSources.isEmpty, isMissing(placed), let supplied = placedByFallback(cluster) { placed = supplied }
         entries.append(placed.map { Placed(key: $0.key, pixelX: $0.pixelX, baselineY: $0.baselineY) })
         sprites.append(nil)
         stamps.append(-1)

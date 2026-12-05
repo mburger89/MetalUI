@@ -919,6 +919,17 @@ steady or past the blink idle limit) is 0 timers and 0 frames; the scrollback ce
 allocates nothing (release, macOS). The timed targets are measured by the gated bench, not asserted
 (`METALUI_RUN_TERMINAL_BENCH=1 swift test -c release --filter TerminalBench`).
 
+## `TerminalFallbackFont` — M
+
+`TerminalFallbackFont(contentsOf:)` and `TerminalFallbackFont(data:)`, set on `TerminalPalette.fallbackFonts` (M; `TRM-BS`,
+record 464; `MetalUITerminalUI`, macOS, Linux and Windows), name a font file an app supplies for the clusters the
+terminal's font and the platform cascade have no glyph for, chiefly Nerd Font symbols (a powerline prompt's U+E0A0, Font
+Awesome, Devicons, Material Design), which otherwise draw as an empty box. MetalUI bundles none. *Symbols Nerd Font Mono*
+is in the Nerd Fonts project's "NerdFontsSymbolsOnly" release (nerdfonts.com); an app that ships the font must check and
+comply with the licenses included in that release. The file is read and registered the first time a cluster needs it,
+once; the font joins no other text; a terminal with none costs what it did (it lives on the palette because a new stored
+property on `TerminalView` cost every frame an allocation). U+E0B0..E0BF are always drawn by the terminal itself.
+
 ## `TerminalView` — M
 
 `TerminalView(snapshotSource:theme:keyCaptureExceptions:optionAsMeta:cursorBlink:blinkStopsAfterIdle:boldIsBright:cursorStyle:accessibilityLabel:onInput:onResize:onLink:onPaste:)`

@@ -1,3 +1,5 @@
+import CoreGraphics
+import Foundation
 import CoreText
 import MetalUITextSystem
 
@@ -168,5 +170,19 @@ public final class CoreTextTextSystem: TextSystem {
                 """)
         }
         return font
+    }
+}
+
+extension CoreTextTextSystem: FontDataRegistering {
+    /// Registers `data` with CoreText for this process (`CTFontManagerRegisterGraphicsFont`, process scope) and returns
+    /// its PostScript name. Registering the same face again fails inside CoreText and is ignored: the name still
+    /// resolves.
+    package func registerFont(data: [UInt8]) -> String? {
+        guard let provider = CGDataProvider(data: Data(data) as CFData), let graphics = CGFont(provider),
+              let name = graphics.postScriptName as String? else { return nil }
+        var error: Unmanaged<CFError>?
+        _ = CTFontManagerRegisterGraphicsFont(graphics, &error)
+        error?.release()
+        return name
     }
 }

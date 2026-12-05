@@ -106,6 +106,7 @@ final class TerminalViewModel {
         var system: ObjectIdentifier
         var font: FontDescriptor
         var scale: Float
+        var fallbackFonts: [TerminalFallbackFont]
     }
 
     private(set) var rows: [TerminalRow?] = []
@@ -250,13 +251,13 @@ final class TerminalViewModel {
     // MARK: Build time
 
     /// Makes the glyph cache for `system`, `font` and `scale` unless it is current; a new cache redraws every row.
-    func prepare(system: any TextSystem, font: FontDescriptor, scale: Float) {
+    func prepare(system: any TextSystem, font: FontDescriptor, scale: Float, fallbackFonts: [TerminalFallbackFont] = []) {
         Self.latestForTesting = self
-        let key = CacheKey(system: ObjectIdentifier(system), font: font, scale: scale)
+        let key = CacheKey(system: ObjectIdentifier(system), font: font, scale: scale, fallbackFonts: fallbackFonts)
         guard key != cacheKey else { return }
         cacheKey = key
         let made = TerminalGlyphCache(system: system, family: font.family, size: font.size, scale: scale,
-                                      design: font.design)
+                                      design: font.design, fallbackFonts: fallbackFonts)
         cache = made
         painter = nil
         needsFull = true

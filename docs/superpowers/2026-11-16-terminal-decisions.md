@@ -580,4 +580,15 @@ Pinned by `aReplayedFrameHandsTheClientTheCurrentRows` and `theReplayRereadCosts
 
 Pinned by `PseudoTerminalWriteCompletionTests` (`Tests/MetalUITerminalTests`, record 461's mutation list) and `PtyWriteCompletionWindowsTests`.
 
-Next unused: `TRM-BS` (`TRM-BN` was skipped and is unused).
+## TRM-BS — fallback fonts the app supplies (record 464)
+
+`TerminalPalette.fallbackFonts` takes `TerminalFallbackFont`s (a file URL or the bytes, TrueType or OpenType) for the clusters the terminal's font and the platform's cascade lack: the Nerd Font symbols (powerline git-branch U+E0A0, Font Awesome, Devicons, Material Design) that drew as an empty box. **Why E0B0 worked and E0A0 did not:** U+E0B0..E0BF are synthesised sprites (`SyntheticGlyphs`, `TRM-AZ`), drawn to the cell with no font; every other private-use code point goes through the text system, and a face without it gives CoreText's "LastResort" box (measured: Menlo and SF Mono return glyph 4 of `LastResort` for E0A0, F015 and F0001) or the portable system's glyph 0. No font is bundled, so an app that wants Symbols Nerd Font Mono ships it from the Nerd Fonts "NerdFontsSymbolsOnly" release and complies with the licenses included there. **The list is on `TerminalPalette`, not `TerminalView`:** a stored property added to the view cost every frame one allocation per view type (546 and 547 against master's 545).
+
+1. **Detection** is on the placement: a cluster whose glyphs include glyph 0 or a `LastResort` key is placed again by each supplied font in order, the first that has every glyph drawing it, on the primary font's baseline (the row of `M`) at the terminal's size and regular weight. A cluster that stays missing keeps its box. The check runs once per new cluster, inside `shape`, and only when a font was supplied.
+2. **Loading** is lazy and once: the file is read and registered the first time a cluster needs it (`FontDataRegistering.registerFont(data:)`, `package`; CoreText `CTFontManagerRegisterGraphicsFont` at process scope, the portable resolver `registerOutsideCascade`, not in the cascade), resolved by PostScript name. An unreadable source is skipped for good. Nothing is loaded for covered text; the glyph cache's entries are the existing bounded ones.
+3. **Scope:** macOS, Linux and Windows; a text system that is not `FontDataRegistering` (an app's own) ignores the list. The font joins no other text. With no font a terminal makes the same lookups and allocations as before.
+4. **Terminal.app and Ghostty:** Ghostty draws these through a built-in Nerd Font symbols fallback and sprites for E0B0..E0BF; not measured in Terminal.app (no GUI keystrokes), the LastResort box above is CoreText's own answer. No SwiftUI analogue, no probe, no divergence label.
+
+Pinned by `FallbackFontTests` (`Tests/MetalUITerminalUITests`, record 464's mutation list).
+
+Next unused: `TRM-BT` (`TRM-BN` was skipped and is unused).

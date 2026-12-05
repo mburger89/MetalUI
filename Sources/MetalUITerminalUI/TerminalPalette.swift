@@ -28,10 +28,15 @@ public struct TerminalPalette: Sendable, Equatable {
     public var selection: Color
     /// Whether bold text in ANSI colours 0-7 uses the bright 8-15 (default false).
     public var boldIsBright: Bool
+    /// Fonts drawn for clusters the terminal's font and the platform's cascade lack (`TRM-BS`), for instance
+    /// *Symbols Nerd Font Mono* for a powerline prompt's U+E0A0; see ``TerminalFallbackFont``. Read and registered the
+    /// first time a cluster needs one; default none, which costs nothing. It lives here, not on the view, because a
+    /// stored property added to `TerminalView` cost every frame one allocation per view type (record 464).
+    public var fallbackFonts: [TerminalFallbackFont]
 
     /// A palette. Traps unless `ansi` has exactly 16 entries.
     public init(ansi: [Color], foreground: Color, background: Color, cursor: Color, cursorText: Color,
-                selection: Color, boldIsBright: Bool = false) {
+                selection: Color, boldIsBright: Bool = false, fallbackFonts: [TerminalFallbackFont] = []) {
         precondition(ansi.count == 16, "a terminal palette has exactly 16 ANSI colours (TRM-BA)")
         self.ansi = ansi
         self.foreground = foreground
@@ -40,6 +45,7 @@ public struct TerminalPalette: Sendable, Equatable {
         self.cursorText = cursorText
         self.selection = selection
         self.boldIsBright = boldIsBright
+        self.fallbackFonts = fallbackFonts
     }
 
     /// xterm's default colours: light grey on black, a light cursor, a translucent blue selection.
