@@ -15,27 +15,39 @@ the window exists; CoreText had nothing).
 
 ## Design
 
-`TerminalView(fallbackFonts: [TerminalFallbackFont] = [])`, public, class M. `TerminalFallbackFont(contentsOf:)` or
+`TerminalPalette.fallbackFonts: [TerminalFallbackFont]` (default `[]`), public, class M. `TerminalFallbackFont(contentsOf:)` or
 `(data:)`. In `TerminalGlyphCache.shape`, only when a font was supplied, a placement that contains glyph 0 or a
 `LastResort` key is placed again by each supplied font in order; the first with every glyph wins, with the baseline of
 the primary font's `M` (the fonts' ascents differ). Loading is lazy and once per font per cache: `FontDataRegistering`
 (`package`, `MetalUITextSystem`), CoreText by `CTFontManagerRegisterGraphicsFont` (process scope, idempotent), portable by
 `PortableFontResolver.registerOutsideCascade` (PostScript-name dedup, never in another face's fallbacks), then resolved by
-PostScript name. An unreadable source is skipped. The view's equality and the model's cache key include the list.
+PostScript name. An unreadable source is skipped. The palette's equality (so the view's) and the model's cache key include the list.
 
-No font is bundled (the symbols font is 2.5 MB; every app would pay). Symbols Nerd Font Mono: SIL OFL 1.1 for the
-glyph sets of its sources plus MIT for the patcher, about 2.5 MB as `SymbolsNerdFontMono-Regular.ttf` in the
-"NerdFontsSymbolsOnly" archive. Left for a later decision.
+No font is bundled (every app would pay its size). Symbols Nerd Font Mono is in the Nerd Fonts project's
+"NerdFontsSymbolsOnly" release; an app that ships it must check and comply with the licenses included in that release.
+This record states no license and no size. Left for a later decision.
 
 Terminal.app's answer was not measured (no GUI keystrokes); CoreText's own is the `LastResort` box above. No SwiftUI
 analogue, so no probe and no divergence label (1095 unused).
 
 ## Cost
 
-With none supplied, `shape` adds one `isEmpty` test per new cluster, and ASCII takes its flat-table path unchanged: the
-same lookups and allocations as master (`steadyAsciiShapesNothingAndAllocatesNoMoreWithOrWithoutAFont`: a warm frame
-shapes 0 clusters with or without a font, the font stays unloaded). The glyph cache's entry tables are the existing ones.
-The view gained one array field, compared in `==`.
+With none supplied, `shape` adds one `isEmpty` test per new cluster, and ASCII takes its flat-table path unchanged
+(`steadyAsciiShapesNothingAndAllocatesNoMoreWithOrWithoutAFont`: a warm frame shapes 0 clusters with or without a font,
+the font stays unloaded). The glyph cache's entry tables are the existing ones.
+
+**Steady frames of a `TerminalView`, master `108a3e86` against this branch** (`TerminalFallbackCostTests`, a focused
+view under `TermRig`, `SWIFT_DETERMINISTIC_HASHING=1`, the second of two measurements; counted with `countAllocations`):
+
+| Frame | Element requests | Allocations |
+| --- | --- | --- |
+| idle redraw (`setNeedsRedraw` and a tick) | master 0, branch 0 | master 545, branch 545 |
+| after one line of ASCII output | master 0, branch 0 | master 97, branch 97 |
+
+The first version stored `fallbackFonts` on `TerminalView` and its internal field and measured 546 and 547 on the idle
+frame (+1 per view type; an `Int8` field, an optional and a class reference did the same, so it is the count of stored
+properties, not the type or the comparison), so the list moved onto `TerminalPalette`, a field the view already stores:
+master's numbers exactly. The test pins them.
 
 ## Tests
 
@@ -48,4 +60,4 @@ Mutations, each reverted after its run: the replacement dropped (`placed = suppl
 primary baseline dropped reddened `theGlyphIsOnThePrimaryFontsBaselineAndAnUnfoundOneStaysMissing`; the per-font memo
 removed reddened the same two (a font registered per cluster); the `LastResort` test removed reddened the first and
 fourth on CoreText only; every placement counted missing reddened `aCodePointThePrimaryFontHasStillDrawsFromThePrimary`
-and the first. The no-font arms hold by construction and by `withNoSuppliedFontAMissingGlyphIsMastersMissingGlyph`.
+and the first. A stored `Int8` added to `TerminalView` reddened `aTerminalWithNoFallbackFontCostsMastersSteadyAndOutputFrames` (idle allocations 546, not 545). The no-font arms hold by construction and by `withNoSuppliedFontAMissingGlyphIsMastersMissingGlyph`.

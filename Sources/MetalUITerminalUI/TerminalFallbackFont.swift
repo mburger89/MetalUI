@@ -12,12 +12,14 @@ import Foundation
 /// font's baseline, in the cell's foreground colour.
 ///
 /// The font joins no other text: on macOS it is registered for this process by name only, on the portable system
-/// outside its cascade. Get *Symbols Nerd Font Mono* from the Nerd Fonts project (nerdfonts.com, the
-/// "NerdFontsSymbolsOnly" release; SIL OFL 1.1 and MIT, roughly 2.5 MB), bundle it in your app and pass its URL:
+/// outside its cascade. Get *Symbols Nerd Font Mono* from the Nerd Fonts project's "NerdFontsSymbolsOnly" release (nerdfonts.com); an app
+/// that ships the font must check and comply with the licenses included in that release. Bundle it in your app and set
+/// its URL on the palette:
 ///
 /// ```swift
-/// TerminalView(snapshotSource: source, theme: theme,
-///              fallbackFonts: [TerminalFallbackFont(contentsOf: bundledSymbolsURL)], ...)
+/// var theme = TerminalPalette.xterm
+/// theme.fallbackFonts = [TerminalFallbackFont(contentsOf: bundledSymbolsURL)]
+/// TerminalView(snapshotSource: source, theme: theme, ...)
 /// ```
 ///
 /// Not supplied by MetalUI itself (a bundled font would cost every app its size). Covers macOS, Linux and Windows.

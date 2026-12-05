@@ -921,17 +921,18 @@ allocates nothing (release, macOS). The timed targets are measured by the gated 
 
 ## `TerminalFallbackFont` — M
 
-`TerminalFallbackFont(contentsOf:)` and `TerminalFallbackFont(data:)` (M; `TRM-BS`, record 464; `MetalUITerminalUI`, macOS,
-Linux and Windows) name a font file an app supplies through `TerminalView(fallbackFonts:)` for the clusters the
+`TerminalFallbackFont(contentsOf:)` and `TerminalFallbackFont(data:)`, set on `TerminalPalette.fallbackFonts` (M; `TRM-BS`,
+record 464; `MetalUITerminalUI`, macOS, Linux and Windows), name a font file an app supplies for the clusters the
 terminal's font and the platform cascade have no glyph for, chiefly Nerd Font symbols (a powerline prompt's U+E0A0, Font
-Awesome, Devicons, Material Design), which otherwise draw as an empty box. MetalUI bundles none: get *Symbols Nerd Font
-Mono* (the "NerdFontsSymbolsOnly" release at nerdfonts.com, SIL OFL 1.1 and MIT, about 2.5 MB), ship it in the app and
-pass its URL. The file is read and registered the first time a cluster needs it, once; the font joins no other text; a
-terminal with none costs what it did. U+E0B0..E0BF are always drawn by the terminal itself.
+Awesome, Devicons, Material Design), which otherwise draw as an empty box. MetalUI bundles none. *Symbols Nerd Font Mono*
+is in the Nerd Fonts project's "NerdFontsSymbolsOnly" release (nerdfonts.com); an app that ships the font must check and
+comply with the licenses included in that release. The file is read and registered the first time a cluster needs it,
+once; the font joins no other text; a terminal with none costs what it did (it lives on the palette because a new stored
+property on `TerminalView` cost every frame an allocation). U+E0B0..E0BF are always drawn by the terminal itself.
 
 ## `TerminalView` — M
 
-`TerminalView(snapshotSource:theme:keyCaptureExceptions:optionAsMeta:cursorBlink:blinkStopsAfterIdle:boldIsBright:cursorStyle:accessibilityLabel:fallbackFonts:onInput:onResize:onLink:onPaste:)`
+`TerminalView(snapshotSource:theme:keyCaptureExceptions:optionAsMeta:cursorBlink:blinkStopsAfterIdle:boldIsBright:cursorStyle:accessibilityLabel:onInput:onResize:onLink:onPaste:)`
 (M; `TRM-BA`, record 357; Alloy gap 2, **frozen**; product `MetalUITerminalUI`, macOS, Linux and Windows). It draws a
 `TerminalSnapshotSource`'s grid on a `GPUSurface` in the environment's `.font` (default the system face's monospaced
 design) and reports the grid of whole cells that fits through `snapshotSource.resize(_:)` and then `onResize`, once per

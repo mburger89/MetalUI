@@ -120,8 +120,12 @@ private let symbolsPostScript = "MetalUITestSymbols-Regular"
     #expect(supplied.fallbackFontsLoaded == 0 && supplied.fallbackClusters == 0)
 }
 
-@MainActor @Test func theFallbackListIsPartOfAViewsEquality() {
+@MainActor @Test func theFallbackListIsPartOfThePalettesEquality() {
     let a = TerminalFallbackFont(data: [1, 2]), same = TerminalFallbackFont(data: [1, 2])
     #expect(a == same)
     #expect(a != TerminalFallbackFont(data: [1, 3]))
+    var withFont = TerminalPalette.xterm
+    withFont.fallbackFonts = [a]
+    let copy = withFont
+    #expect(withFont != TerminalPalette.xterm && withFont == copy)
 }
