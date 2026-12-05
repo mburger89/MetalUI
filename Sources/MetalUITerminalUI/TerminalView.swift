@@ -19,6 +19,7 @@ struct TerminalViewField: Component, @MainActor Equatable {
     let boldIsBright: Bool
     let cursorStyle: TerminalCursorStyle
     let accessibilityLabel: String
+    let fallbackFonts: [TerminalFallbackFont]
     let onInput: ([UInt8]) -> Void
     let onResize: (TerminalSize) -> Void
     let onLink: (TerminalLinkQuery) -> TerminalLinkTarget?
@@ -37,7 +38,7 @@ struct TerminalViewField: Component, @MainActor Equatable {
 
     init(snapshotSource: TerminalSnapshotSource, theme: TerminalPalette, keyCaptureExceptions: [KeyboardShortcut],
          optionAsMeta: Bool, cursorBlink: Bool, blinkStopsAfterIdle: Bool, boldIsBright: Bool,
-         cursorStyle: TerminalCursorStyle, accessibilityLabel: String,
+         cursorStyle: TerminalCursorStyle, accessibilityLabel: String, fallbackFonts: [TerminalFallbackFont],
          onInput: @escaping ([UInt8]) -> Void, onResize: @escaping (TerminalSize) -> Void,
          onLink: @escaping (TerminalLinkQuery) -> TerminalLinkTarget?,
          onPaste: (@MainActor (String, TerminalModes) -> Bool)?, openURL: OpenURLAction, clipboard: Clipboard) {
@@ -50,6 +51,7 @@ struct TerminalViewField: Component, @MainActor Equatable {
         self.boldIsBright = boldIsBright
         self.cursorStyle = cursorStyle
         self.accessibilityLabel = accessibilityLabel
+        self.fallbackFonts = fallbackFonts
         self.onInput = onInput
         self.onResize = onResize
         self.onLink = onLink
@@ -72,6 +74,7 @@ struct TerminalViewField: Component, @MainActor Equatable {
     static func == (l: TerminalViewField, r: TerminalViewField) -> Bool {
         same(l.snapshotSource, l.theme, l.keyCaptureExceptions, l.optionAsMeta, l.cursorBlink, l.blinkStopsAfterIdle, l.boldIsBright, l.cursorStyle, l.accessibilityLabel,
              r.snapshotSource, r.theme, r.keyCaptureExceptions, r.optionAsMeta, r.cursorBlink, r.blinkStopsAfterIdle, r.boldIsBright, r.cursorStyle, r.accessibilityLabel)
+            && l.fallbackFonts == r.fallbackFonts
     }
 
     // swiftlint:disable:next function_parameter_count - field-by-field equality of the view inputs, one parameter per input
@@ -98,7 +101,8 @@ struct TerminalViewField: Component, @MainActor Equatable {
         model.onPaste = onPaste
         model.openURL = { url in openURL(url) }
         if let system = measurer.terminalTextSystem {
-            model.prepare(system: system, font: environmentFont.terminalDescriptor, scale: Float(displayScale))
+            model.prepare(system: system, font: environmentFont.terminalDescriptor, scale: Float(displayScale),
+                          fallbackFonts: fallbackFonts)
         }
         return TerminalSurfaceElement(model: model, palette: theme, boldIsBright: boldIsBright || theme.boldIsBright,
                                accessibilityLabel: accessibilityLabel)
@@ -202,6 +206,7 @@ public struct TerminalView: Component, @MainActor Equatable {
     let boldIsBright: Bool
     let cursorStyle: TerminalCursorStyle
     let accessibilityLabel: String
+    let fallbackFonts: [TerminalFallbackFont]
     let onInput: ([UInt8]) -> Void
     let onResize: (TerminalSize) -> Void
     let onLink: (TerminalLinkQuery) -> TerminalLinkTarget?
@@ -226,6 +231,9 @@ public struct TerminalView: Component, @MainActor Equatable {
     ///     only while `cursorBlink` is on. Changing it redraws the cursor.
     ///   - accessibilityLabel: The name a screen reader gives the terminal's text area (`TRM-BH`); a host passes the program's
     ///     title (`TerminalEvent.title`) here. Default "Terminal".
+    ///   - fallbackFonts: Fonts drawn for clusters the terminal's font and the platform's cascade lack (`TRM-BS`), for
+    ///     instance *Symbols Nerd Font Mono* for a powerline prompt's U+E0A0; see ``TerminalFallbackFont``. Read and
+    ///     registered the first time a cluster needs one. Default none: no cost.
     ///   - onInput: The bytes a key, committed text, paste or focus report encodes to; the host writes them to the pty.
     ///   - onResize: The grid size, when the cell count changes, after the source was resized.
     ///   - onLink: The link under a ⌘-hovered cell: asked `.hover` once per cell change, `.exit` on leaving, `.activate` on ⌘-click.
@@ -244,6 +252,7 @@ public struct TerminalView: Component, @MainActor Equatable {
                 boldIsBright: Bool = false,
                 cursorStyle: TerminalCursorStyle = TerminalCursorStyle(shape: .block, blinking: false),
                 accessibilityLabel: String = "Terminal",
+                fallbackFonts: [TerminalFallbackFont] = [],
                 onInput: @escaping ([UInt8]) -> Void,
                 onResize: @escaping (TerminalSize) -> Void,
                 onLink: @escaping (TerminalLinkQuery) -> TerminalLinkTarget?,
@@ -257,6 +266,7 @@ public struct TerminalView: Component, @MainActor Equatable {
         self.boldIsBright = boldIsBright
         self.cursorStyle = cursorStyle
         self.accessibilityLabel = accessibilityLabel
+        self.fallbackFonts = fallbackFonts
         self.onInput = onInput
         self.onResize = onResize
         self.onLink = onLink
@@ -267,13 +277,14 @@ public struct TerminalView: Component, @MainActor Equatable {
     public static func == (l: TerminalView, r: TerminalView) -> Bool {
         TerminalViewField.same(l.snapshotSource, l.theme, l.keyCaptureExceptions, l.optionAsMeta, l.cursorBlink, l.blinkStopsAfterIdle, l.boldIsBright, l.cursorStyle, l.accessibilityLabel,
                                r.snapshotSource, r.theme, r.keyCaptureExceptions, r.optionAsMeta, r.cursorBlink, r.blinkStopsAfterIdle, r.boldIsBright, r.cursorStyle, r.accessibilityLabel)
+            && l.fallbackFonts == r.fallbackFonts
     }
 
     /// The field under `.equatable()`. Not for callers.
     public var content: some ElementGroup {
         TerminalViewField(snapshotSource: snapshotSource, theme: theme, keyCaptureExceptions: keyCaptureExceptions,
                           optionAsMeta: optionAsMeta, cursorBlink: cursorBlink, blinkStopsAfterIdle: blinkStopsAfterIdle,
-                          boldIsBright: boldIsBright, cursorStyle: cursorStyle, accessibilityLabel: accessibilityLabel,
+                          boldIsBright: boldIsBright, cursorStyle: cursorStyle, accessibilityLabel: accessibilityLabel, fallbackFonts: fallbackFonts,
                           onInput: onInput, onResize: onResize, onLink: onLink,
                           onPaste: onPaste, openURL: openURL, clipboard: clipboard)
             .equatable()

@@ -107,6 +107,23 @@ public final class PortableFontResolver {
                           inCascade: inCascade))
     }
 
+    /// Registers the first face of `data` outside the cascade (`TRM-BS`) and returns its PostScript name, which
+    /// ``resolve(_:)`` finds it by; a face already registered under that name is not added again. Nil when `data`
+    /// is not a font FreeType reads.
+    package func registerOutsideCascade(_ data: [UInt8]) -> String? {
+        guard let probe = try? FreeTypeFontNames(data: data, faceIndex: 0) else { return nil }
+        let name = probe.postScript.lowercased()
+        if !faces.contains(where: { $0.names.contains(name) }) {
+            faces.append(Face(data: data, load: { data }, faceIndex: 0,
+                              names: Self.matchable([probe.postScript, probe.family, probe.full]),
+                              family: probe.family.lowercased(),
+                              traits: FaceTraits(style: probe.style, weightClass: probe.weightClass,
+                                                 widthClass: probe.widthClass),
+                              inCascade: false))
+        }
+        return probe.postScript
+    }
+
     private static func matchable(_ names: [String]) -> Set<String> {
         Set(names.filter { !$0.isEmpty }.map { $0.lowercased() })
     }

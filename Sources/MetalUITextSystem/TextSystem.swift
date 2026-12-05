@@ -273,3 +273,16 @@ public struct TextGlyph: Sendable, Equatable {
         self.baselineY = baselineY
     }
 }
+
+/// A text system that can be handed the bytes of a font file at run time, to resolve by name afterwards
+/// (`TRM-BS`). `package`: the terminal's fallback fonts are its one caller.
+///
+/// Registration is idempotent per face (the same bytes twice name one face), and it never joins the system's own
+/// cascade: the font is reachable only by the name returned, so a font an app supplies for a few code points
+/// changes no other text.
+@MainActor
+package protocol FontDataRegistering: TextSystem {
+    /// Registers the first face of `data` and returns the PostScript name `resolveFont(family:size:)` finds it by,
+    /// or nil when `data` is not a usable font.
+    func registerFont(data: [UInt8]) -> String?
+}
