@@ -1544,4 +1544,21 @@ an extra `.accessibilityLabel` wrapper reddens the cost literal.
 
 **Tests** (`MenuBottomFlipTests`). **Mutations:** `flipTo` dropped, `anchor:` dropped, `+ topInset` dropped, no flip.
 
-Next unused: `MN-AV`.
+## MN-AV — `menuIndicator(_:)` (Alloy request; record 465; class `D`, divergence 256)
+
+**Ruling.**
+
+1. `menuIndicator(_ visibility: Visibility)` is offered on every `ElementGroup`: an environment write (`EnvironmentValues.menuIndicator`, an internal custom key, so a retained subtree's fingerprint sees it and the nearest writer wins), reaching every `Menu` and every `.menu`-style `Picker` below it (probe `swiftui-menu-indicator.swift` `P0`..`P3`).
+2. `.automatic` and `.visible` draw the ` ⌄` that follows the label, as before, for a text label, a `Label` and an image-only label alike (`I0`..`I8`: SwiftUI shows it by default in all three, and `.automatic` equals `.visible`). `.hidden` draws no chevron and none of its width (`Menu`: `Text("")` in its slot; `PickerMenuLabel`: no chevron text, no measured width), so a hidden menu is as wide as a `Button` of the same label. The chevron stays hidden from accessibility, so the label is unchanged either way.
+3. A submenu row's arrow is the menu's own and is not touched. MetalUI has no `menuStyle` (SwiftUI's `.plain` button style draws no indicator and `.visible` does not add one, `S10`, `S11`; the `.borderless` styles' 13 pt indicator is the one MetalUI's single chrome does not have).
+4. **Divergence 256.** SwiftUI's image-only menu with the indicator hidden is 38 x 13, against 62 x 24 shown (`I3`/`I4`, `S17`): the pill's height goes with the chevron. MetalUI's hidden icon menu keeps its button chrome (the width falls by the chevron's, the height does not).
+
+**Cost.** One environment read per `Menu` layout and per menu-Picker layout, a `String` for the chevron text; an app that never writes it costs master's element requests (19 in the cost fixture, idle and with a menu open) and no more allocations (the `Text(String)` path allocates 36 fewer than the literal: idle 2929 against 2965, open 3389 against 3425).
+
+**Tests** (`MenuIndicatorTests`, `MenuIndicatorCostTests`): `hiddenRemovesTheIndicatorAndTheOthersKeepIt`, `aMenuPickerAndAContainerFollowTheSameValue`, `theAccessibilityLabelIsTheSameWithAndWithoutTheIndicator`, `menusWithNoIndicatorModifierCostWhatTheyCostOnMaster`. **Mutations:** `menuIndicatorText` always the chevron reddens the first two; the Picker's literal chevron reddens the second; the chevron without `accessibilityHidden` reddens the third and the cost test; a per-menu allocation reddens the cost test; a default of `.hidden` reddens the first two.
+
+## MN-AW — A destructive item is drawn like any other (Alloy request; record 465; class `A`, no divergence)
+
+**Ruling.** `Button(role: .destructive)` in a `Menu` or a `contextMenu` is not drawn differently, because SwiftUI's is not (probe `swiftui-menu-indicator.swift` `D0`..`D8`): the `NSMenuItem` SwiftUI builds has no `attributedTitle`, its image is a black template as a plain item's, `isDestructive` is 0, and an open pop-up shows "Delete" in the same colour as "Keep" (a screenshot of `D4`). `.foregroundStyle(.red)` on the item changes nothing (`D7`); `role: .cancel` is a plain item too (`D3`). Nothing is added: MetalUI's menu items, drawn and native, already match. An app that wants a red item has no SwiftUI spelling for it on macOS either; a custom menu content would be its own view.
+
+Next unused: `MN-AX`.
