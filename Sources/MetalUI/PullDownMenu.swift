@@ -27,9 +27,10 @@ final class MenuPresenter {
     /// `isPresented` is a code-driven menu's binding, written `true` once it
     /// is open (`MN-AK`).
     func openPullDown(_ id: GlobalElementID, isEnabled: Bool, initialHighlight: Int? = nil,
-                      isPresented: Binding<Bool>? = nil, content: @escaping @MainActor () -> MenuItems) {
+                      isPresented: Binding<Bool>? = nil, flipGap: Float = 3,
+                      content: @escaping @MainActor () -> MenuItems) {
         window?.openPullDownMenu(id, isEnabled: isEnabled, initialHighlight: initialHighlight,
-                                 isPresented: isPresented, content: content)
+                                 isPresented: isPresented, flipGap: flipGap, content: content)
     }
 }
 
@@ -109,12 +110,12 @@ extension Window {
     /// written `true` once the menu is open. Returns whether it opened.
     @discardableResult
     func openPullDownMenu(_ id: GlobalElementID, isEnabled: Bool, initialHighlight: Int? = nil,
-                          isPresented: Binding<Bool>? = nil,
+                          isPresented: Binding<Bool>? = nil, flipGap: Float = 3,
                           content: @escaping @MainActor () -> MenuItems) -> Bool {
         guard let bounds = lastPresentationAnchors[id] else { return false }
         let record = ContextMenuRecord(attachment: ContextualAttachment(menu: content, help: nil),
                                        isEnabled: isEnabled, bounds: bounds)
-        guard openContextMenu(of: id, record, initialHighlight: initialHighlight) else { return false }
+        guard openContextMenu(of: id, record, initialHighlight: initialHighlight, flipGap: flipGap) else { return false }
         if let isPresented {
             menuSession?.pullDownBinding = PullDownBinding(owner: id, isPresented: isPresented)
             StateDispatch.dispatching(to: id) { if !isPresented.wrappedValue { isPresented.wrappedValue = true } }
