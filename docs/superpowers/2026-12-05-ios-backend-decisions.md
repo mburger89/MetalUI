@@ -31,3 +31,43 @@ that follow; this line moves in the commit that appends a ruling; read the last 
    only and the simulator reports none.
 6. A layout pass that changes the view's size or scale (rotation, Stage Manager, a fold) resizes the
    drawable, reports `onResize` once, and draws a frame synchronously, as AppKit does in a live resize.
+
+---
+
+## UK-B — the iOS probe harness and the stage-1 constants
+
+**Decision.** SwiftUI is the design authority on iOS too, so the touch, scroll and safe-area constants
+of stage 1 are measured from SwiftUI on the simulator, not recalled.
+
+1. `docs/probes/ios/run-probe.sh <probe.swift> [device]` compiles one SwiftUI file with
+   `xcrun -sdk iphonesimulator swiftc -parse-as-library -target arm64-apple-ios18.0-simulator`, wraps it
+   in an `.app` (scene manifest, both device families), installs and launches it with
+   `simctl launch --console-pty --terminate-running-process`, prints the app's stdout (minus simctl's
+   pid line) and shuts down a device it booted. Default device `iPhone 18 Pro`. A cold boot can take
+   over a minute when other simulators run.
+2. Measured by `swiftui-ios-scroll.swift` (two identical iPhone runs, one iPad run, same constants):
+   - **`IOS-S1`** `TouchScrollConstants.decelerationRate = 0.998` per millisecond (`.normal`; `.fast` is 0.99).
+   - **`IOS-S2`** `TouchConstants.pressDelay = 0.15` s (`_touchDelayForScrollDetection`, a private method
+     read by KVC; `delaysContentTouches` is true).
+   - **`IOS-S3`** the bounce rule: `bounces` true; under `.automatic` a scroller bounces on every axis it
+     scrolls, even when its content fits (`alwaysBounce` true on those axes, false on the others);
+     `.basedOnSize` bounces only on overflow, `.always` as `.automatic`.
+   - `IOS-S4` `contentInsetAdjustmentBehavior` is `.automatic`; the adjusted inset at the root is the safe area.
+   - `IOS-S5` the scroll pan takes 1 touch minimum.
+3. Measured by `swiftui-ios-safe-area.swift` (arms `IOS-A1`..`A8`, citations for Task 8): portrait
+   insets **iPhone 18 Pro top 62, bottom 34, leading 0, trailing 0** (402 x 874 pt); iPad Pro 11-inch (M5)
+   top 32, bottom 20, 0, 0 (834 x 1210 pt). A root view is laid out inside the safe area;
+   `ignoresSafeArea` and a ShapeStyle `.background` extend under both bars, a view `.background` does not;
+   a `ScrollView`'s UIScrollView fills the window with `adjustedContentInset` = the safe insets;
+   `safeAreaInset` content sits on the safe edge with an 8 pt gap before the scroller's content;
+   `safeAreaPadding(n)` adds n on every edge; `ignoresSafeArea(edges: .top)` on a child not at the edge
+   does nothing.
+4. **Approximated, not measurable** (no stage-1 task may cite these as measured):
+   - **`IOS-S6`** `TouchConstants.longPressDuration = 0.5` s, the `UILongPressGestureRecognizer`
+     default: `.contextMenu`'s driver is a private `_UITouchDurationObservingGestureRecognizer` whose
+     timeout is not exposed (allowable movement 10 pt / 3 pt is readable).
+   - Touch slop 10 pt (UIKit's `UILongPressGestureRecognizer.allowableMovement` is 10; the pan's own slop
+     is private) and the rubber-band coefficient 0.55 (UIKit's documented-by-behaviour value).
+
+**Consequence.** Tasks 5 to 8 cite these arm ids; a different simulator OS may move a private read
+(`IOS-S2`), so re-run the probe before changing a constant.
