@@ -1,4 +1,4 @@
-// The harness's window onto the text a frame places (`HT-AF`, record 476). Nothing here decides anything: a text system hands
+// The harness's window onto the text a frame places (`HT-AF`, record 479). Nothing here decides anything: a text system hands
 // every run it places to the sink, if one is installed, and goes on.
 
 /// A test-only tap on the runs a ``TextSystem`` places: `MetalUITesting` installs ``sink`` for the length of one frame it draws

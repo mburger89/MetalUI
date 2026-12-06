@@ -432,8 +432,10 @@ extension App {
 
     /// One evaluation of the bar (spec §3.6) in `style`'s arrangement.
     func evaluateMenuBar(style: MenuBarStyle = .appKit) -> MenuBarModel {
-        MenuBarModel(entries: commandsContent?()._commandEntries().entries ?? [],
-                     appName: ProcessInfo.processInfo.processName, style: style)
+        focusedValuesScope.run {
+            MenuBarModel(entries: commandsContent?()._commandEntries().entries ?? [],
+                         appName: ProcessInfo.processInfo.processName, style: style)
+        }
     }
 
     /// What every window of this app draws its menu bar from (`SG-A` item 2):

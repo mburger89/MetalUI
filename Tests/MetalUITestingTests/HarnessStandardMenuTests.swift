@@ -2,7 +2,7 @@ import MetalUI
 import MetalUITesting
 import Testing
 
-// `TestApp.performMenuBarItem` on a standard item (ruling `HT-AF` item 1, record 476): Close and Quit run what AppKit runs for
+// `TestApp.performMenuBarItem` on a standard item (ruling `HT-AF` item 1, record 479): Close and Quit run what AppKit runs for
 // them, Minimize and Zoom send the window action, and any other standard command throws naming its action. A standard item still
 // never reaches `PlatformMenuBar.perform` (`HT-T` item 3): the harness simulates the platform's command instead. PLAIN imports.
 

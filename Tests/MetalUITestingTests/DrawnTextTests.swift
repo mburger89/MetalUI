@@ -5,7 +5,7 @@ import MetalUITesting
 import MetalUITextSystem
 import Testing
 
-// `TestWindow.drawnText(in:)`, `allDrawnText` and `recordsDrawnText` (ruling `HT-AF` item 2, record 476): the strings a frame
+// `TestWindow.drawnText(in:)`, `allDrawnText` and `recordsDrawnText` (ruling `HT-AF` item 2, record 479): the strings a frame
 // placed, taken from the text system as it places them during the frames a test asked to record. Counters and strings, never a
 // clock; the harness text system; PLAIN imports.
 

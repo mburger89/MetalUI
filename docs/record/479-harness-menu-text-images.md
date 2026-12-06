@@ -1,4 +1,6 @@
-# 476 - Harness: standard menu items, drawn text and images per element (`HT-AF`)
+# 479 - Harness: standard menu items, drawn text and images per element (`HT-AF`)
+
+**Renumbered:** published as record 476; #496 (focused values) merged record 476 first, so this is 479.
 
 Branch `feat/harness-menu-text-images`, on master `64af4b2e`. Plexus (a MetalUI node-editor app with headless UI tests) asked for three `MetalUITesting` queries and an investigation.
 Class `M`, no divergence (label 262, reserved for this branch, is unused). No SwiftUI probe: these are harness APIs (SwiftUI tests out of process, `HT-B`); they are modelled on XCUITest and on `drawnTextColors(in:)` (`HT-AE`).

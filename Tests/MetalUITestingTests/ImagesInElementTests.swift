@@ -4,7 +4,7 @@ import MetalUITestSupport
 import MetalUITesting
 import Testing
 
-// `TestWindow.images(in:)` (ruling `HT-AF` item 3, record 476): the image quads a frame drew inside an element, by the rule
+// `TestWindow.images(in:)` (ruling `HT-AF` item 3, record 479): the image quads a frame drew inside an element, by the rule
 // `drawnTextColors(in:)` applies to a glyph. Read from the scene after the fact; PLAIN imports.
 
 @MainActor private func openCards(scale: Float = 1) throws -> TestWindow {

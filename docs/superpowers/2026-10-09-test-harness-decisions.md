@@ -969,7 +969,7 @@ unchanged.
 
 **Cost if wrong.** Text drawn through a `GPUSurface` is not in the headless scene (`HT-Q`) and answers `[]`.
 
-## HT-AF — A standard menu item is performed as AppKit performs it, `drawnText(in:)` reads the strings a frame drew, `images(in:)` its quads (Plexus gaps; record 476; class `M`, no divergence)
+## HT-AF — A standard menu item is performed as AppKit performs it, `drawnText(in:)` reads the strings a frame drew, `images(in:)` its quads (Plexus gaps; record 479; class `M`, no divergence)
 
 No SwiftUI probe: these are harness APIs, and SwiftUI has no in-process test surface (`HT-B`). They are modelled on XCUITest, whose `performClose` /
 `typeKey` equivalents act on the key window, and on the harness's own `drawnTextColors(in:)` (`HT-AE`) and `allImages`.
@@ -1014,7 +1014,7 @@ No SwiftUI probe: these are harness APIs, and SwiftUI has no in-process test sur
 4. **Cost.** A window that never asks: four redrawn frames of the demo cost 48 element requests and 6545 allocations, equal to master's `64af4b2e` measured with the tap's two
    bodies emptied (the same on both, twice each); `MUIGlyph` 88, `TextGlyph` 80 and `MUIImage` 64 bytes unmoved.
 
-**Mutations** (`HarnessStandardMenuTests`, `DrawnTextTests`, `ImagesInElementTests`; the list is in record 476): each reddened its named test.
+**Mutations** (`HarnessStandardMenuTests`, `DrawnTextTests`, `ImagesInElementTests`; the list is in record 479): each reddened its named test.
 
 **Cost if wrong.** A test that records drawn text pays the retention-off frame cost and sees a run under a scale effect at its un-effected place; a standard item outside
 Close, Quit, Minimize and Zoom is an error, not a no-op.
