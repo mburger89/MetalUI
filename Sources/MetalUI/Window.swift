@@ -3495,7 +3495,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             var callbacks: [GestureCallback] = []
             let key = gestureArenaKey(at: mouse.position)
             rowSelectionClick = nil
-            defer { rowSelectionClick = owedRowSelection(for: key) }
+            defer { rowSelectionClick = owedRowSelection(for: key, at: mouse.position) }
             if var arena = gestureArena, arena.isAlive {
                 // The no-target arena keys on its draggable region (`DN-U`
                 // item 5), so a continuing press compares against the same.
@@ -3549,12 +3549,12 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     private var rowSelectionClick: (target: GlobalElementID, handler: @MainActor () -> Void)?
 
     /// The nearest `List` row above a press's target when the arena holds a
-    /// tap of two or more clicks and the target has no `onClick` of its own
+    /// tap of two or more clicks or a simultaneous tap (`DD-AK`) and the target has no `onClick` of its own
     /// (a `Button` keeps its press); `nil` otherwise. Read after the arena for
     /// this press is in `gestureArena`.
-    private func owedRowSelection(for key: (target: Int, draggableAbove: Int?)?)
+    private func owedRowSelection(for key: (target: Int, draggableAbove: Int?)?, at point: Point<Pixels>)
         -> (target: GlobalElementID, handler: @MainActor () -> Void)? {
-        guard let key, let arena = gestureArena, arena.isAlive, arena.holdsMultiClickTap else { return nil }
+        guard let key, let arena = gestureArena, arena.isAlive, arena.leavesRowSelectionToTheRow else { return nil }
         let hit = lastHitboxes[key.target]
         guard hit.handlers.onClick == nil else { return nil }
         var cursor = hit.id.parent
@@ -3565,6 +3565,14 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 return (hit.id, handler)
             }
             cursor = id.parent
+        }
+        // A content `List`'s row registers its click under the row's own id, and the row's content hangs elsewhere
+        // (`ListContent.unitWrapper`, `DD-AK`): the row is then the selectable hitbox registered before the target,
+        // in its layer, that holds the point.
+        if let index = lastHitboxes[..<key.target].lastIndex(where: {
+            $0.layer == hit.layer && $0.handlers.axNode.isSelectableRow && $0.handlers.onClick != nil && $0.contains(point) }),
+           let handler = lastHitboxes[index].handlers.onClick {
+            return (hit.id, handler)
         }
         return nil
     }
