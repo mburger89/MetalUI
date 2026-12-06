@@ -40,6 +40,6 @@ Each reverted after its run; the tests that went red:
 
 The cost test is a pin at master's measured numbers (identical on both), not a mutation target.
 
-The mutations ran against the first form of the report storage (`URL??` and `Bool?`); that form grew `Frame` by 8 bytes
+M1-M3 and M6 ran against the first form of the report storage (`URL??` and `Bool?`); M4 and M5 were re-run on the packed `collectedDocumentFlags` form and redden the same tests (M4: both nil tests; M5: the nearest-writer test). The first form grew `Frame` by 8 bytes
 (`theRedoneWorkFieldsAddNothingToAnIdleFrame` 19,378 to 19,386, a pin that must not move), so the two reports are one `UInt8`
 (`collectedDocumentFlags`) declared in `snapsEveryChange`'s padding: 19,378 again. Full run: 7839 tests in 84 suites, green.
