@@ -312,6 +312,81 @@ private struct Nested: Component {
     #expect(log.presses == 0)
 }
 
+// MARK: - Another writer wins (UK-E item 11)
+
+@MainActor private final class ProxyBox {
+    var proxy: ScrollViewProxy?
+    func keep(_ proxy: ScrollViewProxy) -> Bool { self.proxy = proxy; return true }
+}
+
+@MainActor private func readerWindow(_ log: ScrollLog, _ box: ProxyBox) throws -> TestWindow {
+    let w = try harnessWindow(size: sz(200, 400)) {
+        VStack(spacing: Pixels(0)) {
+            ScrollViewReader { proxy in
+                let _: Bool = box.keep(proxy)
+                ScrollView {
+                    VStack(spacing: Pixels(0)) {
+                        ForEach(0..<40, id: \.self) { i in Text("Row \(i)").frame(width: Pixels(200), height: Pixels(44)) }
+                    }
+                }.onScrollPhaseChange { log.phases.append("\($0)->\($1)") }.frame(width: Pixels(200), height: Pixels(400))
+            }
+        }
+    }
+    for _ in 0..<3 { w.window.setNeedsRedraw(); w.tick() }
+    return w
+}
+
+/// **A `scrollTo` during a coast wins.** The scroller lands on the target and stays; the coast does not overwrite it, nothing is
+/// overscrolled, and the phase is not a stale `decelerating`. Mutation: the `yieldTouchScroll` call in `applyScrollResolutions` removed.
+@Test @MainActor func aScrollToDuringACoastWins() throws {
+    let log = ScrollLog(), box = ProxyBox()
+    let w = try readerWindow(log, box)
+    drag(w, from: pt(100, 300), dy: -120)
+    w.touchUp(at: pt(100, 180))
+    w.advance(by: 0.1)
+    #expect(log.phases.last == "interacting->decelerating", "\(log.phases)")
+    box.proxy?.scrollTo(30, anchor: .top)
+    w.advance(by: 0.02); w.advance(by: 0.02)
+    coast(w, seconds: 3)
+    #expect(abs(off(w) - 1320) <= 1, "stays at the target: \(off(w))")
+    #expect(w.window.stateTable.overscroll?.active == nil && overscroll(w) == nil)
+    #expect(log.phases.last == "decelerating->idle", "no stale decelerating: \(log.phases)")
+}
+
+/// **A wheel step during a coast wins.** Mutation: the yield in `Window.scroll(_:by:along:)` removed (the next tick overwrites it).
+@Test @MainActor func aWheelStepDuringACoastWins() throws {
+    let log = ScrollLog()
+    let w = try scrollWindow(log)
+    drag(w, from: pt(100, 300), dy: -120)
+    w.touchUp(at: pt(100, 180))
+    w.advance(by: 0.1)
+    w.scroll(at: pt(100, 100), byDeltaX: 0, deltaY: 300)   // content follows the fingers: back 300
+    let landed = off(w)
+    coast(w, seconds: 3)
+    #expect(abs(off(w) - landed) <= 1, "the coast did not move it on: \(landed) then \(off(w))")
+    #expect(w.window.stateTable.overscroll?.active == nil)
+    #expect(!log.phases.contains("decelerating->idle") || log.phases.last != "interacting->decelerating", "\(log.phases)")
+}
+
+/// **A `scrollPosition` binding write during a spring-back wins:** the overscroll is dropped at once and the scroller goes to the
+/// row. Mutation: the yield in `applyScrollResolutions` removed (the spring and its stale offset write go on).
+@Test @MainActor func aBindingWriteDuringSpringBackWins() throws {
+    let log = ScrollLog()
+    let w = try scrollWindow(log, positioned: true)
+    drag(w, from: pt(100, 100), dy: 100, steps: 5)
+    w.touchUp(at: pt(100, 200))
+    w.advance(by: 0.05)
+    #expect(overscroll(w) != nil, "springing back")
+    log.position = 20
+    w.window.setNeedsRedraw()
+    w.advance(by: 0.02); w.advance(by: 0.02)
+    #expect(overscroll(w) == nil && w.window.stateTable.overscroll?.active == nil, "dropped at once: \(String(describing: overscroll(w)))")
+    coast(w, seconds: 1)
+    #expect(abs(off(w) - 880) <= 1, "at row 20: \(off(w))")
+    #expect(overscroll(w) == nil && w.window.stateTable.overscroll?.active == nil)
+    #expect(log.phases.last != "interacting->decelerating", "\(log.phases)")
+}
+
 // MARK: - Cost
 
 private struct DesktopScroller: Component {

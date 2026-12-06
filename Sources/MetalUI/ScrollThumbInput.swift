@@ -132,6 +132,7 @@ extension Window {
         guard stateTable.stored(id, as: ScrollState.self) != nil else { return }
         stateTable.withState(id, initial: ScrollState()) { state in
             if let offset {
+                stateTable.yieldTouchScroll(to: id)   // `UK-E`
                 if cross {
                     state.cross.glide = nil
                     state.cross.residue = 0

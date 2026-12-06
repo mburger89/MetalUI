@@ -442,6 +442,7 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
     /// asks for that next frame. Then drops every request, resolved or not.
     private func applyScrollResolutions() {
         for resolution in scrollResolutions {
+            stateTable.yieldTouchScroll(to: resolution.scroller)   // `UK-E`: a `scrollTo` or a binding write ends a touch coast
             stateTable.withState(resolution.scroller, initial: ScrollState()) {
                 Self.land(resolution.offset, animation: resolution.animation, at: timestamp,
                           offset: &$0.offset, residue: &$0.residue, glide: &$0.glide)
@@ -455,6 +456,7 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
         // adjustment for one scroller compose additively; several adjustments
         // for one scroller sum.
         for adjustment in scrollAnchorAdjustments {
+            stateTable.yieldTouchScroll(to: adjustment.scroller)   // `UK-E`
             stateTable.withState(adjustment.scroller, initial: ScrollState()) {
                 // `DSA-E`: a scroller following its end is re-placed at the end by the next prepaint; an
                 // adjustment would only read as the user leaving it.

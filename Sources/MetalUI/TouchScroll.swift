@@ -126,6 +126,19 @@ extension StateTable {
     }
 }
 
+extension StateTable {
+    /// Another writer moves the scroller `id` (a wheel step, a `scrollTo`, a binding write, a key page, a thumb drag): a touch coast or
+    /// spring of it ends and its overscroll is dropped (ruling `UK-E`), and the scroller is idle until the writer reports its own phase.
+    /// One nil test when no touch has scrolled.
+    @MainActor
+    func yieldTouchScroll(to id: GlobalElementID) {
+        guard let registry = overscroll, registry.active?.scroller == id else { return }
+        registry.active = nil
+        registry.overscroll[id] = nil
+        scrollPhases?.touchEnded(id)
+    }
+}
+
 extension ScrollChrome {
     /// `offset` with the scroller's overscroll added (ruling `UK-E`), on the device-pixel grid; `offset` itself when the window has
     /// no registry or the scroller no overscroll, so a desktop frame does exactly what it did.
