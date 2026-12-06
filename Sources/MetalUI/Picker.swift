@@ -351,9 +351,9 @@ final class PickerScope {
     var identifier: String?
     /// This frame's options' tags, in declaration order.
     var tags: [AnyHashable] = []
-    /// A menu picker's options as recorded this frame — tag and title — in
-    /// declaration order (`SV-P` item 3). Empty for the other styles.
-    var options: [(tag: AnyHashable, title: String)] = []
+    /// A menu picker's options as recorded this frame — tag, title and the option's `.help` — in
+    /// declaration order (`SV-P` item 3, `SE-D`). Empty for the other styles.
+    var options: [(tag: AnyHashable, title: String, help: String?)] = []
 
     /// The selected option's title, or `""` when no tag matches (`P5`).
     var selectedTitle: String { options.first { matches($0.tag) }?.title ?? "" }
@@ -619,10 +619,10 @@ public struct TaggedElement<Content: Element>: Element {
     var help: String?
     private var chrome: Chrome?
 
-    /// The option's title — the content's `Text` string, else the tag's
-    /// description (divergence 128): what a menu picker and a toolbar picker
-    /// show for it.
-    var optionTitle: String { (content as? Text)?.string ?? String(describing: tag.base) }
+    /// The option's title — the string of the content's `Text`, seen through the modifier wrappers
+    /// around it (`optionText(of:)`, `SE-D`), else the tag's description (divergence 128): what a menu
+    /// picker and a toolbar picker show for it.
+    var optionTitle: String { optionText(of: content)?.string ?? String(describing: tag.base) }
 
     typealias Chrome = Box<Pair<Box<EmptyGroup>, Content>>
 
@@ -653,7 +653,7 @@ public struct TaggedElement<Content: Element>: Element {
     /// and its title — the content's `Text` string, else the tag's
     /// description (divergence 128).
     private func record(in scope: PickerScope) {
-        scope.options.append((tag, optionTitle))
+        scope.options.append((tag, optionTitle, help))
         scope.tags.append(tag)
     }
 
@@ -831,6 +831,30 @@ public struct TaggedElement<Content: Element>: Element {
         "TaggedElement: the phase state disagrees with the element about whether it is a picker option — "
             + "its content was rebuilt mid-frame"
     }
+}
+
+/// An element that wraps an option's content without changing its text, so the title can be read through it
+/// (`SE-D`): an environment scope (`.disabled`, `.foregroundStyle`) or a modifier layer.
+@MainActor
+protocol OptionTextCarrying {
+    var optionText: Text? { get }
+}
+
+extension EnvironmentScope: OptionTextCarrying {
+    var optionText: Text? { MetalUI.optionText(of: content) }
+}
+
+extension ModifiedContent: OptionTextCarrying {
+    var optionText: Text? { MetalUI.optionText(of: content) }
+}
+
+/// The `Text` an option's title is read from: the content itself, else the one inside its modifier wrappers
+/// (one shared lookup for the menu picker, the toolbar picker and the segmented chrome's help); `nil` for an
+/// option with no `Text`, whose title is its tag's description. A plain `Text` is one cast, as before.
+@MainActor
+func optionText<Content>(of content: Content) -> Text? {
+    if let text = content as? Text { return text }
+    return (content as? any OptionTextCarrying)?.optionText
 }
 
 extension Element {
