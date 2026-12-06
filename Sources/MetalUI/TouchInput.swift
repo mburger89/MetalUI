@@ -213,7 +213,7 @@ extension Window {
         switch session.state {
         case .pending:
             // Lifted before the delay: the press and the release at once (`IOS-S2`), unless it only stopped a coast (`UK-E`).
-            guard !session.caught else { break }
+            if session.caught { resumeHeldTouchScroll(at: time); break }
             deliverTouchPress(session, at: time)
             claimed = sendTouchPointer({ .mouseUp($0) }, at: point, clickCount: session.tapCount, time: time)
         case .pressed:
@@ -236,6 +236,7 @@ extension Window {
     private func touchCancelled(_ touch: TouchEvent) -> Bool {
         guard let session = touchSession, session.id == touch.id else { return false }
         touchSession = nil
+        if session.caught { resumeHeldTouchScroll(at: lastTick) }
         if session.state == .scrolling { releaseTouchScroll(at: lastTick, velocityScale: 0) }   // settles where it is, no click (`UK-E`)
         if session.state == .pressed || session.state == .pending || session.state == .spent { cancelPress() }
         return false

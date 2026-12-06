@@ -474,7 +474,8 @@ private struct Nested: Component {
     let before = -(overscroll(w)?.y ?? 0)
     w.touchMove(to: pt(100, 120))
     let after = -(overscroll(w)?.y ?? 0)
-    #expect(before > 5 && after >= before - 1 && after <= before + 22, "drawn \(before), then \(after)")
+    let expected = rubberBand(inverseRubberBand(before, dimension: 400) + 20, dimension: 400)
+    #expect(before > 5 && abs(after - expected) <= 1, "drawn \(before), then \(after), expected \(expected)")
 }
 
 /// **`scrollPosition(id:)` reports the clamped position through an overscroll.** A bounce at the bottom with anchor `.top` reports the
@@ -612,7 +613,8 @@ private struct ShiftedRows: Component {
     w.window.setNeedsRedraw()
     w.advance(by: 1.0 / 60.0)
     w.advance(by: 1.0 / 60.0)
-    #expect(off(w) >= coasting + 40 - 1, "the coast continues from the shifted position: \(coasting) -> \(off(w))")
+    #expect(off(w) >= coasting + 40 - 1 && off(w) <= coasting + 40 + 45,
+            "the coast continues from the shifted position, shifted once: \(coasting) -> \(off(w))")
 }
 
 /// **A touch elsewhere leaves a coast going and is a tap** (an iPad's sidebar beside a coasting detail). Mutation: `catchTouchScroll`
@@ -659,6 +661,45 @@ private struct ShiftedRows: Component {
     } else {
         #expect(w.window.touchSession?.state == .scrolling && off(w) > 30 && log.drags == 0, "drag \(log.drags) offset \(off(w))")
     }
+}
+
+/// **A touch during a spring-back freezes it and swallows the tap.** The overscroll stays as drawn under a resting finger, a lift
+/// without a drag springs back from there (the spring started again from the held value), a drag goes on from it, and a catch is no
+/// tap on the button under it. Mutation: the `.springingBack` arm of `catchTouchScroll` removed (the spring runs on under the finger
+/// and the tap fires).
+@Test @MainActor func aTouchDuringSpringBackFreezesAndSwallowsTheTap() throws {
+    let log = ScrollLog()
+    let w = try scrollWindow(log, allButtons: true)
+    drag(w, from: pt(100, 100), dy: 100, steps: 5)
+    w.touchUp(at: pt(100, 200))
+    w.advance(by: 0.1)
+    w.touchDown(at: pt(100, 150))
+    let frozen = try #require(overscroll(w)?.y)
+    coast(w, seconds: 0.5)
+    #expect(overscroll(w)?.y == frozen && w.window.stateTable.overscroll?.active != nil, "frozen at \(frozen): \(String(describing: overscroll(w)))")
+    w.touchUp(at: pt(100, 150))
+    #expect(log.presses == 0, "no tap: \(log.presses)")
+    w.advance(by: 0.05)
+    #expect(abs((overscroll(w)?.y ?? 0)) < abs(frozen), "it springs back from there: \(frozen) -> \(String(describing: overscroll(w)))")
+    coast(w, seconds: 1)
+    #expect(overscroll(w) == nil && w.window.stateTable.overscroll?.active == nil)
+    w.tap(at: pt(100, 150))
+    #expect(log.presses == 1, "the next tap fires: \(log.presses)")
+}
+
+/// **A drag that follows the catch of a spring continues from the frozen position.** Mutation: the catch removed (it jumps).
+@Test @MainActor func aDragAfterCatchingASpringContinuesFromTheFrozenPosition() throws {
+    let w = try scrollWindow(ScrollLog(), allButtons: true)
+    drag(w, from: pt(100, 100), dy: 100, steps: 5)
+    w.touchUp(at: pt(100, 200))
+    w.advance(by: 0.1)
+    w.touchDown(at: pt(100, 150))
+    let frozen = -(overscroll(w)?.y ?? 0)
+    w.advance(by: 0.2)
+    w.touchMove(to: pt(100, 170))
+    let after = -(overscroll(w)?.y ?? 0)
+    let expected = rubberBand(inverseRubberBand(frozen, dimension: 400) + 20, dimension: 400)
+    #expect(frozen > 5 && abs(after - expected) <= 1, "frozen \(frozen), then \(after), expected \(expected)")
 }
 
 // MARK: - Cost

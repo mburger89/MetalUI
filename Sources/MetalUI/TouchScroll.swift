@@ -58,6 +58,8 @@ struct TouchScrollAxis {
         case decelerating(ScrollDeceleration, start: Double, from: Double)
         /// The overscroll returns to 0 along the spring, from `from` with `velocity`, begun at `start`.
         case springingBack(start: Double, from: Double, velocity: Double)
+        /// A touch caught the spring mid-way: the content stays as drawn (the overscroll too) until the finger drags or lifts.
+        case held
         /// Nothing more to do.
         case settled
     }
@@ -108,9 +110,14 @@ final class TouchScrollSession {
         axes.contains { axis in
             switch axis.phase {
             case .decelerating, .springingBack: return true
-            case .dragging, .settled: return false
+            case .dragging, .settled, .held: return false
             }
         }
+    }
+
+    /// Whether the session still has something to keep: it moves on its own, or a caught spring is held.
+    var isLive: Bool {
+        needsTicks || axes.contains { if case .held = $0.phase { return true } else { return false } }
     }
 }
 
@@ -398,9 +405,13 @@ extension Window {
         guard onIt else { return false }
         var caught = false
         for index in session.axes.indices {
-            if case .decelerating = session.axes[index].phase { session.axes[index].phase = .settled; caught = true }
+            switch session.axes[index].phase {
+            case .decelerating: session.axes[index].phase = .settled; caught = true
+            case .springingBack: session.axes[index].phase = .held; caught = true   // frozen as drawn
+            default: break
+            }
         }
-        if !session.needsTicks { endTouchScroll(registry) }
+        if !session.isLive { endTouchScroll(registry) }
         return caught
     }
 
@@ -447,11 +458,23 @@ extension Window {
                 let done = step.isFinished || abs(step.value) < TouchScrollConstants.settledBelow
                 setTouchScroll(registry, session.scroller, axis, offset: nil, overscroll: done ? 0 : step.value, stamp: time)
                 if done { axis.phase = .settled }
-            case .dragging, .settled:
+            case .dragging, .settled, .held:
                 break
             }
             session.axes[index] = axis
         }
-        if !session.needsTicks { endTouchScroll(registry) }
+        if !session.isLive { endTouchScroll(registry) }
+    }
+
+    /// A touch that caught a spring lifted (or was cancelled) without dragging: the spring goes on from where it was held.
+    func resumeHeldTouchScroll(at time: Double) {
+        guard let registry = stateTable.overscroll, let session = registry.active else { return }
+        let held = registry.overscroll[session.scroller]
+        for index in session.axes.indices {
+            guard case .held = session.axes[index].phase else { continue }
+            let over = (session.axes[index].axis == .vertical ? held?.y : held?.x) ?? 0
+            session.axes[index].phase = over == 0 ? .settled : .springingBack(start: time, from: over, velocity: 0)
+        }
+        if !session.isLive { endTouchScroll(registry) } else { setNeedsRedraw() }
     }
 }
