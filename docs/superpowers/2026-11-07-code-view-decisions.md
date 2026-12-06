@@ -544,3 +544,15 @@ Pinned by `aVirtualRowsBarOwnerTagAndLinesReadBack`, `anEditAboveMovesTheReadBac
 - **Cost.** ASCII query over ASCII text allocates master's counts exactly (`anASCIISearchOfASCIITextAllocatesWhatItDid`) and times as master; a folded search of a 5 MB text with one non-ASCII scalar costs about 3 to 4 times master's (record 471). `firstRange`'s wrap window is 12 bytes per query scalar when folding (a match can be longer than its query in bytes).
 
 Pinned by `theRangesAreTheRegularExpressionsOnTheProbeCorpus` (202 hard-coded arms), `aMatchThatTouchesNoWordScalarIsWholeWhateverItsEdgesAre`, `aMatchNeverCutsAFoldedScalar`, `foldedMatchesAcrossChunkBoundariesAgreeWithAReference`, `aFoldedMatchStraddlingTheStartOfTheSearchIsFoundOnTheWrap`, `theLimitCapsAFoldedSearch`, `theWordAtAScalarIsTheFindEnginesWord`, `theSelectionHelpersTakeUnicodeWords`, `anASCIISearchOfASCIITextAllocatesWhatItDid` and `aFoldedSearchOfMixedTextAllocatesNothingPerByte`. Next id `CV-CC`.
+
+## CV-CC: `CodeTheme.currentFindMatchBorder` strokes the current find match (record 482; class M, no divergence; Alloy request)
+
+In dim-text themes (One Dark, Solarized Dark) no fill can sit 1.6:1 from the other-match fill and still keep the text at 4.5:1 on it. Editors answer with a border on the current match: VS Code's `editor.findMatchBorder` and Zed's current search match outline. MetalUI-only API, so no SwiftUI probe; no divergence, labels unchanged.
+
+- **API.** `CodeTheme.currentFindMatchBorder: Color?`, `nil` by default (none), the last memberwise-init parameter with a `nil` default so every call site compiles unchanged. `CodeTheme` is `Equatable` by synthesis, so the field takes part in equality; no fingerprint holds a theme.
+- **Shape.** One 1 pt border (1 and 2 device pixels at scales 1 and 2) on a transparent rect equal to the fill's rect, so the stroke's pixels are inside the fill. The find fill is a square rect, so the stroke's corner radius is the fill's: 0.
+- **Pieces.** One stroke per row piece of the range `decorations.currentMatch` names, the pieces the fill draws (a match across a line break is two). `CodeView` does not wrap lines, so a line-spanning match is the multi-row case.
+- **Paint order.** After the selection fill and before the glyphs, in the row loop: over every find fill and the selection, under the text. (The fills draw in that loop too, so no second pass.)
+- **Cost.** Resolved once per frame and only when the theme sets a border and a current match exists; a `nil` border adds nothing (idle 282 allocations against master's 283, a moving current match 289 against 289, 0 element requests both, 6 rects). With a border, one more rect per row piece of the current match only: idle 288, moving 295, same requests.
+
+Pinned by `theCurrentMatchAloneIsStrokedInsideItsFill`, `nilDrawsNothingAndLeavesTheSceneAsItWas`, `aMatchAcrossRowsIsStrokedPerRowPiece`, `theStrokeSitsOnTopOfTheSelection`, `theStrokeFollowsTheCurrentMatchAndAnIdleFrameStaysIdle` and `aThemeWithNoBorderCostsWhatItDidAndABorderOneStrokePerRow` (`Tests/MetalUITestingTests/CodeFindBorderTests.swift`). Next id `CV-CD`.
