@@ -175,7 +175,7 @@ public struct ProposalScrollView<Content: ProposalElementGroup>: Element {
                                      inset: chrome.contentInset)
         var result: Content.GroupPrepaint?
         let noteMark = pass.frame.scrollTargetNoteCount
-        pass.clipped(to: bounds, offsetBy: chrome.translation(offset: offset, cross: crossOffset),
+        pass.clipped(to: pass.frame.scrollClip(bounds, viewport: layout.viewportNode), offsetBy: chrome.translation(offset: offset, cross: crossOffset),
                      cornerRadii: Corners(all: cornerRadius)) {
             pass.inScroller(scroller) {
                 result = content.prepaintGroup(layout: &layout.content, pass: &pass)
@@ -195,7 +195,7 @@ public struct ProposalScrollView<Content: ProposalElementGroup>: Element {
         chrome.resolveMargins(pass.frame.environmentTop.contentMargins)   // `CMG-C`
         let (offset, crossOffset) = chrome.resolvedOffsets(id, bounds: bounds, contentNode: layout.contentNode,
                                                            pass: pass)
-        pass.clipped(to: bounds, offsetBy: chrome.translation(offset: offset, cross: crossOffset),
+        pass.clipped(to: pass.frame.scrollClip(bounds, viewport: layout.viewportNode), offsetBy: chrome.translation(offset: offset, cross: crossOffset),
                      cornerRadii: Corners(all: cornerRadius)) {
             content.paintGroup(layout: &layout.content, prepaint: &prepaint, pass: &pass)
         }

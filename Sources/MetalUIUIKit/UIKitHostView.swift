@@ -11,6 +11,13 @@ import MetalUIPlatform
 final class UIKitHostView: UIView {
     var onInput: ((InputEvent) -> Bool)?
     var onLayout: (() -> Void)?
+    /// Called when the system's safe-area insets change (`UK-H`).
+    var onSafeAreaInsetsChange: (() -> Void)?
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        onSafeAreaInsetsChange?()
+    }
     var surfaceLayer: CAMetalLayer?
     private var touchDown = false
     /// The press in flight: which button the pointer's press is, so its drag and release match it.

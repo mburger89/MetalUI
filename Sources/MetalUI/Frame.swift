@@ -3525,7 +3525,13 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
                                          proposal: ProposedSize(width: rect.width, height: rect.height),
                                          centredIn: rect)
         }
-        _ = tree.computeNativeLayout(root: root,
+        var laidOut = root
+        if let insets = rootEnvironment.safeAreaWindowInsets {   // `UK-H`: the root inside the window's insets, only when it has any
+            laidOut = tree.newNativeLayout(SafeAreaRootLayout(insets: Edges(
+                top: Double(insets.top.value), right: Double(insets.right.value),
+                bottom: Double(insets.bottom.value), left: Double(insets.left.value))), children: [root])
+        }
+        _ = tree.computeNativeLayout(root: laidOut,
                                      proposal: ProposedSize(width: width, height: rootHeight),
                                      centredIn: LayoutRect(x: 0, y: top, width: width, height: rootHeight))
     }

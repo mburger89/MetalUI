@@ -44,6 +44,9 @@ public struct BackgroundModifier<Content: ElementGroup, Background: ElementGroup
     public var background: Background
     /// Where the background sits within the primary's bounds.
     public var alignment: ProposalAlignment
+    /// Whether the background is grown under the window's bars (`UK-H`, probe `IOS-A4a`): set by the shape-style
+    /// overloads and not by `background { }` (`A4b`). A layout node is added only in a window that has insets.
+    var extendsUnderBars = false
 
     /// A background behind `content`, SwiftUI's
     /// `.background(alignment:content:)` (`ID-J`). A primary of zero or several
@@ -86,7 +89,11 @@ public struct BackgroundModifier<Content: ElementGroup, Background: ElementGroup
     func attach(_ contentNodes: [LayoutNodeID], _ backgroundNodes: [LayoutNodeID],
                 pass: inout LayoutPass) -> LayoutNodeID {
         let primary = pass.lowerAttachmentChildren(contentNodes)
-        let secondary = pass.lowerAttachmentChildren(backgroundNodes)
+        var secondary = pass.lowerAttachmentChildren(backgroundNodes)
+        if extendsUnderBars, secondary.count == 1, pass.frame.rootEnvironment.safeAreaWindowInsets != nil {   // `UK-H`
+            secondary = [pass.frame.requestNativeLayout(IgnoringSafeAreaLayout(edges: Edges(top: true, right: true, bottom: true, left: true)),
+                                                        children: secondary)]
+        }
         return pass.requestSecondaryContentAttachment(primary: primary, secondary: secondary,
                                                       alignment: alignment, modifier: "background")
     }
@@ -144,12 +151,16 @@ extension ProposalElementGroup {
     /// gradient **view** as the background attachment, a greedy view proposed
     /// this view's size.
     public func background(_ gradient: LinearGradient) -> BackgroundModifier<Self, LinearGradient> {
-        BackgroundModifier(content: self) { gradient }
+        var modifier = BackgroundModifier(content: self) { gradient }
+        modifier.extendsUnderBars = true
+        return modifier
     }
 
     /// Places `gradient` behind this view, filling its bounds (`LK-R`).
     public func background(_ gradient: RadialGradient) -> BackgroundModifier<Self, RadialGradient> {
-        BackgroundModifier(content: self) { gradient }
+        var modifier = BackgroundModifier(content: self) { gradient }
+        modifier.extendsUnderBars = true
+        return modifier
     }
 }
 

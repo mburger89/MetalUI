@@ -308,6 +308,12 @@ public final class TestWindow {
         tick()
     }
 
+    /// Changes the window's safe-area insets (the iPhone's status bar and home indicator), then draws (ruling `UK-H`).
+    public func setSafeAreaInsets(_ insets: Edges<Pixels>) {
+        platformWindow.simulateSafeAreaInsets(insets)
+        tick()
+    }
+
     /// Changes Reduce Motion, then draws.
     public func setReduceMotion(_ value: Bool) {
         platformWindow.simulateReduceMotionChange(to: value)
