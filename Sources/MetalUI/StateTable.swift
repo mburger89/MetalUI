@@ -173,6 +173,10 @@ final class StateTable {
     /// none holds nothing.
     var scrollPhases: ScrollPhaseRegistry?
 
+    /// The window's touch-scroll bookkeeping (`UK-E`): the overscroll each scroller is drawn with and the touch scroll under way. Hosted
+    /// here for `scrollPhases`'s reason; made by the first touch scroll, so a desktop window holds nothing.
+    var overscroll: OverscrollRegistry?
+
     /// The version of the entry at `id`, 0 when absent: changes on every
     /// `write` and `withState`, never repeats (`IV-D` item 1).
     func entryVersion(_ id: GlobalElementID) -> UInt64 { storage[id]?.version ?? 0 }

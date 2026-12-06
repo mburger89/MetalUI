@@ -132,6 +132,7 @@ extension Window {
         guard stateTable.stored(id, as: ScrollState.self) != nil else { return }
         stateTable.withState(id, initial: ScrollState()) { state in
             if let offset {
+                stateTable.yieldTouchScroll(to: id, reportsPhase: true)   // `UK-E`
                 if cross {
                     state.cross.glide = nil
                     state.cross.residue = 0
@@ -188,6 +189,7 @@ extension Window {
         scrollThumbSession = session
         writeScrollThumb(region.id, cross: hit.cross, offset: offset, phase: phase, stamp: now)
         active = region.id   // the content under the thumb shows no pressed state
+        stateTable.yieldTouchScroll(to: region.id, reportsPhase: true)   // `UK-E`: a grab ends a touch coast at the press
         stateTable.scrollPhases?.thumbBegan(region.id)   // `SP-R`
         return true
     }

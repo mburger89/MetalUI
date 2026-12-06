@@ -286,7 +286,9 @@ struct ScrollChrome {
             }
         }
         if gliding { pass.frame.noteActiveAnimation() }   // keeps the display link running, never dirties
-        return (resolved, crossResolved)
+        guard pass.frame.stateTable.overscroll != nil else { return (resolved, crossResolved) }   // `UK-E`: no touch has scrolled
+        return (overscrolled(resolved, id: id, in: pass.frame.stateTable, scale: scale),
+                crossAxis ? horizontal.overscrolled(crossResolved, id: id, in: pass.frame.stateTable, scale: scale) : crossResolved)
     }
 
     /// One axis's resolution of one prepaint, over the fields of its slot (`XS-D`): the glide step (`SP-F`), the default anchor
@@ -338,7 +340,9 @@ struct ScrollChrome {
         let viewport = extent(bounds.size)
         let content = extent(pass.bounds(of: contentNode).size)
         let stored = Self.currentOffset(pass.readState(id, initial: ScrollState()), now: pass.frame.timestamp)   // `RW-H`
-        return presentedOffset(stored, content: content, viewport: viewport, scale: pass.frame.scaleFactor)   // `DSA-J`: what prepaint committed
+        let presented = presentedOffset(stored, content: content, viewport: viewport, scale: pass.frame.scaleFactor)   // `DSA-J`: what prepaint committed
+        guard pass.frame.stateTable.overscroll != nil else { return presented }   // `UK-E`
+        return overscrolled(presented, id: id, in: pass.frame.stateTable, scale: pass.frame.scaleFactor)
     }
 
     /// Both axes' offsets for paint (`XS-D`): the primary's as above, and the horizontal axis's, clamped on read the same way.
@@ -351,8 +355,10 @@ struct ScrollChrome {
         let state = pass.readState(id, initial: ScrollState())   // `RW-H`
         let contentSize = pass.bounds(of: contentNode).size
         let stored = Self.currentCrossOffset(state, now: pass.frame.timestamp)
-        return (primary, horizontal.presentedOffset(stored, content: horizontal.extent(contentSize),
-                                                    viewport: horizontal.extent(bounds.size), scale: pass.frame.scaleFactor))
+        let presented = horizontal.presentedOffset(stored, content: horizontal.extent(contentSize),
+                                                   viewport: horizontal.extent(bounds.size), scale: pass.frame.scaleFactor)
+        guard pass.frame.stateTable.overscroll != nil else { return (primary, presented) }   // `UK-E`
+        return (primary, horizontal.overscrolled(presented, id: id, in: pass.frame.stateTable, scale: pass.frame.scaleFactor))
     }
 
     /// The fading overlay scroll indicator: a thumb sized and positioned to
@@ -420,7 +426,8 @@ struct ScrollChrome {
         // Nothing to scroll: no thumb, and — just as important for spec
         // §4.4 — no `noteActiveAnimation()` either. A scroller whose content
         // fits must cost exactly as little as a `Box`.
-        guard let geometry = thumbGeometry(bounds: bounds, offset: offset, content: content, viewport: viewport,
+        guard let geometry = thumbGeometry(bounds: bounds, offset: min(max(offset, 0), max(0, content - viewport)),   // `UK-E`: not into an overscroll
+                                           content: content, viewport: viewport,
                                            trackInset: trackInset) else { return }
 
         let age = pass.timestamp - lastScroll

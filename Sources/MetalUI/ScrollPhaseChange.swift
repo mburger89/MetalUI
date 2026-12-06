@@ -197,6 +197,29 @@ final class ScrollPhaseRegistry {
         store(id, entry)
     }
 
+    /// A finger took the scroller (`UK-E`): interacting until it lifts.
+    func touchBegan(_ id: GlobalElementID) {
+        guard var entry = entries[id] else { return }
+        entry.deadline = nil
+        move(id, &entry, to: .interacting)
+        store(id, entry)
+    }
+
+    /// The finger lifted and the scroller coasts or springs back (`UK-E`).
+    func touchDecelerating(_ id: GlobalElementID) {
+        guard var entry = entries[id] else { return }
+        entry.deadline = nil
+        move(id, &entry, to: .decelerating)
+        store(id, entry)
+    }
+
+    /// The touch scroll is over (`UK-E`).
+    func touchEnded(_ id: GlobalElementID) {
+        guard var entry = entries[id], !entry.thumb else { return }
+        move(id, &entry, to: .idle)
+        store(id, entry)
+    }
+
     // MARK: The clock
 
     /// A tick at `time`: every scroller whose deadline has come is idle.

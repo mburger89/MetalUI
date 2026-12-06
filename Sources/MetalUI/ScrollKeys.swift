@@ -55,6 +55,7 @@ extension Window {
         guard case .keyDown(let key) = event, let scrollKey = ControlKeys.scrollKey(key), !testingDisablesScrollKeys,
               let index = keyScrollTarget() else { return false }
         let region = lastHitboxes[index]
+        stateTable.yieldTouchScroll(to: region.id, reportsPhase: true)   // `UK-E`: a key page ends a touch coast
         stateTable.withState(region.id, initial: ScrollState()) {
             guard $0.viewportExtent > 0 else { return }
             let base = ScrollChrome.currentOffset($0, now: key.timestamp)

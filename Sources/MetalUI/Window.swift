@@ -1187,6 +1187,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         }
         platformWindow.onScenePhaseChange = { [weak self] phase in
             self?.scenePhase = phase   // `UK-C`: the guarded `didSet` marks the window dirty
+            if phase == .background { self?.endTouchScrollSession() }   // `UK-E`: no coast or overscroll is left running unseen
         }
         platformWindow.onAccessibilityReduceMotionChange = { [weak self] reduceMotion in
             // Assigning drives the guarded `didSet`, which marks the window
@@ -1220,6 +1221,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 self?.dirtyContext = .timer
                 self?.advanceGestures(to: t)
                 self?.advanceTouch(to: t)   // a held-back touch press, a long press (`UK-D`)
+                self?.advanceTouchScroll(to: t)   // a coast and the spring back after a touch scroll (`UK-E`)
                 self?.advanceScrollThumb(to: t)   // a held track press pages again (`XS-X`)
                 self?.advanceScrollPhases(to: t)   // a notch's wait runs out (`SP-R`)
                 self?.advanceTooltip(to: t)   // the tooltip's timer, on the same footing (MN-P item 2)
@@ -1857,7 +1859,8 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// not a change, and a frozen clock's window is idle (`TestWindow.runUntilIdle()`).
     /// Read live, not latched at the end of a frame: a timer that starts after
     /// the frame (a hover's tooltip, set in `updateHover`) counts at the next tick.
-    var awaitsATimer: Bool { gestureArena?.needsTicks == true || tooltipTracker.isPending || scrollThumbSession?.needsTicks == true || touchSession?.needsTicks == true }
+    var awaitsATimer: Bool { gestureArena?.needsTicks == true || tooltipTracker.isPending || scrollThumbSession?.needsTicks == true || touchSession?.needsTicks == true
+        || stateTable.overscroll?.active?.needsTicks == true }
 
     /// Immediate input (`FP-M`): whether `event`, arriving now, may draw its frame at the end of its handler: a
     /// key, text (composition included) or button event, to a window that is idle (clean, nothing animating, no
@@ -3072,6 +3075,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // one-axis scroller (and an all-zero event) always writes the primary one.
         let axis = wheelAxis ?? primary
         let isCross = axis != primary
+        stateTable.yieldTouchScroll(to: region.id, reportsPhase: true)   // `UK-E`: a wheel step ends a touch coast or spring
         let componentDelta = axis == .horizontal ? event.delta.x : event.delta.y
         stateTable.withState(region.id, initial: ScrollState()) {
             // Natural scrolling: a positive scrollingDelta means content moves
