@@ -225,6 +225,7 @@ F	drawn-chrome-height	M	-	-	-	-	SG-F MD-K	Window.drawnChromeHeight: the height M
 F	platform-services-seam	M	-	-	-	-	SV-B SV-E SV-G SV-S	PlatformWindow.presentFileDialog/presentAlert/dismissPresentation/setContentSizeLimits (defaultless), PlatformFileType/PlatformFileDialog/FileDialogResultEvent/PlatformAlert/PlatformAlertButton/PlatformAlertStyle/AlertResultEvent, InputEvent.pointerExited/.fileDialogResult/.alertResult, AccessibilityRole.popUpButton/.alert: a native dialog or alert, or "draw it yourself", answered as queued input
 F	input-apis-seam	M	-	-	-	-	CI-E CI-I CI-J CI-V	InputPhase, MouseEvent.buttonNumber, ScrollEvent.phase/momentumPhase/isPrecise/location and its full initialiser, MagnifyEvent/RotateEvent, InputEvent.rightMouseDragged/.otherMouseDown/.otherMouseDragged/.otherMouseUp/.magnify/.rotate, PlatformPointerStyle/PlatformResizeEdge, PlatformWindow.setPointerStyle (defaultless): the platform seam for other buttons, trackpad gestures, scroll phases and the pointer style
 F	scroll-deceleration	M	-	-	-	-	UK-G	ScrollDeceleration and rubberBand: UIKit's deceleration and rubber-band formulas, which the iOS backend runs itself for trackpad momentum and overscroll; MetalUI-only, not a SwiftUI API
+F	touch-input-seam	M	-	-	-	-	UK-D	InputEvent.touch with TouchEvent/TouchPhase (a finger or pencil: id, phase, position, tapCount, timestamp), turned by Window into pointer events with a touch input source (no hover callback, tooltip or pointer style; a 44-point target, a 0.15 s press delay inside a scroller, a long press opens a context menu), and the TestWindow touch verbs touchDown/touchMove/touchUp/touchCancel/tap/longPress; MetalUI-only: SwiftUI has no touch event type, a UIKit backend sends it and AppKit and SDL never do
 F	uikit-platform	M	-	-	-	-	UK-A	MetalUIUIKit: UIKitPlatform (init(renderer:), run, the Platform requirements), the iOS and iPadOS platform; MetalUI-only, not a SwiftUI API
 F	scene-phase	M	-	-	-	-	UK-C	ScenePhase and EnvironmentValues.scenePhase (SwiftUI's order, .active by default and on every desktop frame), PlatformScenePhase, PlatformWindow.scenePhase/onScenePhaseChange (defaulted), HeadlessPlatformWindow.simulateScenePhase and TestWindow.setScenePhase; UIKitPlatformError.oneSceneOnly
 F	app-shell-seam	M	-	-	-	-	AS-B AS-C AS-E AS-G AS-H AS-J AS-O	CloseRequestReply, PlatformTitleBarStyle, AppKitPlatform.onTerminateRequest/replyToTerminateRequest/terminate/onOpenURLs, and the seven PlatformWindow and four Platform requirements (defaultless): the platform seam for the close veto, the terminate hook, the edited marker and represented file, the hidden title bar and its band drag, and open-document events (MetalUI-only: SwiftUI has no such seam)
@@ -353,6 +354,7 @@ M	MetalUIPlatform	Platform.swift	(-|PlatformWindowAction)	(PlatformWindowAction|
 M	MetalUITesting	HeadlessPlatformWindow.swift	HeadlessPlatformWindow(\.Options)?	(usesWindowDragRegions|hasNativeWindowControls|isZoomed|hiddenTitleBarInsets|sdlChrome|windowDragRegions|windowDragRegionPublishes|windowActions|setWindowDragRegions|performWindowAction)	.*	window-chrome
 M	MetalUITesting	TestWindow.swift	TestWindow	(windowDragRegions|windowActions)	.*	window-chrome
 M	MetalUITesting	TestWindow.swift	TestWindow	(glyphAtlas|allGlyphs|allRects|allImages)	.*	test-snapshot
+M	MetalUITesting	TestWindowTouch.swift	.*	.*	.*	touch-input-seam
 M	MetalUITesting	HeadlessWindowRenderer.swift	HeadlessWindowRenderer	lastAtlas	.*	test-snapshot
 M	MetalUITestingSnapshot	TestWindowSnapshot.swift	(TestWindow|-)	(snapshot|snapshotPNG|SnapshotError|noMetalDevice|noFrame|encodingFailed)	.*	test-snapshot
 M	MetalUI	AccessibilityAdjustment.swift	.*	.*	.*	accessibility-modifiers
@@ -748,6 +750,8 @@ M	MetalUIPlatform	Platform.swift	PlatformWindow	(presentFileDialog|presentAlert|
 M	MetalUIPlatform	InputEvent.swift	InputEvent	(pointerExited|fileDialogResult|alertResult)	.*	platform-services-seam
 M	MetalUIPlatform	AccessibilityTree.swift	AccessibilityRole	(popUpButton|alert)	.*	platform-services-seam
 M	MetalUIPlatform	InputEvent.swift	InputEvent	(rightMouseDragged|otherMouseDown|otherMouseDragged|otherMouseUp|magnify|rotate)	.*	input-apis-seam
+M	MetalUIPlatform	InputEvent.swift	InputEvent	touch	.*	touch-input-seam
+M	MetalUIPlatform	InputEvent.swift	(-|TouchEvent|TouchPhase)	(TouchEvent|TouchPhase|began|moved|ended|cancelled|id|phase|position|tapCount|timestamp|init)	.*	touch-input-seam
 M	MetalUIPlatform	InputEvent.swift	(-|InputPhase|MagnifyEvent|RotateEvent)	(InputPhase|MagnifyEvent|RotateEvent|none|mayBegin|began|changed|ended|cancelled|position|magnification|rotation|phase|modifiers|timestamp|init)	.*	input-apis-seam
 M	MetalUIPlatform	InputEvent.swift	MouseEvent	buttonNumber	.*	input-apis-seam
 M	MetalUIPlatform	InputEvent.swift	MouseEvent	timestamp	.*	mouse-event-timestamp

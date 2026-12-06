@@ -202,6 +202,11 @@ extension Window {
     /// entering a new one; a press, a wheel event and a key hide. While a menu
     /// is open every event hides it.
     func trackTooltip(_ event: InputEvent) {
+        // A finger starts no tooltip (`UK-D`); its press hides one a pointer had up.
+        if inputSource == .touch {
+            if case .mouseDown = event { tooltipTracker.hide() }
+            return
+        }
         switch event {
         // A right- or other-button drag is tracked as a primary drag is, and
         // an other-button press hides as the other presses do (ruling `CI-Z`

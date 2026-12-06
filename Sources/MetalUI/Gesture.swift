@@ -1243,6 +1243,15 @@ struct GestureArena {
     /// 4): a button arena's pending context menu is cancelled by it.
     var activatedAnyDrag: Bool { leaves.contains { $0.isDrag && $0.started } }
 
+    /// Whether a `LongPressGesture` is among the leaves (`UK-D`): a touch's own long press then stands aside for it. A leaf that
+    /// has failed still counts: the press formed with a long press in it, and it keeps the long press for the gesture.
+    var hasLongPress: Bool {
+        leaves.contains { leaf in
+            if case .gesture(let g) = leaf.recognizer, case .longPress = g.kind { return true }
+            return false
+        }
+    }
+
     /// A timer is running: the window keeps frames coming only while this is
     /// true (`IX-C` item 4).
     var needsTicks: Bool {

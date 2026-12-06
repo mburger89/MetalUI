@@ -5,8 +5,8 @@ import Foundation
 import MetalUICore
 import MetalUIPlatform
 
-/// The host view: it carries the surface's `CAMetalLayer` and, until `InputEvent.touch` lands, turns a
-/// touch into the pointer events the framework already understands.
+/// The host view: it carries the surface's `CAMetalLayer` and turns a finger or a pencil into `InputEvent.touch` (ruling
+/// `UK-D`); an indirect pointer's touch is a mouse event (`UK-G`).
 @MainActor
 final class UIKitHostView: UIView {
     var onInput: ((InputEvent) -> Bool)?
@@ -27,10 +27,13 @@ final class UIKitHostView: UIView {
     private(set) var hoverRecognizer: UIHoverGestureRecognizer?
     /// The HID usages of the keys held, so a repeated press is marked and a modifier's release is seen.
     private var keysDown: Set<Int> = []
+    private var touchIDs = TouchIDAllocator()
+    /// Where each live touch was last, by touch, so a touch the system dropped without an end can be cancelled where it was.
+    private var livePositions: [ObjectIdentifier: (id: Int, position: Point<Pixels>)] = [:]
 
     init(surface: UIKitLayerSurface) {
         super.init(frame: .zero)
-        isMultipleTouchEnabled = false
+        isMultipleTouchEnabled = true
         isOpaque = false
         // The surface's layer is a sublayer of the view's own, sized to the view in `layoutSubviews`.
         layer.addSublayer(surface.layer)
@@ -292,59 +295,108 @@ final class UIKitHostView: UIView {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let t = touches.first else { return }
         _ = becomeFirstResponder()
-        if t.type == .indirectPointer {
-            stopMomentum()
-            pointerPressActive = true
-            pointerButtonSecondary = event?.buttonMask.contains(.secondary) ?? false
-            let m = MouseEvent(position: point(t), modifiers: modifiers(event),
-                               clickCount: max(t.tapCount, 1), buttonNumber: pointerButtonSecondary ? 1 : 0,
-                               timestamp: t.timestamp)
-            _ = onInput?(.mouseMoved(MouseEvent(position: m.position, modifiers: m.modifiers, timestamp: t.timestamp)))
-            _ = onInput?(pointerButtonSecondary ? .rightMouseDown(m) : .mouseDown(m))
-            touchDown = true
-            return
+        cancelVanishedTouches(stillDown: event?.allTouches ?? touches)
+        for touch in ordered(touches) {
+            if isTouch(touch) { sendTouch(touch, .began) } else { pointerBegan(touch, event) }
         }
-        touchDown = true
-        _ = onInput?(.mouseMoved(MouseEvent(position: point(t), timestamp: t.timestamp)))
-        _ = onInput?(.mouseDown(MouseEvent(position: point(t), clickCount: max(t.tapCount, 1), timestamp: t.timestamp)))
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let t = touches.first, touchDown else { return }
-        if t.type == .indirectPointer {
-            let m = MouseEvent(position: point(t), modifiers: modifiers(event),
-                               buttonNumber: pointerButtonSecondary ? 1 : 0, timestamp: t.timestamp)
-            _ = onInput?(pointerButtonSecondary ? .rightMouseDragged(m) : .mouseDragged(m))
-            return
+        for touch in ordered(touches) {
+            if isTouch(touch) { sendTouch(touch, .moved) } else { pointerMoved(touch, event) }
         }
-        _ = onInput?(.mouseDragged(MouseEvent(position: point(t), timestamp: t.timestamp)))
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let t = touches.first, touchDown else { return }
-        touchDown = false
-        if t.type == .indirectPointer {
-            pointerPressActive = false
-            let m = MouseEvent(position: point(t), modifiers: modifiers(event),
-                               clickCount: max(t.tapCount, 1), buttonNumber: pointerButtonSecondary ? 1 : 0,
-                               timestamp: t.timestamp)
-            _ = onInput?(pointerButtonSecondary ? .rightMouseUp(m) : .mouseUp(m))
-            pointerButtonSecondary = false
-            return   // the pointer is still over the view: no `pointerExited`
+        for touch in ordered(touches) {
+            if isTouch(touch) { sendTouch(touch, .ended) } else { pointerEnded(touch, event) }
         }
-        _ = onInput?(.mouseUp(MouseEvent(position: point(t), timestamp: t.timestamp)))
-        _ = onInput?(.pointerExited)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in ordered(touches) {
+            if isTouch(touch) { sendTouch(touch, .cancelled) } else { pointerCancelled(touch) }
+        }
+    }
+
+    /// Touches that arrive together in a deterministic order, so the primary one is the same every time: the earliest
+    /// timestamp, then the top-left-most position.
+    private func ordered(_ touches: Set<UITouch>) -> [UITouch] {
+        touches.sorted {
+            if $0.timestamp != $1.timestamp { return $0.timestamp < $1.timestamp }
+            let a = $0.location(in: self), b = $1.location(in: self)
+            return (a.y, a.x) < (b.y, b.x)
+        }
+    }
+
+    /// A touch the system dropped with no end (its `UITouch` is gone from the event's touches) is cancelled where it was and
+    /// its id freed, so a stuck session cannot swallow the next press.
+    private func cancelVanishedTouches(stillDown: Set<UITouch>) {
+        let live = Set(stillDown.map { ObjectIdentifier($0) })
+        for (key, entry) in livePositions where !live.contains(key) {
+            _ = onInput?(.touch(TouchEvent(id: entry.id, phase: .cancelled, position: entry.position)))
+            touchIDs.release(key)
+            livePositions[key] = nil
+        }
+    }
+
+    /// A finger or a pencil: a touch the core turns into presses. Anything else is an indirect pointer (mouse events).
+    private func isTouch(_ touch: UITouch) -> Bool { touch.type == .direct || touch.type == .pencil }
+
+    /// One phase of a direct or pencil touch, as `InputEvent.touch`; its id is freed when it ends or is cancelled.
+    private func sendTouch(_ touch: UITouch, _ phase: TouchPhase) {
+        let key = ObjectIdentifier(touch)
+        let id = touchIDs.id(for: key)
+        _ = onInput?(.touch(TouchEvent(id: id, phase: phase, position: point(touch), tapCount: max(touch.tapCount, 1),
+                                       timestamp: touch.timestamp)))
+        livePositions[key] = (id, point(touch))
+        if phase == .ended || phase == .cancelled {
+            touchIDs.release(key)
+            livePositions[key] = nil
+        }
+    }
+
+    // MARK: Indirect pointer (mouse events, ruling UK-G)
+
+    private func pointerBegan(_ t: UITouch, _ event: UIEvent?) {
+        stopMomentum()
+        pointerPressActive = true
+        pointerButtonSecondary = event?.buttonMask.contains(.secondary) ?? false
+        let m = MouseEvent(position: point(t), modifiers: modifiers(event),
+                           clickCount: max(t.tapCount, 1), buttonNumber: pointerButtonSecondary ? 1 : 0,
+                           timestamp: t.timestamp)
+        _ = onInput?(.mouseMoved(MouseEvent(position: m.position, modifiers: m.modifiers, timestamp: t.timestamp)))
+        _ = onInput?(pointerButtonSecondary ? .rightMouseDown(m) : .mouseDown(m))
+        touchDown = true
+    }
+
+    private func pointerMoved(_ t: UITouch, _ event: UIEvent?) {
+        guard touchDown else { return }
+        let m = MouseEvent(position: point(t), modifiers: modifiers(event),
+                           buttonNumber: pointerButtonSecondary ? 1 : 0, timestamp: t.timestamp)
+        _ = onInput?(pointerButtonSecondary ? .rightMouseDragged(m) : .mouseDragged(m))
+    }
+
+    private func pointerEnded(_ t: UITouch, _ event: UIEvent?) {
+        guard touchDown else { return }
+        touchDown = false
+        pointerPressActive = false
+        let m = MouseEvent(position: point(t), modifiers: modifiers(event),
+                           clickCount: max(t.tapCount, 1), buttonNumber: pointerButtonSecondary ? 1 : 0,
+                           timestamp: t.timestamp)
+        _ = onInput?(pointerButtonSecondary ? .rightMouseUp(m) : .mouseUp(m))
+        pointerButtonSecondary = false
+        // The pointer is still over the view: no `pointerExited`.
+    }
+
+    private func pointerCancelled(_ t: UITouch) {
         guard touchDown else { return }
         touchDown = false
         pointerPressActive = false
         // The system took the touch: release far outside so no control sees a click.
         let away = MouseEvent(position: Point(x: Pixels(-10000), y: Pixels(-10000)),
-                              buttonNumber: pointerButtonSecondary ? 1 : 0, timestamp: touches.first?.timestamp)
+                              buttonNumber: pointerButtonSecondary ? 1 : 0, timestamp: t.timestamp)
         _ = onInput?(pointerButtonSecondary ? .rightMouseUp(away) : .mouseUp(away))
         pointerButtonSecondary = false
         _ = onInput?(.pointerExited)
