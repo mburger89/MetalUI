@@ -189,14 +189,45 @@ struct FocusRegistry {
     /// A `.focused` binding (ruling `IX-J`), recorded for every produced
     /// element that carries one, focusable or not.
     @MainActor mutating func registerFocusBinding(_ binding: FocusBindingTarget, id: GlobalElementID) {
-        guard let slot = binding.state.currentSlot else { return }
+        if !binding.focusedValues.isEmpty { focusedValueSites.append((id, binding.focusedValues)) }   // `FCV-C`
+        guard let slot = binding.state?.currentSlot else { return }
         focusBindings[id] = (slot, binding.value)
         focusBindingOwners[FocusBindingKey(slot: slot, value: binding.value)] = id
+    }
+
+    /// The `.focusedValue`/`.focusedSceneValue` writes of the frame, in tree order (`FCV-C`): empty,
+    /// one empty-array word, for a window that wrote none.
+    private var focusedValueSites: [(id: GlobalElementID, entries: [FocusedValueEntry])] = []
+
+    /// What `@FocusedValue` reads in a window whose focus is `focused` (`FCV-A`, `FCV-B`): the scene
+    /// values written anywhere, the later in tree order winning, then the values on the focused
+    /// element and its ancestors, the innermost winning, over them. Empty and allocation free when
+    /// nothing wrote a value.
+    func focusedValues(focused: GlobalElementID?) -> FocusedValues {
+        guard !focusedValueSites.isEmpty else { return FocusedValues() }
+        var values = FocusedValues()
+        for site in focusedValueSites {
+            for entry in site.entries where entry.isScene { values.storage[entry.key] = entry.value }
+        }
+        var set: Set<ObjectIdentifier> = []
+        var cursor = focused
+        while let node = cursor {
+            for site in focusedValueSites where site.id == node {
+                for entry in site.entries where !entry.isScene && set.insert(entry.key).inserted {
+                    values.storage[entry.key] = entry.value
+                }
+            }
+            cursor = node.parent
+        }
+        return values
     }
 
     /// Every binding registered, as a sorted line each: element, slot and value (verify mode, `RK-AS`).
     var bindingFingerprint: [String] {
         focusBindings.map { "\(sbPath($0.key))|\(sbPath($0.value.slot))|\(String(describing: $0.value.value))" }.sorted()
+            + focusedValueSites.flatMap { site in
+                site.entries.map { "\(sbPath(site.id))|value|\($0.key.hashValue)|\($0.isScene)|\($0.identity)" }
+            }
     }
 
     /// The `@FocusState` slot and value `id` is bound with, if any.

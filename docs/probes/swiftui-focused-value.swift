@@ -1,6 +1,6 @@
 // SwiftUI probe: focused values — `FocusedValueKey`, `FocusedValues`,
 // `.focusedValue(_:_:)`, `.focusedSceneValue(_:_:)` and `@FocusedValue` read
-// inside a `Commands` body (Foil phase 2 plan task 7, 2026-12-05; rulings FV-…
+// inside a `Commands` body (Foil phase 2 plan task 7, 2026-12-05; rulings FCV-…
 // in docs/superpowers/2026-12-05-focused-values-decisions.md).
 //
 // HOW TO RUN (compiled form, SA-O; an `App` needs -parse-as-library):
