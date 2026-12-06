@@ -1,7 +1,7 @@
 # Dashboard accessibility identifiers - decisions
 
 Rulings for three identifier bugs MetalFlow's Dashboard found. Prefix `DA-`. Branch `fix/mfd-ax`. Code: `Sources/MetalUI/AccessibilityTreeBuilder.swift` (unchanged), `Sources/MetalUI/AXNode.swift` (`fillControl`), `TextField.swift`, `TextEditor.swift`; tests `Tests/MetalUITestingTests/IdentifierPropagationTests.swift`; probe
-`docs/probes/swiftui-accessibility-identifier-nesting.swift` (header carries the recorded output). **Next unused: `DA-D`.** No divergence label taken.
+`docs/probes/swiftui-accessibility-identifier-nesting.swift` (header carries the recorded output). **Next unused: `DA-F`.** No divergence label taken.
 
 ## DA-A - refuted: SwiftUI overwrites a descendant's identifier; use `.contain`
 
@@ -33,6 +33,25 @@ a label, a hint) made the node non-empty, so the element fell back to a generic 
 placeholder label. `TextEditor` likewise (`.textArea`). **`SecureField` does not exist in MetalUI** (no secure text rule to follow); nothing is exposed for it, and one added later must pass
 `value: nil`. `List` has the same `isEmpty` gate (`AXNode(role: .container)`) and was left alone.
 **Pin.** `anIdentifiedTextFieldPublishesItsTextAsValue`. **Cost if wrong.** A declared value on a field is still respected (never overwritten).
+
+## DA-D - an identifier written over a scroller names the scroller, however it is reached (record 477)
+
+**Evidence (probed).** `docs/probes/swiftui-container-identifier.swift`, two identical runs. On a `VStack`, `Group`, a custom view and (over children with and without their own ids, and over `Button` children) the identifier
+overwrites every descendant element and the buttons stay `AXButton` (`V1`, `V2`, `G1`, `G2`, `C1`, `C2`, `P1`): **Plexus's belief that SwiftUI keeps the child's own identifier is wrong for these**, and DA-A stands. On a `ScrollView` the
+identifier is the `AXScrollArea`'s and every child keeps its own, with or without ids of their own (`S1`, `S2`), and **that holds however the identifier reaches the scroller**: after `.frame` or `.padding`, before `.frame`, on a custom view
+whose body is the scroller, on a stack around it, written twice (the outer wins) (`W1`..`W6`). A `Button` with `.accessibilityElement(children: .combine)` in a scroller keeps `AXButton` and its own id (`P3`).
+**Cause.** MetalUI's `ScrollView.accessibilityIdentifier(_:)` / `ProposalScrollView`'s (`SP-N`) is a member of the scroller, so only that exact spelling named the scroller; any other (`.frame` first, a stack or component around it) wrote the
+generic modifier on a plain container, which distributes onto the leaves. That is Plexus's `inspector`.
+**Ruling.** `AccessibilityTreeBuilder` records a **stand-in** for each built-in scroller (a hitbox with `scroll` and a non-zero `scrollContent`) that published no node and has recorded content, only when a plain generic element declared an
+identifier (a bool read while collecting the records, so an app with no container identifier pays nothing). The distribution gives a stand-in an identifier that reaches it as its own (a `.contain` group; its content takes none) and drops it
+otherwise. No source change to the modifiers, no element request. Geometry is the hitbox's (the clipped viewport).
+**Pins.** `ContainerIdentifierTests`; no new divergence (the scroller publishes a group not an `AXScrollArea`: 250).
+
+## DA-E - a clickable element that combines its own text stays what it is (record 477)
+
+**Evidence.** `P3`: `Button("row") {}.accessibilityElement(children: .combine).accessibilityIdentifier("r")` is an `AXButton` with its label and id. MetalUI published a static text (Plexus's report: palette rows lost their button role under
+`.combine`). **Ruling.** In `combineElements` the no-interactive-descendant arm keeps the node's own published role when the node itself is interactive (clickable, declared action or focusable), else a static text as before.
+**Pin.** `aPaletteOfIdentifiedButtonsKeepsEachIdAndRole`.
 
 ## Mutations
 
