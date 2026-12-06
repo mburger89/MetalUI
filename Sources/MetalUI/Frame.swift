@@ -3172,6 +3172,8 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
                               glyphs: capacityHints.sceneGlyphs + capacityHints.sceneGlyphs / 8)
         self.scopeCaptureHints = capacityHints.scopeCaptures   // `G51`
         self.startCapacities = currentCapacities()
+        // `HT-AG`: only while a test's text sink is installed, the latest frame answers where a run lands in the window.
+        if TextPlacementTap.sink != nil { TextPlacementTap.locate = { [weak self] x, y in self?.windowPosition(x: x, y: y) } }
     }
 
     /// The previous frame's collected counts of its first composite and mask scopes (`G51`), and this frame's, by opening order.
