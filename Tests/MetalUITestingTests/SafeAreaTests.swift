@@ -450,9 +450,7 @@ func aRetainedOccurrenceMovedOntoTheTopLineGrowsAndReports() async throws {
     #expect(painted(w).contains([0, 168, 420, 400]), "\(painted(w))")
     #expect(log.values.last == EdgeInsets(), "\(log.values)")
     header.value = 0
-    w.resetFrameWork()
     w.window.setNeedsRedraw(); w.tick()
-    print("SA retained: hits \(w.lastFrameWork.retainedPrepaintHits) refused \(w.lastFrameWork.retainedTranslationRefusedReasons)")
     #expect(painted(w).contains([0, 0, 420, 468]), "\(painted(w))")
     #expect(log.values.last == EdgeInsets(top: Pixels(68), leading: Pixels(0), bottom: Pixels(0), trailing: Pixels(0)), "\(log.values)")
 }
@@ -488,8 +486,9 @@ func aRetainedOccurrenceMovedOntoTheTopLineGrowsAndReports() async throws {
 }
 
 /// **Minor: layout (unrounded rects) and paint (rounded rects) agree where an edge is half a point off the line.** The edges are
-/// compared rounded, half away from zero, as `roundedRect` stores them: a bottom edge at 877.5 touches the line at 878
-/// in both, a top edge at 68.5 (which is stored 69) in neither. Mutation: compare the unrounded edge (877.5 stops touching).
+/// compared rounded, half away from zero, as `roundedRect` stores them, within half a point inclusive: a bottom edge at 877.5
+/// touches the line at 878 in both, a top edge at 68.5 (stored 69) touches the line at 68 in both (a distance of exactly 1 here
+/// is no touch). Mutation: compare the unrounded edge (877.5 stops touching).
 @Test func anEdgeIsComparedAsStored() {
     let tree = LayoutTree(generation: 1)
     tree.memo = LayoutMemo()
@@ -538,4 +537,87 @@ func theDefaultDemoOnAZeroInsetWindowIsWhatItWas() throws {
         }
     }
     #expect(w.scene.rects.count == 28 && hash == 11_994_905_169_009_135_811, "rects \(w.scene.rects.count) hash \(hash)")
+}
+
+/// **A line at x.5 is touched: a 44.5-point bar (no spacing) leaves its content's bottom at 833.5, and the content reports and
+/// grows.** The content's rounded bottom edge is 834, half a point off the line. Mutation: `<` instead of `<=` in `touches`.
+@Test @MainActor func aHalfPointLineIsTouchedByItsContent() throws {
+    let log = InsetsLog()
+    let w = try airWindow {
+        Color.clear.onGeometryChange(for: EdgeInsets.self, of: report(log)) { log.values.append($0) }.background(Color.red)
+            .safeAreaInset(edge: .bottom, spacing: Pixels(0)) { Color.blue.frame(height: Pixels(44.5)).id("bar") }
+    }
+    #expect(log.values.last == EdgeInsets(top: Pixels(68), leading: Pixels(0), bottom: Pixels(78.5), trailing: Pixels(0)), "\(log.values)")
+    #expect(painted(w).contains([0, 0, 420, 912]), "\(painted(w))")
+}
+
+// MARK: Audit and cost (fix round 2)
+
+/// **Framework controls built on a square plain `Box`/`Stack` fill do not go under the bars, as SwiftUI's own do not:** a
+/// bordered and a prominent `Button`, a `List` and a `Table` flush with the top line stay inside 68..878. (A control that did
+/// grow would be excluded in `Decoration.growsUnderBars`.) Mutation: `growsUnderBars` always true (the rounded ones go).
+@Test @MainActor func frameworkControlsAtTheTopLineStayInsideTheSafeArea() throws {
+    func inside(_ w: TestWindow, _ what: String) {
+        #expect(painted(w).allSatisfy { $0[1] >= 68 && $0[1] + $0[3] <= 878 }, "\(what): \(painted(w).filter { $0[1] < 68 || $0[1] + $0[3] > 878 })")
+    }
+    let bordered = try airWindow { VStack(spacing: 0) { Button("Go") {}.buttonStyle(.bordered); Spacer() } }
+    inside(bordered, "bordered")
+    let prominent = try airWindow { VStack(spacing: 0) { Button("Go") {}.buttonStyle(.borderedProminent); Spacer() } }
+    inside(prominent, "prominent")
+    let plain = try airWindow { VStack(spacing: 0) { Button("Go") {}; Spacer() } }
+    inside(plain, "plain button")
+    let list = try airWindow {
+        ScrollView { List((0..<6).map { AuditItem(id: $0) }, rowHeight: Pixels(30)) { item in Text("row \(item.id)") } }
+    }
+    inside(list, "list")
+    let table = try airWindow {
+        Table(CountingRows(30)) {
+            TableColumn("A") { r in Text("a\(r.id)") }.width(Pixels(100))
+        }
+        .tableRowHeight(Pixels(24))
+    }
+    inside(table, "table")
+}
+
+private struct AuditItem: Identifiable { let id: Int }
+
+private struct TranscriptRow: Component, @MainActor Equatable {
+    let index: Int
+    var content: some ElementGroup {
+        HStack(spacing: 8) {
+            Color.blue.frame(width: Pixels(24), height: Pixels(24))
+            Text("message \(index)")
+            Spacer()
+        }.frame(height: Pixels(44))
+    }
+}
+
+/// **What the safe-area table costs a retained transcript (measuring, not a fix).** The same fixture, a scroller of 60 retained
+/// `.equatable()` rows, in a window with insets 68 / 34 and in one with none: an idle frame and one wheel step, element requests
+/// and allocations, each pinned as measured (`SA-COST` lines in the fix report and `UK-H`'s "Carried" note the ratio).
+/// While a table exists no placement is restored from the memo and no retained record translates.
+@Test(.enabled(if: !rsVerifying, "METALUI_VERIFY_RETAINED=1 builds a replayed frame twice")) @MainActor
+func anInsetWindowCostsWhatItCosts() async throws {
+    func measure(inset: Bool) async throws -> (idle: (Int, Int), step: (Int, Int)) {
+        let w = try harnessWindow(size: airSize) {
+            ProposalScrollView { VStack(spacing: 0) { ForEach(0..<60) { index in TranscriptRow(index: index).equatable() } } }
+        }
+        if inset { w.setSafeAreaInsets(airInsets) }
+        for _ in 0..<6 { w.window.setNeedsRedraw(); w.tick() }
+        try await w.runUntilIdle()
+        w.resetFrameWork()
+        let idleAllocations = try #require(countAllocations { w.window.setNeedsRedraw(); w.tick() })
+        let idleRequests = w.lastFrameWork.elementRequests
+        w.resetFrameWork()
+        let stepAllocations = try #require(countAllocations { w.scroll(at: pt(200, 400), byDeltaX: 0, deltaY: -44) })
+        return ((idleRequests, idleAllocations), (w.lastFrameWork.elementRequests, stepAllocations))
+    }
+    let desktop = try await measure(inset: false)
+    let inset = try await measure(inset: true)
+    // Measured: desktop idle 1 request / 17,499 allocations, step 1 / 22,302 alone (22,235 after other tests); inset idle 1 / 21,548, step 361 / 80,795 alone (80,732) (ratios 1.23 and
+    // 3.63 in allocations; the wheel step redoes every row because no retained record translates while a table exists).
+    #expect(desktop.idle.0 == 1 && desktop.idle.1 <= 17_499, "desktop idle \(desktop.idle)")
+    #expect(desktop.step.0 == 1 && desktop.step.1 <= 22_302, "desktop step \(desktop.step)")
+    #expect(inset.idle.0 == 1 && inset.idle.1 <= 21_548, "inset idle \(inset.idle)")
+    #expect(inset.step.0 == 361 && inset.step.1 <= 80_795, "inset step \(inset.step)")
 }

@@ -32,7 +32,7 @@ package final class SafeAreaTable {
     package init(window: LayoutRect) { self.window = window }
 }
 
-/// How close a node's edge must be to a line to touch it (points; strictly closer, so layout and paint agree at a tie).
+/// How close a node's edge must be to a line to touch it (points, inclusive: a bar 44.5 tall puts a line at x.5, which its content must touch).
 private let safeAreaTolerance = 0.5
 
 extension LayoutTree {
@@ -49,18 +49,23 @@ extension LayoutTree {
 
     /// The unsafe depth on each edge for `node` placed at `bounds`: the distance from the safe line to the window's edge
     /// where the node's own edge touches the line, else 0. `nil` without a table, so a desktop caller does nothing.
-    package func safeAreaDepths(of node: LayoutNodeID, bounds: LayoutRect) -> Edges<Double>? {
+    ///
+    /// With `growth`, the answer is the distance from the node's **own edge** to the window's edge instead (the same edges
+    /// touch): what a growing rect must add to reach the window exactly, whatever fraction the line has (a 44.5-point bar's).
+    package func safeAreaDepths(of node: LayoutNodeID, bounds: LayoutRect, growth: Bool = false) -> Edges<Double>? {
         guard let table = safeAreaTable, let lines = safeAreaLines(for: node) else { return nil }
         let window = table.window
-        func touches(_ edge: Double, _ line: Double) -> Bool { abs(edge - line) < safeAreaTolerance }
+        func touches(_ edge: Double, _ line: Double) -> Bool { abs(edge - line) <= safeAreaTolerance }
         // **The edges are compared rounded** (`roundedRect`'s rule: each edge rounded, half away from zero), so the answer is
         // the same whether layout asks with the unrounded rect or paint with the stored, rounded one.
-        return Edges(top: touches(bounds.y.rounded(), lines.top) ? max(0, lines.top - window.y) : 0,
+        let top = growth ? bounds.y : lines.top, left = growth ? bounds.x : lines.left
+        let bottom = growth ? bounds.y + bounds.height : lines.bottom, right = growth ? bounds.x + bounds.width : lines.right
+        return Edges(top: touches(bounds.y.rounded(), lines.top) ? max(0, top - window.y) : 0,
                      right: touches((bounds.x + bounds.width).rounded(), lines.right)
-                         ? max(0, window.x + window.width - lines.right) : 0,
+                         ? max(0, window.x + window.width - right) : 0,
                      bottom: touches((bounds.y + bounds.height).rounded(), lines.bottom)
-                         ? max(0, window.y + window.height - lines.bottom) : 0,
-                     left: touches(bounds.x.rounded(), lines.left) ? max(0, lines.left - window.x) : 0)
+                         ? max(0, window.y + window.height - bottom) : 0,
+                     left: touches(bounds.x.rounded(), lines.left) ? max(0, left - window.x) : 0)
     }
 }
 
@@ -71,10 +76,10 @@ extension PlacementSubviews {
         return LayoutNodeID(generation: first.generation, index: parent)
     }
 
-    /// The depths of the layout's own node placed at `bounds` (`nil` without a table).
-    package func ownSafeAreaDepths(at bounds: LayoutRect) -> Edges<Double>? {
+    /// What the layout's own node placed at `bounds` must grow by on each touched edge (`nil` without a table).
+    package func ownSafeAreaGrowth(at bounds: LayoutRect) -> Edges<Double>? {
         guard let node = ownNode else { return nil }
-        return run.tree.safeAreaDepths(of: node, bounds: bounds)
+        return run.tree.safeAreaDepths(of: node, bounds: bounds, growth: true)
     }
 
     /// The lines in force at the layout's own node (`nil` without a table).
@@ -180,7 +185,7 @@ package struct IgnoringSafeAreaLayout: ProposalLayout {
 
     package func placeSubviews(in bounds: LayoutRect, proposal: ProposedSize, subviews: PlacementSubviews) {
         guard !subviews.isEmpty else { return }
-        guard let depths = subviews.ownSafeAreaDepths(at: bounds) else {
+        guard let depths = subviews.ownSafeAreaGrowth(at: bounds) else {
             put(subviews[0], at: Point(x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2),
                 anchor: .center, proposal: proposal, in: bounds, rightToLeft: rightToLeft)
             return

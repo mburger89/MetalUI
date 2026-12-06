@@ -250,7 +250,7 @@ extension Frame {
     func grownForSafeArea(_ bounds: Bounds<Pixels>, node: LayoutNodeID) -> Bounds<Pixels> {
         let rect = LayoutRect(x: Double(bounds.origin.x.value), y: Double(bounds.origin.y.value),
                               width: Double(bounds.size.width.value), height: Double(bounds.size.height.value))
-        guard let d = tree.safeAreaDepths(of: node, bounds: rect), d.top + d.right + d.bottom + d.left > 0 else { return bounds }
+        guard let d = tree.safeAreaDepths(of: node, bounds: rect, growth: true), d.top + d.right + d.bottom + d.left > 0 else { return bounds }
         return Bounds(origin: Point(x: Pixels(Float(rect.x - d.left)), y: Pixels(Float(rect.y - d.top))),
                       size: Size(width: Pixels(Float(rect.width + d.left + d.right)),
                                  height: Pixels(Float(rect.height + d.top + d.bottom))))
