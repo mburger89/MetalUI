@@ -87,6 +87,19 @@ private struct DrawnTextCard: Component, Equatable {
     #expect(try w.drawnText(in: w.element(identifier: "card")) == ["card"])
 }
 
+/// A tick that draws nothing keeps the recording of the last frame that drew (an idle frame places no text, and replacing the
+/// recording with its empty list would make the query answer `[]` after any quiet tick). Mutation: replacing the recording
+/// whether or not the frame drew reddens it.
+@Test @MainActor func anIdleTickKeepsTheLastFramesRecording() throws {
+    let w = try openDemo()
+    w.recordsDrawnText = true
+    let drawn = w.framesDrawn
+    w.tick()
+    w.tick()
+    #expect(w.framesDrawn == drawn, "control: nothing was dirty, so nothing drew")
+    #expect(try w.drawnText(in: w.element(identifier: "title")) == ["Gradient"])
+}
+
 /// Text in an offscreen group (an ellipse clip), a `TextField`'s placeholder and a menu the window draws are placed through the
 /// same system and are answered. Mutation: none beyond the tap's (`TextPlacementTap.note` dropped from `placeGlyphs` reddens
 /// every test in this file).
