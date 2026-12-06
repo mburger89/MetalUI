@@ -78,6 +78,28 @@ extension TestWindow {
         return runs
     }
 
+    /// The image quads the last presented frame drew inside `element`'s frame, in the order ``allImages`` lists them: an
+    /// `Image`, a symbol, a raster the window made for a path, a shadow or a blur. A quad belongs to the element whose
+    /// ``TestElement/frame`` holds the quad's centre, the rule ``drawnTextColors(in:)`` applies to a glyph (window points times
+    /// the scale factor, against the scene's device pixels), so a container answers every image inside it, two elements whose
+    /// frames overlap both see a quad over the overlap, and an element that drew no image answers `[]`. A test asks about a
+    /// card's own area and does not have to subtract the canvas's grid and shadows.
+    ///
+    /// **Read from the frame's own scene, after the fact**: nothing is recorded while a frame draws, so a frame costs the same
+    /// whether or not a test asks, and `MUIImage` is unchanged. It reaches quads in offscreen groups as ``allImages`` does.
+    /// MetalUI-only (`HT-B`, `HT-AF`).
+    public func images(in element: TestElement) -> [MUIImage] {
+        let scale = platformWindow.scaleFactor
+        let frame = element.frame
+        let left = Float(frame.origin.x.value) * scale, top = Float(frame.origin.y.value) * scale
+        let right = left + Float(frame.size.width.value) * scale, bottom = top + Float(frame.size.height.value) * scale
+        return allImages.filter { image in
+            let cx = image.bounds.origin.x + image.bounds.size.width / 2
+            let cy = image.bounds.origin.y + image.bounds.size.height / 2
+            return cx >= left && cx < right && cy >= top && cy < bottom
+        }
+    }
+
     /// The element with the window's keyboard focus, or `nil`.
     public var focusedElement: TestElement? {
         get throws {

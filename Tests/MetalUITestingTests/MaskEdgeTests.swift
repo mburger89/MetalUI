@@ -94,7 +94,8 @@ func aRecordThatNeverCrossesPaysNothing(scale: Float) async throws {
     let step = try await meInsideStep(scale: scale)
     if !rsVerifying {
         #if canImport(Darwin)
-        #expect(step.allocations == 3975, "a translated non-crossing step allocates \(step.allocations)")
+        // 3975 on master; 3148 after `CM-K` (record 478: the scene's finalize merges its runs instead of sorting them). Pinned down, never up.
+        #expect(step.allocations <= 3148, "a translated non-crossing step allocates \(step.allocations)")
         #endif
         #expect(step.work.retainedRedos == 0)
     }

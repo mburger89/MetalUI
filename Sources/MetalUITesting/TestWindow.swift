@@ -55,6 +55,8 @@ public final class TestWindow {
     /// The presentation tokens the harness has answered (lane 2,
     /// `TestWindowPresentations.swift`).
     var answered = AnsweredPresentations()
+    /// The drawn-text capture (`TestWindowDrawnText.swift`, ruling `HT-AF`): `nil` until a test asks for it.
+    var drawnTextCapture: DrawnTextCapture?
 
     init(testApp: TestApp, parts: Parts) {
         self.testApp = testApp
@@ -170,6 +172,7 @@ public final class TestWindow {
     /// changed or an animation runs.
     public func tick() {
         window.testingFireDueTimelineWake(atTimestamp: now)
+        if drawnTextCapture != nil { return captureTick() }
         platformWindow.simulateTick(timestamp: now)
     }
 

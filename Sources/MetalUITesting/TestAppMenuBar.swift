@@ -25,8 +25,7 @@ extension TestApp {
             throw TestHarnessError.noMenuItem(path)
         }
         let item = try MenuPath.command(Array(path.dropFirst()), in: menu.items, reportedAs: path)
-        guard item.standardAction == nil else { throw TestHarnessError.noMenuItem(path) }
-        runMenuBarCommand(item, of: bar)
+        try performMenuBarItem(item, of: bar, reportedAs: path)
     }
 
     /// Performs the menu-bar command whose `.accessibilityIdentifier` is
@@ -40,8 +39,43 @@ extension TestApp {
         let menus = bar.content()
         let item = try MenuPath.command(accessibilityIdentifier: identifier,
                                         in: menus.map { PlatformMenuItem(id: 0, kind: .submenu($0.items), title: $0.title) })
-        guard item.standardAction == nil else { throw TestHarnessError.noMenuItem(reported) }
-        runMenuBarCommand(item, of: bar)
+        try performMenuBarItem(item, of: bar, reportedAs: reported)
+    }
+
+    private func performMenuBarItem(_ item: PlatformMenuItem, of bar: PlatformMenuBar, reportedAs path: [String]) throws {
+        if let action = item.standardAction {
+            try performStandardMenuItem(action, reportedAs: path)
+        } else {
+            runMenuBarCommand(item, of: bar)
+        }
+    }
+
+    /// The window a standard window command (Close, Minimize, Zoom) acts on: the last one the platform made key, else the last
+    /// one still open — AppKit's key window, which a headless platform has only once something calls `makeKeyAndOrderFront`.
+    private var commandWindow: TestWindow? {
+        let open = windows.filter { !$0.platformWindow.isClosed }
+        return open.last { $0.platformWindow.isKey } ?? open.last
+    }
+
+    /// What AppKit does for the standard item `action` (ruling `HT-AF`), then a frame in every open window.
+    private func performStandardMenuItem(_ action: StandardMenuAction, reportedAs path: [String]) throws {
+        switch action {
+        case .quit:
+            _ = platform.simulateTerminateRequest()
+        case .close, .minimize, .zoom:
+            guard let target = commandWindow else { throw TestHarnessError.disabledMenuItem(path) }
+            switch action {
+            case .close: target.requestClose()
+            case .minimize: target.window.minimize()
+            default: target.window.toggleZoom()
+            }
+        default:
+            throw TestHarnessError.unsupportedStandardMenuItem(path, action: "\(action)")
+        }
+        for window in windows where !window.platformWindow.isClosed {
+            window.window.setNeedsRedraw()
+            window.tick()
+        }
     }
 
     private func runMenuBarCommand(_ item: PlatformMenuItem, of bar: PlatformMenuBar) {
