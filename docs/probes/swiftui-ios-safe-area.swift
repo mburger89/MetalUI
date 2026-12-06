@@ -161,10 +161,129 @@
 //     px top=#8e8e93 body=#8e8e93 bottom=#ffffff
 //
 
+// ARMS A8d, A8e, A9a-c (added for Task 8, ruling UK-H) and THE iPHONE AIR's own run. These numbers come from the
+// **iPhone Air** simulator (420 x 912 pt, 3x, portrait: insets top 68, bottom 34, leading 0, trailing 0), NOT from the
+// iPhone 18 Pro above; Task 8's tests for these arms use the Air's frames. Recorded 2026-12-05, two byte-identical runs,
+// `docs/probes/ios/run-probe.sh docs/probes/swiftui-ios-safe-area.swift "iPhone Air"`. Landscape was not run (the harness
+// is portrait only), so a leading single-sided arm is not recorded; the rule below is by symmetry.
+// - A8d. The LAST child (fixed 100 pt, at the bottom edge) with `.ignoresSafeArea(edges: .bottom)` is placed at y = 812,
+//   its bottom at the window's bottom (912), still 100 tall: a child that does not fill the grown rect is anchored to the
+//   side it grew toward (A8c: top). A8e: the same modifier on a child that is not at the bottom edge changes nothing.
+// - A9a. A root `GeometryReader` is the safe region (0, 68, 420, 810) and reports safeAreaInsets top 68, bottom 34.
+// - A9b. A `GeometryReader` inside a full-screen `.ignoresSafeArea()` container is (0, 0, 420, 912) and reports 0 on every
+//   edge: the content of an ignoring node sees depth 0 on the ignored edges.
+// - A9c. A `GeometryReader` as the second child of a VStack (top 168) reports top 0 and bottom 34 (it touches the bottom line).
+// - The Air's A1..A8c lines equal the 18 Pro's with 68/34 in place of 62/34 (A6: bar y 828, scroll 68..820, UIScrollView
+//   bottom inset 92; A7b top 88, bottom 54; A8c first (0,0,420,100), second (0,168,..)).
+//
+// OUTPUT, iPhone Air, verbatim (the whole run):
+//
+//   device=iPhone screen=420.0x912.0 scale=3.0
+//   window=0.00 0.00 420.00 912.00 window.safeAreaInsets top=68.00 left=0.00 bottom=34.00 right=0.00
+//   rootVC.view.safeAreaInsets top=68.00 left=0.00 bottom=34.00 right=0.00
+//   === IOS-A1 root Color.red, no modifier
+//     color = 0.00 68.00 420.00 810.00
+//     px top=#ffffff body=#ff383c bottom=#ffffff
+//   === IOS-A2 root Color.red.ignoresSafeArea()
+//     color = 0.00 0.00 420.00 912.00
+//     px top=#ff383c body=#ff383c bottom=#ff383c
+//   === IOS-A3 root VStack { Text; Spacer }
+//     spacer = 210.00 88.33 0.00 789.67
+//     text = 195.83 68.00 28.33 20.33
+//     vstack = 195.83 68.00 28.33 810.00
+//     px top=#ffffff body=#ffffff bottom=#ffffff
+//   === IOS-A4a VStack .background(Color.red) (shape-style overload)
+//     text = 195.83 68.00 28.33 20.33
+//     vstack = 195.83 68.00 28.33 810.00
+//     px top=#ff383c body=#ff383c bottom=#ff383c
+//   === IOS-A4b VStack .background { Color.red } (view overload)
+//     fill = 195.83 68.00 28.33 810.00
+//     text = 195.83 68.00 28.33 20.33
+//     vstack = 195.83 68.00 28.33 810.00
+//     px top=#ffffff body=#ff383c bottom=#ffffff
+//   === IOS-A5 root ScrollView of 40 rows
+//     row0 = 0.00 68.00 420.00 44.00
+//     scroll = 0.00 68.00 420.00 810.00
+//     px top=#ffffff body=#ffffff bottom=#ffffff
+//     UIScrollView frame=0.00 0.00 420.00 912.00 adjustedContentInset top=68.00 left=0.00 bottom=34.00 right=0.00 contentOffset=0.0,-68.0 contentSize=420.0x1760.0
+//   === IOS-A6 ScrollView + safeAreaInset(.bottom) 50 pt bar
+//     bar = 0.00 828.00 420.00 50.00
+//     row0 = 0.00 68.00 420.00 44.00
+//     scroll = 0.00 68.00 420.00 752.00
+//     px top=#ffffff body=#ffffff bottom=#ffffff
+//     UIScrollView frame=0.00 0.00 420.00 912.00 adjustedContentInset top=68.00 left=0.00 bottom=92.00 right=0.00 contentOffset=0.0,-68.0 contentSize=420.0x1760.0
+//   === IOS-A7a Color.red .safeAreaPadding(20)
+//     color = 20.00 88.00 380.00 770.00
+//     px top=#ffffff body=#ffffff bottom=#ffffff
+//   === IOS-A7b ScrollView .safeAreaPadding(20)
+//     row0 = 20.00 88.00 380.00 44.00
+//     scroll = 20.00 88.00 380.00 770.00
+//     px top=#ffffff body=#ffffff bottom=#ffffff
+//     UIScrollView frame=0.00 0.00 420.00 912.00 adjustedContentInset top=88.00 left=0.00 bottom=54.00 right=0.00 contentOffset=0.0,-88.0 contentSize=380.0x1760.0
+//   === IOS-A8a VStack(0){ gray 100; orange 100 .ignoresSafeArea(.top); Spacer } (child not at edge)
+//     first = 0.00 68.00 420.00 100.00
+//     second = 0.00 168.00 420.00 100.00
+//     px top=#ffffff body=#8e8e93 bottom=#ffffff
+//   === IOS-A8b control: the same VStack without the modifier
+//     first = 0.00 68.00 420.00 100.00
+//     second = 0.00 168.00 420.00 100.00
+//     px top=#ffffff body=#8e8e93 bottom=#ffffff
+//   === IOS-A8c the FIRST child (at the edge) .ignoresSafeArea(.top)
+//     first = 0.00 0.00 420.00 100.00
+//     second = 0.00 168.00 420.00 100.00
+//     px top=#8e8e93 body=#8e8e93 bottom=#ffffff
+//   === IOS-A8d the LAST child (at the bottom edge) .ignoresSafeArea(.bottom)
+//     last = 0.00 812.00 420.00 100.00
+//     px top=#ffffff body=#ffffff bottom=#8e8e93
+//   === IOS-A8e the FIRST child .ignoresSafeArea(.bottom) (not at the bottom edge)
+//     first = 0.00 68.00 420.00 100.00
+//     px top=#ffffff body=#8e8e93 bottom=#ffffff
+//   === IOS-A9a root GeometryReader reports safeAreaInsets
+//     reader = 0.00 68.00 420.00 810.00
+//     root: size=420.00x810.00 safeAreaInsets top=68.00 leading=0.00 bottom=34.00 trailing=0.00
+//     px top=#ffffff body=#ffffff bottom=#ffffff
+//   === IOS-A9b GeometryReader inside a full-screen .ignoresSafeArea() container
+//     reader = 0.00 0.00 420.00 912.00
+//     inner: size=420.00x912.00 safeAreaInsets top=0.00 leading=0.00 bottom=0.00 trailing=0.00
+//     px top=#ffffff body=#ffffff bottom=#ffffff
+//   === IOS-A9c GeometryReader as the 2nd child of a VStack (not at the top edge)
+//     reader = 0.00 168.00 420.00 710.00
+//     second: size=420.00x710.00 safeAreaInsets top=0.00 leading=0.00 bottom=34.00 trailing=0.00
+//     px top=#ffffff body=#8e8e93 bottom=#ffffff
+//
+
+// ARM A10 (fix round 1 of Task 8; iPhone Air, two byte-identical runs): a root `ScrollView` of 40 rows; row 0 has `.background(Color.red)`
+// and `GeometryReader`s in row 0, row 1, the last row and over the whole content report `safeAreaInsets`.
+// - A10. Every reader reports 0 on every edge (the scroller passes no scroll-axis safe area to its content; the cross axis is
+//   0 in portrait and was not probed in landscape), row 0's red background does NOT go under the status bar (the pixel at y 1
+//   is white; the red starts at the safe line, row 0 = (0, 68, 420, 44)), and the UIScrollView behind the scroller fills the
+//   window with `adjustedContentInset` top 68, bottom 34: the scroll-axis safe area became the scroller's own content inset.
+//
+// OUTPUT, iPhone Air, A10 only, verbatim:
+//
+//   === IOS-A10 root ScrollView: row 0 has .background(Color.red) and readers report safeAreaInsets (does the scroller pass its scroll-axis safe area on?)
+//     row0 = 0.00 68.00 420.00 44.00
+//     scroll = 0.00 68.00 420.00 810.00
+//     content: size=420.00x1716.00 safeAreaInsets top=0.00 leading=0.00 bottom=0.00 trailing=0.00
+//     row0: size=420.00x44.00 safeAreaInsets top=0.00 leading=0.00 bottom=0.00 trailing=0.00
+//     row1: size=420.00x44.00 safeAreaInsets top=0.00 leading=0.00 bottom=0.00 trailing=0.00
+//     rowLast: size=420.00x44.00 safeAreaInsets top=0.00 leading=0.00 bottom=0.00 trailing=0.00
+//     px top=#ffffff body=#ff383c bottom=#ffffff
+//     UIScrollView frame=0.00 0.00 420.00 912.00 adjustedContentInset top=68.00 left=0.00 bottom=34.00 right=0.00 contentOffset=0.0,-68.0 contentSize=420.0x1716.0
+//
+
 import SwiftUI
 import UIKit
 
 nonisolated(unsafe) var frames: [String: CGRect] = [:]
+nonisolated(unsafe) var notes: [String: String] = [:]
+
+/// Records a GeometryReader's size and `safeAreaInsets` (arms A9).
+func note(_ id: String, _ g: GeometryProxy) {
+    let i = g.safeAreaInsets
+    notes[id] = String(format: "size=%.2fx%.2f safeAreaInsets top=%.2f leading=%.2f bottom=%.2f trailing=%.2f",
+                       g.size.width, g.size.height, i.top, i.leading, i.bottom, i.trailing)
+}
 
 extension View {
     func rep(_ id: String) -> some View {
@@ -271,12 +390,47 @@ struct Arm {
                 Color.orange.frame(height: 100).rep("second")
                 Spacer()
             })),
+        Arm(id: "IOS-A8d", title: "the LAST child (at the bottom edge) .ignoresSafeArea(.bottom)", scroll: false,
+            view: AnyView(VStack(spacing: 0) {
+                Spacer()
+                Color.gray.frame(height: 100).rep("last").ignoresSafeArea(edges: .bottom)
+            })),
+        Arm(id: "IOS-A8e", title: "the FIRST child .ignoresSafeArea(.bottom) (not at the bottom edge)", scroll: false,
+            view: AnyView(VStack(spacing: 0) {
+                Color.gray.frame(height: 100).rep("first").ignoresSafeArea(edges: .bottom)
+                Spacer()
+            })),
+        Arm(id: "IOS-A9a", title: "root GeometryReader reports safeAreaInsets", scroll: false,
+            view: AnyView(GeometryReader { g in Color.clear.onAppear { note("root", g) }.frame(width: 10, height: 10) }
+                .rep("reader"))),
+        Arm(id: "IOS-A9b", title: "GeometryReader inside a full-screen .ignoresSafeArea() container", scroll: false,
+            view: AnyView(ZStack { GeometryReader { g in Color.clear.onAppear { note("inner", g) } }.rep("reader") }
+                .ignoresSafeArea())),
+        Arm(id: "IOS-A10", title: "root ScrollView: row 0 has .background(Color.red) and readers report safeAreaInsets (does the scroller pass its scroll-axis safe area on?)", scroll: true,
+            view: AnyView(ScrollView {
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: 44).background(Color.red)
+                        .overlay { GeometryReader { g in Color.clear.onAppear { note("row0", g) } } }.rep("row0")
+                    Color.clear.frame(height: 44)
+                        .overlay { GeometryReader { g in Color.clear.onAppear { note("row1", g) } } }
+                    ForEach(2..<38, id: \.self) { _ in Color.clear.frame(height: 44) }
+                    Color.clear.frame(height: 44).background(Color.blue)
+                        .overlay { GeometryReader { g in Color.clear.onAppear { note("rowLast", g) } } }
+                }.overlay { GeometryReader { g in Color.clear.onAppear { note("content", g) } } }
+            }.rep("scroll"))),
+        Arm(id: "IOS-A9c", title: "GeometryReader as the 2nd child of a VStack (not at the top edge)", scroll: false,
+            view: AnyView(VStack(spacing: 0) {
+                Color.gray.frame(height: 100)
+                GeometryReader { g in Color.clear.onAppear { note("second", g) } }.rep("reader")
+            })),
     ]
 }
 
 @MainActor func report(_ arm: Arm) {
     print("=== \(arm.id) \(arm.title)")
     for k in frames.keys.sorted() { print("  \(k) = \(f(frames[k]!))") }
+    for k in notes.keys.sorted() { print("  \(k): \(notes[k]!)") }
+    notes = [:]
     guard let w = theWindow() else { print("  no window"); return }
     if let img = snapshot(w) {
         let top = Int(w.safeAreaInsets.top)

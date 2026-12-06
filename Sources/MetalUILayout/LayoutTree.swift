@@ -127,7 +127,18 @@ public final class LayoutTree { // swiftlint:disable:this type_body_length - str
     /// `reset(generation:)`. A stored property
     /// on a public class read across a module boundary: `swift package clean`
     /// after changing it (CN-R).
-    private var nativeParents: [Int: Int] = [:]
+    var nativeParents: [Int: Int] = [:]
+
+    /// The safe-area lines the safe-area layouts recorded at placement (ruling `UK-H`, `SafeAreaLayout.swift`): `nil` on
+    /// every tree that places none of them, which is every desktop frame, so a reader costs one nil test. **Held on the
+    /// window's layout memo, not on the tree**: a stored property here grew every frame's tree allocation by 8 bytes
+    /// (`theRedoneWorkFieldsAddNothingToAnIdleFrame` 19,378 to 19,386). A tree with no memo (a kernel-level test) has none.
+    /// **Cleared by `Frame.computeRootLayout`** at the start of every layout (`reset(generation:)` has no production
+    /// caller), and by `reset` for a kernel-level tree.
+    package var safeAreaTable: SafeAreaTable? {
+        get { memo?.safeAreaTable }
+        set { memo?.safeAreaTable = newValue }
+    }
 
     /// Grid marks, by node index (ruling GR-A; `markNativeGridRow`,
     /// `markNativeGridCell`): the row token and row alignment of the last row
@@ -938,6 +949,7 @@ public final class LayoutTree { // swiftlint:disable:this type_body_length - str
         spacerAxes.removeAll(keepingCapacity: true)
         spacingMarks.removeAll(keepingCapacity: true)
         nativeParents.removeAll(keepingCapacity: true)
+        safeAreaTable = nil
         fitChoices.removeAll(keepingCapacity: true)
         gridRowTokens.removeAll(keepingCapacity: true)
         gridRowAlignments.removeAll(keepingCapacity: true)
@@ -1176,7 +1188,9 @@ public final class LayoutTree { // swiftlint:disable:this type_body_length - str
         // restored from it; otherwise it is placed below and stored on the way out.
         var recording: LayoutMemo.PlacementKey?
         var footprintMark = (measures: 0, placements: 0)
-        if !placementRoots.isEmpty, placementRoots.contains(id.index) {
+        // `UK-H`: with a safe-area table no placement is restored from the memo, which would skip the table entries the
+        // layouts below write (a nil test, inside the guard a desktop frame already takes).
+        if !placementRoots.isEmpty, placementRoots.contains(id.index), safeAreaTable == nil {
             switch subtreePlacement(id, proposal: proposal, bounds: bounds, run: run) {
             case .restored: return
             case .record(let key):
@@ -1326,6 +1340,17 @@ public final class LayoutTree { // swiftlint:disable:this type_body_length - str
             let measurement = measureNative(child, proposal: childProposal, run: run)
             // `ScrollView([])` (probe `L3`): nothing scrolls, so the content is the viewport's size, not its own.
             let size = axis == .neither ? SizeD(width: bounds.width, height: bounds.height) : measurement.size
+            if let table = safeAreaTable, var lines = safeAreaLines(for: id) {   // `UK-H`, probe `IOS-A10`
+                // The scroller turns its scroll-axis safe area into its own content inset: its content touches no safe line
+                // on that axis (a row's background does not grow, a proxy reports 0), and the cross axis is passed on.
+                switch axis {
+                case .vertical: lines.top = -.infinity; lines.bottom = -.infinity
+                case .horizontal: lines.left = -.infinity; lines.right = -.infinity
+                case .both: lines = SafeAreaLines(top: -.infinity, left: -.infinity, bottom: -.infinity, right: -.infinity)
+                case .neither: break
+                }
+                table.lines[child.index] = lines
+            }
             place(child,
                   LayoutRect(x: bounds.x, y: bounds.y, width: size.width, height: size.height),
                   childProposal)

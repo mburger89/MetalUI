@@ -437,7 +437,7 @@ func resolvedBorder(_ decoration: Decoration, for id: GlobalElementID,
 /// handle and the borrow costs nothing.
 extension PaintPass {
     func paintDecoration(_ decoration: Decoration, in bounds: Bounds<Pixels>,
-                         for id: GlobalElementID, content: () -> Void) {
+                         for id: GlobalElementID, growing node: LayoutNodeID? = nil, content: () -> Void) {
         // Drag and drop's snapshot (`DN-J`, `DN-X` item 2): one push here, for
         // every `StyledElement` site — nothing without an open session.
         capturingDragSnapshot(for: id) {
@@ -445,14 +445,24 @@ extension PaintPass {
             // border (ruling `GX-H`; divergence 108), inside the drag capture so
             // a preview carries the transform (`GX-G`).
             withRenderEffects(decoration.renderEffects, bounds: bounds, id: id) {
-                paintDecorationUncaptured(decoration, in: bounds, for: id, content: content)
+                paintDecorationUncaptured(decoration, in: bounds, for: id, growing: node, content: content)
             }
         }
     }
 
     /// `paintDecoration`'s body, outside the drag-snapshot capture.
-    private func paintDecorationUncaptured(_ decoration: Decoration, in bounds: Bounds<Pixels>,
-                                           for id: GlobalElementID, content paintContent: () -> Void) {
+    private func paintDecorationUncaptured(_ decoration: Decoration, in layerBounds: Bounds<Pixels>,
+                                           for id: GlobalElementID, growing node: LayoutNodeID?,
+                                           content paintContent: () -> Void) {
+        // `UK-H`: a `Box` or `Stack` whose own square plain fill (a colour, gradient or material; no corner radius,
+        // border, clip, glass, or hover or focus fill) touches a safe edge paints it under the bars, as SwiftUI's
+        // `background(_:)` does. Only the elements that pass `growing` ask, and a desktop frame (no table) takes the old
+        // path before anything is computed.
+        var bounds = layerBounds
+        if let node, frame.tree.safeAreaTable != nil, decoration.growsUnderBars,
+           decoration.clipRegion(in: layerBounds).map({ _ in false }) ?? true {
+            bounds = frame.grownForSafeArea(layerBounds, node: node)
+        }
         // A removal ghost anchored at this element is the first thing drawn in its content, above its own fill and
         // below its children (`XF-F`); every `StyledElement` site reaches it here.
         func content() {

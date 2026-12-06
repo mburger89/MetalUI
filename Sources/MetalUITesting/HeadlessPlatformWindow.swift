@@ -572,6 +572,17 @@ public final class HeadlessPlatformWindow: PlatformWindow {
     /// Installed by `Window`; ``simulateScenePhase(_:)`` calls it.
     public var onScenePhaseChange: ((PlatformScenePhase) -> Void)?
 
+    /// The safe-area insets; zero until ``simulateSafeAreaInsets(_:)`` (ruling `UK-H`).
+    public private(set) var safeAreaInsets = Edges<Pixels>(all: Pixels(0))
+    /// Installed by `Window`; ``simulateSafeAreaInsets(_:)`` calls it.
+    public var onSafeAreaInsetsChange: ((Edges<Pixels>) -> Void)?
+
+    /// Changes the safe-area insets and notifies (ruling `UK-H`).
+    public func simulateSafeAreaInsets(_ insets: Edges<Pixels>) {
+        safeAreaInsets = insets
+        onSafeAreaInsetsChange?(insets)
+    }
+
     /// Changes the scene phase and notifies (ruling `UK-C`).
     public func simulateScenePhase(_ phase: PlatformScenePhase) {
         scenePhase = phase

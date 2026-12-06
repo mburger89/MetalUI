@@ -24,6 +24,10 @@ final class UIKitWindow: NSObject, PlatformWindow {
         super.init()
         hostView.onInput = { [weak self] e in self?.onInput?(e) ?? false }
         hostView.onLayout = { [weak self] in self?.syncSurfaceGeometry() }
+        hostView.onSafeAreaInsetsChange = { [weak self] in
+            guard let self else { return }
+            self.onSafeAreaInsetsChange?(self.safeAreaInsets)
+        }
         syncSurfaceGeometry()
         observeTraits()
         observeAccessibility()
@@ -79,6 +83,14 @@ final class UIKitWindow: NSObject, PlatformWindow {
         displayLink?.isPaused = linkPaused || phase == .background
         onScenePhaseChange?(phase)
     }
+
+    /// The host view's safe-area insets in points (`UK-H`), reported through `UIKitHostView.onSafeAreaInsetsChange`.
+    var safeAreaInsets: Edges<Pixels> {
+        let insets = hostView.safeAreaInsets
+        return Edges(top: Pixels(Float(insets.top)), right: Pixels(Float(insets.right)),
+                     bottom: Pixels(Float(insets.bottom)), left: Pixels(Float(insets.left)))
+    }
+    var onSafeAreaInsetsChange: ((Edges<Pixels>) -> Void)?
 
     /// What `syncSurfaceGeometry` last sent, so a layout pass that changes nothing reports nothing.
     private var reportedGeometry: (size: Size<Pixels>, scale: Float)?

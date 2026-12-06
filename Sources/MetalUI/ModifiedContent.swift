@@ -402,6 +402,9 @@ public struct ModifiedContent<Content: ElementGroup, Modifier: ModifierLayerKind
             paintLayer(depth - 1, id: next.id, bounds: pass.bounds(of: next.node),
                        layout: &layout, prepaint: &prepaint, pass: &pass)
         }
+        if let table = pass.frame.tree.safeAreaTable {   // `UK-H`: the layer a shape-style background grows for
+            table.paintNode = depth < depthCount ? layout.inner[depth].node : layout.node
+        }
         if depth < prefix.count {
             let layer = prefix[depth]
             layer._paint(id, bounds: bounds, pass: pass, inside: inside)
@@ -500,7 +503,8 @@ extension ModifierLayer: ModifierLayerKind {
     /// and clip scopes the decoration declares.
     public func _paint(_ id: GlobalElementID, bounds: Bounds<Pixels>, pass: PaintPass,
                        inside: () -> Void) {
-        pass.paintDecoration(decoration, in: bounds, for: id, content: inside)
+        // `UK-H`: `paintLayer` set the table's node for this very layer just before this call.
+        pass.paintDecoration(decoration, in: bounds, for: id, growing: pass.frame.tree.safeAreaTable?.paintNode, content: inside)
     }
 
     /// Splits a legacy chain's layers for the phases: absorbed proposal layers
@@ -665,11 +669,11 @@ extension LayoutModifier: ModifierLayerKind {
             // Plan task 13 (`AN-AB`): the token fades on a store track, theme
             // re-resolved per frame (`animatedColor`'s recipe).
             let color = storedAnimatedColor(token, at: layerAnimationKey(id, "background"), pass: pass)
-            pass.fill(bounds, color: color, cornerRadii: Corners(all: Pixels(0)))
+            pass.fill(pass.frame.backgroundBounds(bounds), color: color, cornerRadii: Corners(all: Pixels(0)))   // `UK-H`: under the bars
             inside()
         case let .backgroundMaterial(material):
             // One backdrop record (`BB-A`); a change of material snaps.
-            pass.fillMaterial(bounds, material: material)
+            pass.fillMaterial(pass.frame.backgroundBounds(bounds), material: material)
             inside()
         case let .glassEffect(glass, shape):
             // One glass record behind the content (`LG-I`), or nothing where the enclosing container emits it.

@@ -181,7 +181,7 @@ public struct Box<Content: ElementGroup>: Element, StyledElement {
         // them (`OM-V` — SwiftUI's `.border` is an overlay), and opacity and
         // the clip are scopes rather than emissions, so they have to wrap the
         // recursion rather than precede it.
-        pass.paintDecoration(decoration, in: bounds, for: id) {
+        pass.paintDecoration(decoration, in: bounds, for: id, growing: layout.node) {   // `UK-H`
             content.paintGroup(layout: &layout.content,
                                prepaint: &prepaint, pass: &pass)
         }

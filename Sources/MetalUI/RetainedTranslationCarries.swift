@@ -101,9 +101,11 @@ extension Frame {
         -> GeometryNoteRecord {
         let global = composed.map { $0.boundingBox(of: moved) } ?? moved
         let value = note.watch.transform(GeometryProxy(size: note.size, globalFrame: global, scrolledFrame: moved,
-                                                       composed: composed, namedSpaces: namedSpaces))
+                                                       composed: composed, namedSpaces: namedSpaces,
+                                                       safeAreaInsets: note.safeAreaInsets))
         return GeometryNoteRecord(watch: note.watch, key: note.key, owner: note.owner, value: value, global: global,
-                                  size: note.size, moved: moved, composed: composed, chain: note.chain, namedSpaces: namedSpaces)
+                                  size: note.size, moved: moved, composed: composed, chain: note.chain, namedSpaces: namedSpaces,
+                                  safeAreaInsets: note.safeAreaInsets)
     }
 
     /// `ledger`'s accessibility emissions and nodes moved by a layout or scroll shift (`RL-H`, amending `AT-C`): a frame is the rect

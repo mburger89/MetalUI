@@ -27,9 +27,14 @@ public struct GeometryProxy: Sendable {
     let composed: Homography2D?
     /// The named spaces in force at the scope, innermost last (`OV-E`).
     let namedSpaces: [NamedSpace]
+    /// The parts of the window's safe area the content touches, per edge (ruling `UK-H`, probe `IOS-A9`): the window's
+    /// insets on an edge where the content sits on the safe line, 0 on one it does not touch and on every edge an
+    /// `ignoresSafeArea` ancestor grew past; all zero in a window with no insets (every desktop window).
+    public let safeAreaInsets: EdgeInsets
 
     init(size: Size<Pixels>, globalFrame: Bounds<Pixels>, scrolledFrame: Bounds<Pixels>? = nil,
-         composed: Homography2D? = nil, namedSpaces: [NamedSpace] = []) {
+         composed: Homography2D? = nil, namedSpaces: [NamedSpace] = [], safeAreaInsets: EdgeInsets = EdgeInsets()) {
+        self.safeAreaInsets = safeAreaInsets
         self.size = size
         self.globalFrame = globalFrame
         self.scrolledFrame = scrolledFrame ?? globalFrame
@@ -108,12 +113,15 @@ extension Frame {
         let moved = scrolled(contentUnion)
         let composed = prepaintEffects.last?.composed
         let global = composed.map { $0.boundingBox(of: moved) } ?? moved
+        let insets = tree.safeAreaTable == nil ? EdgeInsets()
+            : safeAreaInsets(of: nodes[0], rightToLeft: environmentTop.layoutDirection == .rightToLeft) ?? EdgeInsets()
         let value = watch.transform(GeometryProxy(size: contentUnion.size, globalFrame: global, scrolledFrame: moved,
-                                                  composed: composed, namedSpaces: namedSpaces))
+                                                  composed: composed, namedSpaces: namedSpaces,
+                                                  safeAreaInsets: insets))
         // A ledger replays the note (`RG-A`, replacing `RK-E`'s taint): the store forgets a key a build did not note.
         prepaintLog?.geometry.append(GeometryNoteRecord(
             watch: watch, key: key, owner: owner, value: value, global: global, size: contentUnion.size, moved: moved,
-            composed: composed, chain: currentEffectChain(), namedSpaces: namedSpaces))
+            composed: composed, chain: currentEffectChain(), namedSpaces: namedSpaces, safeAreaInsets: insets))
         animationStore.lifecycle.noteGeometry(value, watch: watch, key: key, owner: owner)
     }
 }

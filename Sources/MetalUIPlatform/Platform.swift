@@ -72,6 +72,13 @@ public protocol PlatformWindow: AnyObject {
     /// Fired with the new phase when the scene's phase changes; never on a desktop platform.
     var onScenePhaseChange: ((PlatformScenePhase) -> Void)? { get set }
 
+    /// The parts of the window's content the system covers (the status bar, the home indicator, a notch, a rounded
+    /// corner), in logical points from each edge (ruling `UK-H`); zero by default, as a desktop window's always is.
+    /// `Window` stamps non-zero insets into the root environment and lays the root out inside them.
+    var safeAreaInsets: Edges<Pixels> { get }
+    /// Fired with the new insets when they change (a rotation, a bar showing or hiding); never on a desktop platform.
+    var onSafeAreaInsetsChange: ((Edges<Pixels>) -> Void)? { get set }
+
     /// Whether the user asked the system to reduce motion (plan task 13,
     /// ruling `AN-AD`). Read at window construction and re-read on every
     /// `onAccessibilityReduceMotionChange`; `Window` stamps it over its root
@@ -807,6 +814,15 @@ extension PlatformWindow {
 
     /// The default: never reports, and ignores the handler (`UK-C`).
     public var onScenePhaseChange: ((PlatformScenePhase) -> Void)? {
+        get { nil }
+        set { _ = newValue }
+    }
+
+    /// The default: no inset (`UK-H`).
+    public var safeAreaInsets: Edges<Pixels> { Edges(all: Pixels(0)) }
+
+    /// The default: never reports, and ignores the handler (`UK-H`).
+    public var onSafeAreaInsetsChange: ((Edges<Pixels>) -> Void)? {
         get { nil }
         set { _ = newValue }
     }

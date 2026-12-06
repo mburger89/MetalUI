@@ -727,7 +727,9 @@ extension Frame {
     func paintTranslation(of old: RetainedRecord, shift: LayoutShift, key: ReplayKey, phase: RetainedPhase)
         -> TranslationOutcome<PaintTranslation> {
         if let memo = phase.paintTranslationMemo, memo.record === old, memo.shift == shift { return memo.outcome }
-        let outcome = movedPaintRecord(old, to: key)
+        // `UK-H`: a record that could hold a depth made at the old position is refused by name, counted and traced like the others.
+        let outcome: TranslationOutcome<PaintTranslation> = safeAreaRefusesMove(of: phase.build.topNodes, by: shift)
+            ? .refused("safeAreaTable") : movedPaintRecord(old, to: key)
         phase.paintTranslationMemo = PaintTranslationMemo(record: old, shift: shift, outcome: outcome)
         if case .refused(let reason) = outcome {
             RetainedTrace.emit("retained paint translation refused \(RetainedTrace.path(phase.build.key.id)): \(reason)"

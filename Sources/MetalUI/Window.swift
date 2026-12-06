@@ -268,6 +268,16 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         }
     }
 
+    /// The platform window's safe-area insets (ruling `UK-H`), read at construction and updated through
+    /// `onSafeAreaInsetsChange`; stamped into the root environment **only when not zero**, so a desktop frame does
+    /// no new work. A change marks the window dirty.
+    private(set) var safeAreaInsets: Edges<Pixels> {
+        didSet {
+            guard safeAreaInsets != oldValue else { return }
+            setNeedsRedraw()
+        }
+    }
+
     /// The platform window's Reduce Motion (plan task 13, ruling `AN-AD`), the
     /// root source of every frame's `accessibilityReduceMotion`: read from
     /// `PlatformWindow.accessibilityReduceMotion` at construction, updated
@@ -1121,6 +1131,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         self.theme = platformWindow.appearance == .dark ? Theme.dark : Theme.light
         self.controlActiveState = platformWindow.controlActiveState
         self.scenePhase = platformWindow.scenePhase
+        self.safeAreaInsets = platformWindow.safeAreaInsets
         self.accessibilityReduceMotion = platformWindow.accessibilityReduceMotion
         self.accessibilityReduceTransparency = platformWindow.accessibilityReduceTransparency
         self.accessibilityDisplaySettings = platformWindow.accessibilityDisplaySettings
@@ -1189,6 +1200,9 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         platformWindow.onScenePhaseChange = { [weak self] phase in
             self?.scenePhase = phase   // `UK-C`: the guarded `didSet` marks the window dirty
             if phase == .background { self?.cancelTouchSession(); self?.endTouchScrollSession() }   // `UK-E`: no coast or overscroll is left running unseen
+        }
+        platformWindow.onSafeAreaInsetsChange = { [weak self] insets in
+            self?.safeAreaInsets = insets   // `UK-H`: the guarded `didSet` marks the window dirty
         }
         platformWindow.onAccessibilityReduceMotionChange = { [weak self] reduceMotion in
             // Assigning drives the guarded `didSet`, which marks the window
@@ -2501,6 +2515,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             rootEnvironment.titleBarInsets = effectiveTitleBarInsets  // AS-E item 4, the same stamp
             rootEnvironment.windowSize = frame.contentSize  // OV-G, OV-O: the size the frame is built with
             if scenePhase != .active { rootEnvironment.scenePhase = ScenePhase(scenePhase) }   // `UK-C`: nothing on a desktop frame
+            if safeAreaInsets != Edges(all: Pixels(0)) { rootEnvironment.safeAreaWindowInsets = safeAreaInsets }   // `UK-H`: nothing on a desktop frame
             frame.rootEnvironment = rootEnvironment
             frame.scrollRequestQueue = scrollRequests
             frame.menuPresenter = menuPresenter   // a pull-down's handle (spec §3.4)
