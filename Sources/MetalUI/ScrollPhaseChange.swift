@@ -79,6 +79,7 @@ final class ScrollPhaseRegistry {
     /// Bounded: a scroller that is not prepainted for a long while is forgotten past 64 of them.
     private(set) var entries: [GlobalElementID: Entry] = [:]
     private(set) var pending: [Transition] = []
+    private var spare: [Transition] = []
     /// The scroller a wheel notch, a gesture or its momentum last moved: another scroller taking an event of the gesture ends it here.
     private var owner: GlobalElementID?
     private var deadlines = 0
@@ -237,12 +238,15 @@ final class ScrollPhaseRegistry {
     /// (`StateDispatch`) so a `@State` write lands on the occurrence that declared it.
     func deliver() {
         while !pending.isEmpty {
-            var batch: [Transition] = []
+            var batch = spare   // empty, with the capacity the last batch had: the next `move` appends without allocating
+            spare = []
             swap(&batch, &pending)
             for transition in batch {
                 delivered += 1
                 StateDispatch.dispatching(to: transition.scroller) { transition.action(transition.old, transition.new) }
             }
+            batch.removeAll(keepingCapacity: true)
+            spare = batch
         }
     }
 }

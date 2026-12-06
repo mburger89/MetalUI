@@ -164,6 +164,12 @@ nonisolated(unsafe) private var phaseChanges = 0
         return (w.framesDrawn - before, requests, allocations)
     }
     let on = try hidden(reporting: true), off = try hidden(reporting: false)
+    // The first notch of a process pays for runtime metadata and conformance caches that neither window's registry owns: about 50
+    // allocations in `topmostHitbox`, `contextualTarget` and `dispatchFocusTraversal`, and about 16 more for the types only a scroller
+    // with the modifier instantiates (its registry, entry and closure). Alone, they would land on whichever window is measured first, so
+    // a throwaway window of each shape takes them first (+23 unwarmed against +7 warmed, and +5 on a second notch of the same windows).
+    for reporting in [false, true] { _ = try #require(try await notch(try hidden(reporting: reporting))) }
+    phaseChanges = 0
     let a = try #require(try await notch(on)), b = try #require(try await notch(off))
     print("SP deadline cost with the modifier \(a), without \(b); changes \(phaseChanges)")
     #expect(phaseChanges == 2, "the notch reported its two changes: \(phaseChanges)")
