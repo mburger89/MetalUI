@@ -71,3 +71,43 @@ of stage 1 are measured from SwiftUI on the simulator, not recalled.
 
 **Consequence.** Tasks 5 to 8 cite these arm ids; a different simulator OS may move a private read
 (`IOS-S2`), so re-run the probe before changing a constant.
+
+---
+
+## UK-D — touch events and touch presses
+
+**Decision.**
+
+1. `InputEvent.touch(TouchEvent)` carries one phase (`began`, `moved`, `ended`, `cancelled`) of one finger: a stable
+   `id` (`UIKitHostView`'s `TouchIDAllocator` hands out the lowest free id, so two fingers are 0 and 1 and the next
+   finger after both lift is 0 again), a window-point position, the platform's `tapCount` and a timestamp on
+   `ScrollEvent.timestamp`'s clock. Direct and pencil `UITouch`es are touches; an indirect pointer (`.indirectPointer`)
+   stays a mouse event until Task 7. AppKit and SDL never send it and ignore it.
+2. `Window.onInput`'s body moved whole into `Window.handleInput(_:)` (a pure move: the input suites ran 541 tests green
+   before and after, and the cost test below was equal). A touch is turned into the pointer events it stands for, each sent
+   through that same pipeline, so the arena, `Button`, a field, a menu and the drawn alert need no touch code.
+3. **The input source.** `Window.inputSource` is `.touch` while a touch is being turned into events (and `touchSession` is
+   non-nil while the finger is down). Under it `updateHover` runs no `HoverAttachment` callback and sets no pointer style,
+   `trackTooltip` starts no tooltip (a press still hides one) and `dispatchScrollThumb` declines: a finger hovers nothing
+   and has no thumb to drag. `Button`'s pressed look reads `active` and the pointer position, not the hovered set, so it
+   works; the position is cleared (`.pointerExited`, no callbacks) when the finger lifts.
+4. **Acquisition (44 points).** The primary touch is the first finger down while there is no `touchSession`; a second finger
+   is declined here (Task 6). A hit that no click, gesture, text or value hitbox contains lands on the nearest such hitbox
+   whose rect, grown to at least 44 x 44 about its centre, contains it, and the delivered point moves onto that hitbox (the
+   drag and the release keep the offset). A 20 x 20 button is hit 10 points beyond its edge and not 30.
+5. **The press delay (`IOS-S2`, 0.15 s).** A press whose target has an enclosing scroller (the id chain
+   `dispatchScrollChain` walks, on the target's layer, containing the point) is held back as pending and delivered as
+   `mouseMoved` + `mouseDown` on the display-link tick once 0.15 s have passed within the 10-point slop (`UK-B`, an
+   approximation); lifted before that it is delivered as `mouseDown` + `mouseUp` at once; moved past the slop it is delivered
+   and then dragged (Task 5 takes the scroll from this hook). Elsewhere the press is delivered at the down. `tapCount` is the
+   click count. `needsTicks` keeps the display link running while a press is pending or a long press is armed.
+6. **Cancel.** `Window.cancelPress()` abandons the arena (what reported owes `onCancelled`), clears `active`, runs no click
+   and clears the pointer; a cancelled touch calls it.
+7. **Long press (`IOS-S6`, 0.5 s, an approximation).** A delivered press held within the slop for 0.5 s whose target is inside
+   a `contextMenu` and whose arena holds no `LongPressGesture` is cancelled and opens the menu at the finger through
+   `rightMouseDown`; the finger then drives that menu (`mouseMoved` and `rightMouseUp`).
+8. Cost: the desktop window gains one optional class reference and one enum, and the idle frame and a click on a button in a
+   `ScrollView` cost the base commit's (`17df5a3a`) element requests and allocations exactly (idle 45 / 2059, click
+   45 / 2222; `aDesktopWindowCostsWhatItDidWithTouchRouting`).
+
+**Carried.** Task 5 takes a pending press that moves past the slop (touch scrolling); Task 6 takes the second finger.

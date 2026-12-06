@@ -151,7 +151,7 @@ extension Window {
 
     /// A primary press, drag or release on a scroller's thumb or track (`XS-W`, `XS-X`); claims the events it handles. See the call site.
     func dispatchScrollThumb(_ event: InputEvent) -> Bool {
-        guard !testingDisablesScrollThumb else { return false }
+        guard !testingDisablesScrollThumb, inputSource == .pointer else { return false }   // a finger has no thumb to drag (`UK-D`)
         switch event {
         case .mouseDown(let mouse): return pressScrollThumb(mouse)
         case .mouseDragged(let mouse): return dragScrollThumb(mouse)

@@ -1,0 +1,280 @@
+import MetalUICore
+import MetalUIPlatform
+
+// Touch input (ruling `UK-D`): the primary finger becomes the pointer events the framework already understands, so a
+// button, a gesture, a field and a menu need no touch code of their own. Raw touches arrive as `InputEvent.touch`; this file
+// turns them into `mouseMoved`/`mouseDown`/`mouseDragged`/`mouseUp` with `Window.inputSource == .touch`, which keeps hover
+// callbacks, tooltips and pointer styles (a pointer's) out of a finger's way. Task 5 (touch scrolling) takes over a pending
+// press that moves past the slop; Task 6 (pinch) takes the second finger.
+
+/// Where the input being handled came from (ruling `UK-D`): a pointer, or a touch being turned into pointer events.
+enum InputSource: Sendable {
+    /// A mouse, a trackpad or an indirect pointer.
+    case pointer
+    /// A finger or a pencil.
+    case touch
+}
+
+/// The numbers a touch is judged by (ruling `UK-D`). The measured ones cite the arm of `docs/probes/swiftui-ios-scroll.swift`
+/// that measured them (ruling `UK-B`); the approximations say so.
+enum TouchConstants {
+    /// How long a press inside a scroller waits before it is delivered, in seconds (`IOS-S2`, measured: a `UIScrollView`
+    /// delays content touches by 0.15 s, so a flick never flashes the control it started on).
+    static let pressDelay = 0.15
+    /// How far a touch may travel and still be a press, in points (`UK-B`, an approximation of UIKit's tap slop).
+    static let slop: Float = 10
+    /// How long a held touch waits before it opens a context menu, in seconds (`IOS-S6`, an approximation).
+    static let longPressDuration = 0.5
+    /// The least a touch target is, per side, in points: a hit within this of a smaller control's centre reaches it
+    /// (Apple's Human Interface Guidelines' 44 x 44).
+    static let minimumTarget: Float = 44
+}
+
+/// The primary touch while it is down (ruling `UK-D`): held by `Window` as `touchSession`, `nil` until the first touch.
+@MainActor
+final class TouchSession {
+    /// What the touch has done so far.
+    enum State {
+        /// Down inside a scroller: the press is held back for `pressDelay` so a scroll can take the touch first.
+        case pending
+        /// The press has been delivered as `mouseDown`.
+        case pressed
+        /// A long press opened a context menu: the finger now drives that menu.
+        case menu
+        /// The press was cancelled (a long press whose menu did not open): nothing more is delivered but the end.
+        case spent
+    }
+
+    /// The touch's id, `TouchEvent.id`.
+    let id: Int
+    /// What it has done.
+    var state: State
+    /// Where it went down, raw.
+    var downPosition: Point<Pixels>
+    /// Where it is now, raw.
+    var position: Point<Pixels>
+    /// How far the 44-point acquisition moved the delivered point from the raw one: the touch reaches a small control the
+    /// finger missed, and its drag and release keep the same offset.
+    var offset: (dx: Float, dy: Float)
+    /// When it went down, on the event clock.
+    var downTime: Double
+    /// The tap count the platform reported at the down.
+    var tapCount: Int
+    /// Whether it has travelled further than `TouchConstants.slop`: it is no press-and-hold any more.
+    var movedPastSlop = false
+    /// Whether the delivered press could still become a long press, which keeps the display link ticking.
+    var longPressArmed = false
+
+    init(id: Int, state: State, position: Point<Pixels>, offset: (dx: Float, dy: Float), time: Double, tapCount: Int) {
+        self.id = id; self.state = state; self.downPosition = position; self.position = position
+        self.offset = offset; self.downTime = time; self.tapCount = tapCount
+    }
+
+    /// Whether the session waits on the clock: a held-back press, or a press that may become a long press.
+    var needsTicks: Bool {
+        switch state {
+        case .pending: return !movedPastSlop
+        case .pressed: return longPressArmed && !movedPastSlop
+        case .menu, .spent: return false
+        }
+    }
+
+    /// `raw` moved by the acquisition offset.
+    func delivered(_ raw: Point<Pixels>) -> Point<Pixels> {
+        Point(x: Pixels(raw.x.value + offset.dx), y: Pixels(raw.y.value + offset.dy))
+    }
+}
+
+extension Window {
+    /// Whether a hitbox is a touch target: it takes a click, a gesture, text or a value (ruling `UK-D`).
+    private static func isTouchTarget(_ box: Hitbox) -> Bool {
+        box.handlers.onClick != nil || !box.handlers.gestures.isEmpty
+            || box.handlers.textInput != nil || box.handlers.valueTrack != nil
+    }
+
+    /// Takes one touch event (`InputEvent.touch`): the first touch down while there is no session is the primary touch and
+    /// becomes pointer events; a second finger belongs to the pinch (Task 6) and is declined here. Answers whether the
+    /// events it sent were claimed.
+    func handleTouch(_ touch: TouchEvent) -> Bool {
+        let time = touch.timestamp ?? lastTick
+        switch touch.phase {
+        case .began: return touchBegan(touch, at: time)
+        case .moved: return touchMoved(touch, at: time)
+        case .ended: return touchEnded(touch, at: time)
+        case .cancelled: return touchCancelled(touch)
+        }
+    }
+
+    /// Sends one pointer event through the whole input pipeline with the touch input source set.
+    @discardableResult
+    private func sendTouchPointer(_ make: (MouseEvent) -> InputEvent, at point: Point<Pixels>, clickCount: Int = 1,
+                                  time: Double) -> Bool {
+        let saved = inputSource
+        inputSource = .touch
+        defer { inputSource = saved }
+        return handleInput(make(MouseEvent(position: point, clickCount: clickCount, timestamp: time)))
+    }
+
+    private func touchBegan(_ touch: TouchEvent, at time: Double) -> Bool {
+        guard touchSession == nil else { return false }   // a second finger is Task 6's
+        let acquired = acquireTouchTarget(at: touch.position)
+        let session = TouchSession(id: touch.id, state: acquired.insideScroller ? .pending : .pressed, position: touch.position,
+                                   offset: acquired.offset, time: time, tapCount: max(touch.tapCount, 1))
+        touchSession = session
+        if acquired.insideScroller {
+            // Held back, and the display link must tick to deliver it (`IOS-S2`).
+            setNeedsRedraw()
+            return false
+        }
+        return deliverTouchPress(session, at: time)
+    }
+
+    /// Delivers the held press: `mouseMoved` and `mouseDown` at the touch-down point.
+    @discardableResult
+    private func deliverTouchPress(_ session: TouchSession, at time: Double) -> Bool {
+        let point = session.delivered(session.downPosition)
+        session.state = .pressed
+        sendTouchPointer({ .mouseMoved($0) }, at: point, time: time)
+        let claimed = sendTouchPointer({ .mouseDown($0) }, at: point, clickCount: session.tapCount, time: time)
+        // A long press can only follow where there is a menu to open and no `LongPressGesture` of its own to race it.
+        session.longPressArmed = contextMenuTarget(at: point) != nil && !gestureArenaHasLongPress
+        if session.longPressArmed { setNeedsRedraw() }
+        return claimed
+    }
+
+    private func touchMoved(_ touch: TouchEvent, at time: Double) -> Bool {
+        guard let session = touchSession, session.id == touch.id else { return false }
+        session.position = touch.position
+        let dx = touch.position.x.value - session.downPosition.x.value
+        let dy = touch.position.y.value - session.downPosition.y.value
+        if (dx * dx + dy * dy).squareRoot() > TouchConstants.slop { session.movedPastSlop = true }
+        let point = session.delivered(touch.position)
+        switch session.state {
+        case .pending:
+            guard session.movedPastSlop else { return false }
+            // No scroller took it (Task 5 hooks here): the press is delivered, then the drag.
+            deliverTouchPress(session, at: time)
+            return sendTouchPointer({ .mouseDragged($0) }, at: point, time: time)
+        case .pressed:
+            return sendTouchPointer({ .mouseDragged($0) }, at: point, time: time)
+        case .menu:
+            return sendTouchPointer({ .mouseMoved($0) }, at: point, time: time)
+        case .spent:
+            return false
+        }
+    }
+
+    private func touchEnded(_ touch: TouchEvent, at time: Double) -> Bool {
+        guard let session = touchSession, session.id == touch.id else { return false }
+        session.position = touch.position
+        let point = session.delivered(touch.position)
+        var claimed = false
+        switch session.state {
+        case .pending:
+            // Lifted before the delay: the press and the release at once (`IOS-S2`).
+            deliverTouchPress(session, at: time)
+            claimed = sendTouchPointer({ .mouseUp($0) }, at: point, clickCount: session.tapCount, time: time)
+        case .pressed:
+            claimed = sendTouchPointer({ .mouseUp($0) }, at: point, clickCount: session.tapCount, time: time)
+        case .menu:
+            claimed = sendTouchPointer({ .rightMouseUp($0) }, at: point, time: time)
+        case .spent:
+            break
+        }
+        touchSession = nil
+        // The finger is gone: nothing is under it, and no hover callback hears of it.
+        sendTouchPointer({ _ in .pointerExited }, at: point, time: time)
+        return claimed
+    }
+
+    private func touchCancelled(_ touch: TouchEvent) -> Bool {
+        guard let session = touchSession, session.id == touch.id else { return false }
+        touchSession = nil
+        if session.state == .pressed || session.state == .pending || session.state == .spent { cancelPress() }
+        return false
+    }
+
+    /// The display link's tick (called beside `advanceGestures(to:)`): delivers a held-back press once `pressDelay` has
+    /// passed within the slop, and opens the context menu of a touch held for `longPressDuration`.
+    func advanceTouch(to time: Double) {
+        guard let session = touchSession else { return }
+        switch session.state {
+        case .pending:
+            guard !session.movedPastSlop, time - session.downTime >= TouchConstants.pressDelay else { return }
+            deliverTouchPress(session, at: time)
+            setNeedsRedraw()
+        case .pressed:
+            guard session.longPressArmed, !session.movedPastSlop,
+                  time - session.downTime >= TouchConstants.longPressDuration else { return }
+            openLongPressMenu(session, at: time)
+        case .menu, .spent:
+            break
+        }
+    }
+
+    /// The long press (`IOS-S6`): the press is cancelled, with no click, and the context menu opens at the touch.
+    private func openLongPressMenu(_ session: TouchSession, at time: Double) {
+        session.longPressArmed = false
+        let point = session.delivered(session.position)
+        guard contextMenuTarget(at: point) != nil, !gestureArenaHasLongPress else { return }
+        cancelPress()
+        sendTouchPointer({ .rightMouseDown($0) }, at: point, time: time)
+        session.state = menuSession != nil ? .menu : .spent
+        setNeedsRedraw()
+    }
+
+    /// The hitbox whose context menu a press at `point` opens, if any.
+    private func contextMenuTarget(at point: Point<Pixels>) -> Int? {
+        contextualTarget(at: point, where: { $0.menu != nil })
+    }
+
+    /// Where a touch at `point` lands (ruling `UK-D`): on the topmost hitbox that takes a click, a gesture, text or a value
+    /// when one contains it; otherwise on the nearest such hitbox whose rect, grown to at least `minimumTarget` square about
+    /// its centre, contains it, with the delivered point moved onto that hitbox. And whether a scroller encloses the target,
+    /// which holds the press back for `pressDelay`.
+    private func acquireTouchTarget(at point: Point<Pixels>) -> (offset: (dx: Float, dy: Float), insideScroller: Bool) {
+        var anchor: Int?
+        var offset: (dx: Float, dy: Float) = (0, 0)
+        if let hit = topmostHitbox(in: lastHitboxes, at: point, where: Self.isTouchTarget) {
+            anchor = hit
+        } else {
+            var best: (index: Int, distance: Float)?
+            let minimum = TouchConstants.minimumTarget
+            for (index, box) in lastHitboxes.enumerated() where Self.isTouchTarget(box) && box.transform == nil {
+                let b = box.bounds
+                let width = max(b.size.width.value, minimum), height = max(b.size.height.value, minimum)
+                let centerX = b.origin.x.value + b.size.width.value / 2, centerY = b.origin.y.value + b.size.height.value / 2
+                guard abs(point.x.value - centerX) < width / 2, abs(point.y.value - centerY) < height / 2 else { continue }
+                let dx = max(b.origin.x.value - point.x.value, 0, point.x.value - (b.origin.x.value + b.size.width.value))
+                let dy = max(b.origin.y.value - point.y.value, 0, point.y.value - (b.origin.y.value + b.size.height.value))
+                let distance = dx * dx + dy * dy
+                // The nearest wins; among equals the topmost one (the later registration, the higher layer).
+                if let current = best, distance > current.distance
+                    || (distance == current.distance && (box.layer, index) < (lastHitboxes[current.index].layer, current.index)) {
+                    continue
+                }
+                best = (index, distance)
+            }
+            if let best {
+                anchor = best.index
+                let b = lastHitboxes[best.index].bounds
+                let x = min(max(point.x.value, b.origin.x.value), b.origin.x.value + b.size.width.value - 0.01)
+                let y = min(max(point.y.value, b.origin.y.value), b.origin.y.value + b.size.height.value - 0.01)
+                offset = (x - point.x.value, y - point.y.value)
+            }
+        }
+        let landed = Point(x: Pixels(point.x.value + offset.dx), y: Pixels(point.y.value + offset.dy))
+        if anchor == nil, let index = topmostOpaqueHitbox(in: lastHitboxes, at: landed) { anchor = index }
+        guard let anchor else { return (offset, false) }
+        let target = lastHitboxes[anchor]
+        // The chain `dispatchScrollChain` walks: the target's id, then each parent's.
+        var cursor: GlobalElementID? = target.id
+        while let id = cursor {
+            if lastHitboxes.contains(where: { $0.id == id && $0.scroll != nil && $0.layer == target.layer && $0.contains(landed) }) {
+                return (offset, true)
+            }
+            cursor = id.parent
+        }
+        return (offset, false)
+    }
+}

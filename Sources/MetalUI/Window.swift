@@ -585,6 +585,12 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// are untouched. **Migration**: an app that relied on the last in-window
     /// position staying hovered after the pointer left sees it un-hovered.
     private(set) var lastMousePosition: Point<Pixels>?
+    /// The primary touch while it is down (ruling `UK-D`); `nil` until the first touch and again once it lifts. A
+    /// desktop window never holds one: the cost is this one optional reference.
+    var touchSession: TouchSession?
+    /// Where the input being handled came from: `.touch` while a touch is being turned into pointer events, so hover
+    /// callbacks, tooltips, pointer styles and the scroll thumb's pointer-only paths stand aside (ruling `UK-D`).
+    var inputSource: InputSource = .pointer
 
     /// The element holding "active" state — the hitbox that received
     /// `mouseDown` and has not yet seen `mouseUp` (design spec §3.4).
@@ -1082,7 +1088,6 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         return Size(width: size.width, height: Pixels(max(size.height.value, 0) + drawnChromeHeightValue))
     }
 
-    // swiftlint:disable:next cyclomatic_complexity function_body_length - the window initialiser wires every subsystem in dependency order
     init<Root: Element>(platformWindow: any PlatformWindow,
                         startsDisplayLink: Bool = true,
                         textSystem: (any TextSystem)? = nil,
@@ -1200,6 +1205,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 // in the frame drawn below and is not a phase write.
                 self?.dirtyContext = .timer
                 self?.advanceGestures(to: t)
+                self?.advanceTouch(to: t)   // a held-back touch press, a long press (`UK-D`)
                 self?.advanceScrollThumb(to: t)   // a held track press pages again (`XS-X`)
                 self?.advanceScrollPhases(to: t)   // a notch's wait runs out (`SP-R`)
                 self?.advanceTooltip(to: t)   // the tooltip's timer, on the same footing (MN-P item 2)
@@ -1216,7 +1222,9 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
 
     /// The whole input pipeline for one event, in order (the body of `platformWindow.onInput`, moved here whole by `UK-D`
     /// so a touch can feed the events it becomes through it too). Answers whether the event was claimed.
-    func handleInput(_ event: InputEvent) -> Bool {
+    func handleInput(_ event: InputEvent) -> Bool { // swiftlint:disable:this cyclomatic_complexity - the one input pipeline, every stage in its load-bearing order
+        // A touch becomes the pointer events it stands for, each through this pipeline (`UK-D`).
+        if case .touch(let touch) = event { return handleTouch(touch) }
         // Immediate input (`FP-M`): declared first so it runs last, after the selection is published and the
         // timing has claimed the input. One stored check when it is off.
         let drawsImmediately = self.drawsImmediatelyOnInput && self.mayDrawImmediately(for: event)
@@ -1834,7 +1842,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// not a change, and a frozen clock's window is idle (`TestWindow.runUntilIdle()`).
     /// Read live, not latched at the end of a frame: a timer that starts after
     /// the frame (a hover's tooltip, set in `updateHover`) counts at the next tick.
-    var awaitsATimer: Bool { gestureArena?.needsTicks == true || tooltipTracker.isPending || scrollThumbSession?.needsTicks == true }
+    var awaitsATimer: Bool { gestureArena?.needsTicks == true || tooltipTracker.isPending || scrollThumbSession?.needsTicks == true || touchSession?.needsTicks == true }
 
     /// Immediate input (`FP-M`): whether `event`, arriving now, may draw its frame at the end of its handler: a
     /// key, text (composition included) or button event, to a window that is idle (clean, nothing animating, no
@@ -3453,6 +3461,9 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// Whether a press formed a gesture arena — the band press's second
     /// condition (`AS-J` item 1).
     var hasGestureArena: Bool { gestureArena != nil }
+    /// Whether the press's arena holds a `LongPressGesture`, which then owns the held press and leaves a touch's long press
+    /// to it (ruling `UK-D`).
+    var gestureArenaHasLongPress: Bool { gestureArena?.hasLongPress ?? false }
 
     /// The open in-window drag (ruling `DN-H`), or `nil`. On `Window`, never
     /// in `StateTable` (`DN-H` item 6), so no id path or reserved slot moves.
@@ -3591,6 +3602,23 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     func endPressForDrag() {
         gestureArena = nil
         active = nil
+    }
+
+    /// The system took the press (a cancelled touch, ruling `UK-D`; a long press that opens a menu): the arena is abandoned,
+    /// so what reported owes its `onCancelled`, nothing is pressed, no click runs and the pointer is nowhere. A slider's edit
+    /// ends where it stands.
+    func cancelPress() {
+        if var arena = gestureArena {
+            let callbacks = arena.abandon()
+            gestureArena = nil
+            runGestureCallbacks(callbacks)
+        }
+        active = nil
+        rowSelectionClick = nil
+        endSliderEdit()
+        // `updatePointerState`'s `.pointerExited`, without the event: no hover callback hears of it.
+        lastMousePosition = nil
+        setNeedsRedraw()
     }
 
     /// The window's content size, for "the drag left the window" (`DN-K`).
