@@ -7,7 +7,7 @@ MG-12). Spec: `docs/superpowers/specs/2026-10-09-test-harness-design.md`.
 Record: `docs/record/91-test-harness.md`. Branch `feat/test-harness` from
 `70e9389`.
 
-**Next unused id: `HT-AF`.** (Read the last `## HT-` heading, not this line,
+**Next unused id: `HT-AG`.** (Read the last `## HT-` heading, not this line,
 if they disagree.)
 
 Evidence:
@@ -969,3 +969,52 @@ unchanged.
 
 **Cost if wrong.** Text drawn through a `GPUSurface` is not in the headless scene (`HT-Q`) and answers `[]`.
 
+## HT-AF — A standard menu item is performed as AppKit performs it, `drawnText(in:)` reads the strings a frame drew, `images(in:)` its quads (Plexus gaps; record 476; class `M`, no divergence)
+
+No SwiftUI probe: these are harness APIs, and SwiftUI has no in-process test surface (`HT-B`). They are modelled on XCUITest, whose `performClose` /
+`typeKey` equivalents act on the key window, and on the harness's own `drawnTextColors(in:)` (`HT-AE`) and `allImages`.
+
+**Ruling.**
+
+1. **`performMenuBarItem` runs a standard item's simulated command (amends `HT-T` item 3).** `HT-T` refused a standard item because `PlatformMenuBar.perform`
+   never sees one and the headless platform has no command to run; that stays true, so the item is still never handed to `bar.perform`. The harness runs what AppKit
+   runs for it instead, then draws a frame in every open window:
+   - **Close** is a close request on the key window (the last window the platform made key, else the last one open): `HeadlessPlatformWindow.simulateCloseRequest()`, so
+     `Window.onCloseRequest` is asked and a `.cancel` or `.later` keeps the window (`TestWindow.requestClose()`'s path; AppKit's `performClose`). With no open window the
+     item is disabled, as AppKit's is: `.disabledMenuItem`.
+   - **Quit** is the platform's terminate request, `HeadlessPlatform.simulateTerminateRequest()`: `App.onTerminateRequest` if set, else the walk asking each window's
+     `onCloseRequest` in turn (`SG-M`, `AS-C`); a `.later` stays pending until `replyToTerminateRequest`, which answers the platform (`terminateReplies`). The
+     application menu's title carries the process name, so a test finds the item by `standardAction`, or reads `app.menuBar`.
+   - **Minimize** and **Zoom** send `.minimize` and `.toggleZoom` for the key window (`TestWindow.windowActions`).
+   - **Any other standard item** (About, Hide, Hide Others, Show All, the Edit commands, Bring All to Front) throws the new
+     `TestHarnessError.unsupportedStandardMenuItem(path, action:)`, whose description names the action. The edit commands are not simulated: AppKit routes them down
+     the responder chain and enables them by validation, which the headless platform does not model, so a test drives them with `typeKey` or the clipboard calls.
+   - `performMenuBarItem(accessibilityIdentifier:)` routes the same way. The change to `HT-T`: a standard item no longer throws `.noMenuItem`; it throws the new error or
+     runs. Every other `HT-T`/`HT-H` refusal (no such item, disabled, a submenu) is unchanged.
+2. **`TestWindow.drawnText(in:) throws -> [String]`, `allDrawnText`, `recordsDrawnText`.** A scene glyph carries an atlas key and no characters, so the strings cannot be
+   read after the fact. They are taken from the text system as it places them: `TextPlacementTap` (`MetalUITextSystem`, `package`), a static optional closure that
+   `CoreTextTextSystem.placeGlyphs/layOut` and `PortableTextSystem.placeGlyphs/layOut` call with the string and the placed glyphs. **The tap is `nil` in every shipped app and in
+   every test window that never asks**: off, a placed run costs one load and a branch, builds no string and allocates nothing. `TestWindow.tick()` installs the sink only for the
+   one frame it draws, and only while `recordsDrawnText` is on; the recording is that frame's runs, replaced by the next frame that draws.
+   - Turning `recordsDrawnText` on draws one fresh frame and sets `Window.testingRetainedSubtrees` false for as long as it is on, so every frame places all its text again
+     (a replayed `.equatable()` occurrence places none); turning it off restores the setting. Frames cost more while recording; a test pinning a frame's cost leaves it off.
+   - A run belongs to an element when the pen position of its first glyph lies in the element's frame (x in `[left, right)`, baseline row in `(top, bottom]`, device pixels
+     from points times the scale factor), so a container answers every text inside it in the order the frame placed them. Without `recordsDrawnText` the query throws
+     `.notRecorded`, so a negative assertion cannot pass on an empty answer.
+   - **Covers** every run a text system placed for the frame: `Text`, `ProposalText`, control labels, `TextField` text and placeholder, drawn menus, alerts and tooltips, styled
+     and rich text, code lines (`layOut`); the whole string as placed (a truncated text answers its whole string). **Does not cover** text a `GPUSurface` `draw` closure writes
+     (not in the headless scene, `HT-Q`) and the position of a run under an effect that moves it (a scale or rotation): it sits where it was placed. Both are limits stated at
+     the declaration.
+   - Rejected: a `MUIGlyph` string field or a glyph-to-cluster side table (a field on the hot primitive, `MemoryLayout<MUIGlyph>.stride` is pinned 88); recording every frame
+     always (an allocation per run in every test window); reading `Text` strings from the accessibility tree (misses `Canvas`-style and control-internal text and needs a
+     client active).
+3. **`TestWindow.images(in:) -> [MUIImage]`** is `drawnTextColors(in:)`'s rule applied to `allImages`: a quad belongs to the element holding its centre (the brief's
+   "painted inside the subtree" is that rule; the harness has no per-element paint attribution to read, and adding one would put a field on the hot record). Query-time only,
+   nothing recorded.
+4. **Cost.** A window that never asks: four redrawn frames of the demo cost 48 element requests and 6545 allocations, equal to master's `64af4b2e` measured with the tap's two
+   bodies emptied (the same on both, twice each); `MUIGlyph` 88, `TextGlyph` 80 and `MUIImage` 64 bytes unmoved.
+
+**Mutations** (`HarnessStandardMenuTests`, `DrawnTextTests`, `ImagesInElementTests`; the list is in record 476): each reddened its named test.
+
+**Cost if wrong.** A test that records drawn text pays the retention-off frame cost and sees a run under a scale effect at its un-effected place; a standard item outside
+Close, Quit, Minimize and Zoom is an error, not a no-op.
