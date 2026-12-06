@@ -46,6 +46,7 @@ F	environment-dynamic-type	A	swiftui-environment-scoping.swift	G0	dynamicTypeSiz
 F	environment-layout-direction	A	swiftui-layout-direction.swift	A1	aRightToLeftLayoutDirectionMirrorsAnHStack	-	LD-A LD-B	layoutDirection: right-to-left mirrors layout (stacks, frames, ZStack, overlays, padding, Grid, lazy stacks, custom layouts, offset/position, horizontal scrollers) and multiline text alignment; a shape's path is not mirrored (1045)
 F	environment-locale	M	-	-	-	-	EV-Y	locale is carried and window-stamped; MetalUI has no formatter or tokenizer that reads it (record §05)
 F	theme	M	-	-	-	-	EV-G EV-H CR-AD	Theme/ColorToken/.theme: scoped, paint-only theme tokens; Theme.textSecondary/textTertiary, optional overrides of the derived text levels
+F	focused-values	A	swiftui-focused-value.swift	S2	aFocusedValueFollowsFocusWithinTheWindow	258	FCV-A FCV-B FCV-C FCV-D FCV-E FCV-F FCV-G FCV-H	FocusedValueKey/FocusedValues/@FocusedValue and focusedValue(_:_:)/focusedSceneValue(_:_:) on StyledElement, the proposal vocabulary and KeyboardModifier: a focusedValue is read while its element or one inside it holds focus (S2-S4), a scene value while its window is key (S1, S4), the key window's values replace the previous at once and a window keeps its focus (S5, S7d), no key window and a key window with no values read nil (S8, S11); @FocusedValue reads inside commands(content:)'s evaluation only (258); the writes ride on FocusBindingTarget
 F	focus-state	A	swiftui-interaction.swift	F1	focusDropsWhenItsElementIsRenamedAndDoesNotReturn	-	IX-I IX-J	@FocusState/.focused: read the window's focus, move it from input; focus leaves with its identity; a click focuses a .focusable() (94, retired)
 F	stacks	A	swiftui-stack-algorithms.swift	G1	aStackServesItsLeastFlexibleChildFirst	51 58 70 213 214	CN-B CN-C CN-E CN-H CN-I TE-K	HStack/VStack/ZStack/Spacer/alignments/.layoutPriority: SwiftUI's stack algorithms, typed alignment, text baselines
 F	lazy-stacks	A	swiftui-lazy-containers.swift	A1	aLazyVStackOutsideAScrollerPlacesEveryChildAndAnswersTheProposalAcross	636 637	LZ-A LZ-B LZ-C LZ-D LZ-E LZ-F LZ-G LZ-H LZ-O LZ-S	LazyVStack/LazyHStack(alignment:spacing:content:): SwiftUI's lazy stacks without pinnedViews (not offered, LZ-N); windowed against the enclosing scroller along their axis (the viewport plus two lines, 637), eager when content holds an if/switch/for member (636); the cross size is the proposal else the first child's, spacing 8, unrealised children count as the measured mean, the top child anchored across measurements (List(_:rowContent:)'s RowExtentIndex); work counted in FrameWork.lazyUnitsRealized/lazyLinesRealized/lazyUnbounded
@@ -233,6 +234,7 @@ F	navigation-title	A	swiftui-app-shell.swift	N2	theTreeTitleWinsInnerBeatsOuterF
 F	navigation-subtitle	D	swiftui-app-shell.swift	N9	theSubtitleIsPreOrderAndSentOnChangeOnly	1035	AE-B	.navigationSubtitle(Text/LocalizedStringKey/StringProtocol): NSWindow.subtitle, pre-order precedence (N9, N12, N13); SDL records and shows nothing (divergence 1035)
 F	window-dismiss-behavior	D	swiftui-app-shell.swift	D3	dismissDisabledRefusesTheUsersCloseAndFollowsPostOrderPrecedence	1036	AE-D	.windowDismissBehavior(_:): .disabled removes .closable and refuses the user's close, post-order precedence (D2-D4); close() and the quit walk still close; SDL refuses the request, its system button stays drawn (divergence 1036)
 F	window-title-bar-metrics	M	-	-	-	-	AS-R	.windowTitleBarMetrics(height:controlsLeading:): the hidden title bar's band height and the window buttons' left inset chosen by the app (SwiftUI has no spelling); post-order precedence; ignored under the standard bar; AppKit places the container and buttons by hand and keeps them with a KVO hook, SDL follows the height; PlatformWindow.setTitleBarMetrics and HeadlessPlatform read-backs
+F	document-edited	M	-	-	-	-	AS-V	.documentEdited(_:): the window's edited dot (NSWindow.isDocumentEdited) follows an observed flag, beats Window.isDocumentEdited (which reads the effective state), post-order precedence, sent on change only (SwiftUI has no public spelling outside DocumentGroup, probe swiftui-document-edited.sh); navigationDocument(_: URL?) nil clears the represented file
 F	container-background-window	D	-	-	aPlatformThatCannotShowTheBackdropGetsAnOpaqueFillFromTheWindow	241	WB-A WB-B WB-C WB-D WB-E WB-F WB-G WB-H	.containerBackground(_:for: .window) (Color, ColorToken, Material) and ContainerBackgroundPlacement.window: the window's own background, a material the behind-window blur (an NSVisualEffectView under the content view, the window non-opaque), a colour the window colour; Reduce Transparency sends the material's opaque grey; first report in post-order from any depth; SDL has no blur and Window fills the opaque grey (divergence 241); the material mapping and SwiftUI's placement rule below the root are unprobed (human check WB1)
 F	on-open-url	A	swiftui-app-shell.swift	O1	everyOnOpenURLInTheTargetWindowRunsInReversePostOrder	-	AS-G	.onOpenURL(perform:): every handler in one window runs once per URL (O1), under StateDispatch; MetalUI routes to the key window with a handler, else the first, else App.onOpenURL, and never opens a window (lane 3 adds divergence 176)
 F	input-apis-gestures	A	swiftui-input-apis.swift	T1	aSpatialTapReportsItsReleasePointInLocalSpace	-	CI-B CI-C CI-D	SpatialTapGesture (.location), MagnifyGesture (.magnification/.startLocation/.startAnchor), RotateGesture (.rotation clockwise-positive/.startLocation/.startAnchor), onTapGesture(count:coordinateSpace:perform:) on both vocabularies: a spatial tap is a tap leaf reporting its release point; magnify and rotate recognize in their own pinch arena from the one ranking
@@ -471,6 +473,7 @@ M	MetalUI	WindowPreferences.swift	ElementGroup	(navigationTitle|navigationDocume
 M	MetalUI	WindowPreferences.swift	ElementGroup	navigationSubtitle	.*	navigation-subtitle
 M	MetalUI	WindowPreferences.swift	ElementGroup	windowDismissBehavior	.*	window-dismiss-behavior
 M	MetalUI	WindowPreferences.swift	ElementGroup	windowTitleBarMetrics	.*	window-title-bar-metrics
+M	MetalUI	WindowPreferences.swift	ElementGroup	documentEdited	.*	document-edited
 M	MetalUI	ContainerBackground.swift	-	ContainerBackgroundPlacement	.*	container-background-window
 M	MetalUI	ContainerBackground.swift	ContainerBackgroundPlacement	window	.*	container-background-window
 M	MetalUI	ContainerBackground.swift	ElementGroup	containerBackground	.*	container-background-window
@@ -484,6 +487,7 @@ M	MetalUI	Focus.swift	.*	.*	.*	handlers
 M	MetalUI	Handlers.swift	.*	.*	.*	handlers
 M	MetalUI	Hitbox.swift	.*	.*	.*	handlers
 M	MetalUI	FocusState.swift	.*	.*	.*	focus-state
+M	MetalUI	FocusedValues.swift	.*	.*	.*	focused-values
 M	MetalUI	Font.swift	(-|Text)	(TextAlignment|TruncationMode)	.*	text-modifiers
 M	MetalUI	Font.swift	.*	.*	.*	font
 M	MetalUI	ForEach.swift	.*	.*	.*	foreach
@@ -850,7 +854,7 @@ M	MetalUI	Code/CodeDecorations\.swift	.*	.*	.*	code-decorations
 M	MetalUI	Code/CodeVirtualRow\.swift	.*	.*	.*	code-virtual-rows
 M	MetalUI	Code/CodeScroll\.swift	.*	.*	.*	code-scroll
 M	MetalUI	FrameTiming\.swift	.*	.*	.*	frame-timing
-M	MetalUITesting	(TestElement|TestWindowQueries|TestWindowElementInput|TestWindowPresentations|TestAppMenuBar|MenuEvaluation|TestWindowInputMethod)\.swift	.*	.*	.*	test-harness-inspection
+M	MetalUITesting	(TestElement|TestWindowQueries|TestWindowElementInput|TestWindowPresentations|TestAppMenuBar|MenuEvaluation|TestWindowInputMethod|TestWindowDrawnText)\.swift	.*	.*	.*	test-harness-inspection
 M	MetalUI	ModifierKeysChange.swift	.*	.*	.*	input-followups-modkeys
 M	MetalUI	TextMeasurer.swift	.*	.*	.*	text-measurer
 M	MetalUI	SurfaceText.swift	.*	.*	.*	surface-text

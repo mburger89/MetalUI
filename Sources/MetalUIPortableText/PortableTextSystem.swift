@@ -138,12 +138,14 @@ public final class PortableTextSystem: TextSystem {
         let key = MeasureKey(string: string, font: font, width: width, options: options)
         let placements = PortableText.placements(of: laidOut(key, portable), font: portable, origin: origin,
                                                  wrappingAt: width, options: options, scaleFactor: scaleFactor)
-        return placements.map { placement in
+        let placed = placements.map { placement in
             let split = GlyphImage.subpixelPlacement(forDeviceX: placement.deviceX)
             return TextGlyph(key: GlyphKey(font: placement.font.key, glyph: placement.id, size: placement.font.size,
                                            subpixelVariant: split.variant, scaleFactor: scaleFactor),
                              pixelX: split.pixelX, baselineY: placement.baselineY)
         }
+        TextPlacementTap.note(string, placed)
+        return placed
     }
 
     // MARK: Styled text (ruling RT-F)
@@ -175,10 +177,12 @@ public final class PortableTextSystem: TextSystem {
                        origin: (x: Double, y: Double), scaleFactor: Float) -> StyledTextLayout {
         let fonts = text.runs.map { registered($0.style.font) }
         if ShapingTrace.active { trace.bypass(ShapingTrace.entry(text, width: width, options: options)) }
-        return trapping {
+        let layout = trapping {
             try PortableText.styledLayout(text, fonts: fonts, wrappingAt: width, options: options, origin: origin,
                                           scaleFactor: scaleFactor)
         }
+        TextPlacementTap.note(text, layout)
+        return layout
     }
 
     /// `font`'s `post` underline position and thickness and half its
