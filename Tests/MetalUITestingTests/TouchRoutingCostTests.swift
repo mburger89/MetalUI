@@ -35,9 +35,10 @@ private let touchCostNote: Comment =
     return (w.lastFrameWork.elementRequests, allocations)
 }
 
-/// **A desktop window costs what it did** (base commit `17df5a3a`, the same fixture and sequence, measured before the change: 45 element requests
-/// for the idle frame and for the click on the button (its action ran), 2059 and 2222 allocations after two warm windows): the idle frame and one click on a button in a `ScrollView`, sent as mouse events. Mutation: a per-event allocation in
-/// `handleInput`, or a stored field that is not an optional reference.
+/// **A window that never sees a touch costs what it did.** Base commit `17df5a3a`, the same fixture and sequence, measured before the
+/// change with mouse events only: 45 element requests for an idle frame and for a click on the button (its action ran), 2059 and 2222
+/// allocations on the third window of a run (two warm ones first). Mutation: a per-event allocation in `handleInput`, or a stored field
+/// on `Window` that is not an optional reference.
 @Test(.enabled(if: !rsVerifying, touchCostNote)) @MainActor func aDesktopWindowCostsWhatItDidWithTouchRouting() throws {
     var measured: [(idle: (requests: Int, allocations: Int), click: (requests: Int, allocations: Int))] = []
     for _ in 0..<3 {

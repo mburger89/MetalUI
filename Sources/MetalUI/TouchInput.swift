@@ -64,6 +64,11 @@ final class TouchSession {
     var movedPastSlop = false
     /// Whether the delivered press could still become a long press, which keeps the display link ticking.
     var longPressArmed = false
+    /// Where the finger was, raw, when a long press opened a menu (`.menu`): a menu follows the finger only once it has
+    /// travelled past the slop from here, so a jittery lift chooses no row.
+    var menuOpenedAt: Point<Pixels>?
+    /// Whether the finger has travelled past the slop since the menu opened.
+    var menuTravelled = false
 
     init(id: Int, state: State, position: Point<Pixels>, offset: (dx: Float, dy: Float), time: Double, tapCount: Int) {
         self.id = id; self.state = state; self.downPosition = position; self.position = position
@@ -97,6 +102,10 @@ extension Window {
     /// events it sent were claimed.
     func handleTouch(_ touch: TouchEvent) -> Bool {
         let time = touch.timestamp ?? lastTick
+        // Input's footing for every dirtying below (`FP-Q`), restored for a caller on the tick's (`.timer`).
+        let outerContext = dirtyContext
+        dirtyContext = .input
+        defer { dirtyContext = outerContext }
         switch touch.phase {
         case .began: return touchBegan(touch, at: time)
         case .moved: return touchMoved(touch, at: time)
@@ -116,6 +125,10 @@ extension Window {
     }
 
     private func touchBegan(_ touch: TouchEvent, at time: Double) -> Bool {
+        if let orphan = touchSession, orphan.id == touch.id {
+            // The platform reused this id, so the old touch is gone and its end never came: it ends as cancelled.
+            _ = touchCancelled(TouchEvent(id: orphan.id, phase: .cancelled, position: orphan.position))
+        }
         guard touchSession == nil else { return false }   // a second finger is Task 6's
         let acquired = acquireTouchTarget(at: touch.position)
         let session = TouchSession(id: touch.id, state: acquired.insideScroller ? .pending : .pressed, position: touch.position,
@@ -137,7 +150,7 @@ extension Window {
         sendTouchPointer({ .mouseMoved($0) }, at: point, time: time)
         let claimed = sendTouchPointer({ .mouseDown($0) }, at: point, clickCount: session.tapCount, time: time)
         // A long press can only follow where there is a menu to open and no `LongPressGesture` of its own to race it.
-        session.longPressArmed = contextMenuTarget(at: point) != nil && !gestureArenaHasLongPress
+        session.longPressArmed = contextMenuTarget(at: point) != nil && !gestureArenaHasLongPress && !dragIsLive
         if session.longPressArmed { setNeedsRedraw() }
         return claimed
     }
@@ -158,6 +171,13 @@ extension Window {
         case .pressed:
             return sendTouchPointer({ .mouseDragged($0) }, at: point, time: time)
         case .menu:
+            // A lift after jitter must not choose a row (`MenuSession` takes any move as the press having moved): the menu
+            // follows the finger only once it has travelled past the slop from where the menu opened.
+            if let origin = session.menuOpenedAt, !session.menuTravelled {
+                let mx = touch.position.x.value - origin.x.value, my = touch.position.y.value - origin.y.value
+                if (mx * mx + my * my).squareRoot() > TouchConstants.slop { session.menuTravelled = true }
+            }
+            guard session.menuTravelled else { return false }
             return sendTouchPointer({ .mouseMoved($0) }, at: point, time: time)
         case .spent:
             return false
@@ -216,10 +236,11 @@ extension Window {
     private func openLongPressMenu(_ session: TouchSession, at time: Double) {
         session.longPressArmed = false
         let point = session.delivered(session.position)
-        guard contextMenuTarget(at: point) != nil, !gestureArenaHasLongPress else { return }
+        guard contextMenuTarget(at: point) != nil, !gestureArenaHasLongPress, !dragIsLive else { return }
         cancelPress()
         sendTouchPointer({ .rightMouseDown($0) }, at: point, time: time)
         session.state = menuSession != nil ? .menu : .spent
+        session.menuOpenedAt = session.position
         setNeedsRedraw()
     }
 
@@ -235,9 +256,12 @@ extension Window {
     private func acquireTouchTarget(at point: Point<Pixels>) -> (offset: (dx: Float, dy: Float), insideScroller: Bool) {
         var anchor: Int?
         var offset: (dx: Float, dy: Float) = (0, 0)
+        // A drawn menu, a drawn alert or a popover is modal to the press: what is under the finger is what it hits.
+        let modal = menuSession != nil || drawnAlert != nil || !lastOpenPopovers.isEmpty
+        let coverIndex = topmostOpaqueHitbox(in: lastHitboxes, at: point)
         if let hit = topmostHitbox(in: lastHitboxes, at: point, where: Self.isTouchTarget) {
             anchor = hit
-        } else {
+        } else if !modal {
             var best: (index: Int, distance: Float)?
             let minimum = TouchConstants.minimumTarget
             for (index, box) in lastHitboxes.enumerated() where Self.isTouchTarget(box) && box.transform == nil {
@@ -248,6 +272,12 @@ extension Window {
                 let dx = max(b.origin.x.value - point.x.value, 0, point.x.value - (b.origin.x.value + b.size.width.value))
                 let dy = max(b.origin.y.value - point.y.value, 0, point.y.value - (b.origin.y.value + b.size.height.value))
                 let distance = dx * dx + dy * dy
+                // Not through what covers the finger: a candidate under an opaque hitbox above it (an overlay, a panel's
+                // padding) is occluded, unless that hitbox is its own container.
+                if let cover = coverIndex, cover != index {
+                    let top = lastHitboxes[cover]
+                    if (top.layer, cover) > (box.layer, index), !box.id.isOrDescends(from: top.id) { continue }
+                }
                 // The nearest wins; among equals the topmost one (the later registration, the higher layer).
                 if let current = best, distance > current.distance
                     || (distance == current.distance && (box.layer, index) < (lastHitboxes[current.index].layer, current.index)) {

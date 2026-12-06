@@ -13,6 +13,8 @@ final class UIKitHostView: UIView {
     var surfaceLayer: CAMetalLayer?
     private var touchDown = false
     private var touchIDs = TouchIDAllocator()
+    /// Where each live touch was last, by touch, so a touch the system dropped without an end can be cancelled where it was.
+    private var livePositions: [ObjectIdentifier: (id: Int, position: Point<Pixels>)] = [:]
 
     init(surface: UIKitLayerSurface) {
         super.init(frame: .zero)
@@ -40,26 +42,48 @@ final class UIKitHostView: UIView {
     // MARK: Touches
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        for touch in touches {
+        cancelVanishedTouches(stillDown: event?.allTouches ?? touches)
+        for touch in ordered(touches) {
             if isTouch(touch) { sendTouch(touch, .began) } else { pointerBegan(touch) }
         }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        for touch in touches {
+        for touch in ordered(touches) {
             if isTouch(touch) { sendTouch(touch, .moved) } else { pointerMoved(touch) }
         }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        for touch in touches {
+        for touch in ordered(touches) {
             if isTouch(touch) { sendTouch(touch, .ended) } else { pointerEnded(touch) }
         }
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        for touch in touches {
+        for touch in ordered(touches) {
             if isTouch(touch) { sendTouch(touch, .cancelled) } else { pointerCancelled(touch) }
+        }
+    }
+
+    /// Touches that arrive together in a deterministic order, so the primary one is the same every time: the earliest
+    /// timestamp, then the top-left-most position.
+    private func ordered(_ touches: Set<UITouch>) -> [UITouch] {
+        touches.sorted {
+            if $0.timestamp != $1.timestamp { return $0.timestamp < $1.timestamp }
+            let a = $0.location(in: self), b = $1.location(in: self)
+            return (a.y, a.x) < (b.y, b.x)
+        }
+    }
+
+    /// A touch the system dropped with no end (its `UITouch` is gone from the event's touches) is cancelled where it was and
+    /// its id freed, so a stuck session cannot swallow the next press.
+    private func cancelVanishedTouches(stillDown: Set<UITouch>) {
+        let live = Set(stillDown.map { ObjectIdentifier($0) })
+        for (key, entry) in livePositions where !live.contains(key) {
+            _ = onInput?(.touch(TouchEvent(id: entry.id, phase: .cancelled, position: entry.position)))
+            touchIDs.release(key)
+            livePositions[key] = nil
         }
     }
 
@@ -72,7 +96,11 @@ final class UIKitHostView: UIView {
         let id = touchIDs.id(for: key)
         _ = onInput?(.touch(TouchEvent(id: id, phase: phase, position: point(touch), tapCount: max(touch.tapCount, 1),
                                        timestamp: touch.timestamp)))
-        if phase == .ended || phase == .cancelled { touchIDs.release(key) }
+        livePositions[key] = (id, point(touch))
+        if phase == .ended || phase == .cancelled {
+            touchIDs.release(key)
+            livePositions[key] = nil
+        }
     }
 
     // MARK: Indirect pointer (mouse events until Task 7)

@@ -1228,8 +1228,9 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // Immediate input (`FP-M`): declared first so it runs last, after the selection is published and the
         // timing has claimed the input. One stored check when it is off.
         let drawsImmediately = self.drawsImmediatelyOnInput && self.mayDrawImmediately(for: event)
+        let outerDirtyContext = self.dirtyContext   // a touch's press delivered on a tick runs under the tick's `.timer` (`UK-D`)
         self.dirtyContext = .input   // `FP-Q`: every untagged dirtying below is the input's
-        defer { self.dirtyContext = nil }
+        defer { self.dirtyContext = outerDirtyContext }
         if self.drawsImmediatelyOnInput, !drawsImmediately, let timing = self.frameTiming, timing.isTracing,
            let why = self.immediateDeclineReason(for: event) {
             timing.noteDecline(why)
@@ -1737,7 +1738,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
 
     /// What the calls that carry no tag of their own are attributed to (`FP-Q`): set around the input handler,
     /// the tick's gesture and tooltip advance and the presentation reconcile, `nil` elsewhere.
-    private var dirtyContext: DirtySource?
+    var dirtyContext: DirtySource?
 
     private func markDirty(_ source: DirtySource, file: StaticString?, line: UInt, owner: DirtyOwner? = nil) {
         Window.redrawRequests &+= 1
@@ -3464,6 +3465,9 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// Whether the press's arena holds a `LongPressGesture`, which then owns the held press and leaves a touch's long press
     /// to it (ruling `UK-D`).
     var gestureArenaHasLongPress: Bool { gestureArena?.hasLongPress ?? false }
+    /// Whether a drag is under way or has begun (`UK-D`): an arena drag leaf that started, or an open drag session. A long
+    /// press never follows one.
+    var dragIsLive: Bool { dragSession != nil || (gestureArena?.activatedAnyDrag ?? false) }
 
     /// The open in-window drag (ruling `DN-H`), or `nil`. On `Window`, never
     /// in `StateTable` (`DN-H` item 6), so no id path or reserved slot moves.
@@ -3608,6 +3612,9 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// so what reported owes its `onCancelled`, nothing is pressed, no click runs and the pointer is nowhere. A slider's edit
     /// ends where it stands.
     func cancelPress() {
+        // An open drag session ends only on a release or Escape, so one a cancelled touch began would carry its payload to
+        // the next press.
+        if dragSession != nil { endDragSession() }
         if var arena = gestureArena {
             let callbacks = arena.abandon()
             gestureArena = nil
