@@ -43,6 +43,8 @@ final class TouchSession {
         case menu
         /// The press was cancelled (a long press whose menu did not open): nothing more is delivered but the end.
         case spent
+        /// A scroller took the touch (`UK-E`): the press is cancelled and the finger drives the scroll.
+        case scrolling
     }
 
     /// The touch's id, `TouchEvent.id`.
@@ -62,6 +64,15 @@ final class TouchSession {
     var tapCount: Int
     /// Whether it has travelled further than `TouchConstants.slop`: it is no press-and-hold any more.
     var movedPastSlop = false
+    /// The touch target's id and layer, and whether it is a control that tracks the finger itself (a slider): the scroller chain
+    /// a scroll starts from (`UK-E`).
+    var targetID: GlobalElementID?
+    var targetLayer = 0
+    var blocksScroll = false
+    /// How far the touch had travelled at the move before this one: a `DragGesture` that was past its minimum by then beat the slop.
+    var previousTravel: Float = 0
+    /// Whether the touch landed on a coasting scroller and stopped it: it is no tap on what is under it.
+    var caught = false
     /// Whether the delivered press could still become a long press, which keeps the display link ticking.
     var longPressArmed = false
     /// Where the finger was, raw, when a long press opened a menu (`.menu`): a menu follows the finger only once it has
@@ -78,9 +89,9 @@ final class TouchSession {
     /// Whether the session waits on the clock: a held-back press, or a press that may become a long press.
     var needsTicks: Bool {
         switch state {
-        case .pending: return !movedPastSlop
+        case .pending: return !movedPastSlop && !caught
         case .pressed: return longPressArmed && !movedPastSlop
-        case .menu, .spent: return false
+        case .menu, .spent, .scrolling: return false
         }
     }
 
@@ -130,10 +141,15 @@ extension Window {
             _ = touchCancelled(TouchEvent(id: orphan.id, phase: .cancelled, position: orphan.position))
         }
         guard touchSession == nil else { return false }   // a second finger is Task 6's
+        let caught = catchTouchScroll()   // a touch on a coasting scroller stops it and is no tap (`UK-E`)
         let acquired = acquireTouchTarget(at: touch.position)
         let session = TouchSession(id: touch.id, state: acquired.insideScroller ? .pending : .pressed, position: touch.position,
                                    offset: acquired.offset, time: time, tapCount: max(touch.tapCount, 1))
         touchSession = session
+        session.targetID = acquired.target?.id
+        session.targetLayer = acquired.target?.layer ?? 0
+        session.blocksScroll = acquired.target?.handlers.valueTrack != nil
+        session.caught = caught && acquired.insideScroller
         if acquired.insideScroller {
             // Held back, and the display link must tick to deliver it (`IOS-S2`).
             setNeedsRedraw()
@@ -160,12 +176,17 @@ extension Window {
         session.position = touch.position
         let dx = touch.position.x.value - session.downPosition.x.value
         let dy = touch.position.y.value - session.downPosition.y.value
-        if (dx * dx + dy * dy).squareRoot() > TouchConstants.slop { session.movedPastSlop = true }
+        let travel = (dx * dx + dy * dy).squareRoot()
+        let crossed = travel > TouchConstants.slop && !session.movedPastSlop
+        if travel > TouchConstants.slop { session.movedPastSlop = true }
+        defer { session.previousTravel = travel }
         let point = session.delivered(touch.position)
+        // A scroller takes the touch at the move that passes the slop (`UK-E`), from a held-back press or a delivered one.
+        if crossed, session.state == .pending || session.state == .pressed, beginTouchScroll(session, at: time) { return true }
         switch session.state {
         case .pending:
             guard session.movedPastSlop else { return false }
-            // No scroller took it (Task 5 hooks here): the press is delivered, then the drag.
+            // No scroller took it: the press is delivered, then the drag.
             deliverTouchPress(session, at: time)
             return sendTouchPointer({ .mouseDragged($0) }, at: point, time: time)
         case .pressed:
@@ -181,6 +202,9 @@ extension Window {
             return sendTouchPointer({ .mouseMoved($0) }, at: point, time: time)
         case .spent:
             return false
+        case .scrolling:
+            moveTouchScroll(to: touch.position, at: time)
+            return true
         }
     }
 
@@ -191,7 +215,8 @@ extension Window {
         var claimed = false
         switch session.state {
         case .pending:
-            // Lifted before the delay: the press and the release at once (`IOS-S2`).
+            // Lifted before the delay: the press and the release at once (`IOS-S2`), unless it only stopped a coast (`UK-E`).
+            guard !session.caught else { break }
             deliverTouchPress(session, at: time)
             claimed = sendTouchPointer({ .mouseUp($0) }, at: point, clickCount: session.tapCount, time: time)
         case .pressed:
@@ -200,6 +225,10 @@ extension Window {
             claimed = sendTouchPointer({ .rightMouseUp($0) }, at: point, time: time)
         case .spent:
             break
+        case .scrolling:
+            moveTouchScroll(to: touch.position, at: time)
+            releaseTouchScroll(at: time)
+            claimed = true
         }
         touchSession = nil
         // The finger is gone: nothing is under it, and no hover callback hears of it.
@@ -210,6 +239,7 @@ extension Window {
     private func touchCancelled(_ touch: TouchEvent) -> Bool {
         guard let session = touchSession, session.id == touch.id else { return false }
         touchSession = nil
+        if session.state == .scrolling { releaseTouchScroll(at: lastTick, velocityScale: 0) }   // settles where it is, no click (`UK-E`)
         if session.state == .pressed || session.state == .pending || session.state == .spent { cancelPress() }
         return false
     }
@@ -220,14 +250,14 @@ extension Window {
         guard let session = touchSession else { return }
         switch session.state {
         case .pending:
-            guard !session.movedPastSlop, time - session.downTime >= TouchConstants.pressDelay else { return }
+            guard !session.movedPastSlop, !session.caught, time - session.downTime >= TouchConstants.pressDelay else { return }
             deliverTouchPress(session, at: time)
             setNeedsRedraw()
         case .pressed:
             guard session.longPressArmed, !session.movedPastSlop,
                   time - session.downTime >= TouchConstants.longPressDuration else { return }
             openLongPressMenu(session, at: time)
-        case .menu, .spent:
+        case .menu, .spent, .scrolling:
             break
         }
     }
@@ -253,7 +283,7 @@ extension Window {
     /// when one contains it; otherwise on the nearest such hitbox whose rect, grown to at least `minimumTarget` square about
     /// its centre, contains it, with the delivered point moved onto that hitbox. And whether a scroller encloses the target,
     /// which holds the press back for `pressDelay`.
-    private func acquireTouchTarget(at point: Point<Pixels>) -> (offset: (dx: Float, dy: Float), insideScroller: Bool) {
+    private func acquireTouchTarget(at point: Point<Pixels>) -> (offset: (dx: Float, dy: Float), insideScroller: Bool, target: Hitbox?) {
         var anchor: Int?
         var offset: (dx: Float, dy: Float) = (0, 0)
         // A drawn menu, a drawn alert or a popover is modal to the press: what is under the finger is what it hits.
@@ -295,16 +325,16 @@ extension Window {
         }
         let landed = Point(x: Pixels(point.x.value + offset.dx), y: Pixels(point.y.value + offset.dy))
         if anchor == nil, let index = topmostOpaqueHitbox(in: lastHitboxes, at: landed) { anchor = index }
-        guard let anchor else { return (offset, false) }
+        guard let anchor else { return (offset, false, nil) }
         let target = lastHitboxes[anchor]
         // The chain `dispatchScrollChain` walks: the target's id, then each parent's.
         var cursor: GlobalElementID? = target.id
         while let id = cursor {
             if lastHitboxes.contains(where: { $0.id == id && $0.scroll != nil && $0.layer == target.layer && $0.contains(landed) }) {
-                return (offset, true)
+                return (offset, true, target)
             }
             cursor = id.parent
         }
-        return (offset, false)
+        return (offset, false, target)
     }
 }

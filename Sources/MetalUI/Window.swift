@@ -1220,6 +1220,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 self?.dirtyContext = .timer
                 self?.advanceGestures(to: t)
                 self?.advanceTouch(to: t)   // a held-back touch press, a long press (`UK-D`)
+                self?.advanceTouchScroll(to: t)   // a coast and the spring back after a touch scroll (`UK-E`)
                 self?.advanceScrollThumb(to: t)   // a held track press pages again (`XS-X`)
                 self?.advanceScrollPhases(to: t)   // a notch's wait runs out (`SP-R`)
                 self?.advanceTooltip(to: t)   // the tooltip's timer, on the same footing (MN-P item 2)
@@ -1857,7 +1858,8 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// not a change, and a frozen clock's window is idle (`TestWindow.runUntilIdle()`).
     /// Read live, not latched at the end of a frame: a timer that starts after
     /// the frame (a hover's tooltip, set in `updateHover`) counts at the next tick.
-    var awaitsATimer: Bool { gestureArena?.needsTicks == true || tooltipTracker.isPending || scrollThumbSession?.needsTicks == true || touchSession?.needsTicks == true }
+    var awaitsATimer: Bool { gestureArena?.needsTicks == true || tooltipTracker.isPending || scrollThumbSession?.needsTicks == true || touchSession?.needsTicks == true
+        || stateTable.overscroll?.active?.needsTicks == true }
 
     /// Immediate input (`FP-M`): whether `event`, arriving now, may draw its frame at the end of its handler: a
     /// key, text (composition included) or button event, to a window that is idle (clean, nothing animating, no
