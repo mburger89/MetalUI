@@ -450,7 +450,10 @@ func aRetainedOccurrenceMovedOntoTheTopLineGrowsAndReports() async throws {
     #expect(painted(w).contains([0, 168, 420, 400]), "\(painted(w))")
     #expect(log.values.last == EdgeInsets(), "\(log.values)")
     header.value = 0
+    w.resetFrameWork()
     w.window.setNeedsRedraw(); w.tick()
+    #expect(w.lastFrameWork.retainedTranslationRefusedReasons["safeAreaTable", default: 0] >= 1,
+            "the refusal is counted by name: \(w.lastFrameWork.retainedTranslationRefusedReasons)")
     #expect(painted(w).contains([0, 0, 420, 468]), "\(painted(w))")
     #expect(log.values.last == EdgeInsets(top: Pixels(68), leading: Pixels(0), bottom: Pixels(0), trailing: Pixels(0)), "\(log.values)")
 }
@@ -487,8 +490,7 @@ func aRetainedOccurrenceMovedOntoTheTopLineGrowsAndReports() async throws {
 
 /// **Minor: layout (unrounded rects) and paint (rounded rects) agree where an edge is half a point off the line.** The edges are
 /// compared rounded, half away from zero, as `roundedRect` stores them, within half a point inclusive: a bottom edge at 877.5
-/// touches the line at 878 in both, a top edge at 68.5 (stored 69) touches the line at 68 in both (a distance of exactly 1 here
-/// is no touch). Mutation: compare the unrounded edge (877.5 stops touching).
+/// touches the line at 878 in both, a top edge at 68.5 (stored 69) touches the line at 68 in neither (a distance of 1). Mutation: compare the unrounded edge (877.5 stops touching).
 @Test func anEdgeIsComparedAsStored() {
     let tree = LayoutTree(generation: 1)
     tree.memo = LayoutMemo()
@@ -624,24 +626,18 @@ func anInsetWindowCostsWhatItCosts() async throws {
     #expect(inset.step.0 == 1 && inset.step.1 <= 26_274, "inset step \(inset.step)")
 }
 
-private struct RedRow: Component, @MainActor Equatable {
-    let index: Int
-    var content: some ElementGroup {
-        HStack(spacing: 8) { Color.blue.frame(width: Pixels(24), height: Pixels(24)); Text("message \(index)"); Spacer() }
-            .frame(height: Pixels(44)).background(Color.red)
-    }
-}
-
 /// **A row can grow under a scroller (across the scroll axis) and a scroll step keeps it grown without redoing it.** In
 /// landscape a row's left and right edges touch the 59-point side lines, so its background goes to the window's sides; a wheel
 /// step moves the offset and not the layout origin, so the retained rows replay (no `safeAreaTable` refusal, one element
 /// request) and every red fill is still the full window width. Mutation: the fill not grown across the scroll axis (the scroll
-/// viewport writing -infinity on all four lines); the refusal arithmetic itself is pinned by `anInsetWindowCostsWhatItCosts`.
+/// viewport writing -infinity on all four lines); the refusal arithmetic is pinned by `anInsetWindowCostsWhatItCosts`, `aSidewaysMoveBetweenWindowEdgeLinesIsNotRefused` and
+/// `aRowHoldingANestedScrollerMovedBySiblingAboveIsNotRedone` (this fixture's wheel step is an exact hit, so its refusal counter
+/// never moves; the counter is read here for the other fixtures' sake).
 @Test(.enabled(if: !rsVerifying, "METALUI_VERIFY_RETAINED=1 builds a replayed frame twice")) @MainActor
 func aRowThatGrewUnderAScrollerRegrowsAfterAWheelStep() async throws {
     func step(inset: Bool) async throws -> (grown: Bool, requests: Int, refused: Int) {
         let w = try airWindow(insets: inset ? physical(68, 30, 34, 30) : Edges(all: Pixels(0))) {
-            ProposalScrollView { VStack(spacing: 0) { ForEach(0..<60) { index in RedRow(index: index).equatable() } } }
+            ProposalScrollView { VStack(spacing: 0) { ForEach(0..<60) { index in VStack(spacing: 0) { TranscriptRow(index: index).equatable() }.background(Color.red) } } }
         }
         for _ in 0..<6 { w.window.setNeedsRedraw(); w.tick() }
         try await w.runUntilIdle()
@@ -652,7 +648,7 @@ func aRowThatGrewUnderAScrollerRegrowsAfterAWheelStep() async throws {
         }
         let before = everyRowIsFullWidth()
         w.resetFrameWork()
-        w.scroll(at: pt(400, 200), byDeltaX: 0, deltaY: -30)
+        w.scroll(at: pt(400, 200), byDeltaX: 0, deltaY: -44)
         return (before && everyRowIsFullWidth(), w.lastFrameWork.elementRequests,
                 w.lastFrameWork.retainedTranslationRefusedReasons["safeAreaTable", default: 0])
     }
@@ -702,7 +698,7 @@ private struct InsetOccurrence: Component, @MainActor Equatable {
 
 /// **A retained occurrence that holds a `safeAreaInset` is redone when a sibling's height change moves it onto the top line:** its
 /// content then reports 68 on top and its fill grows to the window's top, from the new position. (The line arm of
-/// `safeAreaRefusesMove` refuses it; the "layout inside" arm is covered below at the kernel.) Mutation: never refuse (Q2).
+/// `safeAreaRefusesMove` refuses it.) Mutation: never refuse (Q2).
 @Test(.enabled(if: !rsVerifying, "a replayed frame is built twice in verify mode")) @MainActor
 func aMovedOccurrenceHoldingASafeAreaInsetIsRedone() async throws {
     let header = HeaderHeight()
@@ -721,22 +717,70 @@ func aMovedOccurrenceHoldingASafeAreaInsetIsRedone() async throws {
     #expect(log.values.last == EdgeInsets(top: Pixels(68), leading: Pixels(0), bottom: Pixels(0), trailing: Pixels(0)), "\(log.values)")
 }
 
-/// **The "layout inside the occurrence" arm, at the kernel:** `safeAreaTableHoldsEntry(under:)` finds a table entry at or below a
-/// root through the parent chain, and none above or beside it. Why it is a kernel test: every safe-area layout under a scroll
-/// viewport inherits its minus-infinity lines, so no end-to-end occurrence reaches the arm without the line arm refusing first.
-/// Mutation: the function answering `false` (Q6).
-@Test func aTableEntryBelowARootIsFound() {
-    let tree = LayoutTree(generation: 1)
-    tree.memo = LayoutMemo()
-    let leaf = tree.newNativeSpacer(minLength: 0)
-    let parent = tree.newNativeLayoutPriority(child: leaf, priority: 0)
-    let top = tree.newNativeLayoutPriority(child: parent, priority: 0)
-    let beside = tree.newNativeSpacer(minLength: 0)
-    tree.safeAreaTable = SafeAreaTable(window: LayoutRect(x: 0, y: 0, width: 100, height: 100))
-    tree.safeAreaTable?.lines[leaf.index] = SafeAreaLines(top: 1, left: 0, bottom: 99, right: 100)
-    #expect(tree.safeAreaTableHoldsEntry(under: [parent]))
-    #expect(tree.safeAreaTableHoldsEntry(under: [top]))
-    #expect(tree.safeAreaTableHoldsEntry(under: [leaf]))
-    #expect(!tree.safeAreaTableHoldsEntry(under: [beside]))
-    #expect(!tree.safeAreaTableHoldsEntry(under: []))
+private struct NestedScrollerRow: Component, @MainActor Equatable {
+    nonisolated static func == (a: Self, b: Self) -> Bool { true }
+    var content: some ElementGroup {
+        ProposalScrollView(.horizontal) { HStack(spacing: 8) { ForEach(0..<10) { _ in Color.blue.frame(width: Pixels(60), height: Pixels(30)) } } }
+            .frame(height: Pixels(44))
+    }
+}
+
+/// **The cost pin the "layout inside the occurrence" arm used to break:** a row under a vertical scroller that holds a nested
+/// horizontal `ScrollView`, moved by a sibling above, translates with no `safeAreaTable` refusal and costs what the same row
+/// costs without insets (no redo). Mutation: the refusal answering `true` for any finite line (the window's own side lines
+/// counted, or a line below the top nodes) reddens it.
+@Test(.enabled(if: !rsVerifying, "METALUI_VERIFY_RETAINED=1 builds a replayed frame twice")) @MainActor
+func aRowHoldingANestedScrollerMovedBySiblingAboveIsNotRedone() async throws {
+    func run(inset: Bool) async throws -> (requests: Int, refused: Int) {
+        let header = HeaderHeight()
+        header.value = 40
+        let w = try harnessWindow(size: airSize) {
+            ProposalScrollView {
+                VStack(spacing: 0) {
+                    Color.gray.frame(height: Pixels(header.value))
+                    NestedScrollerRow().equatable()
+                    ForEach(0..<30) { index in TranscriptRow(index: index).equatable() }
+                }
+            }
+        }
+        if inset { w.setSafeAreaInsets(airInsets) }
+        for _ in 0..<8 { w.window.setNeedsRedraw(); w.tick() }
+        await rsSettle()
+        header.value = 0
+        w.resetFrameWork()
+        w.window.setNeedsRedraw(); w.tick()
+        return (w.lastFrameWork.elementRequests, w.lastFrameWork.retainedTranslationRefusedReasons["safeAreaTable", default: 0])
+    }
+    let inset = try await run(inset: true)
+    let control = try await run(inset: false)
+    #expect(inset.refused == 0, "no safeAreaTable refusal: \(inset)")
+    #expect(inset.requests == control.requests, "no redo: \(inset) against \(control)")
+}
+
+/// **A finite line on the window's own edge does not count:** in portrait the side lines are 0 and 420, where a depth is always 0, so an
+/// occurrence a sibling moves sideways between them translates without a `safeAreaTable` refusal and costs what it costs without
+/// insets. Mutation: counting the window-edge lines.
+@Test(.enabled(if: !rsVerifying, "METALUI_VERIFY_RETAINED=1 builds a replayed frame twice")) @MainActor
+func aSidewaysMoveBetweenWindowEdgeLinesIsNotRefused() async throws {
+    func run(inset: Bool) async throws -> (requests: Int, refused: Int) {
+        let pad = HeaderHeight()
+        pad.value = 40
+        let w = try harnessWindow(size: airSize) {
+            VStack(spacing: 0) {
+                HStack(spacing: 0) { Color.gray.frame(width: Pixels(pad.value), height: Pixels(44)); TranscriptRow(index: 1).equatable().frame(width: Pixels(300)); Spacer() }
+                Spacer()
+            }
+        }
+        if inset { w.setSafeAreaInsets(airInsets) }
+        for _ in 0..<8 { w.window.setNeedsRedraw(); w.tick() }
+        await rsSettle()
+        pad.value = 0
+        w.resetFrameWork()
+        w.window.setNeedsRedraw(); w.tick()
+        return (w.lastFrameWork.elementRequests, w.lastFrameWork.retainedTranslationRefusedReasons["safeAreaTable", default: 0])
+    }
+    let inset = try await run(inset: true)
+    let control = try await run(inset: false)
+    #expect(inset.refused == 0, "no safeAreaTable refusal: \(inset)")
+    #expect(inset.requests == control.requests, "no redo: \(inset) against \(control)")
 }
