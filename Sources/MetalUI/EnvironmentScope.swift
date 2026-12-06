@@ -21,7 +21,9 @@ enum EnvironmentWrite {
     /// (rulings `AS-D` item 6, `AS-G` item 1): change no value; each scope
     /// reports to the frame **after** its content builds (post-order).
     case navigationTitle(String)
-    case navigationDocument(URL)
+    case navigationDocument(URL?)
+    /// `.documentEdited(_:)` (ruling `AS-V`): the same, reported after its content builds (post-order).
+    case documentEdited(Bool)
     /// `.navigationSubtitle(_:)` and `.windowDismissBehavior(_:)` (ruling `AE-C`): the same, except that the
     /// subtitle is reported **before** its content builds (pre-order, probe `N9`, `N12`, `N13`) and the
     /// dismiss behavior after it (post-order, probe `D2`…`D4`).
@@ -156,6 +158,10 @@ public struct EnvironmentScope<Content: ElementGroup>: ElementGroup {
         case .navigationDocument(let url):
             let result = body()
             frame.reportWindowPreference(.document(url))
+            return result
+        case .documentEdited(let edited):
+            let result = body()
+            frame.reportWindowPreference(.edited(edited))
             return result
         case .onOpenURL(let action):
             let result = body()

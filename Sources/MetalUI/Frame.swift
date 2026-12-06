@@ -553,6 +553,10 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
     /// transition from it — the presented frame equals one build in the
     /// target scheme.
     let snapsEveryChange: Bool
+    /// One byte for two `AS-V` reports, declared right after `snapsEveryChange` so it sits in that Bool's padding and `Frame` grows by nothing (`theRedoneWorkFieldsAddNothingToAnIdleFrame`):
+    /// bit 1 a `.navigationDocument` was reported (a reported `nil` wins and clears the window's own
+    /// `representedURL`), bit 2 a `.documentEdited` was reported, bit 4 its value. Post-order, the first wins.
+    var collectedDocumentFlags: UInt8 = 0
 
     /// How many `TransactionScope`s are open around the element being
     /// visited — part of `.animation(_:value:)`'s store key, so two scopes
@@ -858,7 +862,7 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
         case .preferredColorScheme:
             break   // values unchanged: a preference is reported, not written (`CR-L` item 1)
         case .navigationTitle, .navigationDocument, .onOpenURL, .navigationSubtitle, .windowDismissBehavior,
-             .windowTitleBarMetrics, .windowBackdrop:
+             .windowTitleBarMetrics, .windowBackdrop, .documentEdited:
             break   // values unchanged: window preferences are reported (`AS-D` item 6, `AS-G` item 1)
         case .presentationBackground:
             break   // values unchanged: reported into the presentation's slot (`BG-B`)
@@ -913,6 +917,14 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
     var windowBackdropFallback: Color?
     /// The first `.navigationDocument` reported in post-order (`AS-D` item 3).
     var collectedNavigationDocument: URL?
+    // `collectedDocumentFlags` (`AS-V`) is declared next to `snapsEveryChange`, in that Bool's padding.
+    var collectedDocumentEdited: Bool? {
+        collectedDocumentFlags & 2 == 0 ? nil : collectedDocumentFlags & 4 != 0
+    }
+    /// The reported document, `.some(nil)` for a reported `nil`.
+    var reportedNavigationDocument: URL?? {
+        collectedDocumentFlags & 1 == 0 ? nil : .some(collectedNavigationDocument)
+    }
     /// Every `.onOpenURL` present this build, in post-order (`AS-G` item 2).
     var openURLHandlers: [OpenURLHandler] = []
 
