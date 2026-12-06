@@ -662,6 +662,9 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// ask instead.
     private(set) var lastFocusRegistry = FocusRegistry()
 
+    /// What `@FocusedValue` reads for this window as of its last completed frame (`FCV-A`, `FCV-B`).
+    var focusedValues: FocusedValues { lastFocusRegistry.focusedValues(focused: focusedElement) }
+
     /// The most recent frame's `Frame.accessibilityPressOnly`: the `onClick`
     /// of each enabled element whose hitbox `allowsHitTesting(false)` withheld,
     /// recorded only while a client is collecting (plan task 12 part 2,
