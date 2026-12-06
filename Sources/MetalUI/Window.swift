@@ -1184,368 +1184,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         }
         platformWindow.onInput = { [weak self] event in
             guard let self else { return false }
-            // Immediate input (`FP-M`): declared first so it runs last, after the selection is published and the
-            // timing has claimed the input. One stored check when it is off.
-            let drawsImmediately = self.drawsImmediatelyOnInput && self.mayDrawImmediately(for: event)
-            self.dirtyContext = .input   // `FP-Q`: every untagged dirtying below is the input's
-            defer { self.dirtyContext = nil }
-            if self.drawsImmediatelyOnInput, !drawsImmediately, let timing = self.frameTiming, timing.isTracing,
-               let why = self.immediateDeclineReason(for: event) {
-                timing.noteDecline(why)
-            }
-            defer { if drawsImmediately { self.drawImmediatelyAfterInput() } }
-            defer { self.deliverScrollPhases() }   // `SP-R`: before that frame, so an action's write is in it
-            // A bound text selection is published after every input that moved it
-            // (`SL-B`); one site covers press, drag, key, ⌘A, Tab, text and undo.
-            defer { self.publishFocusedSelection() }
-            // `FP-C`: one optional check when instrumentation is off. The earliest event that leaves the window
-            // dirty is the next frame's input (`FP-B`).
-            let timing = self.frameTiming
-            timing?.noteInput(event)
-            defer { timing?.settleInput(dirtied: self.needsRedraw) }
-            let modifiersBefore = self.currentModifiers
-            self.noteModifiers(from: event)   // `IF-D` item 2: first, never claims
-            // `TRM-BO`: a modifier change with no pointer event resolves the pointer style again where the pointer is
-            // (a pointer event does it below, from its own position). The platform call only; no frame is asked for.
-            if self.currentModifiers != modifiersBefore, Self.resolvesStyleOnModifierChange(event) {
-                self.updatePointerStyle(at: self.lastMousePosition)
-            }
-            // A flags report carries nothing else: it dirties the window through
-            // `currentModifiers`' own guard (`IF-D` item 2) and, as before, when
-            // the app's `onInput` claims it (`IF-N` item 3).
-            if case .modifiersChanged = event {
-                let handled = self.onInput?(event) ?? false
-                if handled { self.setNeedsRedraw() }
-                return handled
-            }
-            // Hover and active tracking run first and unconditionally, and
-            // never claim the event: they are side-channel state a later
-            // frame's `paint` reads back (§3.3, §3.4), not a form of dispatch.
-            // Click dispatch, below, is a separate mechanism built *on top of*
-            // that state rather than part of it — which is exactly why the
-            // next line exists.
-            //
-            // **`active` is read HERE, before `updatePointerState`, and this
-            // one line is the difference between clicks working and clicks
-            // silently never firing.** That method's `.mouseUp` case clears
-            // `active` unconditionally, and it runs first and unconditionally
-            // — so a dispatcher that asked `self.active` at release time would
-            // read `nil` every time, with every hitbox correct, every handler
-            // registered and nothing anywhere to indicate a fault. Measured on
-            // exactly that spelling before this line existed: all eight click
-            // tests in `InputDispatchTests` at the time stayed red, while
-            // `onlyABoxWithAHandlerRegistersAHitbox` — the one that checks
-            // registration rather than dispatch — stayed green.
-            //
-            // Handing the pressed id forward, rather than moving dispatch
-            // above `updatePointerState`, is deliberate: the handler then runs
-            // in the world the release has already produced — `active` is
-            // `nil`, `lastMousePosition` is the release point — which is what
-            // a handler that reads either would expect.
-            let pressed = self.active
-            let pointerBefore = self.lastMousePosition   // `FP-T`: the move's own comparison
-            let writesBefore = self.stateTable.writeCount
-            let observationBefore = self.observationChanges.value   // `FP-U` item 6
-            self.updatePointerState(event)
-            // A slider's edit ends here (rulings `LK-B` item 5, `LK-Q`): at the
-            // release — or at a press that finds it still open, a lost
-            // release — before every stage that may claim the event (the
-            // drawn alert, the drag and menu sessions, the popovers), wherever
-            // it lands. It claims nothing: the event continues as before.
-            switch event {
-            case .mouseUp, .mouseDown: self.endSliderEdit()
-            default: break
-            }
-            // Platform services (`SV-K`, `SV-C`, `SV-I`): a dialog's or an
-            // alert's answer is first after the pointer state — no later stage
-            // may claim it.
-            switch event {
-            case .fileDialogResult(let result):
-                self.handleFileDialogResult(result)
-                self.setNeedsRedraw()
-                return true
-            case .alertResult(let result):
-                self.handleAlertResult(result)
-                self.setNeedsRedraw()
-                return true
-            // A native toolbar control (`MD-J` item 4): first too, under
-            // `StateDispatch` for the scope that declared it.
-            case .toolbarAction(let action):
-                self.handleToolbarAction(action)
-                self.setNeedsRedraw()
-                return true
-            // Hover (`SV-N` item 4): every pointer event and the pointer
-            // leaving the window recompute the hovered set from input. Claims
-            // nothing.
-            // The other buttons and a right drag too (`CI-X` item 1, `CI-Z`
-            // item 1: owed by lane 2).
-            // The pointer style is recomputed here too (`CI-H` item 7); a
-            // release ends a press's hold on it (`CI-H` item 6).
-            case .mouseMoved, .mouseDragged, .mouseDown, .rightMouseDown,
-                 .rightMouseDragged, .otherMouseDown, .otherMouseDragged:
-                self.updateHover(at: self.lastMousePosition, reportsMoves: true)
-            case .mouseUp, .rightMouseUp, .otherMouseUp:
-                self.updateHover(at: self.lastMousePosition, reportsMoves: true, releasing: true)
-            case .pointerExited:
-                self.updateHover(at: nil, reportsMoves: true)
-            // A pinch at its own position (spec §1.4 item 1, `CI-AL` item 2):
-            // the hovered set and the pointer style follow it; an entering
-            // region hears `onHover`, but a pinch is not a move, so
-            // `onContinuousHover` reports nothing from a member already in.
-            case .magnify, .rotate:
-                self.updateHover(at: self.lastMousePosition, reportsMoves: false)
-            default:
-                break
-            }
-            // The drawn alert is modal (`SV-J` item 3): while it is up it takes
-            // every pointer and key event ahead of the drag session, the menu
-            // and everything after them; a menu's outcome and the pointer
-            // leaving pass.
-            if let answer = self.dispatchDrawnAlert(event) {
-                self.setNeedsRedraw()
-                return answer
-            }
-            // The tooltip watches every event and claims none (`MN-P` item 2).
-            self.trackTooltip(event)
-            // Drag and drop (rulings `DN-C`, `DN-H`, `DN-I`): a drop from
-            // outside answers for itself — "an accepting destination is under
-            // the pointer" or "a destination took it", not "claimed" — and an
-            // open in-window session takes its pointer events and Escape
-            // FIRST, ahead of scrolling, text input, the arena and the keymap.
-            // A press never opens one here: the arena does, on a move.
-            if case .drop(let drop) = event {
-                let answer = self.dispatchExternalDrop(drop)
-                self.setNeedsRedraw()
-                return answer
-            }
-            if self.dispatchDragSession(event) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // An open menu takes input next (ruling `MN-F` item 3), then the
-            // context-menu stage opens one on a secondary press and takes a
-            // native menu's outcome (`MN-C`, `MN-E`). Every later stage
-            // ignores the secondary button (`MN-B` item 4, divergence 110).
-            // Between them, the popovers' stage (spec §3.8, `MN-N`, `MN-Y`): an
-            // outside press dismisses and passes on, an anchor's is consumed,
-            // Escape dismisses the topmost — before the keymap.
-            if self.dispatchMenuSession(event) || self.dispatchPopovers(event) || self.dispatchContextMenu(event) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // Scroll routing runs before the window's general `onInput`: the
-            // wheel chain (`CI-I` item 4) offers the event to the elements'
-            // wheel handlers and scrollers under the pointer, innermost first —
-            // there is no scroll chaining (see `applyScroll`'s doc comment), so
-            // a claimed wheel event does not also reach whoever opened the
-            // window.
-            if case .scrollWheel(let scroll) = event, self.applyScroll(scroll) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // A press on a scroller's thumb or track, its drag and its release (record 455, `XS-W`, `XS-X`): taken before focus and
-            // content, so a press under the thumb presses nothing beneath it.
-            if self.dispatchScrollThumb(event) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // A trackpad pinch's arena (`CI-D`) and a secondary or other
-            // button's arena (`CI-F`): each formed from the one ranking, each
-            // apart from the primary press's arena, each claiming the event
-            // when it holds a live arena. The primary-only stages below never
-            // see these events (`MN-B`, `CI-E` item 2).
-            if self.dispatchPinch(event) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // `FP-U`: the arena's drag with a secondary or other button changes nothing a frame shows when it stays on one
-            // hitbox and wrote no state (its callbacks invalidate on their own); the rest of its events (a press, a
-            // release, a move onto another hitbox) still ask for the frame.
-            if self.dispatchButtonArena(event) {
-                if !self.pointerEventChangesNothing(event, from: pointerBefore, writesBefore: writesBefore, observationBefore: observationBefore, checksOnInput: false) {
-                    self.setNeedsRedraw()
-                }
-                return true
-            }
-            // Focus on a primary press (rulings `KF-F`, `KF-E` item 5): a
-            // click-focusable element takes focus, a press in a key region
-            // clears it. Claims nothing — the press goes on to the text stage,
-            // the arena and click dispatch (FC6) — and runs before the text
-            // stage, so a field inside either takes focus last (inner wins).
-            // Pinned by `aPressFocusesAnEditInteractionFocusable` and
-            // `aPressFocusesAndStillTaps`.
-            self.focusOnPress(event)
-            // A typed character on a focused field is offered to `onKeyPress`
-            // first (ruling `KF-Q`, divergence 187): the input context hands
-            // it over as `.textInput`, never `.keyDown`, so this is its only
-            // offer. `.handled` drops it. Pinned by
-            // `aHandledKeyPressSwallowsATypedCharacterInAFocusedField`.
-            if self.dispatchTypedKeyPress(event) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // Text fields (ruling TI-B): a press on one focuses it and places
-            // the caret, a drag from it selects, and committed or marked text
-            // goes to the focused one. Ahead of click dispatch — a field has
-            // no `onClick` — and of the raw handler.
-            if self.dispatchTextInput(event) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // A selectable `Text` (rulings `TXS-B`, `TXS-F`): a press over one starts a selection, a drag extends it. Right
-            // after the text fields and ahead of every gesture or click, so its opaque hitbox wins (`TXS-C`).
-            if self.textSelectionSession != nil || !self.lastSelectableRegions.isEmpty, self.dispatchTextSelection(event) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // A slider's track (ruling `DD-W` item 5): a press writes the value
-            // under the pointer and a drag from it writes again. Beside the
-            // text fields and on their footing — ahead of click dispatch, and
-            // it does not focus.
-            if self.dispatchValueTrack(event) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // After scroll routing and before the raw handler, on the same
-            // footing: an element that consumed the point consumed the event.
-            // The gesture arena (plan task 12 part 1, `IX-D`) stands where
-            // `dispatchClick` stood and contains it: a press whose target and
-            // ancestors carry no gesture forms no arena, and its release is
-            // `dispatchClick` exactly.
-            if self.dispatchGestures(event, pressedBefore: pressed) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // The keyboard's turn, on the same footing as the two above: an
-            // element that claimed the keystroke consumed the event, and
-            // re-offering it to the window's fallback would be half a swallow.
-            // It inherits none of the `active` hazard above — a key event falls
-            // through `updatePointerState`'s `default: break`.
-            //
-            // **The keymap goes FIRST, ahead of the raw `onKey` bubble, and
-            // the two must not collapse into each other.** A keymap is the
-            // declaration of intent and a raw handler is the escape hatch, so a
-            // bound keystroke reaches its action and never reaches `onKey`,
-            // while an unbound one reaches `onKey` and never troubles the
-            // keymap. Swapping these two lines makes every raw handler shadow
-            // every binding on the same keystroke; pinned by
-            // `aBoundActionRunsBeforeARawOnKeyHandler`.
-            //
-            // The key chain (ruling `KF-D`, `KF-U`): the focus chain, or with
-            // nothing focused the hovered key region's — found once per key
-            // event, for the keymap's contexts, its action dispatch and
-            // `onKeyPress`; the raw `onKey` bubble keeps the focus chain.
-            let keyChain: [GlobalElementID]
-            switch event {
-            case .keyDown, .keyUp: keyChain = self.keyChain
-            default: keyChain = []
-            }
-            // A key capture layer on the focus chain hears the key before every stage below (rulings `TRM-U`,
-            // `TRM-D`): the keymap, `onKeyPress`'s command decline, a field's keys, `onKey`, the clipboard,
-            // shortcuts, commands, F10, Tab and `onInput`. `.ignored` falls through to the first of them.
-            if self.dispatchKeyCapture(event) {
-                self.setNeedsRedraw()
-                return true
-            }
-            if self.dispatchAction(event, along: keyChain) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // SwiftUI's `onKeyPress` (rulings `KF-B`, `KF-C`): after the
-            // keymap — MetalUI's window-level command layer — and before a
-            // focused field's editing keys, so a handled ↑ never moves the
-            // caret and a handled Return never submits (K4c, K4g); before a
-            // `Button`'s shortcut, plain or ⌘-modified (K10, KX1). A keystroke
-            // an app command binds is declined and runs the command instead
-            // (ruling `KF-X`, KX2/KX3). Outermost first. Pinned by
-            // `onKeyPressOnAFocusedTextFieldClaimsUpArrowAheadOfTheField` and
-            // `aBoundKeymapActionRunsBeforeOnKeyPress`.
-            if self.dispatchKeyPress(event, along: keyChain) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // A focused field's editing keys come after the keymap — an app's
-            // binding wins, as a menu shortcut does — and before the raw
-            // `onKey` bubble (ruling TI-B).
-            if self.dispatchTextKey(event) {
-                self.setNeedsRedraw()
-                return true
-            }
-            if self.dispatchKey(event) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // The clipboard handlers (ruling `CB-B`): primary + C, X and V to
-            // the innermost `copyable`/`cuttable`/`pasteDestination` on the
-            // focus chain, after the keymap, `onKeyPress`, a focused field's own
-            // copy and `onKey`, and before shortcuts and commands.
-            if self.dispatchClipboardKey(event) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // A selected `Text`'s ⌘C and ⌘A, once the focus chain and its clipboard handlers declined (`TXS-E`).
-            if self.textSelectionSession != nil, self.dispatchTextSelectionKey(event) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // Shift-F10 and the Menu key off Apple (ruling `MN-G` item 1):
-            // after a caller's raw `onKey`, before shortcuts.
-            if self.dispatchContextMenuKey(event) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // A `Button`'s keyboard shortcut (plan task 12 part 1, `IX-F` item
-            // 4): after the keymap, a focused field's editing keys and the raw
-            // `onKey` bubble, so each claims a key first (`B4i`, `X2`); before
-            // Tab traversal. Needs no focus (`B4e`).
-            if self.dispatchShortcut(event) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // The app's commands (ruling `MN-J`): directly after a `Button`'s
-            // shortcut, so a keystroke both claim fires the button alone, and
-            // before Tab traversal. **Migration**: a key a command binds no
-            // longer reaches Tab traversal or the window's own `onInput`.
-            if self.dispatchCommandShortcut(event) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // F10 opens the drawn menu bar's first menu (ruling `SG-A` item
-            // 8): an unclaimed-key stage after the commands, beside Tab
-            // traversal — every earlier stage sees the key first.
-            if self.dispatchMenuBarKey(event) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // A focused single-line field's declined Page Up and Page Down scroll the scroller around it (rulings `KF-AN`, `KF-AO`):
-            // after every stage that can take them, before Tab (which they are not) and `onInput`.
-            if self.dispatchScrollKey(event) {
-                self.setNeedsRedraw()
-                return true
-            }
-            // Tab and shift-Tab move focus (ruling TI-J) — last of the key
-            // stages, so a keymap binding, a field and a raw `onKey` all see
-            // the key first.
-            if self.dispatchFocusTraversal(event) {
-                self.setNeedsRedraw()
-                return true
-            }
-            let handled = self.onInput?(event) ?? false
-            if !handled { self.answerUnclaimedTitleBarPress(event) }   // the band press (AS-J)
-            // `FP-N`: a key release nothing claimed changes nothing on screen (no state moved, or observation
-            // already dirtied the window), so it asks for no frame: a keystroke is one frame, not two.
-            var isUnclaimedKeyUp = false
-            if !handled, case .keyUp = event { isUnclaimedKeyUp = true }
-            // `FP-T`, `FP-U`: an unclaimed pointer move or drag that lands on the same topmost hitbox, with no tooltip pending
-            // or shown and no window `onInput` to have changed something unobserved, changes nothing a frame would show:
-            // the hover the frame resolves is that hitbox, and the pointer style is the platform's. A `withState` write
-            // raises no dirty of its own, so an event whose callbacks wrote any state (a text hover's track, whose next
-            // frame starts its delay) still asks for the frame. No frame, so no state write. A drag's own callbacks
-            // invalidate through what they write (`@State`, `@GestureState`, a binding, observation, a surface trigger).
-            if !isUnclaimedKeyUp, handled || !self.pointerEventChangesNothing(event, from: pointerBefore, writesBefore: writesBefore, observationBefore: observationBefore, checksOnInput: true) {
-                self.setNeedsRedraw()
-            }
-            return handled
+            return self.handleInput(event)
         }
         // Tests pass false so frame counts stay deterministic: a running link
         // could tick between assertions and inflate `framesDrawn`.
@@ -1573,6 +1212,373 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // have run first. Weak, so this is not a retain and a window nobody
         // else holds still deallocates — see `liveWindows`.
         Window.register(self)
+    }
+
+    /// The whole input pipeline for one event, in order (the body of `platformWindow.onInput`, moved here whole by `UK-D`
+    /// so a touch can feed the events it becomes through it too). Answers whether the event was claimed.
+    func handleInput(_ event: InputEvent) -> Bool {
+        // Immediate input (`FP-M`): declared first so it runs last, after the selection is published and the
+        // timing has claimed the input. One stored check when it is off.
+        let drawsImmediately = self.drawsImmediatelyOnInput && self.mayDrawImmediately(for: event)
+        self.dirtyContext = .input   // `FP-Q`: every untagged dirtying below is the input's
+        defer { self.dirtyContext = nil }
+        if self.drawsImmediatelyOnInput, !drawsImmediately, let timing = self.frameTiming, timing.isTracing,
+           let why = self.immediateDeclineReason(for: event) {
+            timing.noteDecline(why)
+        }
+        defer { if drawsImmediately { self.drawImmediatelyAfterInput() } }
+        defer { self.deliverScrollPhases() }   // `SP-R`: before that frame, so an action's write is in it
+        // A bound text selection is published after every input that moved it
+        // (`SL-B`); one site covers press, drag, key, ⌘A, Tab, text and undo.
+        defer { self.publishFocusedSelection() }
+        // `FP-C`: one optional check when instrumentation is off. The earliest event that leaves the window
+        // dirty is the next frame's input (`FP-B`).
+        let timing = self.frameTiming
+        timing?.noteInput(event)
+        defer { timing?.settleInput(dirtied: self.needsRedraw) }
+        let modifiersBefore = self.currentModifiers
+        self.noteModifiers(from: event)   // `IF-D` item 2: first, never claims
+        // `TRM-BO`: a modifier change with no pointer event resolves the pointer style again where the pointer is
+        // (a pointer event does it below, from its own position). The platform call only; no frame is asked for.
+        if self.currentModifiers != modifiersBefore, Self.resolvesStyleOnModifierChange(event) {
+            self.updatePointerStyle(at: self.lastMousePosition)
+        }
+        // A flags report carries nothing else: it dirties the window through
+        // `currentModifiers`' own guard (`IF-D` item 2) and, as before, when
+        // the app's `onInput` claims it (`IF-N` item 3).
+        if case .modifiersChanged = event {
+            let handled = self.onInput?(event) ?? false
+            if handled { self.setNeedsRedraw() }
+            return handled
+        }
+        // Hover and active tracking run first and unconditionally, and
+        // never claim the event: they are side-channel state a later
+        // frame's `paint` reads back (§3.3, §3.4), not a form of dispatch.
+        // Click dispatch, below, is a separate mechanism built *on top of*
+        // that state rather than part of it — which is exactly why the
+        // next line exists.
+        //
+        // **`active` is read HERE, before `updatePointerState`, and this
+        // one line is the difference between clicks working and clicks
+        // silently never firing.** That method's `.mouseUp` case clears
+        // `active` unconditionally, and it runs first and unconditionally
+        // — so a dispatcher that asked `self.active` at release time would
+        // read `nil` every time, with every hitbox correct, every handler
+        // registered and nothing anywhere to indicate a fault. Measured on
+        // exactly that spelling before this line existed: all eight click
+        // tests in `InputDispatchTests` at the time stayed red, while
+        // `onlyABoxWithAHandlerRegistersAHitbox` — the one that checks
+        // registration rather than dispatch — stayed green.
+        //
+        // Handing the pressed id forward, rather than moving dispatch
+        // above `updatePointerState`, is deliberate: the handler then runs
+        // in the world the release has already produced — `active` is
+        // `nil`, `lastMousePosition` is the release point — which is what
+        // a handler that reads either would expect.
+        let pressed = self.active
+        let pointerBefore = self.lastMousePosition   // `FP-T`: the move's own comparison
+        let writesBefore = self.stateTable.writeCount
+        let observationBefore = self.observationChanges.value   // `FP-U` item 6
+        self.updatePointerState(event)
+        // A slider's edit ends here (rulings `LK-B` item 5, `LK-Q`): at the
+        // release — or at a press that finds it still open, a lost
+        // release — before every stage that may claim the event (the
+        // drawn alert, the drag and menu sessions, the popovers), wherever
+        // it lands. It claims nothing: the event continues as before.
+        switch event {
+        case .mouseUp, .mouseDown: self.endSliderEdit()
+        default: break
+        }
+        // Platform services (`SV-K`, `SV-C`, `SV-I`): a dialog's or an
+        // alert's answer is first after the pointer state — no later stage
+        // may claim it.
+        switch event {
+        case .fileDialogResult(let result):
+            self.handleFileDialogResult(result)
+            self.setNeedsRedraw()
+            return true
+        case .alertResult(let result):
+            self.handleAlertResult(result)
+            self.setNeedsRedraw()
+            return true
+        // A native toolbar control (`MD-J` item 4): first too, under
+        // `StateDispatch` for the scope that declared it.
+        case .toolbarAction(let action):
+            self.handleToolbarAction(action)
+            self.setNeedsRedraw()
+            return true
+        // Hover (`SV-N` item 4): every pointer event and the pointer
+        // leaving the window recompute the hovered set from input. Claims
+        // nothing.
+        // The other buttons and a right drag too (`CI-X` item 1, `CI-Z`
+        // item 1: owed by lane 2).
+        // The pointer style is recomputed here too (`CI-H` item 7); a
+        // release ends a press's hold on it (`CI-H` item 6).
+        case .mouseMoved, .mouseDragged, .mouseDown, .rightMouseDown,
+             .rightMouseDragged, .otherMouseDown, .otherMouseDragged:
+            self.updateHover(at: self.lastMousePosition, reportsMoves: true)
+        case .mouseUp, .rightMouseUp, .otherMouseUp:
+            self.updateHover(at: self.lastMousePosition, reportsMoves: true, releasing: true)
+        case .pointerExited:
+            self.updateHover(at: nil, reportsMoves: true)
+        // A pinch at its own position (spec §1.4 item 1, `CI-AL` item 2):
+        // the hovered set and the pointer style follow it; an entering
+        // region hears `onHover`, but a pinch is not a move, so
+        // `onContinuousHover` reports nothing from a member already in.
+        case .magnify, .rotate:
+            self.updateHover(at: self.lastMousePosition, reportsMoves: false)
+        default:
+            break
+        }
+        // The drawn alert is modal (`SV-J` item 3): while it is up it takes
+        // every pointer and key event ahead of the drag session, the menu
+        // and everything after them; a menu's outcome and the pointer
+        // leaving pass.
+        if let answer = self.dispatchDrawnAlert(event) {
+            self.setNeedsRedraw()
+            return answer
+        }
+        // The tooltip watches every event and claims none (`MN-P` item 2).
+        self.trackTooltip(event)
+        // Drag and drop (rulings `DN-C`, `DN-H`, `DN-I`): a drop from
+        // outside answers for itself — "an accepting destination is under
+        // the pointer" or "a destination took it", not "claimed" — and an
+        // open in-window session takes its pointer events and Escape
+        // FIRST, ahead of scrolling, text input, the arena and the keymap.
+        // A press never opens one here: the arena does, on a move.
+        if case .drop(let drop) = event {
+            let answer = self.dispatchExternalDrop(drop)
+            self.setNeedsRedraw()
+            return answer
+        }
+        if self.dispatchDragSession(event) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // An open menu takes input next (ruling `MN-F` item 3), then the
+        // context-menu stage opens one on a secondary press and takes a
+        // native menu's outcome (`MN-C`, `MN-E`). Every later stage
+        // ignores the secondary button (`MN-B` item 4, divergence 110).
+        // Between them, the popovers' stage (spec §3.8, `MN-N`, `MN-Y`): an
+        // outside press dismisses and passes on, an anchor's is consumed,
+        // Escape dismisses the topmost — before the keymap.
+        if self.dispatchMenuSession(event) || self.dispatchPopovers(event) || self.dispatchContextMenu(event) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // Scroll routing runs before the window's general `onInput`: the
+        // wheel chain (`CI-I` item 4) offers the event to the elements'
+        // wheel handlers and scrollers under the pointer, innermost first —
+        // there is no scroll chaining (see `applyScroll`'s doc comment), so
+        // a claimed wheel event does not also reach whoever opened the
+        // window.
+        if case .scrollWheel(let scroll) = event, self.applyScroll(scroll) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // A press on a scroller's thumb or track, its drag and its release (record 455, `XS-W`, `XS-X`): taken before focus and
+        // content, so a press under the thumb presses nothing beneath it.
+        if self.dispatchScrollThumb(event) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // A trackpad pinch's arena (`CI-D`) and a secondary or other
+        // button's arena (`CI-F`): each formed from the one ranking, each
+        // apart from the primary press's arena, each claiming the event
+        // when it holds a live arena. The primary-only stages below never
+        // see these events (`MN-B`, `CI-E` item 2).
+        if self.dispatchPinch(event) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // `FP-U`: the arena's drag with a secondary or other button changes nothing a frame shows when it stays on one
+        // hitbox and wrote no state (its callbacks invalidate on their own); the rest of its events (a press, a
+        // release, a move onto another hitbox) still ask for the frame.
+        if self.dispatchButtonArena(event) {
+            if !self.pointerEventChangesNothing(event, from: pointerBefore, writesBefore: writesBefore, observationBefore: observationBefore, checksOnInput: false) {
+                self.setNeedsRedraw()
+            }
+            return true
+        }
+        // Focus on a primary press (rulings `KF-F`, `KF-E` item 5): a
+        // click-focusable element takes focus, a press in a key region
+        // clears it. Claims nothing — the press goes on to the text stage,
+        // the arena and click dispatch (FC6) — and runs before the text
+        // stage, so a field inside either takes focus last (inner wins).
+        // Pinned by `aPressFocusesAnEditInteractionFocusable` and
+        // `aPressFocusesAndStillTaps`.
+        self.focusOnPress(event)
+        // A typed character on a focused field is offered to `onKeyPress`
+        // first (ruling `KF-Q`, divergence 187): the input context hands
+        // it over as `.textInput`, never `.keyDown`, so this is its only
+        // offer. `.handled` drops it. Pinned by
+        // `aHandledKeyPressSwallowsATypedCharacterInAFocusedField`.
+        if self.dispatchTypedKeyPress(event) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // Text fields (ruling TI-B): a press on one focuses it and places
+        // the caret, a drag from it selects, and committed or marked text
+        // goes to the focused one. Ahead of click dispatch — a field has
+        // no `onClick` — and of the raw handler.
+        if self.dispatchTextInput(event) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // A selectable `Text` (rulings `TXS-B`, `TXS-F`): a press over one starts a selection, a drag extends it. Right
+        // after the text fields and ahead of every gesture or click, so its opaque hitbox wins (`TXS-C`).
+        if self.textSelectionSession != nil || !self.lastSelectableRegions.isEmpty, self.dispatchTextSelection(event) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // A slider's track (ruling `DD-W` item 5): a press writes the value
+        // under the pointer and a drag from it writes again. Beside the
+        // text fields and on their footing — ahead of click dispatch, and
+        // it does not focus.
+        if self.dispatchValueTrack(event) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // After scroll routing and before the raw handler, on the same
+        // footing: an element that consumed the point consumed the event.
+        // The gesture arena (plan task 12 part 1, `IX-D`) stands where
+        // `dispatchClick` stood and contains it: a press whose target and
+        // ancestors carry no gesture forms no arena, and its release is
+        // `dispatchClick` exactly.
+        if self.dispatchGestures(event, pressedBefore: pressed) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // The keyboard's turn, on the same footing as the two above: an
+        // element that claimed the keystroke consumed the event, and
+        // re-offering it to the window's fallback would be half a swallow.
+        // It inherits none of the `active` hazard above — a key event falls
+        // through `updatePointerState`'s `default: break`.
+        //
+        // **The keymap goes FIRST, ahead of the raw `onKey` bubble, and
+        // the two must not collapse into each other.** A keymap is the
+        // declaration of intent and a raw handler is the escape hatch, so a
+        // bound keystroke reaches its action and never reaches `onKey`,
+        // while an unbound one reaches `onKey` and never troubles the
+        // keymap. Swapping these two lines makes every raw handler shadow
+        // every binding on the same keystroke; pinned by
+        // `aBoundActionRunsBeforeARawOnKeyHandler`.
+        //
+        // The key chain (ruling `KF-D`, `KF-U`): the focus chain, or with
+        // nothing focused the hovered key region's — found once per key
+        // event, for the keymap's contexts, its action dispatch and
+        // `onKeyPress`; the raw `onKey` bubble keeps the focus chain.
+        let keyChain: [GlobalElementID]
+        switch event {
+        case .keyDown, .keyUp: keyChain = self.keyChain
+        default: keyChain = []
+        }
+        // A key capture layer on the focus chain hears the key before every stage below (rulings `TRM-U`,
+        // `TRM-D`): the keymap, `onKeyPress`'s command decline, a field's keys, `onKey`, the clipboard,
+        // shortcuts, commands, F10, Tab and `onInput`. `.ignored` falls through to the first of them.
+        if self.dispatchKeyCapture(event) {
+            self.setNeedsRedraw()
+            return true
+        }
+        if self.dispatchAction(event, along: keyChain) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // SwiftUI's `onKeyPress` (rulings `KF-B`, `KF-C`): after the
+        // keymap — MetalUI's window-level command layer — and before a
+        // focused field's editing keys, so a handled ↑ never moves the
+        // caret and a handled Return never submits (K4c, K4g); before a
+        // `Button`'s shortcut, plain or ⌘-modified (K10, KX1). A keystroke
+        // an app command binds is declined and runs the command instead
+        // (ruling `KF-X`, KX2/KX3). Outermost first. Pinned by
+        // `onKeyPressOnAFocusedTextFieldClaimsUpArrowAheadOfTheField` and
+        // `aBoundKeymapActionRunsBeforeOnKeyPress`.
+        if self.dispatchKeyPress(event, along: keyChain) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // A focused field's editing keys come after the keymap — an app's
+        // binding wins, as a menu shortcut does — and before the raw
+        // `onKey` bubble (ruling TI-B).
+        if self.dispatchTextKey(event) {
+            self.setNeedsRedraw()
+            return true
+        }
+        if self.dispatchKey(event) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // The clipboard handlers (ruling `CB-B`): primary + C, X and V to
+        // the innermost `copyable`/`cuttable`/`pasteDestination` on the
+        // focus chain, after the keymap, `onKeyPress`, a focused field's own
+        // copy and `onKey`, and before shortcuts and commands.
+        if self.dispatchClipboardKey(event) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // A selected `Text`'s ⌘C and ⌘A, once the focus chain and its clipboard handlers declined (`TXS-E`).
+        if self.textSelectionSession != nil, self.dispatchTextSelectionKey(event) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // Shift-F10 and the Menu key off Apple (ruling `MN-G` item 1):
+        // after a caller's raw `onKey`, before shortcuts.
+        if self.dispatchContextMenuKey(event) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // A `Button`'s keyboard shortcut (plan task 12 part 1, `IX-F` item
+        // 4): after the keymap, a focused field's editing keys and the raw
+        // `onKey` bubble, so each claims a key first (`B4i`, `X2`); before
+        // Tab traversal. Needs no focus (`B4e`).
+        if self.dispatchShortcut(event) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // The app's commands (ruling `MN-J`): directly after a `Button`'s
+        // shortcut, so a keystroke both claim fires the button alone, and
+        // before Tab traversal. **Migration**: a key a command binds no
+        // longer reaches Tab traversal or the window's own `onInput`.
+        if self.dispatchCommandShortcut(event) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // F10 opens the drawn menu bar's first menu (ruling `SG-A` item
+        // 8): an unclaimed-key stage after the commands, beside Tab
+        // traversal — every earlier stage sees the key first.
+        if self.dispatchMenuBarKey(event) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // A focused single-line field's declined Page Up and Page Down scroll the scroller around it (rulings `KF-AN`, `KF-AO`):
+        // after every stage that can take them, before Tab (which they are not) and `onInput`.
+        if self.dispatchScrollKey(event) {
+            self.setNeedsRedraw()
+            return true
+        }
+        // Tab and shift-Tab move focus (ruling TI-J) — last of the key
+        // stages, so a keymap binding, a field and a raw `onKey` all see
+        // the key first.
+        if self.dispatchFocusTraversal(event) {
+            self.setNeedsRedraw()
+            return true
+        }
+        let handled = self.onInput?(event) ?? false
+        if !handled { self.answerUnclaimedTitleBarPress(event) }   // the band press (AS-J)
+        // `FP-N`: a key release nothing claimed changes nothing on screen (no state moved, or observation
+        // already dirtied the window), so it asks for no frame: a keystroke is one frame, not two.
+        var isUnclaimedKeyUp = false
+        if !handled, case .keyUp = event { isUnclaimedKeyUp = true }
+        // `FP-T`, `FP-U`: an unclaimed pointer move or drag that lands on the same topmost hitbox, with no tooltip pending
+        // or shown and no window `onInput` to have changed something unobserved, changes nothing a frame would show:
+        // the hover the frame resolves is that hitbox, and the pointer style is the platform's. A `withState` write
+        // raises no dirty of its own, so an event whose callbacks wrote any state (a text hover's track, whose next
+        // frame starts its delay) still asks for the frame. No frame, so no state write. A drag's own callbacks
+        // invalidate through what they write (`@State`, `@GestureState`, a binding, observation, a surface trigger).
+        if !isUnclaimedKeyUp, handled || !self.pointerEventChangesNothing(event, from: pointerBefore, writesBefore: writesBefore, observationBefore: observationBefore, checksOnInput: true) {
+            self.setNeedsRedraw()
+        }
+        return handled
     }
 
     /// Whether `event`, a pointer move or drag, leaves every pixel a frame would draw as it was (`FP-T`, `FP-U`): a
