@@ -250,7 +250,8 @@ extension ElementGroup {
                                                     @AlertActionsBuilder actions: () -> A) -> PresentationScope<Self> {
         let declared = actions()._alertButtons().declared
         return alertScope(isPresented) {
-            AlertContent(title: title, message: nil, buttons: AlertButtons.resolve(declared, confirmation: true))
+            AlertContent(title: title, message: nil, buttons: AlertButtons.resolve(declared, confirmation: true),
+                         isConfirmation: true)
         }
     }
 
@@ -263,7 +264,8 @@ extension ElementGroup {
         let declared = actions()._alertButtons().declared
         let text = message().string
         return alertScope(isPresented) {
-            AlertContent(title: title, message: text, buttons: AlertButtons.resolve(declared, confirmation: true))
+            AlertContent(title: title, message: text, buttons: AlertButtons.resolve(declared, confirmation: true),
+                         isConfirmation: true)
         }
     }
 

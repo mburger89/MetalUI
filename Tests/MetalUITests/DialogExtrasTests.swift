@@ -175,6 +175,30 @@ private let cdVisibilities: [Visibility] = [.automatic, .visible, .hidden]
     }
 }
 
+/// **C0** (`UK-I`). A confirmation dialog's platform request carries `.confirmationDialog`, an alert's `.alert`.
+///
+/// Mutation: build `confirmationDialog`'s `AlertContent` without `isConfirmation: true`.
+@MainActor
+@Test func aConfirmationDialogsRequestCarriesItsStyle() throws {
+    for confirming in [true, false] {
+        let m = ALModel()
+        m.shown = true
+        let (window, platform) = try dxAlertWindow {
+            Column {
+                if confirming {
+                    psLeaf().confirmationDialog("Title", isPresented: m.binding) { Button("Go") {} }
+                } else {
+                    psLeaf().alert("Title", isPresented: m.binding) { Button("Go") {} }
+                }
+            }
+        }
+        window.drawFrameIfNeeded()
+        let alert = try #require(platform.presentedAlerts.first)
+        #expect(alert.style == (confirming ? .confirmationDialog : .alert))
+        withExtendedLifetime(window) {}
+    }
+}
+
 private func plat(_ title: String, destructive: Bool = false, isDefault: Bool = false,
                   cancel: Bool = false) -> PlatformAlertButton {
     PlatformAlertButton(title: title, isDestructive: destructive, isDefault: isDefault, isCancel: cancel)

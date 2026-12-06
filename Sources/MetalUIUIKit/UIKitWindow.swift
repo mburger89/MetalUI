@@ -11,6 +11,8 @@ final class UIKitWindow: NSObject, PlatformWindow {
     let surface: UIKitLayerSurface
     let windowRenderer: MetalWindowRenderer
     let hostView: UIKitHostView
+    /// What the clipboard, file dialog and alert services keep (`UIKitServiceState`; ruling `UK-I`).
+    let services = UIKitServiceState()
     private var tick: ((Double) -> Void)?
     private var displayLink: CADisplayLink?
 
@@ -78,16 +80,6 @@ final class UIKitWindow: NSObject, PlatformWindow {
     var onAccessibilityRequest: ((MetalUIPlatform.AccessibilityRequest) -> Bool)?
     func publishAccessibilityTree(_ tree: AccessibilityTree) {}
     func setTextInputArea(_ caret: Bounds<Pixels>?) {}
-    func readClipboard() -> String? { UIPasteboard.general.string }
-    func writeClipboard(_ text: String) { UIPasteboard.general.string = text }
-    func writeClipboard(_ representations: [ClipboardRepresentation]) -> Bool { false }
-    func clipboardTypeIdentifiers() -> [String] { [] }
-    func readClipboard(identifier: String) -> [UInt8]? { nil }
-    func setClipboardCommands(_ commands: ClipboardCommands) {}
-    func writeClipboard(items: [ClipboardItem]) -> Bool { false }
-    func clipboardItems() -> [[String]] { [] }
-    func readClipboard(item: Int, identifier: String) -> [UInt8]? { nil }
-    func setClipboardChangeHandler(_ handler: (@MainActor () -> Void)?) {}
 
     func startDisplayLink(_ tick: @escaping (Double) -> Void) {
         self.tick = tick
@@ -103,9 +95,6 @@ final class UIKitWindow: NSObject, PlatformWindow {
     func beginExternalDrag(_ representations: [DragRepresentation], at position: Point<Pixels>) -> Bool { false }
     func setDropOperation(_ operation: PlatformDropOperation) {}
     func presentMenu(_ menu: PlatformMenu, at position: Point<Pixels>) -> Bool { false }
-    func presentFileDialog(_ dialog: PlatformFileDialog) -> Bool { false }
-    func presentAlert(_ alert: PlatformAlert) -> Bool { false }
-    func dismissPresentation(token: Int) {}
     func setContentSizeLimits(minimum: Size<Pixels>?, maximum: Size<Pixels>?) {}
     func setToolbar(_ toolbar: PlatformToolbar?) -> Bool { false }
     func setPointerStyle(_ style: PlatformPointerStyle) { hostView.setPointerStyle(style) }
