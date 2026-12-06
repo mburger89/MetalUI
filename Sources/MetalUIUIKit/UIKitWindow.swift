@@ -108,7 +108,7 @@ final class UIKitWindow: NSObject, PlatformWindow {
     func dismissPresentation(token: Int) {}
     func setContentSizeLimits(minimum: Size<Pixels>?, maximum: Size<Pixels>?) {}
     func setToolbar(_ toolbar: PlatformToolbar?) -> Bool { false }
-    func setPointerStyle(_ style: PlatformPointerStyle) {}
+    func setPointerStyle(_ style: PlatformPointerStyle) { hostView.setPointerStyle(style) }
     func openURL(_ url: String) -> Bool {
         guard let u = URL(string: url) else { return false }
         UIApplication.shared.open(u); return true

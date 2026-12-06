@@ -31,3 +31,55 @@ that follow; this line moves in the commit that appends a ruling; read the last 
    only and the simulator reports none.
 6. A layout pass that changes the view's size or scale (rotation, Stage Manager, a fold) resizes the
    drawable, reports `onResize` once, and draws a frame synchronously, as AppKit does in a live resize.
+
+---
+
+## UK-G — iPad trackpad, mouse and hardware keyboard
+
+**Decision.**
+
+1. **Pointer.** A `UITouch` of type `.indirectPointer` is a mouse event directly: a press carries
+   `UIEvent.modifierFlags`, `clickCount` from `tapCount`, and `buttonMask.contains(.secondary)` makes it
+   `rightMouseDown`/`Dragged`/`Up` (`buttonNumber` 1). A pointer release sends no `pointerExited`: the
+   pointer is still over the view. A finger's touch keeps its stage 1 path. A `UIHoverGestureRecognizer`
+   gives `mouseMoved` and, on leaving, `pointerExited`; it reports nothing while a press is down.
+2. **Two-finger scroll** is a `UIPanGestureRecognizer` with `allowedScrollTypesMask = .all` and
+   `allowedTouchTypes = []`, delivering `.scrollWheel` with phases `began`/`changed`/`ended`, `isPrecise`
+   true and the step of the pan's translation as the delta (UIKit's sign is AppKit's natural scrolling).
+   iPadOS sends no momentum, so on `ended` `UIKitScrollMomentum` glides from the recognizer's velocity with
+   `ScrollDeceleration` (the framework's, `MetalUIPlatform`, so Task 5 reuses it) and emits
+   `momentumPhase` `began`/`changed`/`ended` from its own display link. A new `began`, a pointer press or the
+   view leaving its window stops it with a zero-delta momentum `ended`.
+3. **Deceleration rate** is `UIScrollView.DecelerationRate.normal`, 0.998 per millisecond, a named constant
+   (`UIKitScrollMomentum.normalRate`); probe `IOS-S1` confirms it (the controller reconciles at merge). The
+   glide stops below **1 point per second**, not `ScrollDeceleration.isFinished`'s 15: at 15 the unemitted
+   remainder is `15 / 1000 / 0.002` = 7.5 points, which would make the emitted total differ from the glide's
+   whole distance by more than a point; at 1 it is 0.5.
+4. **Pinch** is a `UIPinchGestureRecognizer` with `allowedTouchTypes = [.indirectPointer]`, delivering
+   `.magnify` with the step's additive magnification (`scale` less the last scale). Whether the trackpad's
+   pinch passes that filter is a human check (`UK-G` H4).
+5. **Keys.** The host view is first responder and takes `pressesBegan/Ended/Cancelled`. A modifier key is
+   `.modifiersChanged` (the held set, from the usages down). Every other key is `.keyDown` (repeat when its
+   usage was already down), then `.textInput(characters)` when the window did not claim it, it is printable
+   and no ⌘ or ⌃ is held: AppKit's order for a field with no input method. A claimed press is not passed
+   to `super`; an unclaimed non-text one is, so the system's key commands see it. Task 8's `UITextInput`
+   owns text from here on and must stop this `.textInput` when it lands, or a typed letter arrives twice.
+6. **One table** (`UIKitKeyMapping.keyEvent(hidUsage:...)`, pure) spells every special key as `AppKitPlatform`
+   passes it: arrows U+F700..F703 (up, down, left, right), F1..F12 U+F704..F70F (F13..F20 U+F710..F717),
+   Insert U+F727, forward delete U+F728, Home U+F729, End U+F72B, Page Up U+F72C, Page Down U+F72D, Return
+   `"\r"`, keypad Enter `"\u{3}"`, Escape `"\u{1B}"`, Backspace `"\u{7F}"`, Tab `"\t"` and ⇧Tab `"\u{19}"`.
+   UIKit's own strings for those keys are ignored. `unshiftedKey` (UIKit has none): a letter's lowercase,
+   and a digit or US punctuation key's plain character only when the key's characters are the US shifted
+   ones, so another layout leaves it empty. `isKeypad` from the usage.
+7. **Pointer style.** `setPointerStyle` goes to the host view, which owns a `UIPointerInteraction`:
+   `.iBeam` is `.verticalBeam(length: 20)`, `.verticalIBeam` `.horizontalBeam(length: 20)`, `.hidden`
+   `UIPointerStyle.hidden()`; every other style shows the system pointer until stage 3.
+8. `ScrollDeceleration` and `rubberBand(_:dimension:coefficient:)` are public in `MetalUIPlatform` (plan
+   Task 5's, created here because this task consumes them): `offset(t) = v/1000 * (rate^(1000t) - 1) /
+   ln(rate)`, `velocity(t) = v * rate^(1000t)`, finished below 15 points per second;
+   `rubberBand = (1 - 1/(excess * coefficient/dimension + 1)) * dimension`, signed like the excess.
+
+**Human checks (not run; the Simulator's I/O menu cannot be clicked headlessly):** `H1` hover moves the
+hover state and shows a tooltip; `H2` a wheel or two-finger scroll scrolls and glides, a press stops it;
+`H3` a ⌘ shortcut fires and a typed letter reaches a field; `H4` a trackpad pinch magnifies and a
+two-finger touch does not; `H5` the I-beam shows over text.
