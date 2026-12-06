@@ -902,3 +902,6 @@ M	MetalUI	TableColumn.swift	.*	.*	.*	table-columns
 M	MetalUI	TableEnvironment.swift	.*	.*	.*	table-headers-visibility
 F	menu-indicator	D	swiftui-menu-indicator.swift	I0	hiddenRemovesTheIndicatorAndTheOthersKeepIt	256	MN-AV MN-AW	menuIndicator(_:) on every element group: .hidden removes the chevron and its width from a Menu and a .menu Picker through containers, .automatic and .visible keep it for text, Label and image-only labels; a hidden icon menu keeps its chrome (256); a destructive menu item is drawn like any other, as SwiftUI's (MN-AW)
 M	MetalUI	MenuIndicator.swift	ElementGroup	menuIndicator	.*	menu-indicator
+F	sidebar-row-size	D	swiftui-sidebar-row-size.swift	S	eachSizeGivesItsRowHeightAndNothingElseMoves	259	OG-R	SidebarRowSize and EnvironmentValues.sidebarRowSize: .small, .medium and .large are 24, 32 and 40 point rows of the outline and content List and nothing else moves (indent 12, label x, chevron cell, highlight inset 10 and radius 8); unwritten follows the system Sidebar icon size (NSTableViewDefaultSizeMode, medium unset) on macOS, medium elsewhere; the row label keeps its font and an icon Label does not scale (259)
+M	MetalUI	SidebarRowSize.swift	-	SidebarRowSize	.*	sidebar-row-size
+M	MetalUI	SidebarRowSize.swift	EnvironmentValues	sidebarRowSize	.*	sidebar-row-size

@@ -102,7 +102,7 @@ the window's top layer — a portal for modals, popovers and tooltips
   `pixelLength`, `controlActiveState`, `controlSize` (76), `backgroundProminence` (`BackgroundProminence`:
   `.standard`, or `.increased` in the content of each selected `List` and `Table` row, and only those; the
   hierarchical styles do not adapt, a selected row's own direct child and an unfocused selection read
-  `.increased` too, 244; `OG-Q`), `dynamicTypeSize`
+  `.increased` too, 244; `OG-Q`), `sidebarRowSize` (`SidebarRowSize`: `.small`, `.medium`, `.large` are 24, 32 and 40 point `List` rows, unwritten the system's Sidebar icon size; the label and icons do not scale, 259; `OG-R`), `dynamicTypeSize`
   (inert as on macOS), `accessibilityReduceMotion`, `accessibilityReduceTransparency` (SwiftUI's
   key, read-only outside; stamped from the platform; while true every `Material` draws an opaque
   grey with no blur, divergence 315; C27, `MT-D`, `MT-F`); `colorSchemeContrast`,
