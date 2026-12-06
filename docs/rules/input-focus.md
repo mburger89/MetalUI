@@ -242,6 +242,8 @@ flattenings (`multiplyAlpha`, `RenderEffect.apply`).
 
 **Identifiers on containers (`DA-`, record §166).** An `accessibilityIdentifier` on a plain container is distributed over its descendants, overwriting theirs, as SwiftUI does; to identify a container and keep the children's identifiers write `.accessibilityElement(children: .contain)`. A control that fills its own node (`TextField`, `TextEditor`) uses `AXNode.fillControl` so a declaration never costs it its role or text; a `SecureField`, if added, must pass `value: nil`.
 
+**An identifier over a scroller (`DA-D`, record 477).** A plain container's identifier names a built-in scroller below it (`AccessibilityTreeBuilder` stand-in) and leaves the scroller's content its own, as `ScrollView.accessibilityIdentifier` does; and a clickable element with `.accessibilityElement(children: .combine)` keeps its button role (`DA-E`).
+
 **Hit testing under a projective effect (`PJ-E`, record §193).** `Hitbox.contains` maps the window point through the inverse homography; a point with `w <= 0` hits nothing. Geometry and accessibility frames are the bounding box of the projected quad.
 
 **Suggestion overlay (`SOC-`, record 234).** `.suggestionOverlay(isPresented:edge:alignment:spacing:)` is a `PopoverModifier` that is **not** registered in `Frame.openPopovers`: it takes no key, no focus and is never dismissed by input (the app writes the binding from `onKeyPress` on its field); a press on it keeps the focused field focused (the press-time focus stage only clears for a key region on the cover's own layer) and never reaches what lies beneath; a new presentation that must not capture keys likewise skips `registerOpenPopover`.
