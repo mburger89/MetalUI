@@ -215,18 +215,16 @@ extension Frame {
     /// Whether moving an occurrence by `shift` could change a depth it read (`UK-H`): its layout origin moves on an axis along which
     /// a **finite** safe line is in force for one of its top nodes. Lines are only ever inherited, shifted by a constant or set to
     /// minus infinity by a scroll viewport, so a line below the top nodes cannot make a depth change that the lines around them do not.
-    /// A line on the window's own edge (portrait left 0 and right 420) never gives a depth (it is 0), so it does not count.
-    /// **Content under a scroll viewport has no line on the scroll axis** (probe `IOS-A10`), and a scroll step moves the occurrence's
-    /// offset, not its layout origin, so a wheel step never refuses. A tree with no table (a desktop frame) never refuses.
+    /// **Every finite line counts, a line on the window's own edge included**: a conditional `safeAreaInset` bar on an edge with no
+    /// system inset moves its content's line from the window edge to the bar's edge, and a record made with the bar baked its
+    /// depth. **Content under a scroll viewport has no line on the scroll axis** (probe `IOS-A10`), and a scroll step moves the
+    /// occurrence's offset, not its layout origin, so a wheel step never refuses. A tree with no table (a desktop frame) never refuses.
     func safeAreaRefusesMove(of topNodes: [LayoutNodeID], by shift: LayoutShift) -> Bool {
-        guard let table = tree.safeAreaTable, shift.layoutX != 0 || shift.layoutY != 0 else { return false }
-        let window = table.window
+        guard tree.safeAreaTable != nil, shift.layoutX != 0 || shift.layoutY != 0 else { return false }
         for node in topNodes {
             guard let lines = tree.safeAreaLines(for: node) else { continue }
-            if shift.layoutY != 0,
-               (lines.top.isFinite && lines.top != window.y) || (lines.bottom.isFinite && lines.bottom != window.y + window.height) { return true }
-            if shift.layoutX != 0,
-               (lines.left.isFinite && lines.left != window.x) || (lines.right.isFinite && lines.right != window.x + window.width) { return true }
+            if shift.layoutY != 0, lines.top.isFinite || lines.bottom.isFinite { return true }
+            if shift.layoutX != 0, lines.left.isFinite || lines.right.isFinite { return true }
         }
         return false
     }

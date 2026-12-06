@@ -452,8 +452,8 @@ func aRetainedOccurrenceMovedOntoTheTopLineGrowsAndReports() async throws {
     header.value = 0
     w.resetFrameWork()
     w.window.setNeedsRedraw(); w.tick()
-    #expect(w.lastFrameWork.retainedTranslationRefusedReasons["safeAreaTable", default: 0] >= 1,
-            "the refusal is counted by name: \(w.lastFrameWork.retainedTranslationRefusedReasons)")
+    #expect(w.lastFrameWork.retainedTranslationRefusedReasons["safeAreaTable", default: 0] == 1,
+            "the refusal is counted by name, once: \(w.lastFrameWork.retainedTranslationRefusedReasons)")
     #expect(painted(w).contains([0, 0, 420, 468]), "\(painted(w))")
     #expect(log.values.last == EdgeInsets(top: Pixels(68), leading: Pixels(0), bottom: Pixels(0), trailing: Pixels(0)), "\(log.values)")
 }
@@ -630,7 +630,7 @@ func anInsetWindowCostsWhatItCosts() async throws {
 /// landscape a row's left and right edges touch the 59-point side lines, so its background goes to the window's sides; a wheel
 /// step moves the offset and not the layout origin, so the retained rows replay (no `safeAreaTable` refusal, one element
 /// request) and every red fill is still the full window width. Mutation: the fill not grown across the scroll axis (the scroll
-/// viewport writing -infinity on all four lines); the refusal arithmetic is pinned by `anInsetWindowCostsWhatItCosts`, `aSidewaysMoveBetweenWindowEdgeLinesIsNotRefused` and
+/// viewport writing -infinity on all four lines); the refusal arithmetic is pinned by `anInsetWindowCostsWhatItCosts`, `aToggledLeadingBarMovesARetainedOccurrenceAndItIsRedone` and
 /// `aRowHoldingANestedScrollerMovedBySiblingAboveIsNotRedone` (this fixture's wheel step is an exact hit, so its refusal counter
 /// never moves; the counter is read here for the other fixtures' sake).
 @Test(.enabled(if: !rsVerifying, "METALUI_VERIFY_RETAINED=1 builds a replayed frame twice")) @MainActor
@@ -757,30 +757,45 @@ func aRowHoldingANestedScrollerMovedBySiblingAboveIsNotRedone() async throws {
     #expect(inset.requests == control.requests, "no redo: \(inset) against \(control)")
 }
 
-/// **A finite line on the window's own edge does not count:** in portrait the side lines are 0 and 420, where a depth is always 0, so an
-/// occurrence a sibling moves sideways between them translates without a `safeAreaTable` refusal and costs what it costs without
-/// insets. Mutation: counting the window-edge lines.
-@Test(.enabled(if: !rsVerifying, "METALUI_VERIFY_RETAINED=1 builds a replayed frame twice")) @MainActor
-func aSidewaysMoveBetweenWindowEdgeLinesIsNotRefused() async throws {
-    func run(inset: Bool) async throws -> (requests: Int, refused: Int) {
-        let pad = HeaderHeight()
-        pad.value = 40
-        let w = try harnessWindow(size: airSize) {
-            VStack(spacing: 0) {
-                HStack(spacing: 0) { Color.gray.frame(width: Pixels(pad.value), height: Pixels(44)); TranscriptRow(index: 1).equatable().frame(width: Pixels(300)); Spacer() }
-                Spacer()
-            }
-        }
-        if inset { w.setSafeAreaInsets(airInsets) }
-        for _ in 0..<8 { w.window.setNeedsRedraw(); w.tick() }
-        await rsSettle()
-        pad.value = 0
-        w.resetFrameWork()
-        w.window.setNeedsRedraw(); w.tick()
-        return (w.lastFrameWork.elementRequests, w.lastFrameWork.retainedTranslationRefusedReasons["safeAreaTable", default: 0])
+private final class BarState { var on = true }
+
+private struct BarOccurrence: Component, @MainActor Equatable {
+    let log: InsetsLog
+    nonisolated static func == (a: Self, b: Self) -> Bool { true }
+    var content: some ElementGroup {
+        Color.clear.onGeometryChange(for: EdgeInsets.self, of: report(log)) { log.values.append($0) }
+
+            .background(Color.red).frame(width: Pixels(300), height: Pixels(400))
     }
-    let inset = try await run(inset: true)
-    let control = try await run(inset: false)
-    #expect(inset.refused == 0, "no safeAreaTable refusal: \(inset)")
-    #expect(inset.requests == control.requests, "no redo: \(inset) against \(control)")
+}
+
+/// **A leading `safeAreaInset` bar that toggles off, on an edge with no system inset, moves a retained occurrence and its line from
+/// the bar's edge to the window's own edge:** the occurrence must be redone, so it reports leading 0 and paints (0, 0, 300, 468)
+/// from where it stands now, not the fill and the proxy made with the bar (leading 50, translated). The refusal is counted once.
+/// Mutation: lines on the window's own edge not counted (the narrowing round 4 made) reddens it.
+@Test(.enabled(if: !rsVerifying, "a replayed frame is built twice in verify mode")) @MainActor
+func aToggledLeadingBarMovesARetainedOccurrenceAndItIsRedone() async throws {
+    let bar = BarState()
+    let log = InsetsLog()
+    let w = try harnessWindow(size: airSize) {
+        VStack(spacing: 0) {
+            VStack(spacing: 0) { HStack(spacing: 0) { BarOccurrence(log: log).equatable(); Spacer() }; Spacer() }.safeAreaInset(edge: .leading, spacing: Pixels(0)) {
+                if bar.on { Color.blue.frame(width: Pixels(50)) }
+            }
+            Spacer()
+        }
+    }
+    w.setSafeAreaInsets(airInsets)
+    for _ in 0..<8 { w.window.setNeedsRedraw(); w.tick() }
+    await rsSettle()
+    #expect(painted(w).contains([0, 0, 350, 468]), "with the bar: \(painted(w))")
+    #expect(log.values.last == EdgeInsets(top: Pixels(68), leading: Pixels(50), bottom: Pixels(0), trailing: Pixels(0)), "\(log.values)")
+    bar.on = false
+    w.resetFrameWork()
+    w.window.setNeedsRedraw(); w.tick()
+    #expect(painted(w).contains([0, 0, 300, 468]), "without the bar: \(painted(w))")
+    #expect(!painted(w).contains(where: { $0[0] < 0 }), "no fill stranded left of the window: \(painted(w))")
+    #expect(log.values.last == EdgeInsets(top: Pixels(68), leading: Pixels(0), bottom: Pixels(0), trailing: Pixels(0)), "\(log.values)")
+    #expect(w.lastFrameWork.retainedTranslationRefusedReasons["safeAreaTable", default: 0] == 1,
+            "counted once: \(w.lastFrameWork.retainedTranslationRefusedReasons)")
 }
