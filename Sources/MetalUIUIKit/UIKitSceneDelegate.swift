@@ -3,11 +3,13 @@ import UIKit
 import MetalUIPlatform
 
 extension PlatformScenePhase {
-    /// The phase of a scene's activation state (ruling `UK-C`): an `.unattached` scene is not on screen.
+    /// The phase of a scene's activation state (ruling `UK-C`).
     init(_ state: UIScene.ActivationState) {
         switch state {
         case .foregroundActive: self = .active
         case .foregroundInactive: self = .inactive
+        // An `.unattached` scene (not yet connected) is not on screen, so it is `.background`; `willConnectTo` then
+        // applies the real state.
         case .background, .unattached: self = .background
         @unknown default: self = .background
         }

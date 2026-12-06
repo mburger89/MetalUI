@@ -19,6 +19,11 @@ public final class UIKitPlatform: Platform {
     public func openWindow(title: String, size: Size<Pixels>) throws -> any PlatformWindow {
         guard windows.isEmpty else { throw UIKitPlatformError.oneSceneOnly }
         let window = UIKitWindow(device: renderer.device, renderer: renderer, title: title)
+        window.applyScenePhase(lastScenePhase)   // a window opened while backgrounded starts `.background`
+        window.onDidClose = { [weak self, weak window] in
+            guard let self, let window else { return }
+            self.windows.removeAll { $0 === window }
+        }
         windows.append(window)
         UIKitPlatform.current = self
         attachIfLaunched()
@@ -76,10 +81,19 @@ public final class UIKitPlatform: Platform {
     }
 
     /// The scene's phase changed: tells its window.
-    func scenePhaseChanged(_ phase: PlatformScenePhase) { windows.first?.applyScenePhase(phase) }
+    func scenePhaseChanged(_ phase: PlatformScenePhase) {
+        lastScenePhase = phase
+        windows.first?.applyScenePhase(phase)
+    }
+    /// The scene's last phase, applied to a window opened later.
+    private(set) var lastScenePhase: PlatformScenePhase = .active
 
     /// The scene was disconnected: its window closes.
-    func sceneDisconnected() { windows.first?.onClose?() }
+    func sceneDisconnected() {
+        guard let window = windows.first else { return }
+        windows.removeAll { $0 === window }
+        window.onClose?()
+    }
 }
 
 /// What `UIKitPlatform` refuses.

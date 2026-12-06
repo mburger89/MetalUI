@@ -27,8 +27,12 @@ final class UIKitWindow: NSObject, PlatformWindow {
         observeAccessibility()
     }
 
-    /// The observers capture the window weakly, so a closed window's are inert; stage 1 has one window for the process.
-    private var notificationTokens: [any NSObjectProtocol] = []
+    /// Removes the observers when the window goes away.
+    private final class TokenBag: @unchecked Sendable {
+        var tokens: [any NSObjectProtocol] = []
+        deinit { tokens.forEach { NotificationCenter.default.removeObserver($0) } }
+    }
+    private let notificationTokens = TokenBag()
 
     /// The user interface style and the display scale drive `onAppearanceChange` and a geometry report (`UK-C`).
     private func observeTraits() {
@@ -44,7 +48,7 @@ final class UIKitWindow: NSObject, PlatformWindow {
     /// Reduce Motion, Reduce Transparency and Increase Contrast drive their existing callbacks (`UK-C`).
     private func observeAccessibility() {
         func observe(_ name: Notification.Name, _ handler: @escaping @MainActor (UIKitWindow) -> Void) {
-            notificationTokens.append(NotificationCenter.default.addObserver(
+            notificationTokens.tokens.append(NotificationCenter.default.addObserver(
                 forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { if let self { handler(self) } }
             })
@@ -92,7 +96,7 @@ final class UIKitWindow: NSObject, PlatformWindow {
                                          height: max(b.height * CGFloat(scale), 1)),
                        scaleFactor: CGFloat(scale))
         onResize?(size, scale)
-        guard let tick, !isDrawingForLayout else { return }
+        guard let tick, !isDrawingForLayout, scenePhase != .background else { return }
         isDrawingForLayout = true
         defer { isDrawingForLayout = false }
         tick(CACurrentMediaTime())
@@ -172,7 +176,12 @@ final class UIKitWindow: NSObject, PlatformWindow {
     }
     func orderFrontAndMakeKey() {}
     var onCloseRequest: (() -> Bool)?
-    func close() { onClose?() }
+    /// Set by the platform: removes this window from its list once it has closed.
+    var onDidClose: (() -> Void)?
+    func close() {
+        onClose?()
+        onDidClose?()
+    }
     func setDocumentEdited(_ edited: Bool) {}
     func setRepresentedFilePath(_ path: String?) {}
     func setTitleBarStyle(_ style: PlatformTitleBarStyle) -> Bool { false }

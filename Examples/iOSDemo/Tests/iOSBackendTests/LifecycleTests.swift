@@ -58,5 +58,52 @@ import UIKit
         platform.receiveURLs(["c://4"])
         #expect(got == [["a://1"], ["b://2", "b://3"], ["c://4"]])
     }
+
+    /// **A closed window leaves the platform, so a new one opens and takes phase changes (`UK-C` fix 1).** Mutation: drop the
+    /// `removeAll` in `onDidClose` (the second open throws).
+    @Test func aWindowCanBeReopenedAfterItCloses() throws {
+        let first = try UIKitTestSupport.window(points: CGSize(width: 390, height: 844), scale: 2)
+        let platform = try #require(UIKitPlatform.current)
+        first.close()
+        #expect(platform.windows.isEmpty)
+        let second = try #require(try platform.openWindow(
+            title: "again", size: Size(width: Pixels(100), height: Pixels(100))) as? UIKitWindow)
+        var reported: [PlatformScenePhase] = []
+        second.onScenePhaseChange = { reported.append($0) }
+        platform.scenePhaseChanged(.inactive)
+        #expect(reported == [.inactive])
+        #expect(first.scenePhase == .active, "the closed window is not told")
+    }
+
+    /// **A scene disconnect also frees the platform for the next scene (`UK-C` fix 1).** Mutation: drop the `removeAll` in `sceneDisconnected`.
+    @Test func aSceneDisconnectFreesTheWindow() throws {
+        _ = try UIKitTestSupport.window(points: CGSize(width: 390, height: 844), scale: 2)
+        let platform = try #require(UIKitPlatform.current)
+        var closed = false
+        platform.windows.first?.onClose = { closed = true }
+        platform.sceneDisconnected()
+        #expect(closed && platform.windows.isEmpty)
+    }
+
+    /// **A window opened while the scene is backgrounded starts `.background` (`UK-C` fix 2).** Mutation: drop
+    /// `applyScenePhase(lastScenePhase)` in `openWindow`.
+    @Test func aWindowOpenedWhileBackgroundedStartsBackground() throws {
+        let platform = UIKitPlatform(renderer: try Renderer(device: try #require(MTLCreateSystemDefaultDevice())))
+        platform.scenePhaseChanged(.background)
+        let w = try #require(try platform.openWindow(
+            title: "late", size: Size(width: Pixels(100), height: Pixels(100))) as? UIKitWindow)
+        #expect(w.scenePhase == .background)
+        #expect(w.windowRenderer.beginFrame() == nil)
+    }
+
+    /// **No synchronous draw on a resize while backgrounded (`UK-C` fix 3).** Mutation: drop `scenePhase != .background` from the guard.
+    @Test func aResizeWhileBackgroundedDrawsNothing() throws {
+        let w = try UIKitTestSupport.window(points: CGSize(width: 390, height: 844), scale: 3)
+        var draws = 0
+        w.startDisplayLink { _ in draws += 1 }
+        w.applyScenePhase(.background)
+        UIKitTestSupport.resize(w, to: CGSize(width: 844, height: 390))
+        #expect(draws == 0)
+    }
 }
 #endif

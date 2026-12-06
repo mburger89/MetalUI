@@ -55,3 +55,7 @@ that follow; this line moves in the commit that appends a ruling; read the last 
 5. Traits: `registerForTraitChanges` on the user interface style drives `onAppearanceChange`, and on the display scale
    re-syncs the surface geometry. The Reduce Motion, Reduce Transparency and Darker System Colors notifications drive
    their existing callbacks (Increase Contrast is `colorSchemeContrast: .increased`). The status bar is visible.
+6. (Fix round 1.) A closed window and a disconnected scene leave `UIKitPlatform.windows`, so the one-scene guard means
+   "a second call while one window exists" and a reconnecting scene can open again. The platform remembers the last
+   scene phase and applies it to a window opened later. A resize while backgrounded draws nothing. The accessibility
+   observers are removed when the window deinits.
