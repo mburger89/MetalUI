@@ -76,7 +76,8 @@ private let masterElementRequests = 61
     #expect(a.idle == b.idle && a.wheel1 == b.wheel1 && a.wheel2 == b.wheel2, "the twin: \(a) against \(b)")
     #expect(a.idle.0 == masterElementRequests && a.wheel1.0 == masterElementRequests && a.wheel2.0 == masterElementRequests)
     #expect(a.idle.1 == masterIdleAllocations, "idle allocations \(a.idle.1)")
-    #expect(a.wheel2.1 == masterWheelAllocations, "wheel allocations \(a.wheel2.1)")
+    // Master's `masterWheelAllocations` (7011); 6668 after `CM-K` (record 478: `Scene.finalize` merges its runs instead of sorting). Pinned down, never up.
+    #expect(a.wheel2.1 <= 6_668 && a.wheel2.1 <= masterWheelAllocations, "wheel allocations \(a.wheel2.1)")
     // The harness's wheel verb moves the pointer first (a mouse move looks for a strip); a wheel event itself, and every frame, do not.
     let looked = on.window.scrollThumbLookups
     for _ in 0..<5 {
