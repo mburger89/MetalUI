@@ -1,12 +1,13 @@
 # Divergence labels: reservations and use
 
-`docs/divergences.md` labels are stable ids: a retired label is never reused. **249 live, next label 259**
+`docs/divergences.md` labels are stable ids: a retired label is never reused. **250 live, next label 260**
 (also in `CLAUDE.md`). A milestone that expects divergences reserves a block of ten; a new divergence takes the
 next sequential label or the next unused label of its milestone's block. Update this list and `CLAUDE.md`'s
 "next label" in the commit that adds the row.
 
 Moved verbatim from `CLAUDE.md` on 2026-11-18, one entry per item:
 
+- 259 used by `OG-R` (`sidebarRowSize` sets the row height only: the label's font and an icon `Label` do not scale; no `listStyle`, `defaultMinListRowHeight` or `listRowInsets`, so 28 points is not reachable); the next label is 260
 - 256 used by `MN-AV` (an image-only `Menu` with `menuIndicator(.hidden)` keeps its button chrome and height; no `menuStyle`)
 - 258 used by `FCV-E` (`@FocusedValue` reads inside a menu-bar evaluation only; `nil` in a view body); the next label is 259
 - 257 used by `BY-Q` (the checkbox `Toggle`'s box and mark: a 14-point box with the separator border and the mark scaled by 14/16, theme-token colours; no mixed dash); the next label is 258
