@@ -75,16 +75,23 @@ enum AccessibilityTreeBuilder {
         var handsIdentifierDown = false
         for record in emissions where records.updateValue(record, forKey: record.id) == nil {
             order.append(record.id)
-            let declarations = record.declared.declarations
-            if declarations.identifier != nil, declarations.childBehavior == nil, record.declared.role == .generic,
-               !record.isClickable, record.text == nil {
-                handsIdentifierDown = true
-            }
+            if Self.handsIdentifierDown(record) { handsIdentifierDown = true }
         }
         // 1b. A scroller's own place for an identifier (`CI-A`, probe `swiftui-container-identifier.swift` `W1`..`W6`): only
         //     when a plain container declared one, so an app with none pays nothing.
+        var pressable = Set<GlobalElementID>()
+        var scrollerUnderDistributor = false
+        for hitbox in hitboxes {
+            if hitbox.handlers.onClick != nil { pressable.insert(hitbox.id) }
+            // `DA-D`: is a scroller with no node of its own below a container that hands an identifier down? Read in the
+            // loop that already walks the hitboxes, and only when such a container exists, so no other app pays for it.
+            if handsIdentifierDown, !scrollerUnderDistributor, hitbox.scroll != nil,
+               hitbox.scrollContent.width.value > 0 || hitbox.scrollContent.height.value > 0, records[hitbox.id] == nil {
+                scrollerUnderDistributor = Self.hasDistributorAbove(hitbox.id, records)
+            }
+        }
         var standIns = Set<GlobalElementID>()
-        if handsIdentifierDown {
+        if scrollerUnderDistributor {
             standIns = Self.addScrollerStandIns(hitboxes: hitboxes, order: &order, records: &records)
         }
 
@@ -141,10 +148,6 @@ enum AccessibilityTreeBuilder {
         //    (`IX-Y` item 1, A1 — behind the one disabled gate, A7). Focus
         //    eligibility is the registry's, not a declaration (AB-J). A named
         //    action publishes its names only while its handler is registered.
-        var pressable = Set<GlobalElementID>()
-        for hitbox in hitboxes where hitbox.handlers.onClick != nil {
-            pressable.insert(hitbox.id)
-        }
         pressable.formUnion(pressOnly.keys)
         let adjustment = ObjectIdentifier(AccessibilityAdjustment.self)
         let defaultAction = ObjectIdentifier(AccessibilityDefaultAction.self)
@@ -475,6 +478,23 @@ enum AccessibilityTreeBuilder {
                 role = .button
             }
         }
+    }
+
+    /// A plain generic element that declared an identifier: its distribution overwrites its descendants' (`DA-D`).
+    private static func handsIdentifierDown(_ record: AXEmission) -> Bool {
+        let declarations = record.declared.declarations
+        return declarations.identifier != nil && declarations.childBehavior == nil && record.declared.role == .generic
+            && !record.isClickable && record.text == nil
+    }
+
+    /// Whether a container that hands an identifier down encloses `id` (`DA-D`).
+    private static func hasDistributorAbove(_ id: GlobalElementID, _ records: [GlobalElementID: AXEmission]) -> Bool {
+        var ancestor = id.parent
+        while let candidate = ancestor {
+            if let record = records[candidate], handsIdentifierDown(record) { return true }
+            ancestor = candidate.parent
+        }
+        return false
     }
 
     /// Records a stand-in for each built-in scroller that published no node and has recorded content (`CI-A`): a plain

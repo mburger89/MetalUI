@@ -28,6 +28,13 @@ Mutations: stand-in search always on reddened `aScrollerWithNoContainerIdentifie
 `anIdentifierOnAComponentWrappingAScrollViewNamesTheScroller`, `anIdentifierOnAStackAroundAScrollViewNamesTheScroller` and `aScrollViewIdentifierIsNotInheritedByChildrenWithNone`; no stand-ins reddened the same four; combine always a static text reddened
 `aPaletteOfIdentifiedButtonsKeepsEachIdAndRole`; a stand-in published with no identifier reddened `aScrollerBesideAnIdentifiedContainerPublishesNoNodeOfItsOwn` (and nothing before that test was added).
 
+## After the merge with master: the demo window's allocation pin
+
+Master's `DrawnTextTests.aWindowThatNeverAsksCostsWhatItDid` (record 479, `<= 6545` over four demo frames) read 6553 on this branch. The demo declares an identifier on a plain container, so the stand-in search ran every frame, and merely
+reading `hitboxes` in a new function (or a loop with a `where` over the array) cost one allocation per frame (measured: even `for i in hitboxes.indices where hitboxes[i].layer > 0` in a separate function, +4 over four frames; a function
+that only reads `records` costs none). The reachability check (a scroller with content, no node of its own and a handing-down container above it) now rides the one loop `buildResult` already makes over the hitboxes (the `pressable`
+loop, moved before step 1b), and runs only when such a container exists; the stand-in records are built only when it finds one. The demo reads 6545 or less again with no pin moved.
+
 ## Carried
 
 A stand-in's geometry is the scroller hitbox's clipped bounds, not the unclipped viewport frame. A custom scroller (the public `registerScrollRegion`) has no content size and gets no stand-in. `List`'s own id is the outline's (unmeasured against MetalUI).
