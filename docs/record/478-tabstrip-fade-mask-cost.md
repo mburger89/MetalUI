@@ -70,5 +70,10 @@ patterns fall back to the sort). `aClearBarsFadeCostsWhatIsPinnedWhenPaintedAndN
 | `capturesAtCompositeTop` returns `false` | `aMaskScopeCostsItsLeavesNoWalkAndNoMark` (11,344 against 9,646 + 1,100) |
 | the direct masked group disabled (mark road) | `aMaskScopeCostsItsLeavesNoWalkAndNoMark` (12,987), `aClearBarsFadeCostsWhatIsPinnedWhenPaintedAndNothingAtRest` (clear 19,455 / 27,163) |
 | the hand merge disabled (always `sort`) | `aSceneOfTwoInterleavedKindsFinalizesWithoutSortingAllocations`, the clear-bar cost pin (18,947 / 26,675) |
+| `mergedByKind` picks the later key instead of the earliest | `SceneFinalizeMergeOrderTests` 200- and 1,023-entry arms (the 1,100 and out-of-order arms sort, so stay green) |
+| `mergedByKind` prefers the higher run index on an equal key | none: keys are unique per scene (`nextSequence`), so a tie never happens (an equivalent mutant) |
+| `counts` with the rect and glyph counts swapped | none: the runs then fail the in-order check, `mergedByKind` returns `nil` and the sort gives the same order (an equivalent mutant) |
+
+`SceneFinalizeMergeOrderTests` (`Tests/MetalUIRenderTests/SceneFinalizeMergeOrderTests.swift`, new): a seeded SplitMix64 inserts all six kinds in random kind order with layers 0..<3 and orders 0..<4, finalizes, and compares each per-kind array and `drawList` with one sort by (layer, order, sequence). Arms: 200 entries (merge), 1,023 (merge), 1,100 (sort), 200 with one kind's run reversed, each kind in turn (sort). The scene does not say which path ran, so each arm asserts the order only.
 
 `paintedBounds`'s `while` loops are not mutated alone: the 428 are inside the clear-bar and mask-scope pins, which they help to hold.
