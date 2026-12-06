@@ -3,6 +3,10 @@ import AppKit
 import Metal
 import MetalUIAppKit
 #endif
+#if canImport(MetalUIUIKit)
+import Metal
+import MetalUIUIKit
+#endif
 
 // MetalUI is the umbrella module: a client writes `import MetalUI` and gets the
 // geometry, unit and colour types its elements must name, the `Style` values
@@ -104,6 +108,18 @@ public final class App {
         self.platform = platform
         installMenuBar()   // MN-I item 4
         installShellHandlers()   // AS-C item 6, AS-G item 4
+    }
+    #elseif canImport(MetalUIUIKit)
+    // SPIKE(ios): UIKit, Metal and CoreText.
+    public convenience init() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw AppError.noMetalDevice }
+        self.init(platform: UIKitPlatform(device: device), textSystem: nil)
+    }
+    public init(platform: any Platform, textSystem: (@MainActor () -> any TextSystem)? = nil) {
+        self.makeTextSystem = textSystem
+        self.platform = platform
+        installMenuBar()
+        installShellHandlers()
     }
     #else
     /// An app on `platform` — `Backends/SDL`'s `SDLPlatform` — drawing text

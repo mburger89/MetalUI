@@ -76,7 +76,9 @@ var metalUIDependencies: [Target.Dependency] = [
     "MetalUIPath", "MetalUICodeBuffer", "MetalUIMarkdown", "CStbImage", "MetalUIIconData",
 ]
 #if os(macOS)
-metalUIDependencies += ["MetalUIText", "MetalUIRender", "MetalUIAppKit"]
+metalUIDependencies += ["MetalUIText", "MetalUIRender",
+    .target(name: "MetalUIAppKit", condition: .when(platforms: [.macOS])),
+    .target(name: "MetalUIUIKit", condition: .when(platforms: [.iOS]))]
 #endif
 
 var terminalUITestDependencies: [Target.Dependency] = [
@@ -431,6 +433,11 @@ targets += [
             name: "MetalUIAppKit",
             dependencies: ["MetalUICore", "MetalUIPlatform", "MetalUIRender"]
         ),
+        // SPIKE(ios): UIKit platform conformer.
+        .target(
+            name: "MetalUIUIKit",
+            dependencies: ["MetalUICore", "MetalUIPlatform", "MetalUIRender"]
+        ),
         .testTarget(name: "MetalUIPlatformTests",
                     dependencies: ["MetalUIPlatform", "MetalUIAppKit", "MetalUIRender", "MetalUITestSupport"]),
 
@@ -465,7 +472,7 @@ targets += [
 
 let package = Package(
     name: "MetalUI",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v18)],
     products: products,
     // The SDL backend's two switches (ruling PX-H item 2); neither is on by
     // default. A dependent asks for them: `.package(url: …, traits: ["SDL",

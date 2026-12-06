@@ -51,7 +51,7 @@ enum TaskStart {
     /// (divergence 137).
     static func start(_ spec: TaskSpec) -> Task<Void, Never> {
         let action = spec.action
-        if !forcesDeferredStart, #available(macOS 26.0, *) {
+        if !forcesDeferredStart, #available(macOS 26.0, iOS 26.0, *) {
             return Task.immediate(name: spec.name, priority: spec.priority) { await action.run() }
         }
         return Task(priority: spec.priority) { await action.run() }
