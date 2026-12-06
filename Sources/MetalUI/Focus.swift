@@ -149,12 +149,14 @@ struct FocusRegistry {
     /// not part of any prepaint record or fingerprint.
     var initialSeat: GlobalElementID? {
         guard let best = bestSeat else { return nil }
-        if let holder = firstSeatHolderOrdinal, holder < bestSeatOrdinal { return nil }
+        if let holder = firstSeatHolderOrdinal, holder < Int(bestSeatOrdinal) { return nil }
         return best
     }
     private var bestSeat: GlobalElementID?
     private var bestSeatTop: Float = 0
-    private var bestSeatOrdinal = 0
+    /// An `Int32` beside `bestSeatTop`'s `Float`: they share one 8-byte slot, which pays for `focusedValueSites` (`FCV-H`, the
+    /// idle frame's `theRedoneWorkFieldsAddNothingToAnIdleFrame` byte pin).
+    private var bestSeatOrdinal: Int32 = 0
     private var firstSeatHolderOrdinal: Int?
     private var seatOrdinal = 0
     /// How many candidates were noted this frame — test observability.
@@ -169,7 +171,7 @@ struct FocusRegistry {
         if bestSeat == nil || top < bestSeatTop {
             bestSeat = id
             bestSeatTop = top
-            bestSeatOrdinal = seatOrdinal
+            bestSeatOrdinal = Int32(truncatingIfNeeded: seatOrdinal)
         }
     }
 

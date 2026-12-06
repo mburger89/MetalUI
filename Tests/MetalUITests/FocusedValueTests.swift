@@ -5,7 +5,7 @@ import MetalUICore
 import MetalUIPlatform
 @testable import MetalUI
 
-// Focused values (rulings `FCV-A`..`FCV-G`, record 474; probe `docs/probes/swiftui-focused-value.swift` `S0`..`S11`):
+// Focused values (rulings `FCV-A`..`FCV-G`, record 475; probe `docs/probes/swiftui-focused-value.swift` `S0`..`S11`):
 // what an app-level command reads to act on the key window. An `App` over `FakePlatform` with two windows, the key
 // state moved by `simulateControlActiveStateChange`, the bar read as `App.menuBarContent()` and a command run through
 // `menuBarActions`, as `PlatformMenuBar.perform` does.
@@ -88,7 +88,7 @@ private func px(_ v: Float) -> Pixels { Pixels(v) }
         self.windows = windows
         self.fakes = fakes
         for name in ["A", "B", "C"] {
-            let window = windows[name]!
+            guard let window = windows[name] else { continue }
             window.drawFrameIfNeeded()
             window.drawFrameIfNeeded()
             window.focus(nil)   // the first draw seated the first focusable (`FC-E`)
@@ -105,7 +105,7 @@ private func px(_ v: Float) -> Pixels { Pixels(v) }
 
     /// Focuses window `name`'s `n`th focusable (tab order), 0-based, and draws it.
     func focus(_ name: String, _ n: Int?) {
-        let window = windows[name]!
+        guard let window = windows[name] else { return }
         window.focus(n.map { window.lastFocusRegistry.tabOrder[$0] })
         window.drawFrameIfNeeded()
     }
@@ -127,15 +127,15 @@ private func px(_ v: Float) -> Pixels { Pixels(v) }
 }
 
 /// **V1** (`FCV-A`, probe `S1`): a menu item's action reaches the key window's value, and the title read it too.
-/// Mutation M1: have `App.keyWindowFocusedValues` return the first window's (`windows.first?.focusedValues`) --
-/// V1 passes (A is first) and V2 reddens; mutation M2: return `FocusedValues()` -- V1 reddens.
+/// Mutation M2: have `App.keyWindowFocusedValues` return `FocusedValues()` -- V1, V2, V4, V7 and C3 redden.
 @MainActor @Test func aMenuItemsActionReachesTheKeyWindowsValue() throws {
     let f = try Fixture()
     #expect(f.item == "scene=A field=nil region=nil|true")
     #expect(f.perform() == "scene=A field=nil region=nil", "the action saw the key window's value")
 }
 
-/// **V2** (`FCV-A`, probe `S5`, `S7`): switching the key window switches the value, and back.
+/// **V2** (`FCV-A`, probe `S5`, `S7`): switching the key window switches the value, and back. Mutation M1:
+/// read the first window's values, not the key window's (`windows.first?.focusedValues`) -- V2, V3 and V4 redden.
 @MainActor @Test func switchingTheKeyWindowSwitchesTheValue() throws {
     let f = try Fixture()
     f.makeKey("B")
@@ -147,7 +147,7 @@ private func px(_ v: Float) -> Pixels { Pixels(v) }
 
 /// **V3** (`FCV-F`, probe `S8`, `S11`): a key window that publishes nothing, and no key window, read `nil` and the
 /// `.disabled(value == nil)` item is disabled and runs nothing. Mutation M3: fall back to the first window when none
-/// is key (`?? windows.first`) -- the no-key arm reddens.
+/// is key (`?? windows.first?.focusedValues`) -- the no-key arm reddens.
 @MainActor @Test func withNoValueTheItemIsDisabled() throws {
     let f = try Fixture()
     f.makeKey("C")
@@ -160,7 +160,7 @@ private func px(_ v: Float) -> Pixels { Pixels(v) }
 /// **V4** (`FCV-A`, probe `S2`..`S4`): `focusedValue` follows focus inside the key window: the focused element's value,
 /// a container around it, never a sibling's; resigning focus clears it while the scene value stays. Mutation M4: read
 /// every site, not the focused chain -- the sibling's value shows and V4 reddens; mutation M5: ignore the focused
-/// element (`focused: nil`) -- the field arms redden.
+/// element (start the walk at `nil`) -- V4, V5 and V6 redden.
 @MainActor @Test func aFocusedValueFollowsFocusWithinTheWindow() throws {
     let f = try Fixture()
     f.focus("A", 0)
@@ -178,7 +178,7 @@ private func px(_ v: Float) -> Pixels { Pixels(v) }
 
 /// **V5** (`FCV-B`): a `focusedValue` on the focused chain wins over a `focusedSceneValue` of the same key, and the
 /// scene value is read when focus is elsewhere; the later scene value in tree order wins over an earlier one.
-/// Mutation M6: let the scene value overwrite the chain's.
+/// Mutation M6: apply the scene values again after the chain -- V5 (and C3, whose scene value shows) redden.
 @MainActor @Test func theFocusedValueBeatsTheSceneValueOfTheSameKey() throws {
     let (app, platform) = try fakeApp()
     let window = try app.openWindow(title: "W", size: Size(width: px(64), height: px(64)), startsDisplayLink: false) {
@@ -198,7 +198,7 @@ private func px(_ v: Float) -> Pixels { Pixels(v) }
 
 /// **V6** (`FCV-D`): `focusedValue` and `focusedSceneValue` written on one element, and the `.focused` binding, keep each
 /// other; a class instance round-trips by identity; `nil` writes nothing. Mutation M7: let `.focused` replace the
-/// target's values (drop `over:`) -- the model arm reddens.
+/// target's values (`focusedValues: []` in `FocusBindingTarget.binding`) -- V6 reddens.
 @MainActor @Test func writersOnOneElementJoinAndAClassValueKeepsItsIdentity() throws {
     let (app, _) = try fakeApp()
     let model = Model("m")
@@ -215,7 +215,7 @@ private func px(_ v: Float) -> Pixels { Pixels(v) }
 }
 
 /// **V7** (`FCV-E`): a `@FocusedValue` read outside a menu-bar evaluation is `nil` (divergence 258), and the bar
-/// reads nothing while no command declares one. Mutation M8: keep the scope current after the evaluation.
+/// reads nothing while no command declares one. Mutation M8: keep the scope current after the evaluation (no restore) -- V7 reddens.
 @MainActor @Test func aReadOutsideTheBarsEvaluationIsNil() throws {
     let f = try Fixture()
     @FocusedValue(\.scene) var scene

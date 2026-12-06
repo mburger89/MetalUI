@@ -54,7 +54,7 @@ public final class App {
     var menuBarIsDrawn = false
     /// What a `@FocusedValue` in the commands' content reads during a bar evaluation: the key
     /// window's focused values, resolved at the first read (`FCV-E`).
-    lazy var focusedValuesScope = FocusedValuesScope { [unowned self] in self.keyWindowFocusedValues() }
+    lazy var focusedValuesScope = FocusedValuesScope { [weak self] in self?.keyWindowFocusedValues() ?? FocusedValues() }
     /// The drawn bar's command actions from its last evaluation at an open,
     /// by item id (`SG-A` item 8).
     var drawnMenuBarActions: [Int: @MainActor () -> Void] = [:]

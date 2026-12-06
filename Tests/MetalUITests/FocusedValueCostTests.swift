@@ -7,7 +7,7 @@ import MetalUITestSupport
 import MetalUIPlatform
 @testable import MetalUI
 
-// What focused values cost (ruling `FCV-H`, record 474): a window that writes none costs master's element requests and
+// What focused values cost (ruling `FCV-H`, record 475): a window that writes none costs master's element requests and
 // allocations exactly, a window that writes some costs no request and a few allocations, and a bar that reads none
 // costs what it did. The "without" literals were measured on master `b70544ee` and on this branch (equal).
 
@@ -43,15 +43,15 @@ private struct Counts: Equatable, CustomStringConvertible {
     }
 }
 
-/// **C1** A window without the modifiers: the idle frame's requests and allocations, literal (master's). Mutation M9:
-/// make `FocusRegistry.registerFocusBinding` append for every element (not only those with values): allocations move.
+/// **C1** A window without the modifiers: the idle frame's requests and allocations, literal (master's). These
+/// equal master's, measured by the same bodies at `b70544ee` (6 requests, 504 allocations; the bar 166).
 @MainActor @Test func aWindowWithoutFocusedValuesCostsWhatMasterCosts() throws {
     let c = try idleFrame { plainTree() }
     #expect(c == Counts(requests: 6, allocations: 504), "\(c)")
 }
 
 /// **C2** The same window with a scene value on the root and a value on each focusable: no more requests, and the
-/// allocations it adds are pinned. Mutation M10: wrap each `focusedValue` in an element (+requests).
+/// allocations it adds are pinned.
 @MainActor @Test func aWindowWithFocusedValuesCostsNoRequestAndAFewAllocations() throws {
     let plain = try idleFrame { plainTree() }
     let with = try idleFrame {
@@ -66,8 +66,8 @@ private struct Counts: Equatable, CustomStringConvertible {
 }
 
 /// **C3** A bar that declares no `@FocusedValue` costs what it did (166 allocations, master's, measured on `b70544ee`), and one
-/// that declares one costs a bounded number: the scope resolves when the first wrapper is made. Mutation M11: resolve
-/// at `run` (not when a wrapper is made) -- the no-read arm moves.
+/// that declares one costs a bounded number: the scope resolves when the first wrapper is made. Mutation M9: resolve
+/// in `FocusedValuesScope.run` (not when a wrapper is made) -- the no-read arm moves.
 @MainActor @Test func aBarThatReadsNoFocusedValueResolvesNone() throws {
     let device = try #require(MTLCreateSystemDefaultDevice())
     let platform = FakePlatform(device: device)

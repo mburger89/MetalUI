@@ -46,6 +46,7 @@ F	environment-dynamic-type	A	swiftui-environment-scoping.swift	G0	dynamicTypeSiz
 F	environment-layout-direction	A	swiftui-layout-direction.swift	A1	aRightToLeftLayoutDirectionMirrorsAnHStack	-	LD-A LD-B	layoutDirection: right-to-left mirrors layout (stacks, frames, ZStack, overlays, padding, Grid, lazy stacks, custom layouts, offset/position, horizontal scrollers) and multiline text alignment; a shape's path is not mirrored (1045)
 F	environment-locale	M	-	-	-	-	EV-Y	locale is carried and window-stamped; MetalUI has no formatter or tokenizer that reads it (record §05)
 F	theme	M	-	-	-	-	EV-G EV-H CR-AD	Theme/ColorToken/.theme: scoped, paint-only theme tokens; Theme.textSecondary/textTertiary, optional overrides of the derived text levels
+F	focused-values	A	swiftui-focused-value.swift	S2	aFocusedValueFollowsFocusWithinTheWindow	258	FCV-A FCV-B FCV-C FCV-D FCV-E FCV-F FCV-G FCV-H	FocusedValueKey/FocusedValues/@FocusedValue and focusedValue(_:_:)/focusedSceneValue(_:_:) on StyledElement, the proposal vocabulary and KeyboardModifier: a focusedValue is read while its element or one inside it holds focus (S2-S4), a scene value while its window is key (S1, S4), the key window's values replace the previous at once and a window keeps its focus (S5, S7d), no key window and a key window with no values read nil (S8, S11); @FocusedValue reads inside commands(content:)'s evaluation only (258); the writes ride on FocusBindingTarget
 F	focus-state	A	swiftui-interaction.swift	F1	focusDropsWhenItsElementIsRenamedAndDoesNotReturn	-	IX-I IX-J	@FocusState/.focused: read the window's focus, move it from input; focus leaves with its identity; a click focuses a .focusable() (94, retired)
 F	stacks	A	swiftui-stack-algorithms.swift	G1	aStackServesItsLeastFlexibleChildFirst	51 58 70 213 214	CN-B CN-C CN-E CN-H CN-I TE-K	HStack/VStack/ZStack/Spacer/alignments/.layoutPriority: SwiftUI's stack algorithms, typed alignment, text baselines
 F	lazy-stacks	A	swiftui-lazy-containers.swift	A1	aLazyVStackOutsideAScrollerPlacesEveryChildAndAnswersTheProposalAcross	636 637	LZ-A LZ-B LZ-C LZ-D LZ-E LZ-F LZ-G LZ-H LZ-O LZ-S	LazyVStack/LazyHStack(alignment:spacing:content:): SwiftUI's lazy stacks without pinnedViews (not offered, LZ-N); windowed against the enclosing scroller along their axis (the viewport plus two lines, 637), eager when content holds an if/switch/for member (636); the cross size is the proposal else the first child's, spacing 8, unrealised children count as the measured mean, the top child anchored across measurements (List(_:rowContent:)'s RowExtentIndex); work counted in FrameWork.lazyUnitsRealized/lazyLinesRealized/lazyUnbounded
@@ -484,6 +485,7 @@ M	MetalUI	Focus.swift	.*	.*	.*	handlers
 M	MetalUI	Handlers.swift	.*	.*	.*	handlers
 M	MetalUI	Hitbox.swift	.*	.*	.*	handlers
 M	MetalUI	FocusState.swift	.*	.*	.*	focus-state
+M	MetalUI	FocusedValues.swift	.*	.*	.*	focused-values
 M	MetalUI	Font.swift	(-|Text)	(TextAlignment|TruncationMode)	.*	text-modifiers
 M	MetalUI	Font.swift	.*	.*	.*	font
 M	MetalUI	ForEach.swift	.*	.*	.*	foreach
