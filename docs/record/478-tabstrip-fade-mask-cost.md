@@ -62,8 +62,8 @@ element requests); with the capture fast path off the masked frame reads 11,344,
 `Tests/MetalUITests/MaskScopeCostTests.swift` (new, 2): `aSceneOfTwoInterleavedKindsFinalizesWithoutSortingAllocations` (32 rects and
 156 glyphs interleaved: finalize at most 150 allocations, both kinds in order) and `aMaskScopeCostsItsLeavesNoWalkAndNoMark` (40 rows of
 text and swatches under an ellipse clip: one group, one extra element request, allocations at most plain + 1,100). The merge's output
-equality with the sort is held by `SceneFinalizeIdentityTests` (six emission patterns: in-order runs take the merge, the layered
-patterns fall back to the sort). `aClearBarsFadeCostsWhatIsPinnedWhenPaintedAndNothingAtRest`'s pins moved down (above).
+equality with the sort is held by `SceneFinalizeMergeOrderTests` (seeded random scenes of all six kinds: 200 and 1,023
+entries on the merge path, 1,100 and an out-of-order run on the fallback sort; `SceneFinalizeIdentityTests` no longer exists). `aClearBarsFadeCostsWhatIsPinnedWhenPaintedAndNothingAtRest`'s pins moved down (above).
 
 | mutation (applied alone, then restored) | red |
 | --- | --- |
