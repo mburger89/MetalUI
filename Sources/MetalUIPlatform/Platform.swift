@@ -65,6 +65,13 @@ public protocol PlatformWindow: AnyObject {
     /// for `onAppearanceChange`'s reason.
     var onControlActiveStateChange: ((ControlActiveState) -> Void)? { get set }
 
+    /// Where the window's scene is in its life (ruling `UK-C`); `.active` by default, as a desktop window always is.
+    /// Read at window construction and re-read on every ``onScenePhaseChange``; `Window` stamps a phase other
+    /// than `.active` into the root environment's `scenePhase`.
+    var scenePhase: PlatformScenePhase { get }
+    /// Fired with the new phase when the scene's phase changes; never on a desktop platform.
+    var onScenePhaseChange: ((PlatformScenePhase) -> Void)? { get set }
+
     /// Whether the user asked the system to reduce motion (plan task 13,
     /// ruling `AN-AD`). Read at window construction and re-read on every
     /// `onAccessibilityReduceMotionChange`; `Window` stamps it over its root
@@ -762,6 +769,17 @@ public enum WindowBackdrop: Sendable, Hashable {
     case color(red: Float, green: Float, blue: Float, alpha: Float)
 }
 
+/// Where an application's scene is in its life (ruling `UK-C`): in the foreground and taking input, in the
+/// foreground without input (a call, the app switcher), or not on screen.
+public enum PlatformScenePhase: Sendable {
+    /// In the foreground and taking input.
+    case active
+    /// In the foreground, not taking input.
+    case inactive
+    /// Not on screen: the window draws no frame.
+    case background
+}
+
 extension Platform {
     /// The default of ``openWindow(title:size:titleBarStyle:)`` (ruling `AS-T`): a standard window; the
     /// style is then applied with ``PlatformWindow/setTitleBarStyle(_:)``.
@@ -783,4 +801,13 @@ extension PlatformWindow {
 
     /// The default: the platform cannot show a backdrop (`WB-C`).
     public func setWindowBackdrop(_ backdrop: WindowBackdrop) -> Bool { false }
+
+    /// The default: `.active`, a desktop window being always in the foreground (`UK-C`).
+    public var scenePhase: PlatformScenePhase { .active }
+
+    /// The default: never reports, and ignores the handler (`UK-C`).
+    public var onScenePhaseChange: ((PlatformScenePhase) -> Void)? {
+        get { nil }
+        set { _ = newValue }
+    }
 }

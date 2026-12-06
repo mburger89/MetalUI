@@ -14,9 +14,16 @@ public final class UIKitPlatform: Platform {
     /// A platform whose windows draw with `renderer` (one renderer, so one set of pipelines, for every window).
     public init(renderer: Renderer) { self.renderer = renderer }
 
-    /// Opens a window: one `UIKitWindow` whose host view fills the launched `UIWindow`.
+    /// Opens a window: one `UIKitWindow` whose host view fills the launched `UIWindow`. Throws
+    /// ``UIKitPlatformError/oneSceneOnly`` while a window exists (`UK-A`, `UK-C`).
     public func openWindow(title: String, size: Size<Pixels>) throws -> any PlatformWindow {
+        guard windows.isEmpty else { throw UIKitPlatformError.oneSceneOnly }
         let window = UIKitWindow(device: renderer.device, renderer: renderer, title: title)
+        window.applyScenePhase(lastScenePhase)   // a window opened while backgrounded starts `.background`
+        window.onDidClose = { [weak self, weak window] in
+            guard let self, let window else { return }
+            self.windows.removeAll { $0 === window }
+        }
         windows.append(window)
         UIKitPlatform.current = self
         attachIfLaunched()
@@ -25,9 +32,12 @@ public final class UIKitPlatform: Platform {
 
     nonisolated(unsafe) static var current: UIKitPlatform?
     var uiWindow: UIWindow?
+    /// The host view of the first window that is not in a view hierarchy yet (what a connecting scene shows).
+    var firstUnattachedHostView: UIView? { windows.first { $0.hostView.superview == nil }?.hostView }
+
     func attachIfLaunched() {
         guard let first = windows.first, let vc = uiWindow?.rootViewController else { return }
-        if first.hostView.superview == nil {
+        if first.hostView.superview == nil && vc.view !== first.hostView {
             first.hostView.frame = vc.view.bounds
             first.hostView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             vc.view.addSubview(first.hostView)
@@ -37,7 +47,7 @@ public final class UIKitPlatform: Platform {
     /// Runs `UIApplicationMain`; it returns only if the process ends.
     public func run() {
         UIKitPlatform.current = self
-        _ = UIApplicationMain(CommandLine.argc, CommandLine.unsafeArgv, nil, NSStringFromClass(MetalUIAppDelegate.self))
+        _ = UIApplicationMain(CommandLine.argc, CommandLine.unsafeArgv, nil, NSStringFromClass(UIKitApplicationDelegate.self))
     }
 
     /// Does nothing: an iOS app's icon is its bundle's.
@@ -52,27 +62,43 @@ public final class UIKitPlatform: Platform {
     public func terminate() {}
     /// Does nothing: the system activates the app.
     public func activate() {}
-    /// Not yet called; URL opening arrives with the scene lifecycle.
-    public var onOpenURLs: (([String]) -> Void)?
-}
-
-final class MetalUIRootViewController: UIViewController {
-    override var prefersStatusBarHidden: Bool { true }
-}
-
-@MainActor
-@objc(MetalUIAppDelegate)
-final class MetalUIAppDelegate: UIResponder, UIApplicationDelegate {
-    var window: UIWindow?
-    func application(_ application: UIApplication,
-                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        let w = UIWindow(frame: UIScreen.main.bounds)
-        w.rootViewController = MetalUIRootViewController()
-        w.makeKeyAndVisible()
-        window = w
-        UIKitPlatform.current?.uiWindow = w
-        UIKitPlatform.current?.attachIfLaunched()
-        return true
+    /// Called with the URLs the system asks the app to open (a link, a document); URLs that arrive before a
+    /// handler is set are kept and delivered, in order, when it is (ruling `UK-C`).
+    public var onOpenURLs: (([String]) -> Void)? {
+        didSet {
+            guard let onOpenURLs, !parkedURLs.isEmpty else { return }
+            let parked = parkedURLs
+            parkedURLs = []
+            for batch in parked { onOpenURLs(batch) }
+        }
     }
+    private var parkedURLs: [[String]] = []
+
+    /// Delivers `urls` to ``onOpenURLs``, or parks them until it is set.
+    func receiveURLs(_ urls: [String]) {
+        guard !urls.isEmpty else { return }
+        if let onOpenURLs { onOpenURLs(urls) } else { parkedURLs.append(urls) }
+    }
+
+    /// The scene's phase changed: tells its window.
+    func scenePhaseChanged(_ phase: PlatformScenePhase) {
+        lastScenePhase = phase
+        windows.first?.applyScenePhase(phase)
+    }
+    /// The scene's last phase, applied to a window opened later.
+    private(set) var lastScenePhase: PlatformScenePhase = .active
+
+    /// The scene was disconnected: its window closes.
+    func sceneDisconnected() {
+        guard let window = windows.first else { return }
+        windows.removeAll { $0 === window }
+        window.onClose?()
+    }
+}
+
+/// What `UIKitPlatform` refuses.
+public enum UIKitPlatformError: Error, Sendable {
+    /// A second window was opened: stage 1 supports one scene, so one window (ruling `UK-A`).
+    case oneSceneOnly
 }
 #endif

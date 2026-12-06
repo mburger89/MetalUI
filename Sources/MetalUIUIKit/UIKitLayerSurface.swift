@@ -12,6 +12,9 @@ import MetalUIRender
 final class UIKitLayerSurface: RenderSurface {
     let layer: CAMetalLayer
     private var currentDrawable: (any CAMetalDrawable)?
+    /// While `true` no drawable is handed out, so `beginFrame()` answers `nil` and nothing is encoded: the scene
+    /// is in the background, where the system forbids GPU work (ruling `UK-C`).
+    var isSuspended = false
 
     init(device: any MTLDevice) {
         layer = CAMetalLayer()
@@ -28,7 +31,7 @@ final class UIKitLayerSurface: RenderSurface {
     }
 
     func nextFrame() throws -> SurfaceFrame {
-        guard let drawable = layer.nextDrawable() else { throw RenderSurfaceError.noDrawableAvailable }
+        guard !isSuspended, let drawable = layer.nextDrawable() else { throw RenderSurfaceError.noDrawableAvailable }
         currentDrawable = drawable
         let view = SurfaceView(
             colorTexture: drawable.texture,
