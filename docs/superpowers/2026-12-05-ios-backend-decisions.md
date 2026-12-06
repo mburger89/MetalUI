@@ -158,6 +158,8 @@ of stage 1 are measured from SwiftUI on the simulator, not recalled.
 
 **Carried.** A touch with two axes uses the dominant axis only to choose the scroller; a nested fitting inner scroller never takes a drag that an overflowing outer one can; an anchor adjustment while a drag holds the top (or bottom) overscrolled steps the content by about the band's size (the shift moves the raw position, which the rubber band then compresses).
 
+**Cost-pin note.** `aPendingDeadlineDrawsNoFrameFromTheNotchThroughTheIdleTransition` read +83 allocations run alone: not the registry (+7, as on master) but the process's first input instantiating Swift runtime metadata (~50 allocations in `topmostHitbox`, `contextualTarget`, `dispatchFocusTraversal`, in no `UK-E` code), landing on the first window measured; the test now warms the path on a throwaway window first. Warming only the `off` shape left +23: the first window that carries the modifier instantiates about 16 more allocations of metadata (registry, entry, closure types), so both shapes are warmed. Warmed, the delta is +7 and +5 on a second notch of the same windows; a mutation adding 16 allocations to `deliver()` reads +39 and reddens it.
+
 ## UK-F — two-finger pinch
 
 **Decision.**
