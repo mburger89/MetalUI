@@ -845,6 +845,31 @@ private func doubleTapList(_ model: Selection, _ log: DoubleTapLog, count: Int =
     }
 }
 
+@MainActor
+private func simultaneousTapList(_ model: Selection, _ log: DoubleTapLog) -> some Element {
+    List(model.items, selection: model.singleBinding, rowHeight: controlPx(20)) { item in
+        Text("Row \(item.id)").simultaneousGesture(TapGesture().onEnded { log.singles += 1 })
+    }
+}
+
+/// **DD-AK.** A simultaneous tap on a data row's child runs on every click and the row still selects (the second click
+/// on the selected row writes nothing); the content-form arms are in `ListRowSimultaneousTapTests`. Mutation:
+/// `GestureArena.leavesRowSelectionToTheRow` answering `holdsMultiClickTap` only reddens the selection lines.
+@Test @MainActor func aSimultaneousTapOnARowChildFiresOnEveryClickAndTheRowSelects() throws {
+    let model = Selection()
+    let log = DoubleTapLog()
+    let (window, platform) = try unboundedWindow { simultaneousTapList(model, log) }
+    let row = rowID(unboundedListID, 2)
+    try clickChild(window, platform, in: row, time: 1)
+    window.advanceGestures(to: 10)
+    #expect(model.single == 2 && model.singleWrites == [2], "selected: \(model.singleWrites)")
+    #expect(log.singles == 1, "the tap fired: \(log.singles)")
+    try clickChild(window, platform, in: row, time: 20)
+    window.advanceGestures(to: 30)
+    #expect(log.singles == 2, "a click on the selected row reaches the tap: \(log.singles)")
+    #expect(model.singleWrites == [2], "no second write: \(model.singleWrites)")
+}
+
 /// **G39.1.** A single click on a row's count-2 child selects the row at once,
 /// and again after the double-click interval has passed (the pending tap does
 /// not swallow it). Removing the `Window` row-selection pass reddens both.

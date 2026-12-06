@@ -2708,3 +2708,15 @@ Run MetalCreator (or any app with a `.help { location in ... }` surface under `.
 
 - [ ] **SCRP1.** In Alloy's Settings (or any window with an index that scrolls a pane with `scrollPosition(id:anchor: .top)` and a readout of the last phase): click an index entry, the pin holds and the readout never shows `interacting`; drag the pane's thumb, or press in its track, or wheel it: the pin releases at once and the readout reads `interacting`, then `idle` at the release (a notch a tenth of a second after).
 - [ ] **SCRP2.** (`decelerating`, unmeasured) A real trackpad flick over a scroller with the modifier: the readout reads `interacting`, then `decelerating` for the coast, then `idle`, with no `idle` between the first two. **Observe:** whether SwiftUI's own `onScrollPhaseChange` reads the same on this Mac (the probe's momentum arm could not be posted), and whether a finger resting on the trackpad ever reads `tracking` there (MetalUI reports nothing, divergence 254).
+
+## LRC. A tap gesture on a List row's label (record 480; ruling `DD-AK`; instrument `docs/probes/swiftui-list-row-click-app.swift`, results not recorded)
+
+*An agent cannot: synthetic events never reach a SwiftUI tap inside a List cell, so SwiftUI's side of `DD-AK` is Alloy's report, not a measurement. Build and run per the app's header; read `rowclick.log`. A, B, C are the plain, `simultaneousGesture(TapGesture())` and `onTapGesture` columns; X is the column. Click on the label text, not the chevron. Collapse all and clear the selection between steps.*
+
+- [ ] **LRC1.** Single-click `X.G1` (nothing selected) in A, B, C. **Observe:** in A the row selects and does not expand; in B the row selects, a tap line is logged and the group toggles open; in C whether the row selects and whether the tap fires. MetalUI selects in B and does not in C.
+- [ ] **LRC2.** Click `X.G1` again (now selected), and a third time. **Observe:** in B whether the tap fires every click and toggles each time; in C likewise; whether any log line appears in A.
+- [ ] **LRC3.** Click the chevron of `X.G2` in each column. **Observe:** it toggles and logs `isExpanded` only; no selection, no tap.
+- [ ] **LRC4.** Double-click `X.L`, then `X.G1`. **Observe:** one `primaryAction` line with the id on the second click; how many tap lines and where the group ends (open or closed) in B and C.
+- [ ] **LRC5.** Single-click `X.L`, then ⌘-click `X.G1`, then ⌘-click `X.G1` again. **Observe:** the selection extends to both then drops `X.G1`; the tap fires in B and C each time.
+- [ ] **LRC6.** Single-click `X.G1` (G2 collapsed), then ⇧-click `X.L`; then with G2 open, click `X.G1` and ⇧-click `X.G2/b`. **Observe:** the range selects; the tap fires in B and C.
+- [ ] **LRC7.** Right-click a group label and a leaf in each column. **Observe:** the menu opens; the selection does not change.

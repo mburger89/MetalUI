@@ -4,7 +4,7 @@ Rulings for [`specs/2026-09-25-data-and-scrolling-design.md`](specs/2026-09-25-d
 on `feat/data-and-scrolling` from `e7bc2e7` (part 1, `DD-A`…`DD-P`), and for
 [`specs/2026-09-26-controls-and-selection-design.md`](specs/2026-09-26-controls-and-selection-design.md),
 on `feat/controls-and-selection` from `27b2fcc` (part 2, `DD-Q` onward). Ids
-are **lettered**, `DD-A`…`DD-AJ`; next unused is **`DD-AK`**. A bare `DD-3`
+are **lettered**, `DD-A`…`DD-AK`; next unused is **`DD-AL`**. A bare `DD-3`
 is a typo, not a citation. **A round that appends a ruling moves this line in
 the same commit.**
 
@@ -2039,3 +2039,32 @@ ran. A `Text` without a gesture is no hitbox, so a click there reached the row.
 
 **Cost if wrong.** Item 1 is one flag and one window pass; item 2 is one
 comparison.
+
+## DD-AK — a simultaneous tap on a row's child fires on every click and the row still selects (Alloy, file tree)
+
+**Want.** Alloy's folder row toggles its own `isExpanded` from a tap on the label, and the click must still select, extend
+(⌘, ⇧) and run the double-click `primaryAction`. **SwiftUI's side is Alloy's report plus the commonly reported macOS
+behaviour (`simultaneousGesture` is the way to keep a row's selection), NOT a measurement:** a probe could not drive a tap in
+a List cell headlessly (record 480); human check `LRC` with `docs/probes/swiftui-list-row-click-app.swift` is open.
+
+1. **`simultaneousGesture(TapGesture())` on a row's child (any count) runs beside the row's click.** The press's arena
+   owes the row its click exactly as `DD-AJ` item 1 does (`GestureArena.leavesRowSelectionToTheRow`), when it holds a live
+   simultaneous tap and **no live exclusive gesture** (`gesture`, `highPriorityGesture`, `onTapGesture`). The tap fires on
+   every click, including one on the selected row (which writes no selection, `DD-Z` item 4); ⌘- and ⇧-clicks and the
+   double click's `primaryAction` run as for a bare row.
+2. **A single-count `onTapGesture` is unchanged** (it takes the click, the row does not select; `DD-AJ` item 2). Same for
+   `gesture(_:)` and `highPriorityGesture(_:)`.
+3. **The row is found by geometry when its content is not under its id.** A content `List` registers the row's click under
+   the row's id while its content hangs elsewhere, so `owedRowSelection` falls back to the selectable hitbox registered
+   before the target, in its layer, that holds the point. This also makes `DD-AJ`'s count-2 tap select in a content `List`
+   (it did only in the data form).
+4. **No new API, no cost for a gesture-free list**: the arena does not exist, `owedRowSelection` returns at its first guard.
+
+**Alloy writes** (the folder's label, with its own binding):
+```swift
+DisclosureGroup(isExpanded: binding(for: node.id)) { children } label: {
+    Text(node.name)
+        .simultaneousGesture(TapGesture().onEnded { expanded.toggle(for: node.id) })
+}
+```
+**Cost if wrong.** Item 1 is one comparison in the owed-selection guard; item 3 one scan per press under a gesture.
