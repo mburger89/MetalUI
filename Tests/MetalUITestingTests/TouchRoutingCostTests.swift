@@ -37,7 +37,8 @@ private let touchCostNote: Comment =
 
 /// **A window that never sees a touch costs what it did.** Base commit `17df5a3a`, the same fixture and sequence, measured before the
 /// change with mouse events only: 45 element requests for an idle frame and for a click on the button (its action ran), 2059 and 2222
-/// allocations on the third window of a run (two warm ones first). Mutation: a per-event allocation in `handleInput`, or a stored field
+/// allocations on the third window of a run (two warm ones first). Master `3e659053` (records 470 to 479 merged) measures the same
+/// fixture at 1943 and 2106, 116 fewer on both with the requests unchanged, so the pins follow master. Mutation: a per-event allocation in `handleInput`, or a stored field
 /// on `Window` that is not an optional reference.
 @Test(.enabled(if: !rsVerifying, touchCostNote)) @MainActor func aDesktopWindowCostsWhatItDidWithTouchRouting() throws {
     var measured: [(idle: (requests: Int, allocations: Int), click: (requests: Int, allocations: Int))] = []
@@ -55,7 +56,7 @@ private let touchCostNote: Comment =
     let last = measured[2]
     #expect(last.idle.requests == 45 && last.click.requests == 45, "requests \(last)")
     #if canImport(Darwin)
-    #expect(last.idle.allocations == 2059, "idle allocations \(last.idle.allocations)")
-    #expect(last.click.allocations == 2222, "click allocations \(last.click.allocations)")
+    #expect(last.idle.allocations == 1943, "idle allocations \(last.idle.allocations)")
+    #expect(last.click.allocations == 2106, "click allocations \(last.click.allocations)")
     #endif
 }

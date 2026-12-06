@@ -56,6 +56,9 @@ public final class App {
     /// Whether the platform declined the menu bar at its last install, so the
     /// app's windows draw it while it declares commands (ruling `SG-A` item 2).
     var menuBarIsDrawn = false
+    /// What a `@FocusedValue` in the commands' content reads during a bar evaluation: the key
+    /// window's focused values, resolved at the first read (`FCV-E`).
+    lazy var focusedValuesScope = FocusedValuesScope { [weak self] in self?.keyWindowFocusedValues() ?? FocusedValues() }
     /// The drawn bar's command actions from its last evaluation at an open,
     /// by item id (`SG-A` item 8).
     var drawnMenuBarActions: [Int: @MainActor () -> Void] = [:]
@@ -141,6 +144,12 @@ public final class App {
         installShellHandlers()   // AS-C item 6, AS-G item 4
     }
     #endif
+
+    /// The focused values of the key window — the first window whose platform reports it key — or none
+    /// while no window is (`FCV-A`, `FCV-F`).
+    func keyWindowFocusedValues() -> FocusedValues {
+        windows.first { $0.controlActiveState == .key }?.focusedValues ?? FocusedValues()
+    }
 
     /// Opens a window whose content is one root element, rebuilt every frame.
     ///

@@ -86,6 +86,7 @@ public final class CoreTextTextSystem: TextSystem {
             glyphs.append(TextGlyph(key: glyph.key, pixelX: glyph.pixelX, baselineY: glyph.baselineY))
         }
         glyphBuffer.keep(glyphs)
+        TextPlacementTap.note(string, glyphs)
         return glyphs
     }
 
@@ -110,7 +111,7 @@ public final class CoreTextTextSystem: TextSystem {
         let box = shaped.placement
         // `layout` is nil whenever `placed` was just recomputed; `layoutOwner` is the system whose
         // `placedFonts` the glyphs' fonts were registered in.
-        if let layout = box.layout, box.layoutOwner === self { return layout }
+        if let layout = box.layout, box.layoutOwner === self { TextPlacementTap.note(text, layout); return layout }
         box.layoutsBuilt += 1
         var glyphs: [StyledGlyph] = []
         glyphs.reserveCapacity(placed.glyphs.count)
@@ -122,6 +123,7 @@ public final class CoreTextTextSystem: TextSystem {
         let layout = StyledTextLayout(measurement: shaped.measurement, glyphs: glyphs, segments: placed.segments)
         box.layout = layout
         box.layoutOwner = self
+        TextPlacementTap.note(text, layout)
         return layout
     }
 

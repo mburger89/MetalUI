@@ -103,6 +103,31 @@ extension ElementGroup {
         EnvironmentScope(content: self, write: .navigationDocument(url))
     }
 
+    /// The file this window represents, or none — ``navigationDocument(_:)`` with an optional URL (ruling
+    /// `AS-V`, MetalUI-only: SwiftUI's takes a non-optional). A `nil` is a report like a URL: it wins by the
+    /// same precedence and shows **no** represented file, whatever `Window.representedURL` holds, so an
+    /// untitled document clears the proxy icon without the modifier being applied conditionally (an `if`
+    /// around it would change the view's structural identity). Without any writer `Window.representedURL`
+    /// is shown. A non-file URL is ignored as in the non-optional form.
+    @_disfavoredOverload
+    public func navigationDocument(_ url: URL?) -> EnvironmentScope<Self> {
+        EnvironmentScope(content: self, write: .navigationDocument(url))
+    }
+
+    /// Marks the window's document edited while this content is present — AppKit's dot in the close button
+    /// (`NSWindow.isDocumentEdited`; ruling `AS-V`, MetalUI-only: SwiftUI has no public equivalent outside
+    /// `DocumentGroup`, probe `swiftui-document-edited.sh`). Re-evaluated whenever the content is rebuilt, so
+    /// reading an `@Observable` model's flag in the argument makes the dot follow it, as
+    /// ``navigationTitle(_:)`` follows its argument. **It beats `Window.isDocumentEdited`**, which shows
+    /// again when the modifier leaves, and `Window.isDocumentEdited` *reads* the effective state, so a
+    /// ``Window/onCloseRequest`` handler that asks before closing an edited window sees the modifier's
+    /// value. **Precedence is post-order, as the title's**: an inner modifier beats an enclosing one, the
+    /// first of two siblings beats the second. Sent to the platform only when the state changes. SDL records
+    /// it and shows nothing.
+    public func documentEdited(_ edited: Bool) -> EnvironmentScope<Self> {
+        EnvironmentScope(content: self, write: .documentEdited(edited))
+    }
+
     /// Runs `action` for each URL the application is asked to open while this
     /// content is present — SwiftUI's `onOpenURL(perform:)` (ruling `AS-G`):
     /// a Finder double-click, a drop on the Dock icon, Open Recent or a URL

@@ -799,3 +799,38 @@ func aToggledLeadingBarMovesARetainedOccurrenceAndItIsRedone() async throws {
     #expect(w.lastFrameWork.retainedTranslationRefusedReasons["safeAreaTable", default: 0] == 1,
             "counted once: \(w.lastFrameWork.retainedTranslationRefusedReasons)")
 }
+
+// MARK: Pinned divergences (`UK-H`: divergence 267 and 269)
+
+/// **Divergence 267, `SafeAreaRegions.keyboard`.** Ignoring only the keyboard region is accepted and has no effect on a
+/// window with insets: the child lays out exactly as without the modifier (inside the container safe area), and the
+/// keyboard-only form differs from `.container`, which fills the window. Mutation: make `ignoresSafeArea` treat any
+/// non-empty region set as `.container` (the keyboard then grows the child to `[0, 0, 420, 912]`).
+@Test @MainActor func ignoringTheKeyboardRegionLaysOutAsIfNothingWereIgnored() throws {
+    let plain = try airWindow { Color.red.id("color") }
+    let keyboard = try airWindow { Color.red.id("color").ignoresSafeArea(.keyboard) }
+    let container = try airWindow { Color.red.id("color").ignoresSafeArea(.container) }
+    #expect(try frame(plain, "color") == [0, 68, 420, 810])
+    #expect(try frame(keyboard, "color") == (try frame(plain, "color")))
+    #expect(try frame(container, "color") == [0, 0, 420, 912])
+    #expect(painted(keyboard) == painted(plain), "the keyboard form paints what the plain one paints")
+}
+
+/// **Divergence 269, a presentation on a window with insets.** A drawn alert (the one presentation the harness draws)
+/// is laid out against the whole window: its panel is the same rect with the iPhone Air insets as with none. Mutation:
+/// give `Window.drawnAlertPanel` a window narrowed by the leading inset (the centred panel then moves 15 points).
+@Test @MainActor func aDrawnPresentationIsNotInsetBySafeArea() throws {
+    func panel(_ insets: Edges<Pixels>) throws -> Bounds<Pixels> {
+        let shown = Binding<Bool>.constant(true)
+        let w = try harnessWindow(size: airSize, options: .init(presentsAlertsNatively: false)) {
+            VStack(spacing: 0) { Color.blue }
+                .alert("Delete?", isPresented: shown) { Button("OK") {} }
+        }
+        w.setSafeAreaInsets(insets)
+        return try #require(try w.elements(role: .alert).first).frame
+    }
+    let none = try panel(Edges(top: Pixels(0), right: Pixels(0), bottom: Pixels(0), left: Pixels(0)))
+    // Asymmetric, so an inset window would move the centred panel sideways.
+    let inset = try panel(Edges(top: Pixels(68), right: Pixels(0), bottom: Pixels(34), left: Pixels(30)))
+    #expect(xywh(inset) == xywh(none), "the alert panel is the same with insets: \(xywh(inset)) against \(xywh(none))")
+}

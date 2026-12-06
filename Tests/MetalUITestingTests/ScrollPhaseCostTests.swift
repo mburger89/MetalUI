@@ -72,7 +72,8 @@ nonisolated(unsafe) private var phaseChanges = 0
     print("SP cost: idle \(m.idle) wheel \(m.wheel1) \(m.wheel2)")
     #expect(m.idle.0 == masterElementRequests && m.wheel1.0 == masterElementRequests && m.wheel2.0 == masterElementRequests)
     #expect(m.idle.1 == masterIdleAllocations, "idle allocations \(m.idle.1)")
-    #expect(m.wheel2.1 == masterWheelAllocations, "wheel allocations \(m.wheel2.1)")
+    // Master's `masterWheelAllocations` (7011); 6668 after `CM-K` (record 478: `Scene.finalize` merges its runs instead of sorting). Pinned down, never up.
+    #expect(m.wheel2.1 <= 6_668 && m.wheel2.1 <= masterWheelAllocations, "wheel allocations \(m.wheel2.1)")
     #expect(MemoryLayout<Hitbox>.stride == 736)
     #expect(w.window.stateTable.scrollPhases == nil, "no registry")
     #endif

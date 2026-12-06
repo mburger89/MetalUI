@@ -75,7 +75,7 @@ struct PickerMenuOptions: MenuContent {
         nodes = scope.options.map { option in
             let tag = option.tag
             return MenuNode(kind: .toggle, title: option.title, isEnabled: true, isOn: scope.matches(tag),
-                            run: { scope.write(tag) })
+                            run: { scope.write(tag) }, help: option.help)
         }
     }
 

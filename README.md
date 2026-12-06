@@ -3,8 +3,9 @@
 A GPU-accelerated UI framework for Swift, modeled on
 [gpui](https://github.com/zed-industries/zed) and following SwiftUI's
 semantics. It runs on macOS (AppKit and Metal, the default) and on Linux and
-Windows (SDL3 backend, portable text system). iOS, iPadOS, tvOS, watchOS and
-visionOS are an explicit non-goal, not a gap.
+Windows (SDL3 backend, portable text system), and since 2026-12-05 (`PB-B`) on
+iOS and iPadOS through a native UIKit backend ([`docs/ios.md`](docs/ios.md)).
+tvOS, watchOS and visionOS are an explicit non-goal, not a gap.
 
 > **Status: experimental.** The API still changes.
 
