@@ -23,7 +23,7 @@
 //   iPhone and iPad agree.
 // - IOS-S2. `delaysContentTouches` is true and `canCancelContentTouches` true. The delayed-touches recognizer
 //   (`UIScrollViewDelayedTouchesBeganGestureRecognizer`, `delaysTouchesBegan` true) keeps its delay in the
-//   private `_touchDelay` ivar, nil at rest; the scroll view's private `_touchDelayForScrollDetection` (the name the probe read) reads
+//   private `_touchDelay` ivar, nil at rest; the scroll view's private method `_touchDelayForScrollDetection` (read by that underscore name) returns
 //   0.15 (seconds), the press delay. Read by KVC on a method that the class declares; UIKit private API,
 //   so the value is a measurement of this OS, not a contract.
 // - IOS-S3. `bounces` is true in every arm. For the default scroll bounce behaviour (`.automatic`) the axis

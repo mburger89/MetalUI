@@ -18,8 +18,9 @@ BOOTED_BY_US=0
 UDID=""
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ios-probe.XXXXXX")
 cleanup() {
-  [[ -n "$UDID" ]] && xcrun simctl uninstall "$UDID" $BID >&2 2>/dev/null
-  [[ $BOOTED_BY_US == 1 && -z "$PROBE_KEEP_BOOTED" ]] && xcrun simctl shutdown "$UDID" >&2 2>/dev/null
+  set +e
+  [[ -n "$UDID" ]] && xcrun simctl uninstall "$UDID" $BID 2>/dev/null
+  [[ $BOOTED_BY_US == 1 && -z "$PROBE_KEEP_BOOTED" ]] && xcrun simctl shutdown "$UDID" 2>/dev/null
   rm -rf "$WORK"
 }
 trap cleanup EXIT
