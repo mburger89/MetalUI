@@ -247,7 +247,6 @@ two-finger touch does not; `H5` the I-beam shows over text.
 
 **Carried.** A touch with two axes uses the dominant axis only to choose the scroller; a nested fitting inner scroller never takes a drag that an overflowing outer one can; an anchor adjustment while a drag holds the top (or bottom) overscrolled steps the content by about the band's size (the shift moves the raw position, which the rubber band then compresses).
 
-**Carried.** A touch with two axes uses the dominant axis only to choose the scroller; a nested fitting inner scroller never takes a drag that an overflowing outer one can. Human checks: `TS1` feel of the first 10 points, `TS2` a `DragGesture(minimumDistance: 2)` in a scroller, `TS3` the coast and the edge on a real device, `TS4` the spring's 0.5 s.
 
 ## UK-F — two-finger pinch
 
@@ -258,5 +257,7 @@ two-finger touch does not; `H5` the I-beam shows over text.
 3. **Position and source.** Every event is at the current midpoint of the raw positions (no acquisition offset). Events go through `handleInput` with `inputSource == .touch`, the path the AppKit backend's `.magnify` takes, so hover, tooltips and pointer styles stay silent.
 4. **End.** Lifting either finger sends `.ended` once, a cancel of either sends `.cancelled` (the arena's `ends` treats both alike). The remaining finger then does nothing (no press, no scroll, no mouse event) until it lifts; the session is dropped when both have.
 5. **Cost.** The pinch state is a field of `TouchSession` (`nil` until a second finger); a desktop window gains nothing.
+
+6. **Lost fingers (review follow-ups).** `Window.cancelTouchSession()` runs on the scene going to `.background`, on the window losing key and on close: the pinch arena is cancelled (`onCancelled`), a press (held back or delivered) is cancelled, a touch scroll is released with velocity 0, a caught spring resumes, and the session is dropped, so no stale `live` pinch resumes after key loss. A `.began` with a new id while a pinch has ended (`live` false) drops that session, so a lost lift never blocks touches. A pinch that starts from a caught touch resumes the held spring first.
 
 **Carried.** Pinch with rotation (`RotateGesture` from two fingers) is not built; a third finger does nothing.

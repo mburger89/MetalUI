@@ -1181,13 +1181,14 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 self?.cancelPinchArena()   // its end is lost for certain (`IF-F` item 4)
                 self?.synthesizeTerminalScroll()   // `IF-H`
                 self?.endScrollThumbSession()   // a held thumb's release is lost for certain (`XS-W`)
+                self?.cancelTouchSession()   // so is a finger's (`UK-F`)
                 self?.stateTable.scrollPhases?.endWheelGesture()   // `SP-R`
                 self?.deliverScrollPhases()
             }
         }
         platformWindow.onScenePhaseChange = { [weak self] phase in
             self?.scenePhase = phase   // `UK-C`: the guarded `didSet` marks the window dirty
-            if phase == .background { self?.endTouchScrollSession() }   // `UK-E`: no coast or overscroll is left running unseen
+            if phase == .background { self?.cancelTouchSession(); self?.endTouchScrollSession() }   // `UK-E`: no coast or overscroll is left running unseen
         }
         platformWindow.onAccessibilityReduceMotionChange = { [weak self] reduceMotion in
             // Assigning drives the guarded `didSet`, which marks the window
@@ -2318,6 +2319,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         cancelLiveArenas()   // `IF-F` item 5: before any `onDisappear`
         synthesizeTerminalScroll()   // `IF-H`
         endScrollThumbSession()   // a close counts as the release (`XS-W`)
+        cancelTouchSession()   // `UK-F`
         endSliderEdit()   // a close counts as the release (`LK-B` item 5)
         for id in Array(secureEdited) { forgetSecureEdits(of: id) }   // `SCF-I`
         syncSecureTextInput()   // `SCF-B`: the closed window releases secure keyboard entry, once
@@ -3702,7 +3704,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
 
     /// The trackpad pinch's arena (`CI-D`), or `nil`: formed at a pinch's
     /// first event, alive while a begun magnify or rotate has not ended.
-    private var pinchArena: GestureArena?
+    private(set) var pinchArena: GestureArena?
 
     /// Where the trackpad scroll under way is latched (`IF-G`), or `nil`.
     private var scrollLatch: ScrollLatch?

@@ -132,6 +132,11 @@ extension Window {
         let outerContext = dirtyContext
         dirtyContext = .input
         defer { dirtyContext = outerContext }
+        // A pinch that has ended waits for its fingers to lift; a new finger meanwhile is a lost lift, not a wait (`UK-F`).
+        if let session = touchSession, let pinch = session.pinch, !pinch.live, touch.phase == .began,
+           touch.id != session.id, touch.id != pinch.secondID {
+            touchSession = nil
+        }
         if let session = touchSession, touch.id != session.id || session.pinch != nil {
             return pinchTouch(session, touch, at: time)
         }
@@ -182,6 +187,7 @@ extension Window {
             }
             let start = max(Self.distance(session.position, touch.position), 1)
             cancelPress()
+            if session.caught { session.caught = false; resumeHeldTouchScroll(at: time) }   // a held spring goes on (`UK-E`)
             session.state = .pinching
             session.pinch = TouchPinch(secondID: touch.id, secondPosition: touch.position, startDistance: start, lastDistance: start)
             return sendTouchMagnify(0, .began, at: Self.midpoint(session.position, touch.position), time: time)
@@ -314,6 +320,20 @@ extension Window {
         // The finger is gone: nothing is under it, and no hover callback hears of it.
         sendTouchPointer({ _ in .pointerExited }, at: point, time: time)
         return claimed
+    }
+
+    /// The window lost its touches for certain (the scene went to the background, the window lost key or closed; ruling
+    /// `UK-F`): any held-back or delivered press, scroll or pinch is cancelled (the pinch arena owes `onCancelled`), and no
+    /// finger's end is waited for.
+    func cancelTouchSession() {
+        guard let session = touchSession else { return }
+        touchSession = nil
+        let outerContext = dirtyContext
+        dirtyContext = .input
+        defer { dirtyContext = outerContext }
+        if session.pinch != nil { cancelPinchArena() }
+        if session.state == .scrolling { releaseTouchScroll(at: lastTick, velocityScale: 0) } else { cancelPress() }
+        if session.caught { resumeHeldTouchScroll(at: lastTick) }
     }
 
     private func touchCancelled(_ touch: TouchEvent) -> Bool {
