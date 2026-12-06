@@ -1187,6 +1187,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         }
         platformWindow.onScenePhaseChange = { [weak self] phase in
             self?.scenePhase = phase   // `UK-C`: the guarded `didSet` marks the window dirty
+            if phase == .background { self?.endTouchScrollSession() }   // `UK-E`: no coast or overscroll is left running unseen
         }
         platformWindow.onAccessibilityReduceMotionChange = { [weak self] reduceMotion in
             // Assigning drives the guarded `didSet`, which marks the window
@@ -3074,7 +3075,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // one-axis scroller (and an all-zero event) always writes the primary one.
         let axis = wheelAxis ?? primary
         let isCross = axis != primary
-        stateTable.yieldTouchScroll(to: region.id)   // `UK-E`: a wheel step ends a touch coast or spring
+        stateTable.yieldTouchScroll(to: region.id, reportsPhase: true)   // `UK-E`: a wheel step ends a touch coast or spring
         let componentDelta = axis == .horizontal ? event.delta.x : event.delta.y
         stateTable.withState(region.id, initial: ScrollState()) {
             // Natural scrolling: a positive scrollingDelta means content moves

@@ -215,7 +215,7 @@ final class ScrollPhaseRegistry {
 
     /// The touch scroll is over (`UK-E`).
     func touchEnded(_ id: GlobalElementID) {
-        guard var entry = entries[id] else { return }
+        guard var entry = entries[id], !entry.thumb else { return }
         move(id, &entry, to: .idle)
         store(id, entry)
     }

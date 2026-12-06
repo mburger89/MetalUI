@@ -16,7 +16,9 @@ import Testing
     var pressedLooks: [Bool] = []
     var phases: [String] = []
     var position: Int?
-    var binding: Binding<Int?> { Binding(get: { self.position }, set: { self.position = $0 }) }
+    var writes = 0
+    var drags = 0
+    var binding: Binding<Int?> { Binding(get: { self.position }, set: { self.position = $0; self.writes += 1 }) }
 }
 
 private struct SpyStyle: ButtonStyle {
@@ -32,6 +34,8 @@ private struct Rows: Component {
     let log: ScrollLog
     var buttonFirst = false
     var positioned = false
+    var allButtons = false
+    var dragMinimum: Float?
     var content: some ElementGroup {
         if positioned {
             ScrollView(.vertical) {
@@ -48,7 +52,14 @@ private struct Rows: Component {
                         Button("Go") { log.presses += 1 }.buttonStyle(SpyStyle(log: log)).frame(width: Pixels(200), height: Pixels(44))
                     }
                     ForEach(buttonFirst ? 1..<count : 0..<count, id: \.self) { i in
-                        Text("Row \(i)").frame(width: Pixels(200), height: Pixels(44))
+                        if allButtons {
+                            Button("Row \(i)") { log.presses += 1 }.frame(width: Pixels(200), height: Pixels(44))
+                        } else if let dragMinimum {
+                            Color(red: 0.5, green: 0.5, blue: 0.5).frame(width: Pixels(200), height: Pixels(44))
+                                .gesture(DragGesture(minimumDistance: Pixels(dragMinimum)).onChanged { _ in log.drags += 1 })
+                        } else {
+                            Text("Row \(i)").frame(width: Pixels(200), height: Pixels(44))
+                        }
                     }
                 }
             }.onScrollPhaseChange { log.phases.append("\($0)->\($1)") }
@@ -57,9 +68,13 @@ private struct Rows: Component {
     }
 }
 
-@MainActor private func scrollWindow(_ log: ScrollLog, count: Int = 40, buttonFirst: Bool = false,
-                                     positioned: Bool = false) throws -> TestWindow {
-    let w = try harnessWindow(size: sz(200, 400)) { VStack(spacing: 0) { Rows(count: count, log: log, buttonFirst: buttonFirst, positioned: positioned) } }
+@MainActor private func scrollWindow(_ log: ScrollLog, count: Int = 40, buttonFirst: Bool = false, positioned: Bool = false,
+                                     allButtons: Bool = false, dragMinimum: Float? = nil) throws -> TestWindow {
+    let w = try harnessWindow(size: sz(200, 400)) {
+        VStack(spacing: 0) {
+            Rows(count: count, log: log, buttonFirst: buttonFirst, positioned: positioned, allButtons: allButtons, dragMinimum: dragMinimum)
+        }
+    }
     for _ in 0..<3 { w.window.setNeedsRedraw(); w.tick() }
     return w
 }
@@ -212,6 +227,7 @@ private struct Rows: Component {
 }
 
 private struct Nested: Component {
+    let log: ScrollLog
     var content: some ElementGroup {
         ScrollView(.vertical) {
             VStack(spacing: 0) {
@@ -222,7 +238,7 @@ private struct Nested: Component {
                 }.frame(width: Pixels(200), height: Pixels(100))
                 ForEach(0..<30, id: \.self) { i in Text("Row \(i)").frame(width: Pixels(200), height: Pixels(44)) }
             }
-        }.frame(width: Pixels(200), height: Pixels(400))
+        }.onScrollPhaseChange { log.phases.append("\($0)->\($1)") }.frame(width: Pixels(200), height: Pixels(400))
     }
 }
 
@@ -230,7 +246,7 @@ private struct Nested: Component {
 /// drag on the same spot moves only the outer one; a same-axis inner scroller at its edge bounces and the outer one does not move.
 /// Mutation: the outermost scroller taking it, or the dominant axis ignored.
 @Test @MainActor func theInnermostScrollerOnTheDraggedAxisTakesTheTouch() throws {
-    let w = try harnessWindow(size: sz(200, 400)) { VStack(spacing: 0) { Nested() } }
+    let w = try harnessWindow(size: sz(200, 400)) { VStack(spacing: 0) { Nested(log: ScrollLog()) } }
     for _ in 0..<3 { w.window.setNeedsRedraw(); w.tick() }
     drag(w, from: pt(150, 50), dx: -60, dy: 0)
     #expect(abs(off(w, .horizontal) - 60) <= 0.5, "inner \(off(w, .horizontal))")
@@ -263,7 +279,8 @@ private struct Nested: Component {
     w.advance(by: 0.02)
     #expect(overscroll(w) == nil, "dropped: \(String(describing: overscroll(w)))")
     #expect(w.window.stateTable.overscroll?.active == nil)
-    #expect(off(w) >= 0)
+    #expect(off(w) == 0, "the exact clamped offset: \(off(w))")
+    #expect(w.window.stateTable.overscroll?.overscroll.isEmpty ?? true)
 }
 
 /// **A cancelled touch mid-scroll settles and clicks nothing** (Review Focus 4). Mutation: the cancel ending the session without
@@ -297,19 +314,23 @@ private struct Nested: Component {
     #expect(off(w) == 0)
 }
 
-/// **A touch on a coasting scroller stops it and is no tap.** Mutation: the catch removed (the coast runs on under the finger).
+/// **A touch on a coasting scroller stops it and is no tap.** Every row is a button, so a button is under the finger; after the stop a
+/// plain tap on the same spot does fire one (the stop was the catch's doing, not an absent button). Mutation: the catch removed (the
+/// coast runs on under the finger), or `caught` not suppressing the press.
 @Test @MainActor func aTouchOnACoastingScrollerStopsItWithoutATap() throws {
     let log = ScrollLog()
-    let w = try scrollWindow(log, buttonFirst: true)
+    let w = try scrollWindow(log, allButtons: true)
     drag(w, from: pt(100, 300), dy: -120)
     w.touchUp(at: pt(100, 180))
     w.advance(by: 0.1)
-    let before = try offset(w)
+    let before = off(w)
     w.touchDown(at: pt(100, 300))
     coast(w, seconds: 1)
     #expect(abs(off(w) - before) <= 1, "stopped at \(before): \(off(w))")
     w.touchUp(at: pt(100, 300))
-    #expect(log.presses == 0)
+    #expect(log.presses == 0, "no tap on the catch: \(log.presses)")
+    w.tap(at: pt(100, 300))
+    #expect(log.presses == 1, "a button is under that spot: \(log.presses)")
 }
 
 // MARK: - Another writer wins (UK-E item 11)
@@ -350,7 +371,7 @@ private struct Nested: Component {
     coast(w, seconds: 3)
     #expect(abs(off(w) - 1320) <= 1, "stays at the target: \(off(w))")
     #expect(w.window.stateTable.overscroll?.active == nil && overscroll(w) == nil)
-    #expect(log.phases.last == "decelerating->idle", "no stale decelerating: \(log.phases)")
+    #expect(log.phases == ["idle->interacting", "interacting->decelerating", "decelerating->idle"], "idle for an instant scrollTo: \(log.phases)")
 }
 
 /// **A wheel step during a coast wins.** Mutation: the yield in `Window.scroll(_:by:along:)` removed (the next tick overwrites it).
@@ -362,10 +383,12 @@ private struct Nested: Component {
     w.advance(by: 0.1)
     w.scroll(at: pt(100, 100), byDeltaX: 0, deltaY: 300)   // content follows the fingers: back 300
     let landed = off(w)
+    let right = log.phases
     coast(w, seconds: 3)
     #expect(abs(off(w) - landed) <= 1, "the coast did not move it on: \(landed) then \(off(w))")
     #expect(w.window.stateTable.overscroll?.active == nil)
-    #expect(!log.phases.contains("decelerating->idle") || log.phases.last != "interacting->decelerating", "\(log.phases)")
+    #expect(right == ["idle->interacting", "interacting->decelerating", "decelerating->interacting"], "no idle blip: \(right)")
+    #expect(log.phases.last == "interacting->idle" && log.phases.count == 4, "the notch's own idle: \(log.phases)")
 }
 
 /// **A `scrollPosition` binding write during a spring-back wins:** the overscroll is dropped at once and the scroller goes to the
@@ -385,6 +408,257 @@ private struct Nested: Component {
     #expect(abs(off(w) - 880) <= 1, "at row 20: \(off(w))")
     #expect(overscroll(w) == nil && w.window.stateTable.overscroll?.active == nil)
     #expect(log.phases.last != "interacting->decelerating", "\(log.phases)")
+}
+
+/// **An animated `scrollTo` during a coast reports idle, then animating** (`register` needs the idle). Mutation: `reportsPhase` passed
+/// for the scrollTo yield (the scroller stays `decelerating` and `animating` is never reported).
+@Test @MainActor func anAnimatedScrollToDuringACoastReportsIdleThenAnimating() throws {
+    let log = ScrollLog(), box = ProxyBox()
+    let w = try readerWindow(log, box)
+    drag(w, from: pt(100, 300), dy: -120)
+    w.touchUp(at: pt(100, 180))
+    w.advance(by: 0.1)
+    withAnimation(.linear(duration: 0.3)) { box.proxy?.scrollTo(30, anchor: .top) }
+    coast(w, seconds: 2)
+    #expect(log.phases == ["idle->interacting", "interacting->decelerating", "decelerating->idle", "idle->animating", "animating->idle"],
+            "\(log.phases)")
+    #expect(abs(off(w) - 1320) <= 1, "\(off(w))")
+}
+
+/// **A thumb press during a coast takes the scroller at the press.** No idle blip, the coast is over, and the release is idle.
+/// Mutation: the yield at the press removed (the coast writes over the page), or `touchEnded` ignoring `thumb`.
+@Test @MainActor func aThumbGrabDuringACoastEndsItAtThePress() throws {
+    let log = ScrollLog()
+    let w = try scrollWindow(log)
+    drag(w, from: pt(100, 300), dy: -120)
+    w.touchUp(at: pt(100, 180))
+    w.advance(by: 0.1)
+    let thumb = 400 * (400.0 / 1760.0), travel = off(w) / 1360 * (400 - thumb)   // press ON the thumb: no write follows the press
+    w.send(.mouseDown(MouseEvent(position: pt(197, Float(travel + thumb / 2)), modifiers: [], clickCount: 1, buttonNumber: 0, timestamp: w.now)))
+    w.tick()
+    #expect(w.window.stateTable.overscroll?.active == nil)
+    #expect(log.phases == ["idle->interacting", "interacting->decelerating", "decelerating->interacting"], "\(log.phases)")
+    let held = off(w)
+    coast(w, seconds: 1)
+    #expect(off(w) <= held && log.phases.last == "decelerating->interacting", "no coast under the grab: \(held) \(off(w)) \(log.phases)")
+}
+
+/// **A new scroll on another scroller ends a spring that is still going** (outer bounced, inner swiped within half a second): the outer
+/// one is not left overscrolled and reports idle. Mutation: `beginTouchScroll` replacing the session without `endTouchScroll`.
+@Test @MainActor func aSwipeOnAnotherScrollerEndsTheSpringOfTheFirst() throws {
+    let log = ScrollLog()
+    let w = try harnessWindow(size: sz(200, 400)) { VStack(spacing: 0) { Nested(log: log) } }
+    for _ in 0..<3 { w.window.setNeedsRedraw(); w.tick() }
+    let outer = try scroller(w, .vertical)
+    drag(w, from: pt(100, 150), dy: 100, steps: 5)
+    w.touchUp(at: pt(100, 250))
+    w.advance(by: 0.1)
+    #expect(w.window.stateTable.overscroll?.overscroll[outer] != nil, "the outer one is springing")
+    drag(w, from: pt(150, 100), dx: -60, dy: 0)
+    #expect(w.window.stateTable.overscroll?.overscroll[outer] == nil, "dropped: \(String(describing: w.window.stateTable.overscroll?.overscroll))")
+    #expect(log.phases.last == "decelerating->idle", "the outer one is idle: \(log.phases)")
+    w.touchUp(at: pt(90, 100))
+    coast(w, seconds: 2)
+    #expect(w.window.stateTable.overscroll?.overscroll.isEmpty ?? true)
+}
+
+/// **Re-grabbing the same scroller mid-spring does not jump:** the first move draws it where it was, then on. Mutation: `startOffset`
+/// not folded through the inverse rubber band (the content snaps back toward the finger).
+@Test @MainActor func reGrabbingASpringDoesNotJump() throws {
+    let w = try scrollWindow(ScrollLog())
+    drag(w, from: pt(100, 100), dy: 100, steps: 5)
+    w.touchUp(at: pt(100, 200))
+    w.advance(by: 0.05)
+    w.touchDown(at: pt(100, 100))
+    w.advance(by: 0.01)
+    let before = -(overscroll(w)?.y ?? 0)
+    w.touchMove(to: pt(100, 120))
+    let after = -(overscroll(w)?.y ?? 0)
+    #expect(before > 5 && after >= before - 1 && after <= before + 22, "drawn \(before), then \(after)")
+}
+
+/// **`scrollPosition(id:)` reports the clamped position through an overscroll.** A bounce at the bottom with anchor `.top` reports the
+/// last reachable row and the spring back writes the binding no more. Mutation: the clamp in `finishPrepaint` removed.
+@Test @MainActor func scrollPositionIgnoresTheOverscroll() throws {
+    let log = ScrollLog()
+    let w = try scrollWindow(log, count: 12, positioned: true)   // 128 of travel
+    drag(w, from: pt(100, 350), dy: -300, steps: 5)
+    #expect((overscroll(w)?.y ?? 0) > 20, "past the end")
+    let row = try #require(log.position)
+    #expect(row <= 3, "the last row reachable: \(row)")
+    let writes = log.writes
+    w.touchUp(at: pt(100, 50))
+    coast(w, seconds: 1)
+    #expect(log.writes == writes && log.position == row, "no write for the spring: \(writes) -> \(log.writes), \(String(describing: log.position))")
+}
+
+@MainActor private final class ShapeBox {
+    var count = 12
+    var show = true
+}
+
+@MainActor private func shapeWindow(_ box: ShapeBox, _ log: ScrollLog) throws -> TestWindow {
+    let w = try harnessWindow(size: sz(200, 400)) {
+        VStack(spacing: 0) { if box.show { Rows(count: box.count, log: log) } }
+    }
+    for _ in 0..<3 { w.window.setNeedsRedraw(); w.tick() }
+    return w
+}
+
+/// **Streaming content during a coast moves the edge:** the limit is read from the latest frame, so a coast that began against 128 of
+/// travel goes on into the new 1360. Mutation: the extents kept from the take.
+@Test @MainActor func aCoastReadsTheExtentsOfTheLatestFrame() throws {
+    let box = ShapeBox()
+    let w = try shapeWindow(box, ScrollLog())
+    drag(w, from: pt(100, 350), dy: -60, steps: 2, interval: 0.02)
+    box.count = 40   // the content streams in while the finger is down
+    w.window.setNeedsRedraw(); w.tick()
+    w.touchUp(at: pt(100, 290))
+    var peak = 0.0
+    for _ in 0..<240 { w.advance(by: 1.0 / 60.0); peak = max(peak, overscroll(w)?.y ?? 0) }
+    #expect(off(w) > 300, "it went on into the new content: \(off(w))")
+    #expect(peak < 1, "and never bounced off the old end: \(peak)")
+}
+
+/// **A scroller that leaves the frame ends its session.** Mutation: the presence check removed (the coast writes for an absent scroller
+/// and the registry is never cleared).
+@Test @MainActor func aScrollerThatLeavesTheFrameEndsItsSession() throws {
+    let box = ShapeBox()
+    box.count = 40
+    let log = ScrollLog()
+    let w = try shapeWindow(box, log)
+    drag(w, from: pt(100, 300), dy: -120)
+    w.touchUp(at: pt(100, 180))
+    w.advance(by: 0.1)
+    #expect(w.window.stateTable.overscroll?.active != nil)
+    box.show = false
+    w.window.setNeedsRedraw()
+    w.advance(by: 0.05); w.advance(by: 0.05)
+    #expect(w.window.stateTable.overscroll?.active == nil)
+    #expect(w.window.stateTable.overscroll?.overscroll.isEmpty ?? true)
+    #expect(!w.window.awaitsATimer)
+}
+
+/// **Going to the background ends the session and drops the overscroll.** Mutation: the hook in `onScenePhaseChange` removed.
+@Test @MainActor func backgroundingEndsATouchScroll() throws {
+    let log = ScrollLog()
+    let w = try scrollWindow(log)
+    drag(w, from: pt(100, 100), dy: 100, steps: 5)
+    w.touchUp(at: pt(100, 200))
+    w.advance(by: 0.05)
+    #expect(overscroll(w) != nil)
+    w.platformWindow.simulateScenePhase(.background)
+    #expect(w.window.stateTable.overscroll?.active == nil)
+    #expect(overscroll(w) == nil)
+    #expect(log.phases.last == "decelerating->idle", "\(log.phases)")
+}
+
+private struct ShiftProbe: Element {
+    let box: ShiftBox
+    mutating func requestLayout(_ id: GlobalElementID, pass: inout LayoutPass) -> (LayoutNodeID, Void) {
+        let node = pass.lowerLegacyLeaf(Style(), declared: Style(), site: .box) {
+            pass.frame.requestNativeLeaf { _ in LayoutMeasurement(size: SizeD(width: 100, height: 10)) }
+        }
+        return (node, ())
+    }
+    mutating func prepaint(_ id: GlobalElementID, bounds: Bounds<Pixels>, layout: inout Void, pass: inout PrepaintPass) {
+        if let delta = box.delta, let scroller = pass.frame.activeScrollerFrame {
+            pass.frame.noteScrollAnchorAdjustment(scroller: scroller.scrollerID, delta: delta)
+            box.delta = nil
+        }
+    }
+
+    mutating func paint(_ id: GlobalElementID, bounds: Bounds<Pixels>, layout: inout Void, prepaint: inout Void, pass: inout PaintPass) {}
+}
+
+@MainActor private final class ShiftBox { var delta: Double? }
+
+private struct ShiftedRows: Component {
+    let box: ShiftBox
+    var content: some ElementGroup {
+        ScrollView(.vertical) {
+            VStack(spacing: 0) {
+                ShiftProbe(box: box)
+                ForEach(0..<40, id: \.self) { i in Text("Row \(i)").frame(width: Pixels(200), height: Pixels(44)) }
+            }
+        }.frame(width: Pixels(200), height: Pixels(400))
+    }
+}
+
+@MainActor private func shiftWindow(_ box: ShiftBox) throws -> TestWindow {
+    let w = try harnessWindow(size: sz(200, 400)) { VStack(spacing: 0) { ShiftedRows(box: box) } }
+    for _ in 0..<3 { w.window.setNeedsRedraw(); w.tick() }
+    return w
+}
+
+/// **An anchor adjustment does not end a drag or a coast:** rows that re-measure above the anchor move the stored offset by `delta`
+/// and the session goes on from there, so the finger keeps the content under it. Mutation: `shiftTouchScroll` not called (the next
+/// write puts the old position back), or the adjustment ending the session (the finger goes dead).
+@Test @MainActor func anAnchorAdjustmentDuringADragAndACoastContinuesSeamlessly() throws {
+    let box = ShiftBox()
+    let w = try shiftWindow(box)
+    drag(w, from: pt(100, 300), dy: -60)
+    let before = off(w)
+    box.delta = 30
+    w.window.setNeedsRedraw(); w.tick(); w.tick()
+    #expect(abs(off(w) - (before + 30)) <= 1, "shifted with the content: \(before) -> \(off(w))")
+    w.advance(by: 0.02)
+    w.touchMove(to: pt(100, 220))   // the finger goes on 20 further
+    #expect(abs(off(w) - (before + 30 + 20)) <= 1, "still tracking: \(off(w))")
+    w.touchUp(at: pt(100, 220))
+    w.advance(by: 0.1)
+    let coasting = off(w)
+    box.delta = 40
+    w.window.setNeedsRedraw()
+    w.advance(by: 1.0 / 60.0)
+    w.advance(by: 1.0 / 60.0)
+    #expect(off(w) >= coasting + 40 - 1, "the coast continues from the shifted position: \(coasting) -> \(off(w))")
+}
+
+/// **A touch elsewhere leaves a coast going and is a tap** (an iPad's sidebar beside a coasting detail). Mutation: `catchTouchScroll`
+/// ignoring the chain (any touch stops the detail and swallows the tap).
+@Test @MainActor func aTapOnTheSidebarDuringTheDetailsCoastFiresAndTheCoastGoesOn() throws {
+    let log = ScrollLog()
+    let w = try harnessWindow(size: sz(200, 400)) {
+        HStack(spacing: 0) {
+            ScrollView(.vertical) {
+                VStack(spacing: 0) {
+                    ForEach(0..<5, id: \.self) { i in Button("Side \(i)") { log.presses += 1 }.frame(width: Pixels(100), height: Pixels(44)) }
+                }
+            }.frame(width: Pixels(100), height: Pixels(400))
+            ScrollView(.vertical) {
+                VStack(spacing: 0) {
+                    ForEach(0..<40, id: \.self) { i in Text("Row \(i)").frame(width: Pixels(100), height: Pixels(44)) }
+                }
+            }.onScrollPhaseChange { log.phases.append("\($0)->\($1)") }.frame(width: Pixels(100), height: Pixels(400))
+        }
+    }
+    for _ in 0..<3 { w.window.setNeedsRedraw(); w.tick() }
+    let detail = try #require(w.window.lastHitboxes.first { $0.scroll == .vertical && $0.bounds.origin.x.value > 90 }).id
+    drag(w, from: pt(150, 300), dy: -120)
+    w.touchUp(at: pt(150, 180))
+    w.advance(by: 0.1)
+    let at = Double(try #require(w.window.stateTable.stored(detail, as: ScrollState.self)).offset)
+    let button = try w.element(label: "Side 0").frame
+    w.tap(at: pt(button.origin.x.value + button.size.width.value / 2, button.origin.y.value + button.size.height.value / 2))
+    #expect(log.presses == 1, "the sidebar row fired: \(log.presses)")
+    #expect(w.window.stateTable.overscroll?.active != nil, "the detail still coasts")
+    coast(w, seconds: 1)
+    let later = Double(try #require(w.window.stateTable.stored(detail, as: ScrollState.self)).offset)
+    #expect(later > at + 50, "and moved on: \(at) -> \(later)")
+}
+
+/// **A `DragGesture` that needs less than the slop wins; the default one (10) loses to the scroll.** Mutation: the rule inverted or
+/// the minimum ignored.
+@Test(arguments: [Float(2), Float(10)]) @MainActor func aDragGestureBelowTheSlopWinsOverTheScroll(minimum: Float) throws {
+    let log = ScrollLog()
+    let w = try scrollWindow(log, dragMinimum: minimum)
+    drag(w, from: pt(100, 300), dy: -40, steps: 4)
+    if minimum < 10 {
+        #expect(w.window.touchSession?.state != .scrolling && off(w) == 0 && log.drags > 0, "drag \(log.drags) offset \(off(w))")
+    } else {
+        #expect(w.window.touchSession?.state == .scrolling && off(w) > 30 && log.drags == 0, "drag \(log.drags) offset \(off(w))")
+    }
 }
 
 // MARK: - Cost

@@ -69,8 +69,6 @@ final class TouchSession {
     var targetID: GlobalElementID?
     var targetLayer = 0
     var blocksScroll = false
-    /// How far the touch had travelled at the move before this one: a `DragGesture` that was past its minimum by then beat the slop.
-    var previousTravel: Float = 0
     /// Whether the touch landed on a coasting scroller and stopped it: it is no tap on what is under it.
     var caught = false
     /// Whether the delivered press could still become a long press, which keeps the display link ticking.
@@ -141,8 +139,8 @@ extension Window {
             _ = touchCancelled(TouchEvent(id: orphan.id, phase: .cancelled, position: orphan.position))
         }
         guard touchSession == nil else { return false }   // a second finger is Task 6's
-        let caught = catchTouchScroll()   // a touch on a coasting scroller stops it and is no tap (`UK-E`)
         let acquired = acquireTouchTarget(at: touch.position)
+        let caught = catchTouchScroll(target: acquired.target)   // a touch on a coasting scroller stops it and is no tap (`UK-E`)
         let session = TouchSession(id: touch.id, state: acquired.insideScroller ? .pending : .pressed, position: touch.position,
                                    offset: acquired.offset, time: time, tapCount: max(touch.tapCount, 1))
         touchSession = session
@@ -179,7 +177,6 @@ extension Window {
         let travel = (dx * dx + dy * dy).squareRoot()
         let crossed = travel > TouchConstants.slop && !session.movedPastSlop
         if travel > TouchConstants.slop { session.movedPastSlop = true }
-        defer { session.previousTravel = travel }
         let point = session.delivered(touch.position)
         // A scroller takes the touch at the move that passes the slop (`UK-E`), from a held-back press or a delivered one.
         if crossed, session.state == .pending || session.state == .pressed, beginTouchScroll(session, at: time) { return true }

@@ -456,14 +456,16 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
         // adjustment for one scroller compose additively; several adjustments
         // for one scroller sum.
         for adjustment in scrollAnchorAdjustments {
-            stateTable.yieldTouchScroll(to: adjustment.scroller)   // `UK-E`
+            var applied = false
             stateTable.withState(adjustment.scroller, initial: ScrollState()) {
                 // `DSA-E`: a scroller following its end is re-placed at the end by the next prepaint; an
                 // adjustment would only read as the user leaving it.
                 if adjustment.cross {
-                    if !$0.cross.anchor.following { $0.cross.offset += adjustment.delta }
-                } else if !$0.anchor.following { $0.offset += adjustment.delta }
+                    if !$0.cross.anchor.following { $0.cross.offset += adjustment.delta; applied = true }
+                } else if !$0.anchor.following { $0.offset += adjustment.delta; applied = true }
             }
+            // `UK-E`: a touch drag or coast of that scroller goes on from the shifted position, it is not ended.
+            if applied { stateTable.shiftTouchScroll(adjustment.scroller, by: adjustment.delta, cross: adjustment.cross) }
         }
         // `SP-C`: the registry learns what the position bindings now hold, and reports scrollers a `scrollTo`
         // moved (a scroll no wheel made) - after the passes, never inside one.

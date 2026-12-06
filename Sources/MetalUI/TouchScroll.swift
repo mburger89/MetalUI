@@ -41,6 +41,14 @@ struct VelocityTracker {
     }
 }
 
+/// The raw excess past an edge that `rubberBand` shows as `band` (the inverse, signed): a re-grab of a spring starts there.
+func inverseRubberBand(_ band: Double, dimension: Double, coefficient: Double = 0.55) -> Double {
+    guard band != 0, dimension > 0 else { return 0 }
+    let ratio = min(abs(band) / dimension, 0.999)
+    let excess = ratio / (1 - ratio) * dimension / coefficient
+    return band < 0 ? -excess : excess
+}
+
 /// One scrolled axis of a touch scroll.
 struct TouchScrollAxis {
     enum Phase {
@@ -61,10 +69,11 @@ struct TouchScrollAxis {
     /// `+1` where the offset grows with the finger's position (a right-to-left horizontal scroller), `-1` otherwise.
     let sign: Double
     /// The largest offset, and the viewport's extent along the axis.
-    let limit: Double
-    let viewport: Double
-    /// The offset when the scroll began, and the finger's position then.
-    let startOffset: Double
+    var limit: Double
+    var viewport: Double
+    /// The offset when the scroll began (a re-grab mid-spring starts from the presented position, so it may lie outside the
+    /// range), and the finger's position then. An anchor adjustment shifts it (`shiftTouchScroll`).
+    var startOffset: Double
     let startPosition: Double
     var tracker = VelocityTracker()
     var phase = Phase.dragging
@@ -130,12 +139,29 @@ extension StateTable {
     /// Another writer moves the scroller `id` (a wheel step, a `scrollTo`, a binding write, a key page, a thumb drag): a touch coast or
     /// spring of it ends and its overscroll is dropped (ruling `UK-E`), and the scroller is idle until the writer reports its own phase.
     /// One nil test when no touch has scrolled.
+    ///
+    /// `reportsPhase`: the writer reports its own phase straight after (a wheel, a key page, a thumb), so the scroller does not blip
+    /// through idle. An anchor adjustment does not yield; it shifts the session (`shiftTouchScroll`).
     @MainActor
-    func yieldTouchScroll(to id: GlobalElementID) {
+    func yieldTouchScroll(to id: GlobalElementID, reportsPhase: Bool = false) {
         guard let registry = overscroll, registry.active?.scroller == id else { return }
         registry.active = nil
         registry.overscroll[id] = nil
-        scrollPhases?.touchEnded(id)
+        if !reportsPhase { scrollPhases?.touchEnded(id) }
+    }
+
+    /// A lazy container moved the scroller's content under it by `delta` (an anchor adjustment, `VL-G`): the drag or coast goes on
+    /// from the shifted position, so the finger keeps the same content.
+    @MainActor
+    func shiftTouchScroll(_ id: GlobalElementID, by delta: Double, cross: Bool) {
+        guard let session = overscroll?.active, session.scroller == id else { return }
+        for index in session.axes.indices where session.axes[index].isCross == cross {
+            session.axes[index].startOffset += delta
+            session.axes[index].lastRaw += delta
+            if case .decelerating(let glide, let start, let from) = session.axes[index].phase {
+                session.axes[index].phase = .decelerating(glide, start: start, from: from + delta)
+            }
+        }
     }
 }
 
@@ -174,10 +200,9 @@ extension Window {
     /// Whether a scroll takes the touch whose travel has just passed the slop (ruling `UK-E`), and if one does, begins it.
     ///
     /// The scroller is the innermost one in the touch target's chain that scrolls along the movement's dominant axis (a same-axis
-    /// inner scroller at its edge keeps the touch and bounces: nothing chains outward). **A `DragGesture` that reached its
-    /// minimum distance before the scroll slop did wins:** with the press delivered, the arena says so (`dragIsLive`); with it
-    /// held back, the smallest `minimumDistance` on the target's chain is below the travel of the move before this one (the
-    /// default 10 equals the slop, so it loses to the scroll, as SwiftUI's does). A press on a slider's track is never a scroll.
+    /// inner scroller at its edge keeps the touch and bounces: nothing chains outward). **A `DragGesture` wins when its
+    /// `minimumDistance` is below the slop** (the smallest on the target's chain, whether or not the press was delivered yet);
+    /// the default 10 equals the slop, so it loses to the scroll, as SwiftUI's does. A press on a slider's track is never a scroll.
     /// Starting one cancels the press, delivered or pending, and ends the long press's arming.
     func beginTouchScroll(_ session: TouchSession, at time: Double) -> Bool {
         guard let targetID = session.targetID, !session.blocksScroll else { return false }
@@ -199,11 +224,8 @@ extension Window {
         }
         chosen = chosen ?? fitting
         guard let region = chosen, let primary = region.scroll else { return false }
-        if session.state == .pressed {
-            if dragIsLive { return false }
-        } else if let minimum = dragMinimum(onChainOf: targetID, layer: session.targetLayer, at: landed),
-                  minimum < session.previousTravel {
-            return false
+        if let minimum = dragMinimum(onChainOf: targetID, layer: session.targetLayer, at: landed), minimum < TouchConstants.slop {
+            return false   // a `DragGesture` that needs less than the slop wins; one that needs the slop or more loses to the scroll
         }
         let content = region.scrollContent
         let none = Size<Pixels>(width: Pixels(0), height: Pixels(0))
@@ -220,6 +242,11 @@ extension Window {
             }
             return list
         }()
+        let registry = stateTable.overscrollRegistry()
+        // Another scroller's session (still coasting or springing) ends here: its overscroll is dropped and it reports idle. The same
+        // scroller's is taken over from where it is drawn (`UK-E` item 12).
+        if let old = registry.active, old.scroller != region.id { endTouchScroll(registry) }
+        let held = registry.overscroll[region.id]
         var motions: [TouchScrollAxis] = []
         for (axis, isCross) in axes {
             let along: (Size<Pixels>) -> Double = { axis == .vertical ? Double($0.height.value) : Double($0.width.value) }
@@ -227,8 +254,13 @@ extension Window {
             let stored = isCross ? ScrollChrome.currentCrossOffset(state, now: time) : ScrollChrome.currentOffset(state, now: time)
             let down = axis == .vertical ? Double(session.downPosition.y.value) : Double(session.downPosition.x.value)
             let sign = axis == .horizontal && region.scrollMirrored ? 1.0 : -1.0
+            let over = (axis == .vertical ? held?.y : held?.x) ?? 0
             var motion = TouchScrollAxis(axis: axis, isCross: isCross, sign: sign, limit: limit, viewport: along(viewport.size),
                                          startOffset: min(max(stored, 0), limit), startPosition: down)
+            if over != 0 {   // the content is drawn past an edge: start from the finger position that draws it there
+                motion.startOffset += inverseRubberBand(over, dimension: motion.viewport)
+                motion.lastRaw = motion.startOffset
+            }
             motion.tracker.add(down, at: session.downTime)
             motions.append(motion)
         }
@@ -236,7 +268,6 @@ extension Window {
         cancelPress()
         session.longPressArmed = false
         session.state = .scrolling
-        let registry = stateTable.overscrollRegistry()
         registry.active = TouchScrollSession(scroller: region.id, axes: motions, windowSize: platformWindow.contentSize)
         stateTable.scrollPhases?.touchBegan(region.id)
         deliverScrollPhases()
@@ -264,7 +295,7 @@ extension Window {
     /// The finger of a scroll is at `point` at `time`: every dragged axis follows it.
     func moveTouchScroll(to point: Point<Pixels>, at time: Double) {
         guard let registry = stateTable.overscroll, let session = registry.active else { return }
-        if platformWindow.contentSize != session.windowSize { endTouchScroll(registry); return }
+        guard refreshTouchScroll(registry, session) else { return }
         for index in session.axes.indices {
             guard case .dragging = session.axes[index].phase else { continue }
             let position = session.axes[index].axis == .vertical ? Double(point.y.value) : Double(point.x.value)
@@ -273,15 +304,6 @@ extension Window {
             session.axes[index].lastRaw = raw
             writeTouchScroll(registry, session, session.axes[index], raw: raw, stamp: time)
         }
-    }
-
-    /// Moves the scroller `id`'s `axis` so the content is where a finger asking for the raw offset `raw` puts it (ruling `UK-E`):
-    /// the stored offset is `raw` clamped to the content, and the overscroll is the rubber band of what is past it. Clears an
-    /// animated `scrollTo` and stamps `lastScrollTime`, which lights the indicator. Does nothing when no touch scroll of `id` runs.
-    func touchScroll(_ id: GlobalElementID, toFingerOffset raw: Double, along axis: Axis) {
-        guard let registry = stateTable.overscroll, let session = registry.active, session.scroller == id,
-              let motion = session.axes.first(where: { ($0.axis == .vertical ? Axis.vertical : .horizontal) == axis }) else { return }
-        writeTouchScroll(registry, session, motion, raw: raw, stamp: lastTick)
     }
 
     private func writeTouchScroll(_ registry: OverscrollRegistry, _ session: TouchScrollSession, _ motion: TouchScrollAxis,
@@ -309,6 +331,30 @@ extension Window {
         if motion.axis == .vertical { entry.y = overscroll } else { entry.x = overscroll }
         registry.overscroll[id] = entry.x == 0 && entry.y == 0 ? nil : entry
         setNeedsRedraw()
+    }
+
+    /// Re-reads the scroller's extents from the latest frame (content may have streamed in or the viewport changed). Ends the session
+    /// and answers `false` when the window was resized or the scroller left the frame.
+    private func refreshTouchScroll(_ registry: OverscrollRegistry, _ session: TouchScrollSession) -> Bool {
+        guard platformWindow.contentSize == session.windowSize,
+              let region = lastHitboxes.last(where: { $0.id == session.scroller && $0.scroll != nil }) else {
+            endTouchScroll(registry)
+            return false
+        }
+        let content = region.scrollContent, viewport = (region.unclipped ?? region.bounds).size
+        for index in session.axes.indices {
+            let vertical = session.axes[index].axis == .vertical
+            let contentExtent = Double(vertical ? content.height.value : content.width.value)
+            let viewportExtent = Double(vertical ? viewport.height.value : viewport.width.value)
+            session.axes[index].limit = max(0, contentExtent - viewportExtent)
+            session.axes[index].viewport = viewportExtent
+        }
+        return true
+    }
+
+    /// The touch session ends where it stands (the window went to the background): no overscroll is left drawn.
+    func endTouchScrollSession() {
+        if let registry = stateTable.overscroll, registry.active != nil { endTouchScroll(registry) }
     }
 
     // MARK: The release
@@ -341,10 +387,15 @@ extension Window {
         }
     }
 
-    /// A new touch lands on a coasting scroller: the coast stops where it is (an overscroll goes on springing back).
+    /// A new touch lands on a coasting scroller: the coast stops where it is (an overscroll goes on springing back). Only a touch
+    /// whose target chain contains that scroller catches it; any other touch (a sidebar beside a coasting detail) leaves it going.
     /// Answers whether it caught one, so the touch is not also a tap on what is under it.
-    func catchTouchScroll() -> Bool {
-        guard let registry = stateTable.overscroll, let session = registry.active, session.released else { return false }
+    func catchTouchScroll(target: Hitbox?) -> Bool {
+        guard let registry = stateTable.overscroll, let session = registry.active, session.released, let target else { return false }
+        var cursor: GlobalElementID? = target.id
+        var onIt = false
+        while let id = cursor { if id == session.scroller { onIt = true; break }; cursor = id.parent }
+        guard onIt else { return false }
         var caught = false
         for index in session.axes.indices {
             if case .decelerating = session.axes[index].phase { session.axes[index].phase = .settled; caught = true }
@@ -354,7 +405,7 @@ extension Window {
     }
 
     /// The session is over: no overscroll, nothing moving, and the scroller is idle.
-    private func endTouchScroll(_ registry: OverscrollRegistry) {
+    func endTouchScroll(_ registry: OverscrollRegistry) {
         guard let session = registry.active else { return }
         registry.active = nil
         if registry.overscroll.removeValue(forKey: session.scroller) != nil {
@@ -371,7 +422,7 @@ extension Window {
     /// edge, a spring returns to rest, and a resized window ends the session with the overscroll dropped.
     func advanceTouchScroll(to time: Double) {
         guard let registry = stateTable.overscroll, let session = registry.active, session.released else { return }
-        if platformWindow.contentSize != session.windowSize { endTouchScroll(registry); return }
+        guard refreshTouchScroll(registry, session) else { return }
         let spring = Animation.spring(duration: TouchScrollConstants.springDuration, bounce: 0)
         for index in session.axes.indices {
             var axis = session.axes[index]
