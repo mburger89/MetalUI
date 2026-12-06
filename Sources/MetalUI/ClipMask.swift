@@ -133,7 +133,8 @@ extension Frame {
         if captures.contains(where: { if case .backdrop = $0.kind { true } else { false } }) {
             masksFlattenedBackdrop += 1
         } else {
-            let mark = GroupMark(token: GroupToken(), alpha: 1, mask: [primitive], maskDepth: maskDepth)
+            let mark = GroupMark(token: GroupToken(), alpha: 1, mask: scope.extraMask.isEmpty ? [primitive] : [primitive] + scope.extraMask,
+                                 maskDepth: maskDepth)
             for i in captures.indices { captures[i].groups.insert(mark, at: 0) }
         }
         let before = scene.nextEmissionSequence
