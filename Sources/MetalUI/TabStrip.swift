@@ -301,8 +301,8 @@ public struct TabStrip<ID: Hashable>: Component, @MainActor Equatable {
     /// Neither AppKit's tab views nor SwiftUI's `ScrollView` mark clipped tabs (probe `appkit-tab-overflow.swift`), so this
     /// is MetalUI's own design, opt-in: **a strip that does not call this costs exactly what it did**. It returns an
     /// ``OverflowTabStrip``, so write it **last**, after ``onCloseTab(_:)``, ``onMoveTab(_:)`` and the other modifiers. The
-    /// fade ramps to the bar's colour: with `stripBackground(.clear)` or a material there is no flat colour to fade to, so
-    /// only the button shows.
+    /// fade ramps to the bar's colour while that is opaque; over a clear bar, a material or a colour with alpha below 1 the tabs
+    /// fade by alpha instead, to whatever lies behind the bar (`TBS-T`).
     public func tabOverflowIndicator(_ visibility: Visibility) -> OverflowTabStrip<ID> {
         OverflowTabStrip(strip: self, showsIndicator: visibility == .visible)
     }
@@ -329,10 +329,10 @@ public struct TabStrip<ID: Hashable>: Component, @MainActor Equatable {
         body(drag: drag, dragBinding: $drag, widths: $widths, fade: nil)
     }
 
-    /// The strip over the states it reads: `content` over its own, `OverflowTabStrip` over its own (`TBS-S`). `fade` is the colour
-    /// the scroller fades its clipped ends to, `nil` for none.
+    /// The strip over the states it reads: `content` over its own, `OverflowTabStrip` over its own (`TBS-S`). `fade` is how
+    /// the scroller fades its clipped ends, `nil` for none.
     func body(drag: TabStripDrag<ID>?, dragBinding: Binding<TabStripDrag<ID>?>, widths: Binding<[ID: Float]>,
-              fade: Color?) -> some ElementGroup {
+              fade: ScrollEdgeFade?) -> some ElementGroup {
         let tabs = tabs, selection = selection, closeHandler = closeHandler, moveHandler = moveHandler
         let tabMenu = tabMenu
         let menuFor: @MainActor (ID) -> (@MainActor () -> MenuItems)? = { id in
@@ -392,12 +392,14 @@ public struct TabStrip<ID: Hashable>: Component, @MainActor Equatable {
         .accessibilityLabel("Tabs")
     }
 
-    /// The colour the edge fade ramps from (`TBS-S`): the bar's own fill, or `nil` where it is not a flat colour.
-    static func fadeColor(for paint: TabStripPaint) -> Color? {
+    /// The edge fade of a bar painted `paint` (`TBS-S`, `TBS-T`): the bar's own colour to ramp from, which the scroller uses
+    /// while it resolves opaque; with none (a clear bar or a material) or a colour that is not opaque, the tabs themselves
+    /// fade by alpha.
+    static func edgeFade(for paint: TabStripPaint) -> ScrollEdgeFade {
         switch paint.kind {
-        case .automatic: return Color(.surfaceSecondary)
-        case .color(let color): return color
-        case .clear, .material: return nil
+        case .automatic: return ScrollEdgeFade(color: Color(.surfaceSecondary))
+        case .color(let color): return ScrollEdgeFade(color: color)
+        case .clear, .material: return ScrollEdgeFade(color: nil)
         }
     }
 
@@ -417,11 +419,11 @@ public struct TabStrip<ID: Hashable>: Component, @MainActor Equatable {
 }
 
 extension ProposalScrollView {
-    /// This scroller with an edge fade of `color`, or unchanged for `nil` (`TBS-S`).
-    func scrollEdgeFade(_ color: Color?) -> Self {
-        guard let color else { return self }
+    /// This scroller with `fade`, or unchanged for `nil` (`TBS-S`).
+    func scrollEdgeFade(_ fade: ScrollEdgeFade?) -> Self {
+        guard let fade else { return self }
         var copy = self
-        copy.edgeFade = ScrollEdgeFade(color: color)
+        copy.edgeFade = fade
         return copy
     }
 }
@@ -451,14 +453,14 @@ public struct OverflowTabStrip<ID: Hashable>: Component, @MainActor Equatable {
         let widths = $widths, drag = drag, dragBinding = $drag
         let tabs = strip.tabs, selected = strip.selection.wrappedValue, selection = strip.selection
         let paint = strip.barPaint
-        let color = TabStrip<ID>.fadeColor(for: paint)
+        let fade = TabStrip<ID>.edgeFade(for: paint)
         let tabsWidth: Float = shows ? tabs.reduce(0) { $0 + (widths.wrappedValue[$1.id] ?? 0) } : 0
         // Measured on the whole bar, not the scroller the button narrows, so the button's appearing cannot flip its own condition.
         let overflows = shows && barWidth > 0 && tabsWidth > barWidth
         let bar = $barWidth
         if shows {
             HStack(spacing: Pixels(0)) {
-                strip.body(drag: drag, dragBinding: dragBinding, widths: widths, fade: color)
+                strip.body(drag: drag, dragBinding: dragBinding, widths: widths, fade: fade)
                 if overflows {
                     VStack(spacing: Pixels(0)) {
                         Menu(content: {

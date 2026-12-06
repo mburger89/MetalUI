@@ -775,6 +775,9 @@ final class PaintScope {
     /// A composite scope that masks (`CM-A`): the shape's primitive, in the space the scope was entered in. Its leaves
     /// leave it marked with this mask; `nil` for every other scope.
     var mask: CapturedPrimitive?
+    /// The rest of a mask made of several primitives (`TBS-T`: a scroller's alpha fade is one rect and a ramp of strips); empty
+    /// for every other scope, so no allocation.
+    var extraMask: [CapturedPrimitive] = []
     /// The token of the group a flattening effect's crossing clips share (`CM-B`): one per scope, so every primitive whose
     /// clip crosses the entry clip joins the same masked group. Made on first use.
     lazy var crossingMaskToken = GroupToken()

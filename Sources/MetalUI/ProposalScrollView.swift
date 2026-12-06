@@ -195,10 +195,16 @@ public struct ProposalScrollView<Content: ProposalElementGroup>: Element {
         chrome.resolveMargins(pass.frame.environmentTop.contentMargins)   // `CMG-C`
         let (offset, crossOffset) = chrome.resolvedOffsets(id, bounds: bounds, contentNode: layout.contentNode,
                                                            pass: pass)
+        // `TBS-T`: a fade that is an alpha mask wraps the content, outside its clip so the mask is in the viewport's own space.
+        let fade = axes == .horizontal ? edgeFade : nil
+        let fadeMask = fade?.openMask(bounds: bounds, offset: offset,
+                                      content: chrome.extent(pass.bounds(of: layout.contentNode).size),
+                                      viewport: chrome.extent(bounds.size), startIsLeft: !chrome.mirrored, pass: pass)
         pass.clipped(to: bounds, offsetBy: chrome.translation(offset: offset, cross: crossOffset),
                      cornerRadii: Corners(all: cornerRadius)) {
             content.paintGroup(layout: &layout.content, prepaint: &prepaint, pass: &pass)
         }
+        if let fade, let fadeMask { fade.closeMask(fadeMask, pass: pass) }
         // Outside the block above and emitted after it, for the reason
         // `ScrollView.paint` spells out: inside it the thumb would inherit the
         // `-offset` translation and scroll away with the content.
@@ -206,8 +212,8 @@ public struct ProposalScrollView<Content: ProposalElementGroup>: Element {
         // and radii with a ZERO offset.
         chrome.paintIndicator(id, bounds: bounds, offset: offset, cross: crossOffset,
                               contentNode: layout.contentNode, pass: &pass)
-        if let edgeFade, axes == .horizontal {   // `TBS-S`
-            edgeFade.paint(bounds: bounds, offset: offset, content: chrome.extent(pass.bounds(of: layout.contentNode).size),
+        if let fade, fadeMask == nil {   // `TBS-S`
+            fade.paint(bounds: bounds, offset: offset, content: chrome.extent(pass.bounds(of: layout.contentNode).size),
                            viewport: chrome.extent(bounds.size), startIsLeft: !chrome.mirrored, pass: &pass)
         }
     }
