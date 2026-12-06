@@ -7,12 +7,18 @@ import MetalUIPlatform
 // `Window.handleAlertResult` runs the button's action before `isPresented` flips (`SV-AS`).
 
 extension UIKitWindow {
+    /// The input event a pressed button `buttonIndex` of the alert `token` answers with.
+    nonisolated static func alertResultEvent(token: Int, buttonIndex: Int) -> InputEvent {
+        .alertResult(AlertResultEvent(token: token, button: buttonIndex))
+    }
+
     /// The controller for `alert`: one action per button in the seam's order; the cancel role is
     /// `.cancel` (UIKit allows one, so a second cancel button is a plain action), a destructive
-    /// button `.destructive`, the default button the preferred action. `style` is `.alert`, or
-    /// `.actionSheet` anchored at the window centre by a popover (iPad requires an anchor); the
-    /// seam carries no style, so ``presentAlert(_:)`` uses `.alert` for every request.
-    func makeAlertController(for alert: PlatformAlert, style: UIAlertController.Style = .alert) -> UIAlertController {
+    /// button `.destructive`, the default button the preferred action. The style is `.alert`, or
+    /// `.actionSheet` for `PlatformAlert.style == .confirmationDialog`, anchored at the window centre by a
+    /// popover (iPad requires an anchor).
+    func makeAlertController(for alert: PlatformAlert) -> UIAlertController {
+        let style: UIAlertController.Style = alert.style == .confirmationDialog ? .actionSheet : .alert
         let controller = UIAlertController(title: alert.title, message: alert.message, preferredStyle: style)
         var hasCancel = false
         var preferred: UIAlertAction?
@@ -25,9 +31,7 @@ extension UIKitWindow {
                 actionStyle = button.isDestructive ? .destructive : .default
             }
             let action = UIAlertAction(title: button.title, style: actionStyle) { [weak self] _ in
-                self?.answerPresentation(token: alert.token) {
-                    .alertResult(AlertResultEvent(token: alert.token, button: index))
-                }
+                self?.answerPresentation(token: alert.token) { Self.alertResultEvent(token: alert.token, buttonIndex: index) }
             }
             controller.addAction(action)
             if button.isDefault { preferred = action }

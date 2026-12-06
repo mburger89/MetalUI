@@ -84,9 +84,23 @@ import UniformTypeIdentifiers
         #expect(controller.actions.map(\.title) == ["Save", "Discard", "Cancel"])
         #expect(controller.actions.map(\.style) == [.default, .destructive, .cancel])
         #expect(controller.preferredAction === controller.actions[0])
-        let sheet = w.makeAlertController(for: alert, style: .actionSheet)
+    }
+
+    @Test func aConfirmationDialogIsAnActionSheetAnchoredAtTheWindowCentre() throws {
+        let w = try UIKitTestSupport.window(points: CGSize(width: 390, height: 844), scale: 3)
+        var request = PlatformAlert(token: 1, title: "T", message: nil, buttons: [PlatformAlertButton(title: "Go")])
+        #expect(w.makeAlertController(for: request).preferredStyle == .alert)
+        request.style = .confirmationDialog
+        let sheet = w.makeAlertController(for: request)
         #expect(sheet.preferredStyle == .actionSheet)
         #expect(sheet.popoverPresentationController?.sourceView === w.hostView)
+        #expect(sheet.popoverPresentationController?.sourceRect == CGRect(x: 195, y: 422, width: 0, height: 0))
+    }
+
+    @Test func pressingAnActionReportsItsIndexAndToken() {
+        let event = UIKitWindow.alertResultEvent(token: 7, buttonIndex: 2)
+        guard case .alertResult(let result) = event else { Issue.record("not an alertResult"); return }
+        #expect(result == AlertResultEvent(token: 7, button: 2))
     }
 
     @Test func aDismissedAlertAnswersNothingAndFreesTheSlot() async throws {

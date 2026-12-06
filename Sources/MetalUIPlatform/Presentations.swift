@@ -168,6 +168,15 @@ public struct PlatformAlertButton: Sendable, Equatable {
     }
 }
 
+/// How a `PlatformAlert` is presented (ruling `UK-I`): a platform with one alert form (AppKit's
+/// `NSAlert`, SDL's drawn alert) ignores it; UIKit shows a confirmation dialog as an action sheet.
+public enum PlatformAlertStyle: Sendable, Equatable {
+    /// An alert (`.alert`).
+    case alert
+    /// A confirmation dialog (`.confirmationDialog`).
+    case confirmationDialog
+}
+
 /// A request to show an alert (rulings `SV-B`, `SV-J`), answered by
 /// `InputEvent.alertResult` carrying the same `token`.
 public struct PlatformAlert: Sendable, Equatable {
@@ -181,9 +190,13 @@ public struct PlatformAlert: Sendable, Equatable {
     /// `NSAlert` (two side by side, the first on the trailing side; three or
     /// more stacked top-down).
     public var buttons: [PlatformAlertButton]
+    /// Whether this is an alert or a confirmation dialog; `.alert` by default.
+    public var style: PlatformAlertStyle
 
     /// A request `token` for an alert titled `title`.
-    public init(token: Int, title: String, message: String?, buttons: [PlatformAlertButton]) {
+    public init(token: Int, title: String, message: String?, buttons: [PlatformAlertButton],
+                style: PlatformAlertStyle = .alert) {
+        self.style = style
         self.token = token
         self.title = title
         self.message = message
