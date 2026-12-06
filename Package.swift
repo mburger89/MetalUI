@@ -391,6 +391,9 @@ var targets: [Target] = [
 
 #if os(macOS)
 products += [
+        // The iOS and iPadOS backend (ruling UK-A); an app's own Xcode project depends on it
+        // through `MetalUI`, and `Examples/iOSDemo`'s tests import it.
+        .library(name: "MetalUIUIKit", targets: ["MetalUIUIKit"]),
         .executable(name: "MetalUIDemo", targets: ["MetalUIDemo"]),
         // `TestWindow.snapshot()` / `snapshotPNG()` (ruling HT-AB): a headless window to pixels
         // through the Metal renderer. macOS only; a test target's dependency, like `MetalUITesting`.
@@ -433,13 +436,17 @@ targets += [
             name: "MetalUIAppKit",
             dependencies: ["MetalUICore", "MetalUIPlatform", "MetalUIRender"]
         ),
-        // SPIKE(ios): UIKit platform conformer.
+        // UIKit: the iOS and iPadOS `Platform` and `PlatformWindow` over a `CAMetalLayer`
+        // (ruling UK-A). Built only on iOS: the target is empty elsewhere (`canImport(UIKit)`).
+        // Its tests live in `Examples/iOSDemo`, the iOS test host.
         .target(
             name: "MetalUIUIKit",
             dependencies: ["MetalUICore", "MetalUIPlatform", "MetalUIRender"]
         ),
         .testTarget(name: "MetalUIPlatformTests",
-                    dependencies: ["MetalUIPlatform", "MetalUIAppKit", "MetalUIRender", "MetalUITestSupport"]),
+                    dependencies: ["MetalUIPlatform",
+                                   .target(name: "MetalUIAppKit", condition: .when(platforms: [.macOS])),
+                                   "MetalUIRender", "MetalUITestSupport"]),
 
         // `MetalUIText` is a dependency of `MetalUI` already; it is named again
         // here so the tests may `@testable import` it. `ShapingCache.misses` is
@@ -451,7 +458,8 @@ targets += [
         .testTarget(
             name: "MetalUITests",
             dependencies: ["MetalUI", "MetalUIText", "MetalUITestSupport", "MetalUIDemoContent",
-                           "MetalUIPortableText", "MetalUISystemFonts", "MetalUITextSystem", "MetalUIAppKit", "MetalUITerminalUI",
+                           "MetalUIPortableText", "MetalUISystemFonts", "MetalUITextSystem",
+                           .target(name: "MetalUIAppKit", condition: .when(platforms: [.macOS])), "MetalUITerminalUI",
                            // The harness's plain-import guards (ruling HT-M):
                            // its module is built where `#filePath` expects.
                            "MetalUITesting"]

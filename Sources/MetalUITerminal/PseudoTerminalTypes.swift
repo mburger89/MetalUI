@@ -1,3 +1,4 @@
+#if !os(iOS)   // `PseudoTerminal` is not built on iOS (ruling `UK-A`)
 extension PseudoTerminal {
     /// A signal ``signalGroup(_:)`` can send.
     ///
@@ -32,3 +33,4 @@ public enum PseudoTerminalError: Error, Sendable, Equatable {
     /// The platform cannot do it.
     case unsupported(String)
 }
+#endif

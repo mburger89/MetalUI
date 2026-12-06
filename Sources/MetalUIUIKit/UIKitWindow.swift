@@ -1,0 +1,133 @@
+#if canImport(UIKit)
+import UIKit
+import Metal
+import QuartzCore
+import MetalUICore
+import MetalUIPlatform
+import MetalUIRender
+
+@MainActor
+final class UIKitWindow: NSObject, PlatformWindow {
+    let surface: UIKitLayerSurface
+    let windowRenderer: MetalWindowRenderer
+    let hostView: UIKitHostView
+    private var tick: ((Double) -> Void)?
+    private var displayLink: CADisplayLink?
+
+    init(device: any MTLDevice, renderer: Renderer, title: String) {
+        surface = UIKitLayerSurface(device: device)
+        windowRenderer = MetalWindowRenderer(renderer: renderer, surface: surface)
+        hostView = UIKitHostView(surface: surface)
+        self.title = title
+        super.init()
+        hostView.onInput = { [weak self] e in self?.onInput?(e) ?? false }
+        hostView.onLayout = { [weak self] in self?.syncSurfaceGeometry() }
+        syncSurfaceGeometry()
+    }
+
+    /// What `syncSurfaceGeometry` last sent, so a layout pass that changes nothing reports nothing.
+    private var reportedGeometry: (size: Size<Pixels>, scale: Float)?
+    private var isDrawingForLayout = false
+
+    /// Resizes the drawable to the view and reports it, once per change. Called from the host view's
+    /// `layoutSubviews`, which UIKit runs for a rotation, a Stage Manager resize and a fold; the frame
+    /// is then drawn **synchronously**, as the AppKit backend draws during a live resize, so the new
+    /// size never shows stretched content for one display refresh.
+    private func syncSurfaceGeometry() {
+        let scale = scaleFactor
+        let size = contentSize
+        if let last = reportedGeometry, last.size == size, last.scale == scale { return }
+        reportedGeometry = (size, scale)
+        let b = hostView.bounds.size
+        surface.resize(pixelSize: CGSize(width: max(b.width * CGFloat(scale), 1),
+                                         height: max(b.height * CGFloat(scale), 1)),
+                       scaleFactor: CGFloat(scale))
+        onResize?(size, scale)
+        guard let tick, !isDrawingForLayout else { return }
+        isDrawingForLayout = true
+        defer { isDrawingForLayout = false }
+        tick(CACurrentMediaTime())
+    }
+
+    var contentSize: Size<Pixels> {
+        let b = hostView.bounds.size
+        return Size(width: Pixels(Float(b.width)), height: Pixels(Float(b.height)))
+    }
+    /// The view's display scale: the trait collection's, which a window's trait overrides and the screen
+    /// it is on both feed; 1 until the view has one.
+    var scaleFactor: Float {
+        let scale = hostView.traitCollection.displayScale
+        return Float(scale > 0 ? scale : 1)
+    }
+    var renderer: any WindowRenderer { windowRenderer }
+    var title: String
+    var appearance: Appearance { hostView.traitCollection.userInterfaceStyle == .dark ? .dark : .light }
+    var onInput: ((InputEvent) -> Bool)?
+    var onResize: ((Size<Pixels>, Float) -> Void)?
+    var onAppearanceChange: ((Appearance) -> Void)?
+    func setPreferredColorScheme(_ colorScheme: ColorScheme?) {}
+    var controlActiveState: ControlActiveState { .key }
+    var onControlActiveStateChange: ((ControlActiveState) -> Void)?
+    var accessibilityReduceMotion: Bool { UIAccessibility.isReduceMotionEnabled }
+    var onAccessibilityReduceMotionChange: ((Bool) -> Void)?
+    var accessibilityReduceTransparency: Bool { UIAccessibility.isReduceTransparencyEnabled }
+    var onAccessibilityReduceTransparencyChange: ((Bool) -> Void)?
+    var accessibilityDisplaySettings: AccessibilityDisplaySettings { AccessibilityDisplaySettings() }
+    var onAccessibilityDisplaySettingsChange: ((AccessibilityDisplaySettings) -> Void)?
+    var onClose: (() -> Void)?
+    var onAccessibilityRequest: ((MetalUIPlatform.AccessibilityRequest) -> Bool)?
+    func publishAccessibilityTree(_ tree: AccessibilityTree) {}
+    func setTextInputArea(_ caret: Bounds<Pixels>?) {}
+    func readClipboard() -> String? { UIPasteboard.general.string }
+    func writeClipboard(_ text: String) { UIPasteboard.general.string = text }
+    func writeClipboard(_ representations: [ClipboardRepresentation]) -> Bool { false }
+    func clipboardTypeIdentifiers() -> [String] { [] }
+    func readClipboard(identifier: String) -> [UInt8]? { nil }
+    func setClipboardCommands(_ commands: ClipboardCommands) {}
+    func writeClipboard(items: [ClipboardItem]) -> Bool { false }
+    func clipboardItems() -> [[String]] { [] }
+    func readClipboard(item: Int, identifier: String) -> [UInt8]? { nil }
+    func setClipboardChangeHandler(_ handler: (@MainActor () -> Void)?) {}
+
+    func startDisplayLink(_ tick: @escaping (Double) -> Void) {
+        self.tick = tick
+        let link = CADisplayLink(target: self, selector: #selector(displayLinkFired))
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+    @objc private func displayLinkFired() {
+        if let link = displayLink { tick?(link.targetTimestamp) }
+    }
+    func setDisplayLinkPaused(_ paused: Bool) { displayLink?.isPaused = paused }
+
+    func beginExternalDrag(_ representations: [DragRepresentation], at position: Point<Pixels>) -> Bool { false }
+    func setDropOperation(_ operation: PlatformDropOperation) {}
+    func presentMenu(_ menu: PlatformMenu, at position: Point<Pixels>) -> Bool { false }
+    func presentFileDialog(_ dialog: PlatformFileDialog) -> Bool { false }
+    func presentAlert(_ alert: PlatformAlert) -> Bool { false }
+    func dismissPresentation(token: Int) {}
+    func setContentSizeLimits(minimum: Size<Pixels>?, maximum: Size<Pixels>?) {}
+    func setToolbar(_ toolbar: PlatformToolbar?) -> Bool { false }
+    func setPointerStyle(_ style: PlatformPointerStyle) {}
+    func openURL(_ url: String) -> Bool {
+        guard let u = URL(string: url) else { return false }
+        UIApplication.shared.open(u); return true
+    }
+    func orderFrontAndMakeKey() {}
+    var onCloseRequest: (() -> Bool)?
+    func close() { onClose?() }
+    func setDocumentEdited(_ edited: Bool) {}
+    func setRepresentedFilePath(_ path: String?) {}
+    func setTitleBarStyle(_ style: PlatformTitleBarStyle) -> Bool { false }
+    var titleBarInsets: Edges<Pixels> { Edges(all: Pixels(0)) }
+    func performTitleBarPress(clickCount: Int) -> Bool { false }
+    func setTitleBarMetrics(height: Float?, controlsLeading: Float?) -> Bool { false }
+    func performWindowDrag() -> Bool { false }
+    func setSubtitle(_ subtitle: String) {}
+    func setDismissEnabled(_ enabled: Bool) {}
+    func setWindowDragRegions(_ regions: [Bounds<Pixels>]) -> Bool { false }
+    func performWindowAction(_ action: PlatformWindowAction) -> Bool { false }
+    var hasNativeWindowControls: Bool { false }
+    var isZoomed: Bool { false }
+}
+#endif

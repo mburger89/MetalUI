@@ -1,3 +1,4 @@
+#if !os(iOS)   // `PseudoTerminal` is not built on iOS (ruling `UK-A`)
 import Dispatch
 import Foundation
 import MetalUI
@@ -105,3 +106,4 @@ package func terminalDemoContent(_ session: TerminalDemoSession) -> some Element
     }
     .navigationTitle("MetalUI — \(session.title)")
 }
+#endif

@@ -3,7 +3,11 @@
 #ifndef CPSEUDOTERMINAL_H
 #define CPSEUDOTERMINAL_H
 
-#ifndef _WIN32
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
+#if !defined(_WIN32) && !(defined(__APPLE__) && TARGET_OS_IPHONE)
 
 #include <sys/types.h>
 

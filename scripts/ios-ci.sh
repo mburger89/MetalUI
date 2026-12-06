@@ -1,0 +1,26 @@
+#!/bin/zsh
+# The iOS gate (ruling UK-A): the root `MetalUI` scheme builds for the iOS simulator and for
+# a device, then `Examples/iOSDemo`'s tests (every iOS-only test lives there) run on a
+# simulator. Run from anywhere; CI runs it as the `ios` job.
+#
+# IOS_SIMULATOR=<name or UDID> picks the simulator for the tests; without it the first
+# available iPhone. Parallel worktrees set it so each runs on its own simulator.
+set -e
+ROOT=${0:A:h:h}
+cd $ROOT
+
+xcodebuild -scheme MetalUI -destination 'generic/platform=iOS Simulator' build -quiet
+xcodebuild -scheme MetalUI -destination 'generic/platform=iOS' build -quiet CODE_SIGNING_ALLOWED=NO
+
+if [[ -n "$IOS_SIMULATOR" ]]; then
+  DEST="platform=iOS Simulator,name=$IOS_SIMULATOR"
+  # A UDID names a device by id, not by name.
+  [[ "$IOS_SIMULATOR" =~ '^[0-9A-Fa-f]{8}-([0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}$' ]] && DEST="platform=iOS Simulator,id=$IOS_SIMULATOR"
+else
+  NAME=$(xcrun simctl list devices available iPhone | sed -n 's/^ *\(iPhone[^(]*[^ (]\) (.*/\1/p' | head -1)
+  [[ -n "$NAME" ]] || { echo "ios-ci: no available iPhone simulator" >&2; exit 1; }
+  DEST="platform=iOS Simulator,name=$NAME"
+fi
+
+cd Examples/iOSDemo
+xcodebuild test -scheme iOSDemo -destination "$DEST" -quiet

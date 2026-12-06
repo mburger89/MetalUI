@@ -1,4 +1,5 @@
-#if !os(Windows)
+// Not on iOS or iPadOS (ruling `UK-A`): the SDK has no pty and an app may not spawn a shell.
+#if !os(Windows) && !os(iOS)
 
 #if canImport(Darwin)
 import Darwin

@@ -7,7 +7,7 @@ recorded as an explicit product boundary. Record:
 [`../record/65-platform-boundary.md`](../record/65-platform-boundary.md).
 No spec of its own — the ruling is the whole of this task's work.
 
-Prefix **`PB-`**, lettered. **Next unused: `PB-B`.** (This line moves in the
+Prefix **`PB-`**, lettered. **Next unused: `PB-C`.** (This line moves in the
 commit that appends a ruling; read the last `## PB-` heading.)
 
 ---
@@ -124,3 +124,19 @@ above, not by quietly building toward it piece by piece under a different
 task's name. Nothing here deletes the design spec's reserved `InputEvent`
 cases or the original tvOS/visionOS deferral text (spec §2) — both stay as
 history, amended with a dated note pointing here.
+
+---
+
+## PB-B — iOS and iPadOS are supported; tvOS, watchOS and visionOS stay out
+
+**Decision (user, 2026-12-05).** `PB-A` is reversed for iOS and iPadOS. MetalUI
+supports them through a native UIKit backend (`MetalUIUIKit`: `UIKitPlatform`,
+`UIKitWindow`, a `CAMetalLayer` surface), touch input, safe areas, scene
+lifecycle and `UITextInput`, as designed and approved in
+[`specs/2026-12-05-ios-ipados-design.md`](specs/2026-12-05-ios-ipados-design.md)
+(stage 1 plan: `plans/2026-12-05-ios-stage1-backend.md`). tvOS, watchOS and
+visionOS remain outside the boundary, with `PB-A`'s reasons unchanged for them.
+
+`PB-A`'s text stays as history; the supported set is now macOS, Linux, Windows,
+iOS and iPadOS. The package shape is `UK-A`
+([`2026-12-05-ios-backend-decisions.md`](2026-12-05-ios-backend-decisions.md)).

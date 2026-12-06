@@ -1,4 +1,9 @@
-#ifndef _WIN32
+// The POSIX half is compiled out on iOS and iPadOS (ruling UK-A): the SDK has no pty or
+// `posix_spawn_file_actions_addchdir_np`, and an app may not spawn a shell.
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+#if !defined(_WIN32) && !(defined(__APPLE__) && TARGET_OS_IPHONE)
 
 #ifdef __linux__
 #define _GNU_SOURCE

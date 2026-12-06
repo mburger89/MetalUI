@@ -65,6 +65,21 @@ jobs:
   # items 5–9) and the Core, Layout and cross-platform tests — the last pins
   # the demo's whole frame against macOS (ruling XP-C). An Apple import in any
   # of them fails this job; macOS cannot see one.
+
+  # The iOS and iPadOS backend (ruling UK-A, PB-B): the root package builds for the simulator and
+  # for a device, and `Examples/iOSDemo`'s tests (every iOS-only test) run on a simulator.
+  ios:
+    runs-on: xcode-27
+    steps:
+    - uses: actions/checkout@v7
+    - uses: ./.github/actions/swift-cache
+      with:
+        name: ios
+        paths: |
+          Examples/iOSDemo/.build
+    - name: Build and test (scripts/ios-ci.sh)
+      run: scripts/ios-ci.sh
+
   scene-linux:
     name: Root package (Linux)
     runs-on: ubuntu-24.04

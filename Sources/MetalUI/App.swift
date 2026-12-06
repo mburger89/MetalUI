@@ -110,11 +110,20 @@ public final class App {
         installShellHandlers()   // AS-C item 6, AS-G item 4
     }
     #elseif canImport(MetalUIUIKit)
-    // SPIKE(ios): UIKit, Metal and CoreText.
+    /// An app on the system default Metal device with UIKit and CoreText;
+    /// throws `AppError.noMetalDevice` when the system has no Metal device.
     public convenience init() throws {
-        guard let device = MTLCreateSystemDefaultDevice() else { throw AppError.noMetalDevice }
-        self.init(platform: UIKitPlatform(device: device), textSystem: nil)
+        // `FP-V`, as on macOS: Metal's device and pipelines are built on a background thread.
+        let job = BackgroundPipelines { () throws -> (any MTLDevice, RendererPipelines) in
+            guard let device = MTLCreateSystemDefaultDevice() else { throw AppError.noMetalDevice }
+            return (device, try Renderer.makePipelines(device: device))
+        }
+        let (device, pipelines) = try job.join()
+        self.init(platform: UIKitPlatform(renderer: try Renderer(device: device, pipelines: pipelines)),
+                  textSystem: nil)
     }
+
+    /// An app on `platform` drawing text with `textSystem` (`nil`: CoreText).
     public init(platform: any Platform, textSystem: (@MainActor () -> any TextSystem)? = nil) {
         self.makeTextSystem = textSystem
         self.platform = platform
@@ -289,7 +298,7 @@ public final class App {
     }
 }
 
-#if canImport(MetalUIAppKit)
+#if canImport(MetalUIAppKit) || canImport(MetalUIUIKit)
 /// A job run on a global queue whose result ``join()`` waits for (`FP-V`):
 /// the Metal setup overlapping `NSApplication.shared`.
 private final class BackgroundPipelines<Value>: @unchecked Sendable {
