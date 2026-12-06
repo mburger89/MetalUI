@@ -150,8 +150,8 @@ private struct DrawnTextCard: Component, Equatable {
 #if canImport(Darwin)
 /// Cost: an app that never asks pays nothing. Four redrawn frames of the demo cost 48 element requests and 6545 allocations, the
 /// numbers of master's 64af4b2e (measured with the tap's two bodies emptied, twice each way), the sink is never installed, and no
-/// hot record grew. Recording is a test's own opt-in and is not pinned. **Mutation:** the tap storing the string while no sink is
-/// installed (an unconditional append) reddens the allocation bound.
+/// hot record grew. Recording is a test's own opt-in and is not pinned. **Mutation:** the tap copying the glyphs while no sink is
+/// installed (`junk = glyphs.map { $0 }`, 6741 against 6545) reddens the allocation bound.
 @Test @MainActor func aWindowThatNeverAsksCostsWhatItDid() throws {
     let w = try openDemo()
     for _ in 0..<6 { w.window.setNeedsRedraw(); w.tick() }
