@@ -23,7 +23,7 @@ Design: `docs/superpowers/specs/2026-12-05-ios-ipados-design.md`; rulings `docs/
 ## Divergences and boundary
 
 Ten live divergences, 259–264 and 267–270 (one scene, a drawn context menu, approximated touch constants, `DragGesture` against scroll,
-which scroller takes a drag, no `scrollBounceBehavior`, `SafeAreaRegions.keyboard` without effect, no Dynamic Type, sheets
+which scroller takes a drag, no `scrollBounceBehavior`, `SafeAreaRegions.keyboard` without effect, no Dynamic Type, presentations
 not inset, the iOS platform services); 249 live before, 259 after, next label 271. `docs/divergences.md`'s "Not offered"
 row for iOS and iPadOS became tvOS, watchOS and visionOS only, with a row for what stage 1 does not build (`hoverEffect`, the
 soft keyboard and `UITextInput`, `UIAccessibility`, `UIMenu`). The opening paragraph of `CLAUDE.md`, `README.md` and spec §2
@@ -58,7 +58,7 @@ to hold it). On an inset window a wheel step costs 1 request and 26,274 allocati
 - **An alert action's handler** is not unit-testable (`UIAlertAction` handlers are not publicly invokable); an iPad action
   sheet's popover dismissal needs a `.cancel` action; an atomic save into a file-provider location is unverified.
 - **Stage 2:** the soft keyboard and `UITextInput`, `SafeAreaRegions.keyboard`, menus as `UIMenu`, `UIAccessibility`, multiple
-  windows, sheets inset by the safe area, `hoverEffect`, Dynamic Type.
+  windows, presentations inset by the safe area, `hoverEffect`, Dynamic Type.
 
 ## Tests
 

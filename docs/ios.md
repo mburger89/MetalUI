@@ -144,5 +144,5 @@ safe area, `ignoresSafeArea` and shape-style backgrounds go under the bars, scro
 ## Not yet
 
 The on-screen keyboard and `UITextInput`; `SafeAreaRegions.keyboard` (accepted, no effect); multiple scenes; `UIMenu`
-context menus with a preview lift; `hoverEffect`; Dynamic Type; sheets inset by the safe area. See the divergences rows
+context menus with a preview lift; `hoverEffect`; Dynamic Type; presentations inset by the safe area. See the divergences rows
 259 and up for each.
