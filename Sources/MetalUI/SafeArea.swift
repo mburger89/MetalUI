@@ -228,7 +228,8 @@ extension Frame {
     /// A background layer's fill rect (probe `IOS-A4a`): `bounds` grown by the unsafe depth of the layer being painted;
     /// `bounds` itself on a tree with no table (one nil test on a desktop frame).
     func backgroundBounds(_ bounds: Bounds<Pixels>) -> Bounds<Pixels> {
-        guard let node = tree.safeAreaTable?.paintNode else { return bounds }
+        guard let table = tree.safeAreaTable, let node = table.paintNode else { return bounds }
+        table.paintNode = nil   // consumed: the next background to ask has set its own
         return grownForSafeArea(bounds, node: node)
     }
 

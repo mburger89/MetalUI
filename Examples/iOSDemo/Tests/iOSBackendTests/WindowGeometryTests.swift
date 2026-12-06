@@ -41,5 +41,21 @@ import UIKit
         w.hostView.layoutIfNeeded()
         #expect(draws == 1)
     }
+
+    /// The host view's safe-area insets reach the platform window and `onSafeAreaInsetsChange` once (`UK-H`).
+    /// Mutation: drop `UIKitHostView.safeAreaInsetsDidChange`'s callback (no report) or read `hostView.safeAreaInsets` as zero.
+    @Test func theHostViewsSafeAreaReachesThePlatformWindow() throws {
+        let w = try UIKitTestSupport.window(points: CGSize(width: 390, height: 844), scale: 3)
+        let before = w.safeAreaInsets   // the simulator's own bars overlap the test window
+        var reports: [Edges<Pixels>] = []
+        w.onSafeAreaInsetsChange = { reports.append($0) }
+        let host = try #require(w.hostView.window)
+        host.rootViewController?.additionalSafeAreaInsets = UIEdgeInsets(top: 20, left: 0, bottom: 30, right: 0)
+        host.layoutIfNeeded()
+        let expected = Edges(top: before.top + Pixels(20), right: before.right,
+                             bottom: before.bottom + Pixels(30), left: before.left)
+        #expect(w.safeAreaInsets == expected)
+        #expect(reports == [expected])
+    }
 }
 #endif

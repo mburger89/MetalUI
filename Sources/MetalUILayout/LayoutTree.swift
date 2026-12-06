@@ -130,10 +130,14 @@ public final class LayoutTree { // swiftlint:disable:this type_body_length - str
     var nativeParents: [Int: Int] = [:]
 
     /// The safe-area lines the safe-area layouts recorded at placement (ruling `UK-H`, `SafeAreaLayout.swift`): `nil` on
-    /// every tree that places none of them, which is every desktop frame, so a reader costs one nil test. Cleared by
-    /// `reset(generation:)`. A stored property on a public class read across a module boundary: `swift package clean`
-    /// after changing it.
-    package var safeAreaTable: SafeAreaTable?
+    /// every tree that places none of them, which is every desktop frame, so a reader costs one nil test. **Held on the
+    /// window's layout memo, not on the tree**: a stored property here grew every frame's tree allocation by 8 bytes
+    /// (`theRedoneWorkFieldsAddNothingToAnIdleFrame` 19,378 to 19,386). A tree with no memo (a kernel-level test) has none.
+    /// Cleared by `reset(generation:)`.
+    package var safeAreaTable: SafeAreaTable? {
+        get { memo?.safeAreaTable }
+        set { memo?.safeAreaTable = newValue }
+    }
 
     /// Grid marks, by node index (ruling GR-A; `markNativeGridRow`,
     /// `markNativeGridCell`): the row token and row alignment of the last row

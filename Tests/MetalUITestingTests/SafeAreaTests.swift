@@ -314,3 +314,41 @@ func zeroInsetsLayOutAsBefore() throws {
     w.setSafeAreaInsets(Edges(all: Pixels(0)))
     #expect(try frame(w, "stack") == [0, 0, 912, 420])
 }
+
+private struct RetainedScroller: Component, @MainActor Equatable {
+    var content: some ElementGroup { ProposalScrollView { rows() }.id("scroll") }
+}
+
+private struct RetainedBackdrop: Component, @MainActor Equatable {
+    var content: some ElementGroup { VStack(spacing: 0) { Color.clear.frame(height: Pixels(10)); Spacer() }.background(Color.red) }
+}
+
+/// **An `Equatable` occurrence (retained across frames) holding a scroller and a background still follows a rotation:** its
+/// replayed prepaint and paint must not carry the previous insets' clip or fill. Mutation: none needed beyond `M3`/`M4`
+/// (the tests above); this pins the retained path itself (the verify-mode run traps on a stale replay).
+@Test @MainActor func aRetainedOccurrenceFollowsARotation() throws {
+    let w = try airWindow { ZStack { RetainedBackdrop(); RetainedScroller() } }
+    #expect(rowRects(w).allSatisfy { $0.contentMask.size.height == 912 })
+    for _ in 0..<3 { w.window.setNeedsRedraw(); w.tick() }
+    w.resize(to: sz(912, 420))
+    w.setSafeAreaInsets(Edges(top: Pixels(0), right: Pixels(59), bottom: Pixels(21), left: Pixels(59)))
+    #expect(!rowRects(w).isEmpty)
+    #expect(rowRects(w).allSatisfy { [$0.contentMask.origin.x, $0.contentMask.size.width, $0.contentMask.size.height] == [0, 912, 420] })
+    #expect(painted(w).contains([0, 0, 912, 420]), "\(painted(w))")
+    w.setSafeAreaInsets(Edges(all: Pixels(0)))
+    #expect(rowRects(w).allSatisfy { $0.contentMask.size.height == 420 && $0.contentMask.size.width == 912 })
+}
+
+/// **The legacy `Column`/`Box` background (the default demo's root) goes under the bars too, as a shape-style one does
+/// (`A4a`); a plain desktop window paints it at the frame.** Mutation: drop the `paintNode` line in `Stack.paint`.
+@Test @MainActor func aLegacyColumnBackgroundGoesUnderTheBars() throws {
+    func root() -> some Element {
+        Column(gap: Pixels(12)) { Box().frame(height: Pixels(20)) }.alignItems(.stretch).padding(Pixels(16)).frame(maxWidth: .infinity, maxHeight: .infinity).background(.background)
+    }
+    let w = try harnessWindow(size: airSize) { root() }
+    w.setSafeAreaInsets(airInsets)
+    #expect(painted(w).contains([0, 0, 420, 912]), "\(painted(w))")
+    let plain = try harnessWindow(size: airSize) { root() }
+    #expect(painted(plain).contains([0, 0, 420, 912]), "plain \(painted(plain))")
+    #expect(!painted(plain).contains([0, 68, 420, 810]))
+}

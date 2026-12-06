@@ -451,8 +451,12 @@ extension PaintPass {
     }
 
     /// `paintDecoration`'s body, outside the drag-snapshot capture.
-    private func paintDecorationUncaptured(_ decoration: Decoration, in bounds: Bounds<Pixels>,
+    private func paintDecorationUncaptured(_ decoration: Decoration, in layerBounds: Bounds<Pixels>,
                                            for id: GlobalElementID, content paintContent: () -> Void) {
+        // `UK-H`: a legacy element whose own fill touches a safe edge paints it under the bars, as a shape-style
+        // `background` does; a decoration with a border or a clip keeps its bounds. A nil test on a desktop frame.
+        let grown = frame.backgroundBounds(layerBounds)
+        let bounds = decoration.border == nil && decoration.clipRegion(in: layerBounds).map { _ in false } ?? true ? grown : layerBounds
         // A removal ghost anchored at this element is the first thing drawn in its content, above its own fill and
         // below its children (`XF-F`); every `StyledElement` site reaches it here.
         func content() {
