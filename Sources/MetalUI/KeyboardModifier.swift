@@ -15,7 +15,7 @@ import MetalUIPlatform
 extension ProposalElementGroup {
     /// Wraps this content once in a `KeyboardModifier` with `change` applied to
     /// its keyboard handlers.
-    private func keyboardLayer(_ change: (inout Handlers) -> Void) -> KeyboardModifier<Self> {
+    func keyboardLayer(_ change: (inout Handlers) -> Void) -> KeyboardModifier<Self> {
         var handlers = Handlers()
         change(&handlers)
         return KeyboardModifier(content: self, handlers: handlers)
@@ -142,6 +142,8 @@ public struct KeyboardModifier<Content: ProposalElementGroup>: Element {
     }
 
     /// A copy with `change` applied to the layer's handlers.
+    func withHandlers(_ change: (inout Handlers) -> Void) -> Self { handling(change) }
+
     private func handling(_ change: (inout Handlers) -> Void) -> Self {
         var copy = self
         change(&copy.handlers)
@@ -260,13 +262,13 @@ public struct KeyboardModifier<Content: ProposalElementGroup>: Element {
     /// `StyledElement.focused(_:)`'s rules (it does not make the layer
     /// focusable; a second `.focused` replaces the first).
     public func focused(_ condition: FocusState<Bool>.Binding) -> Self {
-        handling { $0.focusBinding = FocusBindingTarget(state: condition.box, value: AnyHashable(true)) }
+        handling { $0.focusBinding = .binding(condition.box, AnyHashable(true), over: $0.focusBinding) }
     }
 
     /// Binds this layer's focus to `binding` reading `value` —
     /// `StyledElement.focused(_:equals:)`'s rules.
     public func focused<Value: Hashable>(_ binding: FocusState<Value>.Binding, equals value: Value) -> Self {
-        handling { $0.focusBinding = FocusBindingTarget(state: binding.box, value: AnyHashable(value)) }
+        handling { $0.focusBinding = .binding(binding.box, AnyHashable(value), over: $0.focusBinding) }
     }
 
     /// Makes this layer a key region (or not) — `StyledElement.hoverKeyRegion(_:)`'s

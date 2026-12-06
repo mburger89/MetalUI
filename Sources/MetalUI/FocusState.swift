@@ -187,12 +187,35 @@ protocol FocusStateReconciling: AnyObject {
 /// binds and the value it stands for. A class box, one reference in `Handlers`
 /// (`IX-N`'s Windows stack budget).
 final class FocusBindingTarget {
-    let state: any FocusStateReconciling
+    /// The bound `@FocusState`, or `nil` for a target that only carries
+    /// focused values (`FCV-C`).
+    let state: (any FocusStateReconciling)?
     let value: AnyHashable
+    /// What `.focusedValue`/`.focusedSceneValue` wrote on this element (`FCV-C`):
+    /// empty, with no allocation, for every element that wrote none.
+    let focusedValues: [FocusedValueEntry]
 
-    init(state: any FocusStateReconciling, value: AnyHashable) {
+    init(state: (any FocusStateReconciling)?, value: AnyHashable, focusedValues: [FocusedValueEntry] = []) {
         self.state = state
         self.value = value
+        self.focusedValues = focusedValues
+    }
+
+    /// This target with `state` bound to `value`, its focused values kept.
+    static func binding(_ state: any FocusStateReconciling, _ value: AnyHashable,
+                        over old: FocusBindingTarget?) -> FocusBindingTarget {
+        FocusBindingTarget(state: state, value: value, focusedValues: old?.focusedValues ?? [])
+    }
+
+    /// This target with `entries` added to its focused values, its binding kept; a later entry
+    /// for the same key and scope replaces the earlier (`FCV-D`).
+    static func adding(_ entries: [FocusedValueEntry], to old: FocusBindingTarget?) -> FocusBindingTarget {
+        var all = old?.focusedValues ?? []
+        for entry in entries {
+            all.removeAll { $0.key == entry.key && $0.isScene == entry.isScene }
+            all.append(entry)
+        }
+        return FocusBindingTarget(state: old?.state, value: old?.value ?? AnyHashable(0), focusedValues: all)
     }
 }
 
@@ -202,13 +225,13 @@ extension StyledElement {
     /// focuses it — **if it is focusable**; `.focused` does not make it so
     /// (`IX-J` item 3). A second `.focused` replaces the first.
     public func focused(_ condition: FocusState<Bool>.Binding) -> Self {
-        handling { $0.focusBinding = FocusBindingTarget(state: condition.box, value: AnyHashable(true)) }
+        handling { $0.focusBinding = .binding(condition.box, AnyHashable(true), over: $0.focusBinding) }
     }
 
     /// Binds this element's focus to an optional (or any `Hashable`)
     /// `@FocusState`: the state reads `value` while this element holds focus,
     /// and writing `value` from input focuses it — if it is focusable.
     public func focused<Value: Hashable>(_ binding: FocusState<Value>.Binding, equals value: Value) -> Self {
-        handling { $0.focusBinding = FocusBindingTarget(state: binding.box, value: AnyHashable(value)) }
+        handling { $0.focusBinding = .binding(binding.box, AnyHashable(value), over: $0.focusBinding) }
     }
 }
