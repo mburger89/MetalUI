@@ -119,7 +119,7 @@ hint off (`AS-L`). `.navigationTitle`, `.navigationDocument` and `.onOpenURL`
 are three transparent `EnvironmentWrite` cases (no node, no id level, first
 report in post-order wins, handlers run in reverse post-order under
 `StateDispatch`); `Window.title`/`isDocumentEdited`/`representedURL` reach the
-platform on change only (SDL records the edited marker and path, no-ops).
+platform on change only (SDL records the edited marker and path, no-ops). `.documentEdited(_:)` (`AS-V`, class M) sets the dot from observed state, beats `Window.isDocumentEdited` (which reads the effective value), and `navigationDocument(nil)` clears the represented file.
 `windowStyle: .hiddenTitleBar` lays the root **under** the bar (divergence 175)
 and `@Environment(\.titleBarInsets)` is stamped by `Window` from the
 platform's *answer* (on SDL the band and the drawn buttons' cluster, `CW-D`; zero where the
