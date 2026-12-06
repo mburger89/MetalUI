@@ -302,6 +302,12 @@ public final class TestWindow {
         tick()
     }
 
+    /// Changes the scene phase, then draws (ruling `UK-C`).
+    public func setScenePhase(_ phase: PlatformScenePhase) {
+        platformWindow.simulateScenePhase(phase)
+        tick()
+    }
+
     /// Changes Reduce Motion, then draws.
     public func setReduceMotion(_ value: Bool) {
         platformWindow.simulateReduceMotionChange(to: value)

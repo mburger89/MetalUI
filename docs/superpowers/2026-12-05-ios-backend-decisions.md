@@ -31,3 +31,27 @@ that follow; this line moves in the commit that appends a ruling; read the last 
    only and the simulator reports none.
 6. A layout pass that changes the view's size or scale (rotation, Stage Manager, a fold) resizes the
    drawable, reports `onResize` once, and draws a frame synchronously, as AppKit does in a live resize.
+
+## UK-C — scene phase, background rendering, one scene
+
+**Decision.**
+
+1. `PlatformWindow.scenePhase` / `onScenePhaseChange` (`PlatformScenePhase`: `.active`, `.inactive`, `.background`)
+   are protocol requirements with defaults (`.active`, never reports), so no desktop conformer changes. `Window`
+   reads the phase at init, follows `onScenePhaseChange` (a guarded `didSet`, as `controlActiveState`), and stamps
+   `EnvironmentValues.scenePhase` into the root environment **only while the phase is not `.active`**. The key
+   is a custom `EnvironmentKey` (`ScenePhaseKey`): no fingerprint field, no `Frame` field, nothing on a desktop frame.
+   `ScenePhase` is `.background < .inactive < .active`, SwiftUI's order.
+2. `UIKitSceneDelegate` makes the `UIWindow(windowScene:)` and a `UIKitViewController` whose `view` is the first
+   unattached host view. `sceneDidBecomeActive`, `sceneWillResignActive` / `sceneWillEnterForeground` (both
+   `.inactive`), `sceneDidEnterBackground` set the phase; `sceneDidDisconnect` is `onClose`; URL contexts
+   (connection options and `scene(_:openURLContexts:)`) reach `UIKitPlatform.onOpenURLs`, parked until a handler is set
+   as `AppKitApplicationDelegate` parks them. `UIScene.ActivationState` maps `.unattached` to `.background`.
+3. **Background rendering.** In `.background` the layer surface hands out no drawable (`beginFrame()` answers `nil`,
+   so nothing is encoded) and the display link is held paused whatever the window asks; the way back restores the
+   window's last request, and the phase change marks the window dirty so it draws.
+4. **One scene** (`UK-A` item 4): a second `openWindow` throws `UIKitPlatformError.oneSceneOnly`.
+   `UIApplicationSupportsMultipleScenes` is `false` in the demo's manifest.
+5. Traits: `registerForTraitChanges` on the user interface style drives `onAppearanceChange`, and on the display scale
+   re-syncs the surface geometry. The Reduce Motion, Reduce Transparency and Darker System Colors notifications drive
+   their existing callbacks (Increase Contrast is `colorSchemeContrast: .increased`). The status bar is visible.

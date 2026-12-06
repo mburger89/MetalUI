@@ -23,6 +23,55 @@ final class UIKitWindow: NSObject, PlatformWindow {
         hostView.onInput = { [weak self] e in self?.onInput?(e) ?? false }
         hostView.onLayout = { [weak self] in self?.syncSurfaceGeometry() }
         syncSurfaceGeometry()
+        observeTraits()
+        observeAccessibility()
+    }
+
+    /// The observers capture the window weakly, so a closed window's are inert; stage 1 has one window for the process.
+    private var notificationTokens: [any NSObjectProtocol] = []
+
+    /// The user interface style and the display scale drive `onAppearanceChange` and a geometry report (`UK-C`).
+    private func observeTraits() {
+        hostView.registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { [weak self] (_: UIKitHostView, previous: UITraitCollection) in
+            guard let self else { return }
+            if previous.userInterfaceStyle != self.hostView.traitCollection.userInterfaceStyle {
+                self.onAppearanceChange?(self.appearance)
+            }
+            self.syncSurfaceGeometry()
+        }
+    }
+
+    /// Reduce Motion, Reduce Transparency and Increase Contrast drive their existing callbacks (`UK-C`).
+    private func observeAccessibility() {
+        func observe(_ name: Notification.Name, _ handler: @escaping @MainActor (UIKitWindow) -> Void) {
+            notificationTokens.append(NotificationCenter.default.addObserver(
+                forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { if let self { handler(self) } }
+            })
+        }
+        observe(UIAccessibility.reduceMotionStatusDidChangeNotification) {
+            $0.onAccessibilityReduceMotionChange?($0.accessibilityReduceMotion)
+        }
+        observe(UIAccessibility.reduceTransparencyStatusDidChangeNotification) {
+            $0.onAccessibilityReduceTransparencyChange?($0.accessibilityReduceTransparency)
+        }
+        observe(UIAccessibility.darkerSystemColorsStatusDidChangeNotification) {
+            $0.onAccessibilityDisplaySettingsChange?($0.accessibilityDisplaySettings)
+        }
+    }
+
+    /// Where the scene is in its life. A change to `.background` suspends the surface and the display link; the
+    /// way back resumes both (`UK-C`).
+    private(set) var scenePhase: PlatformScenePhase = .active
+    var onScenePhaseChange: ((PlatformScenePhase) -> Void)?
+
+    /// Called by the platform when the scene's activation state changes.
+    func applyScenePhase(_ phase: PlatformScenePhase) {
+        guard phase != scenePhase else { return }
+        scenePhase = phase
+        surface.isSuspended = phase == .background
+        displayLink?.isPaused = linkPaused || phase == .background
+        onScenePhaseChange?(phase)
     }
 
     /// What `syncSurfaceGeometry` last sent, so a layout pass that changes nothing reports nothing.
@@ -72,7 +121,9 @@ final class UIKitWindow: NSObject, PlatformWindow {
     var onAccessibilityReduceMotionChange: ((Bool) -> Void)?
     var accessibilityReduceTransparency: Bool { UIAccessibility.isReduceTransparencyEnabled }
     var onAccessibilityReduceTransparencyChange: ((Bool) -> Void)?
-    var accessibilityDisplaySettings: AccessibilityDisplaySettings { AccessibilityDisplaySettings() }
+    var accessibilityDisplaySettings: AccessibilityDisplaySettings {
+        AccessibilityDisplaySettings(colorSchemeContrast: UIAccessibility.isDarkerSystemColorsEnabled ? .increased : .standard)
+    }
     var onAccessibilityDisplaySettingsChange: ((AccessibilityDisplaySettings) -> Void)?
     var onClose: (() -> Void)?
     var onAccessibilityRequest: ((MetalUIPlatform.AccessibilityRequest) -> Bool)?
@@ -98,7 +149,13 @@ final class UIKitWindow: NSObject, PlatformWindow {
     @objc private func displayLinkFired() {
         if let link = displayLink { tick?(link.targetTimestamp) }
     }
-    func setDisplayLinkPaused(_ paused: Bool) { displayLink?.isPaused = paused }
+    /// What the window last asked of the display link; a backgrounded scene holds it paused regardless.
+    private var linkPaused = false
+    func setDisplayLinkPaused(_ paused: Bool) {
+        linkPaused = paused
+        displayLink?.isPaused = paused || scenePhase == .background
+    }
+    var isDisplayLinkPaused: Bool { displayLink?.isPaused ?? true }
 
     func beginExternalDrag(_ representations: [DragRepresentation], at position: Point<Pixels>) -> Bool { false }
     func setDropOperation(_ operation: PlatformDropOperation) {}

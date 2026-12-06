@@ -258,6 +258,16 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         }
     }
 
+    /// The platform window's scene phase (ruling `UK-C`), read at construction and updated through
+    /// `onScenePhaseChange`. Stamped into the root environment's `scenePhase` **only while it is not
+    /// `.active`**, so a desktop frame does no new work. Guarded as `controlActiveState` is.
+    private(set) var scenePhase: PlatformScenePhase {
+        didSet {
+            guard scenePhase != oldValue else { return }
+            setNeedsRedraw()
+        }
+    }
+
     /// The platform window's Reduce Motion (plan task 13, ruling `AN-AD`), the
     /// root source of every frame's `accessibilityReduceMotion`: read from
     /// `PlatformWindow.accessibilityReduceMotion` at construction, updated
@@ -1105,6 +1115,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // this is the theme the window always started with (`CR-K` item 1).
         self.theme = platformWindow.appearance == .dark ? Theme.dark : Theme.light
         self.controlActiveState = platformWindow.controlActiveState
+        self.scenePhase = platformWindow.scenePhase
         self.accessibilityReduceMotion = platformWindow.accessibilityReduceMotion
         self.accessibilityReduceTransparency = platformWindow.accessibilityReduceTransparency
         self.accessibilityDisplaySettings = platformWindow.accessibilityDisplaySettings
@@ -1168,6 +1179,9 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 self?.stateTable.scrollPhases?.endWheelGesture()   // `SP-R`
                 self?.deliverScrollPhases()
             }
+        }
+        platformWindow.onScenePhaseChange = { [weak self] phase in
+            self?.scenePhase = phase   // `UK-C`: the guarded `didSet` marks the window dirty
         }
         platformWindow.onAccessibilityReduceMotionChange = { [weak self] reduceMotion in
             // Assigning drives the guarded `didSet`, which marks the window
@@ -2466,6 +2480,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             rootEnvironment.fileDialogs = fileDialogs  // SV-D item 4, the same stamp (holds self weakly)
             rootEnvironment.titleBarInsets = effectiveTitleBarInsets  // AS-E item 4, the same stamp
             rootEnvironment.windowSize = frame.contentSize  // OV-G, OV-O: the size the frame is built with
+            if scenePhase != .active { rootEnvironment.scenePhase = ScenePhase(scenePhase) }   // `UK-C`: nothing on a desktop frame
             frame.rootEnvironment = rootEnvironment
             frame.scrollRequestQueue = scrollRequests
             frame.menuPresenter = menuPresenter   // a pull-down's handle (spec §3.4)

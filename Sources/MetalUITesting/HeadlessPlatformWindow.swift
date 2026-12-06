@@ -567,6 +567,17 @@ public final class HeadlessPlatformWindow: PlatformWindow {
         onControlActiveStateChange?(state)
     }
 
+    /// The scene phase; `.active` until ``simulateScenePhase(_:)``.
+    public private(set) var scenePhase: PlatformScenePhase = .active
+    /// Installed by `Window`; ``simulateScenePhase(_:)`` calls it.
+    public var onScenePhaseChange: ((PlatformScenePhase) -> Void)?
+
+    /// Changes the scene phase and notifies (ruling `UK-C`).
+    public func simulateScenePhase(_ phase: PlatformScenePhase) {
+        scenePhase = phase
+        onScenePhaseChange?(phase)
+    }
+
     /// Changes Reduce Motion and notifies.
     public func simulateReduceMotionChange(to value: Bool) {
         accessibilityReduceMotion = value
