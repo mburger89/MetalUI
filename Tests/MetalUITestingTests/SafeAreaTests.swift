@@ -1,6 +1,8 @@
 import Foundation
 @testable import MetalUI
 import MetalUICore
+import MetalUILayout
+import MetalUIDemoContent
 import MetalUIPlatform
 import MetalUITesting
 import MetalUITestSupport
@@ -340,7 +342,7 @@ private struct RetainedBackdrop: Component, @MainActor Equatable {
 }
 
 /// **The legacy `Column`/`Box` background (the default demo's root) goes under the bars too, as a shape-style one does
-/// (`A4a`); a plain desktop window paints it at the frame.** Mutation: drop the `paintNode` line in `Stack.paint`.
+/// (`A4a`); a plain desktop window paints it at the frame.** Mutation: drop `growing:` in the legacy layer decoration (`ModifiedContent`) and in `Box`/`Stack`.
 @Test @MainActor func aLegacyColumnBackgroundGoesUnderTheBars() throws {
     func root() -> some Element {
         Column(gap: Pixels(12)) { Box().frame(height: Pixels(20)) }.alignItems(.stretch).padding(Pixels(16)).frame(maxWidth: .infinity, maxHeight: .infinity).background(.background)
@@ -351,4 +353,189 @@ private struct RetainedBackdrop: Component, @MainActor Equatable {
     let plain = try harnessWindow(size: airSize) { root() }
     #expect(painted(plain).contains([0, 0, 420, 912]), "plain \(painted(plain))")
     #expect(!painted(plain).contains([0, 68, 420, 810]))
+}
+
+// MARK: Fix round 1
+
+private func physical(_ top: Float, _ right: Float, _ bottom: Float, _ left: Float) -> Edges<Pixels> {
+    Edges(top: Pixels(top), right: Pixels(right), bottom: Pixels(bottom), left: Pixels(left))
+}
+
+/// **C1: the safe-area table does not outlive its layout.** A window that had insets 68 / 34 and then none reports the
+/// view at y = 68 as touching nothing, and a background whose rect is 68..878 stays there. Mutation: drop the clear in
+/// `Frame.computeRootLayout` (the stale lines make the proxy report 68 and the fill grow to the window).
+@Test @MainActor func theTableDoesNotOutliveItsInsets() throws {
+    let log = InsetsLog()
+    let w = try airWindow {
+        VStack(spacing: 0) {
+            Color.gray.frame(height: Pixels(68))
+            Color.clear.onGeometryChange(for: EdgeInsets.self, of: report(log)) { log.values.append($0) }.frame(height: Pixels(810)).id("view")
+                .background(Color.red)
+            Spacer()
+        }
+    }
+    _ = w   // phase one only installs a table whose lines are 68 and 878
+    w.setSafeAreaInsets(Edges(all: Pixels(0)))
+    #expect(try frame(w, "view") == [0, 68, 420, 810])
+    #expect(log.values.last == EdgeInsets(), "\(log.values)")
+    #expect(painted(w).contains([0, 68, 420, 810]) && !painted(w).contains { $0[1] == 0 && $0[3] > 810 }, "\(painted(w))")
+}
+
+/// **I1/I4: only a `Box` or `Stack` fill that is square, borderless and plain grows.** A rounded root fill, a `Text`'s and a
+/// `ProgressView`'s decorations at the top line stay in the safe region. Mutation: drop the `growsUnderBars` test.
+@Test @MainActor func onlyASquarePlainBoxFillGrows() throws {
+    let rounded = try airWindow {
+        Column(gap: Pixels(0)) { Box().frame(height: Pixels(20)) }.alignItems(.stretch).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .cornerRadius(Pixels(12)).background(.background)
+    }
+    #expect(!painted(rounded).contains { $0[1] == 0 && $0[3] >= 900 }, "\(painted(rounded))")
+    let others = try airWindow {
+        VStack(spacing: 0) {
+            ProgressView(value: 0.5)
+            Text("top").background(.accent)
+            Spacer()
+        }
+    }
+    #expect(painted(others).allSatisfy { $0[1] >= 68 && $0[1] + $0[3] <= 878 }, "\(painted(others))")
+}
+
+/// **I2: right-to-left, one arm per modifier (the engine reflects a custom layout's placements, `LD-A`).** `leading` is the
+/// right edge. Mutations: the pre-mirror in `put` dropped (each lands on the left).
+@Test @MainActor func safeAreaPaddingLeadingIsTheRightUnderRightToLeft() throws {
+    let w = try airWindow(insets: Edges(all: Pixels(0))) {
+        Color.red.id("c").safeAreaPadding(.leading, Pixels(20)).environment(\.layoutDirection, .rightToLeft)
+    }
+    #expect(try frame(w, "c") == [0, 0, 400, 912])
+}
+
+@Test @MainActor func aLeadingSafeAreaInsetIsOnTheRightUnderRightToLeft() throws {
+    let w = try airWindow(insets: Edges(all: Pixels(0))) {
+        Color.red.id("c").safeAreaInset(edge: .leading, spacing: Pixels(0)) { Color.blue.frame(width: Pixels(50)).id("bar") }
+            .environment(\.layoutDirection, .rightToLeft)
+    }
+    #expect(try frame(w, "bar") == [370, 0, 50, 912])
+    #expect(try frame(w, "c") == [0, 0, 370, 912])
+}
+
+@Test @MainActor func ignoringLeadingIsTheRightEdgeUnderRightToLeft() throws {
+    let w = try airWindow(size: sz(912, 420), insets: physical(0, 59, 21, 0)) {
+        HStack(spacing: 0) { Color.gray.frame(width: Pixels(100)).id("a").ignoresSafeArea(edges: .leading); Spacer() }
+            .environment(\.layoutDirection, .rightToLeft)
+    }
+    #expect(try frame(w, "a") == [812, 0, 100, 399])
+}
+
+/// **I3: a retained occurrence that a sibling's height change moves onto the top line updates its growth and its proxy.**
+/// Mutation: drop the `safeAreaTable` refusals (the replay keeps the fill made at the old position).
+private final class HeaderHeight { var value: Float = 100 }
+
+private struct TopLineProbe: Component, @MainActor Equatable {
+    let log: InsetsLog
+    nonisolated static func == (a: Self, b: Self) -> Bool { true }
+    var content: some ElementGroup {
+        Color.clear.onGeometryChange(for: EdgeInsets.self, of: report(log)) { log.values.append($0) }.frame(height: Pixels(400)).background(Color.red)
+    }
+}
+
+@Test(.enabled(if: !rsVerifying, "a replayed frame is built twice in verify mode")) @MainActor
+func aRetainedOccurrenceMovedOntoTheTopLineGrowsAndReports() async throws {
+    let header = HeaderHeight()
+    let log = InsetsLog()
+    let w = try harnessWindow(size: airSize) {
+        VStack(spacing: 0) { Color.gray.frame(height: Pixels(header.value)); TopLineProbe(log: log).equatable(); Spacer() }
+    }
+    w.setSafeAreaInsets(airInsets)
+    for _ in 0..<8 { w.window.setNeedsRedraw(); w.tick() }
+    await rsSettle()
+    #expect(painted(w).contains([0, 168, 420, 400]), "\(painted(w))")
+    #expect(log.values.last == EdgeInsets(), "\(log.values)")
+    header.value = 0
+    w.resetFrameWork()
+    w.window.setNeedsRedraw(); w.tick()
+    print("SA retained: hits \(w.lastFrameWork.retainedPrepaintHits) refused \(w.lastFrameWork.retainedTranslationRefusedReasons)")
+    #expect(painted(w).contains([0, 0, 420, 468]), "\(painted(w))")
+    #expect(log.values.last == EdgeInsets(top: Pixels(68), leading: Pixels(0), bottom: Pixels(0), trailing: Pixels(0)), "\(log.values)")
+}
+
+/// **I5, probe `IOS-A10`: a scroller turns its scroll-axis safe area into its own inset.** Row 0 of a root scroller has a
+/// background that stays at (0, 68, 420, 44) and a proxy that reports 0 on the scroll axis; the cross axis is passed on.
+/// Mutation: drop the scroll viewport's line removal.
+@Test @MainActor func aScrollerContentTouchesNoSafeLineOnItsScrollAxis() throws {
+    let log = InsetsLog()
+    let w = try airWindow {
+        ProposalScrollView {
+            VStack(spacing: 0) {
+                Color.clear.frame(height: Pixels(44)).background(Color.red).id("row0")
+                    .onGeometryChange(for: EdgeInsets.self, of: report(log)) { log.values.append($0) }
+                ForEach(1..<40) { _ in Color.blue.frame(height: Pixels(44)) }
+            }
+        }
+    }
+    #expect(try frame(w, "row0") == [0, 68, 420, 44])
+    #expect(painted(w).contains([0, 68, 420, 44]) && !painted(w).contains([0, 0, 420, 112]), "\(painted(w))")
+    #expect(log.values.last == EdgeInsets(), "\(log.values)")
+    log.values = []
+    let landscape = try airWindow(size: sz(912, 420), insets: physical(0, 59, 21, 59)) {
+        ProposalScrollView {
+            VStack(spacing: 0) {
+                Color.clear.frame(height: Pixels(44)).onGeometryChange(for: EdgeInsets.self, of: report(log)) { log.values.append($0) }
+                ForEach(1..<40) { _ in Color.blue.frame(height: Pixels(44)) }
+            }
+        }
+    }
+    _ = landscape
+    #expect(log.values.last == EdgeInsets(top: Pixels(0), leading: Pixels(59), bottom: Pixels(0), trailing: Pixels(59)), "\(log.values)")
+}
+
+/// **Minor: layout (unrounded rects) and paint (rounded rects) agree where an edge is half a point off the line.** The edges are
+/// compared rounded, half away from zero, as `roundedRect` stores them: a bottom edge at 877.5 touches the line at 878
+/// in both, a top edge at 68.5 (which is stored 69) in neither. Mutation: compare the unrounded edge (877.5 stops touching).
+@Test func anEdgeIsComparedAsStored() {
+    let tree = LayoutTree(generation: 1)
+    tree.memo = LayoutMemo()
+    let node = tree.newNativeSpacer(minLength: 0)
+    tree.safeAreaTable = SafeAreaTable(window: LayoutRect(x: 0, y: 0, width: 420, height: 912))
+    tree.safeAreaTable?.lines[node.index] = SafeAreaLines(top: 68, left: 0, bottom: 878, right: 420)
+    let d = tree.safeAreaDepths(of: node, bounds: LayoutRect(x: 0, y: 68.5, width: 420, height: 809))   // 68.5 .. 877.5
+    #expect(d?.bottom == 34 && d?.top == 0, "\(String(describing: d))")
+    let stored = tree.safeAreaDepths(of: node, bounds: LayoutRect(x: 0, y: 69, width: 420, height: 809))   // 69 .. 878
+    #expect(stored?.bottom == 34 && stored?.top == 0, "\(String(describing: stored))")
+}
+
+/// **A fractional inset (a notch's 59.333) still touches: the rounded edge is within half a point of the line.**
+@Test @MainActor func aFractionalInsetStillTouches() throws {
+    let w = try airWindow(insets: Edges(top: Pixels(59.333), right: Pixels(0), bottom: Pixels(34.333), left: Pixels(0))) {
+        Color.red.id("c").ignoresSafeArea()
+    }
+    #expect(try frame(w, "c") == [0, 0, 420, 912])
+}
+
+/// **Minor: `safeAreaPadding()` with no length is the system default, 16 points, on every edge.** Mutation: default 0.
+@Test @MainActor func safeAreaPaddingWithNoLengthIsSixteen() throws {
+    let w = try airWindow(insets: Edges(all: Pixels(0))) { Color.red.id("c").safeAreaPadding() }
+    #expect(try frame(w, "c") == [16, 16, 388, 880])
+    let h = try airWindow(insets: Edges(all: Pixels(0))) { Color.red.id("c").safeAreaPadding(.horizontal) }
+    #expect(try frame(h, "c") == [16, 0, 388, 912])
+}
+
+/// **Minor: the default demo on a window with zero insets (the desktop path) is what ee4ebbfc drew and costs what it did.**
+/// Measured on ee4ebbfc with this exact fixture, alone in its process: 87 requests, 19,968 allocations (at most that anywhere), 28 rects, hash 11994905169009135811 over
+/// the rects' origin and size bits. Mutation: stamp the key unconditionally in `Window` (see the fix report for the count).
+@Test(.enabled(if: !rsVerifying, "METALUI_VERIFY_RETAINED=1 builds a replayed frame twice")) @MainActor
+func theDefaultDemoOnAZeroInsetWindowIsWhatItWas() throws {
+    let w = try harnessWindow(size: sz(1100, 700)) { demoContent() }
+    w.setSafeAreaInsets(Edges(all: Pixels(0)))
+    for _ in 0..<4 { w.window.setNeedsRedraw(); w.tick() }
+    #if canImport(Darwin)
+    let allocations = try #require(countAllocations { w.window.setNeedsRedraw(); w.tick() })
+    #expect(allocations <= 19_968, "allocations \(allocations)")   // 19,968 alone, 19,966 after the wide run: the cache state of the process
+    #endif
+    #expect(w.lastFrameWork.elementRequests == 87, "requests \(w.lastFrameWork.elementRequests)")
+    var hash: UInt64 = 1_469_598_103_934_665_603
+    for r in w.scene.rects {
+        for v in [r.bounds.origin.x, r.bounds.origin.y, r.bounds.size.width, r.bounds.size.height] {
+            hash = (hash ^ UInt64(v.bitPattern)) &* 1_099_511_628_211
+        }
+    }
+    #expect(w.scene.rects.count == 28 && hash == 11_994_905_169_009_135_811, "rects \(w.scene.rects.count) hash \(hash)")
 }

@@ -180,8 +180,7 @@ public struct Stack<Content: ElementGroup>: Element, StyledElement {
         // place: the border, the opacity scope and the clip were about to live
         // in `Box.paint` alone, which is the shape that left both pointer-state
         // modifiers inert here for a whole milestone.
-        pass.frame.tree.safeAreaTable?.paintNode = layout.node   // `UK-H`: the node a background under the bars grows for
-        pass.paintDecoration(decoration, in: bounds, for: id) {
+        pass.paintDecoration(decoration, in: bounds, for: id, growing: layout.node) {   // `UK-H`
             content.paintGroup(layout: &layout.content,
                                prepaint: &prepaint, pass: &pass)
         }

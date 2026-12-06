@@ -20,9 +20,9 @@ extension EnvironmentValues {
 /// The regions of the safe area a view can ignore — SwiftUI's `SafeAreaRegions`.
 public struct SafeAreaRegions: OptionSet, Sendable, Hashable {
     /// The set's bits.
-    public let rawValue: UInt8
+    public let rawValue: UInt
     /// A set from its bits.
-    public init(rawValue: UInt8) { self.rawValue = rawValue }
+    public init(rawValue: UInt) { self.rawValue = rawValue }
 
     /// The areas the system's bars and the device's shape cover (the status bar, the home indicator, a notch).
     public static let container = SafeAreaRegions(rawValue: 1 << 0)
@@ -84,14 +84,14 @@ struct SafeAreaScope<Content: ProposalElementGroup>: Element {
             if pass.frame.rootEnvironment.safeAreaWindowInsets == nil {
                 node = single(children, pass: &pass)
             } else {
-                node = pass.requestNativeLayout(IgnoringSafeAreaLayout(edges: edges.physical(rightToLeft: rightToLeft)),
+                node = pass.requestNativeLayout(IgnoringSafeAreaLayout(edges: edges.physical(rightToLeft: rightToLeft), rightToLeft: rightToLeft),
                                                 children: [single(children, pass: &pass)])
             }
         case .padding(let insets):
             let physical = rightToLeft
                 ? Edges(top: insets.top, right: insets.leading, bottom: insets.bottom, left: insets.trailing)
                 : insets.edges
-            node = pass.requestNativeLayout(SafeAreaPaddingLayout(insets: points(physical)),
+            node = pass.requestNativeLayout(SafeAreaPaddingLayout(insets: points(physical), rightToLeft: rightToLeft),
                                             children: [single(children, pass: &pass)])
         }
         return (node, Layout(node: node.layoutNodeID, content: contentLayout))
@@ -135,7 +135,8 @@ struct SafeAreaInsetScope<Content: ProposalElementGroup, Bar: ProposalElementGro
             if side == .left { resolved = .right } else if side == .right { resolved = .left }
             if side == .top || side == .bottom { cross = 1 - crossFactor }
         }
-        let layout = SafeAreaInsetLayout(side: resolved, crossFactor: cross, spacing: spacing.map { Double($0.value) })
+        let layout = SafeAreaInsetLayout(side: resolved, crossFactor: cross, spacing: spacing.map { Double($0.value) },
+                                       rightToLeft: rightToLeft)
         let node = pass.requestNativeLayout(layout, children: [single(contentNodes, pass: &pass), single(barNodes, pass: &pass)])
         return (node, Layout(node: node.layoutNodeID, content: contentLayout, bar: barLayout))
     }
@@ -172,16 +173,19 @@ extension ProposalElementGroup {
         SafeAreaScope(kind: .padding(insets), content: self)
     }
 
-    /// Insets the safe area by `length` on the edges in `edges` — SwiftUI's `safeAreaPadding(_:_:)` (ruling `UK-H`).
-    public func safeAreaPadding(_ edges: Edge.Set, _ length: Pixels) -> some ProposalElementGroup {
-        safeAreaPadding(EdgeInsets(top: edges.contains(.top) ? length : 0, leading: edges.contains(.leading) ? length : 0,
-                                   bottom: edges.contains(.bottom) ? length : 0,
-                                   trailing: edges.contains(.trailing) ? length : 0))
+    /// Insets the safe area by `length` on the edges in `edges` — SwiftUI's `safeAreaPadding(_:_:)` (ruling `UK-H`). A `nil`
+    /// length is "the system default spacing amount" in SwiftUI's documentation: 16 points here, the amount an iOS
+    /// `padding()` takes.
+    public func safeAreaPadding(_ edges: Edge.Set = .all, _ length: Pixels? = nil) -> some ProposalElementGroup {
+        let amount = length ?? Pixels(16)
+        return safeAreaPadding(EdgeInsets(top: edges.contains(.top) ? amount : 0, leading: edges.contains(.leading) ? amount : 0,
+                                          bottom: edges.contains(.bottom) ? amount : 0,
+                                          trailing: edges.contains(.trailing) ? amount : 0))
     }
 
     /// Insets the safe area by `length` on every edge — SwiftUI's `safeAreaPadding(_:)` (ruling `UK-H`).
     public func safeAreaPadding(_ length: Pixels) -> some ProposalElementGroup {
-        safeAreaPadding(.all, length)
+        safeAreaPadding(.all, Optional(length))
     }
 
     /// Places `content` on `edge` of the safe area and insets the safe area of this view by its size and `spacing` —
@@ -204,6 +208,14 @@ extension ProposalElementGroup {
         let factor: Double = switch alignment { case .top: 0; case .bottom: 1; default: 0.5 }
         return SafeAreaInsetScope(side: edge == .leading ? .left : .right, crossFactor: factor, spacing: spacing,
                                   content: self, bar: content())
+    }
+}
+
+extension Decoration {
+    /// Whether this decoration's fill may grow under the bars (ruling `UK-H`): a square, borderless plain fill with no glass and
+    /// no hover or focus colour, SwiftUI's `background(_:)` and not `background(_:in:)` or `glassEffect`.
+    var growsUnderBars: Bool {
+        cornerRadius == Pixels(0) && border == nil && backgroundGlass == nil && hoverBackground == nil && focusBackground == nil
     }
 }
 

@@ -252,6 +252,26 @@
 //     px top=#ffffff body=#8e8e93 bottom=#ffffff
 //
 
+// ARM A10 (fix round 1 of Task 8; iPhone Air, two byte-identical runs): a root `ScrollView` of 40 rows; row 0 has `.background(Color.red)`
+// and `GeometryReader`s in row 0, row 1, the last row and over the whole content report `safeAreaInsets`.
+// - A10. Every reader reports 0 on every edge (the scroller passes no scroll-axis safe area to its content; the cross axis is
+//   0 in portrait and was not probed in landscape), row 0's red background does NOT go under the status bar (the pixel at y 1
+//   is white; the red starts at the safe line, row 0 = (0, 68, 420, 44)), and the UIScrollView behind the scroller fills the
+//   window with `adjustedContentInset` top 68, bottom 34: the scroll-axis safe area became the scroller's own content inset.
+//
+// OUTPUT, iPhone Air, A10 only, verbatim:
+//
+//   === IOS-A10 root ScrollView: row 0 has .background(Color.red) and readers report safeAreaInsets (does the scroller pass its scroll-axis safe area on?)
+//     row0 = 0.00 68.00 420.00 44.00
+//     scroll = 0.00 68.00 420.00 810.00
+//     content: size=420.00x1716.00 safeAreaInsets top=0.00 leading=0.00 bottom=0.00 trailing=0.00
+//     row0: size=420.00x44.00 safeAreaInsets top=0.00 leading=0.00 bottom=0.00 trailing=0.00
+//     row1: size=420.00x44.00 safeAreaInsets top=0.00 leading=0.00 bottom=0.00 trailing=0.00
+//     rowLast: size=420.00x44.00 safeAreaInsets top=0.00 leading=0.00 bottom=0.00 trailing=0.00
+//     px top=#ffffff body=#ff383c bottom=#ffffff
+//     UIScrollView frame=0.00 0.00 420.00 912.00 adjustedContentInset top=68.00 left=0.00 bottom=34.00 right=0.00 contentOffset=0.0,-68.0 contentSize=420.0x1716.0
+//
+
 import SwiftUI
 import UIKit
 
@@ -386,6 +406,18 @@ struct Arm {
         Arm(id: "IOS-A9b", title: "GeometryReader inside a full-screen .ignoresSafeArea() container", scroll: false,
             view: AnyView(ZStack { GeometryReader { g in Color.clear.onAppear { note("inner", g) } }.rep("reader") }
                 .ignoresSafeArea())),
+        Arm(id: "IOS-A10", title: "root ScrollView: row 0 has .background(Color.red) and readers report safeAreaInsets (does the scroller pass its scroll-axis safe area on?)", scroll: true,
+            view: AnyView(ScrollView {
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: 44).background(Color.red)
+                        .overlay { GeometryReader { g in Color.clear.onAppear { note("row0", g) } } }.rep("row0")
+                    Color.clear.frame(height: 44)
+                        .overlay { GeometryReader { g in Color.clear.onAppear { note("row1", g) } } }
+                    ForEach(2..<38, id: \.self) { _ in Color.clear.frame(height: 44) }
+                    Color.clear.frame(height: 44).background(Color.blue)
+                        .overlay { GeometryReader { g in Color.clear.onAppear { note("rowLast", g) } } }
+                }.overlay { GeometryReader { g in Color.clear.onAppear { note("content", g) } } }
+            }.rep("scroll"))),
         Arm(id: "IOS-A9c", title: "GeometryReader as the 2nd child of a VStack (not at the top edge)", scroll: false,
             view: AnyView(VStack(spacing: 0) {
                 Color.gray.frame(height: 100)

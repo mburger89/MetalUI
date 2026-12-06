@@ -3482,6 +3482,9 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
     /// `.automatic` nothing is measured.
     func computeRootLayout(root: LayoutNodeID, toolbarStrip strip: LayoutNodeID? = nil,
                            menuBar bar: LayoutNodeID? = nil, windowControls controls: LayoutNodeID? = nil) {
+        // `UK-H`: the safe-area table belongs to one layout. `LayoutTree.reset` has no production caller, so the table
+        // (held on the window's memo) is cleared here, before this frame places anything.
+        if tree.safeAreaTable != nil { tree.safeAreaTable = nil }
         let width = Double(contentSize.width.value), height = Double(contentSize.height.value)
         // A drawn toolbar strip takes the window's top (`MD-K` item 2), and a
         // drawn menu bar the top above it (`SG-A` item 5): the root is offered,
@@ -3529,7 +3532,8 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
         if let insets = rootEnvironment.safeAreaWindowInsets {   // `UK-H`: the root inside the window's insets, only when it has any
             laidOut = tree.newNativeLayout(SafeAreaRootLayout(insets: Edges(
                 top: Double(insets.top.value), right: Double(insets.right.value),
-                bottom: Double(insets.bottom.value), left: Double(insets.left.value))), children: [root])
+                bottom: Double(insets.bottom.value), left: Double(insets.left.value)),
+                rightToLeft: tree.registersRightToLeft), children: [root])
         }
         _ = tree.computeNativeLayout(root: laidOut,
                                      proposal: ProposedSize(width: width, height: rootHeight),

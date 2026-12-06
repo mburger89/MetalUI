@@ -339,6 +339,7 @@ extension Frame {
     /// is **folded again** from the clips the record pushed (`FS-V`): the cut of a moved mask is not the moved cut, so the mask and
     /// its radii are what a fresh paint computes at the new position, by `pushClip`'s own arithmetic.
     func movedPaintRecord(_ old: RetainedRecord, to key: ReplayKey) -> TranslationOutcome<PaintTranslation> {
+        if tree.safeAreaTable != nil { return .refused("safeAreaTable") }   // `UK-H`: a grown fill or clip was made at the old position
         let s = scaleFactor
         guard key.rects.count >= 2, old.key.rects.count >= 2, key.ambient.offset.count == 2,
               old.key.ambient.offset.count == 2 else { return .refused("unkeyedOrigin") }
@@ -854,6 +855,7 @@ extension Frame {
     /// hitbox that sits under a render effect, carries a content shape, tracks a value, edits text or takes a drop
     /// (their closures or geometry hold positions the move does not reach), and one the ambient clip may have cut.
     func movedPrepaintLedger(_ ledger: PrepaintLedger, shift: LayoutShift, clip: [Float], to key: PrepaintKey? = nil) -> TranslationOutcome<LedgerTranslation> {
+        if tree.safeAreaTable != nil { return .refused("safeAreaTable") }   // `UK-H`: a record may hold a depth made at the old position
         if !ledger.pressOnly.isEmpty { return .refused("pressOnly") }
         if !ledger.inertBlockers.isEmpty { return .refused("inertChromeBlockers") }
         if !ledger.contextMenus.isEmpty { return .refused("contextMenus") }

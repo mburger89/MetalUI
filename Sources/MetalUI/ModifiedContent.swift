@@ -503,7 +503,8 @@ extension ModifierLayer: ModifierLayerKind {
     /// and clip scopes the decoration declares.
     public func _paint(_ id: GlobalElementID, bounds: Bounds<Pixels>, pass: PaintPass,
                        inside: () -> Void) {
-        pass.paintDecoration(decoration, in: bounds, for: id, content: inside)
+        // `UK-H`: `paintLayer` set the table's node for this very layer just before this call.
+        pass.paintDecoration(decoration, in: bounds, for: id, growing: pass.frame.tree.safeAreaTable?.paintNode, content: inside)
     }
 
     /// Splits a legacy chain's layers for the phases: absorbed proposal layers

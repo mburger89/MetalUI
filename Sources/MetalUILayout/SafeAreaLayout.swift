@@ -14,6 +14,10 @@ package struct SafeAreaLines: Equatable {
     package var left: Double
     package var bottom: Double
     package var right: Double
+
+    package init(top: Double, left: Double, bottom: Double, right: Double) {
+        self.top = top; self.left = left; self.bottom = bottom; self.right = right
+    }
 }
 
 /// The lines the layouts below recorded this frame, keyed by node index, and the window's rect.
@@ -28,7 +32,7 @@ package final class SafeAreaTable {
     package init(window: LayoutRect) { self.window = window }
 }
 
-/// How close a node's edge must be to a line to touch it (points).
+/// How close a node's edge must be to a line to touch it (points; strictly closer, so layout and paint agree at a tie).
 private let safeAreaTolerance = 0.5
 
 extension LayoutTree {
@@ -48,11 +52,15 @@ extension LayoutTree {
     package func safeAreaDepths(of node: LayoutNodeID, bounds: LayoutRect) -> Edges<Double>? {
         guard let table = safeAreaTable, let lines = safeAreaLines(for: node) else { return nil }
         let window = table.window
-        func touches(_ edge: Double, _ line: Double) -> Bool { abs(edge - line) <= safeAreaTolerance }
-        return Edges(top: touches(bounds.y, lines.top) ? max(0, lines.top - window.y) : 0,
-                     right: touches(bounds.x + bounds.width, lines.right) ? max(0, window.x + window.width - lines.right) : 0,
-                     bottom: touches(bounds.y + bounds.height, lines.bottom) ? max(0, window.y + window.height - lines.bottom) : 0,
-                     left: touches(bounds.x, lines.left) ? max(0, lines.left - window.x) : 0)
+        func touches(_ edge: Double, _ line: Double) -> Bool { abs(edge - line) < safeAreaTolerance }
+        // **The edges are compared rounded** (`roundedRect`'s rule: each edge rounded, half away from zero), so the answer is
+        // the same whether layout asks with the unrounded rect or paint with the stored, rounded one.
+        return Edges(top: touches(bounds.y.rounded(), lines.top) ? max(0, lines.top - window.y) : 0,
+                     right: touches((bounds.x + bounds.width).rounded(), lines.right)
+                         ? max(0, window.x + window.width - lines.right) : 0,
+                     bottom: touches((bounds.y + bounds.height).rounded(), lines.bottom)
+                         ? max(0, window.y + window.height - lines.bottom) : 0,
+                     left: touches(bounds.x.rounded(), lines.left) ? max(0, lines.left - window.x) : 0)
     }
 }
 
@@ -100,13 +108,30 @@ private func alignment(horizontal: Double, vertical: Double) -> ProposalAlignmen
     }
 }
 
+/// Places `subview` at the **physical** `position` and `anchor`. A node registered under a right-to-left environment has its
+/// children's rects reflected about its bounds by the engine (`LD-A`), so under `rightToLeft` the request is reflected first
+/// and the engine's reflection puts the child where the layout meant (a layout computes in physical terms: its lines and
+/// depths are physical, and its leading edge is read from the environment when it is built).
+private func put(_ subview: PlacementSubview, at position: Point<Double>, anchor: ProposalAlignment, proposal: ProposedSize,
+                 in bounds: LayoutRect, rightToLeft: Bool) {
+    guard rightToLeft else {
+        subview.place(at: position, anchor: anchor, proposal: proposal)
+        return
+    }
+    subview.place(at: Point(x: 2 * bounds.x + bounds.width - position.x, y: position.y),
+                  anchor: alignment(horizontal: 1 - anchor.horizontalFactor, vertical: anchor.verticalFactor),
+                  proposal: proposal)
+}
+
 /// The window's root (ruling `UK-H`): fills a finite offer, places its one child inside the window's insets, centred at
 /// its answer (probe `IOS-A3`), and installs the table with the safe region's lines. Wrapped around the root by
 /// `Frame.computeRootLayout` only when the window has non-zero insets.
 package struct SafeAreaRootLayout: ProposalLayout {
     package var insets: Edges<Double>   // top, right, bottom, left, in points
+    /// Whether the node is registered under a right-to-left environment (`LD-A`).
+    package var rightToLeft: Bool
 
-    package init(insets: Edges<Double>) { self.insets = insets }
+    package init(insets: Edges<Double>, rightToLeft: Bool = false) { self.insets = insets; self.rightToLeft = rightToLeft }
 
     private var horizontal: Double { insets.left + insets.right }
     private var vertical: Double { insets.top + insets.bottom }
@@ -133,8 +158,8 @@ package struct SafeAreaRootLayout: ProposalLayout {
         guard !subviews.isEmpty else { return }
         subviews.record(SafeAreaLines(top: safe.y, left: safe.x, bottom: safe.y + safe.height, right: safe.x + safe.width),
                         forSubview: 0)
-        subviews[0].place(at: Point(x: safe.x + safe.width / 2, y: safe.y + safe.height / 2), anchor: .center,
-                          proposal: ProposedSize(width: safe.width, height: safe.height))
+        put(subviews[0], at: Point(x: safe.x + safe.width / 2, y: safe.y + safe.height / 2), anchor: .center,
+            proposal: ProposedSize(width: safe.width, height: safe.height), in: bounds, rightToLeft: rightToLeft)
     }
 }
 
@@ -144,8 +169,10 @@ package struct SafeAreaRootLayout: ProposalLayout {
 package struct IgnoringSafeAreaLayout: ProposalLayout {
     /// The physical edges that are ignored: top, right, bottom, left.
     package var edges: Edges<Bool>
+    /// Whether the node is registered under a right-to-left environment (`LD-A`).
+    package var rightToLeft: Bool
 
-    package init(edges: Edges<Bool>) { self.edges = edges }
+    package init(edges: Edges<Bool>, rightToLeft: Bool = false) { self.edges = edges; self.rightToLeft = rightToLeft }
 
     package func sizeThatFits(proposal: ProposedSize, subviews: MeasurementSubviews) -> LayoutMeasurement {
         subviews.first.map { $0.sizeThatFits(proposal) } ?? LayoutMeasurement(size: .zero)
@@ -154,24 +181,24 @@ package struct IgnoringSafeAreaLayout: ProposalLayout {
     package func placeSubviews(in bounds: LayoutRect, proposal: ProposedSize, subviews: PlacementSubviews) {
         guard !subviews.isEmpty else { return }
         guard let depths = subviews.ownSafeAreaDepths(at: bounds) else {
-            subviews[0].place(at: Point(x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2),
-                              anchor: .center, proposal: proposal)
+            put(subviews[0], at: Point(x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2),
+                anchor: .center, proposal: proposal, in: bounds, rightToLeft: rightToLeft)
             return
         }
         let top = edges.top ? depths.top : 0, bottom = edges.bottom ? depths.bottom : 0
         let left = edges.left ? depths.left : 0, right = edges.right ? depths.right : 0
         guard top + bottom + left + right > 0 else {
-            subviews[0].place(at: Point(x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2),
-                              anchor: .center, proposal: proposal)
+            put(subviews[0], at: Point(x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2),
+                anchor: .center, proposal: proposal, in: bounds, rightToLeft: rightToLeft)
             return
         }
         let grown = LayoutRect(x: bounds.x - left, y: bounds.y - top,
                                width: bounds.width + left + right, height: bounds.height + top + bottom)
         let h: Double = left > 0 && right == 0 ? 0 : (right > 0 && left == 0 ? 1 : 0.5)
         let v: Double = top > 0 && bottom == 0 ? 0 : (bottom > 0 && top == 0 ? 1 : 0.5)
-        subviews[0].place(at: Point(x: grown.x + grown.width * h, y: grown.y + grown.height * v),
-                          anchor: alignment(horizontal: h, vertical: v),
-                          proposal: ProposedSize(width: grown.width, height: grown.height))
+        put(subviews[0], at: Point(x: grown.x + grown.width * h, y: grown.y + grown.height * v),
+            anchor: alignment(horizontal: h, vertical: v),
+            proposal: ProposedSize(width: grown.width, height: grown.height), in: bounds, rightToLeft: rightToLeft)
     }
 }
 
@@ -179,8 +206,10 @@ package struct IgnoringSafeAreaLayout: ProposalLayout {
 /// child inward by the same amounts.
 package struct SafeAreaPaddingLayout: ProposalLayout {
     package var insets: Edges<Double>   // top, right, bottom, left
+    /// Whether the node is registered under a right-to-left environment (`LD-A`).
+    package var rightToLeft: Bool
 
-    package init(insets: Edges<Double>) { self.insets = insets }
+    package init(insets: Edges<Double>, rightToLeft: Bool = false) { self.insets = insets; self.rightToLeft = rightToLeft }
 
     package func sizeThatFits(proposal: ProposedSize, subviews: MeasurementSubviews) -> LayoutMeasurement {
         func taken(_ value: Double?, _ by: Double) -> Double? {
@@ -204,8 +233,8 @@ package struct SafeAreaPaddingLayout: ProposalLayout {
                                           bottom: lines.bottom - insets.bottom, right: lines.right - insets.right),
                             forSubview: 0)
         }
-        subviews[0].place(at: Point(x: inner.x, y: inner.y), anchor: .topLeading,
-                          proposal: ProposedSize(width: inner.width, height: inner.height))
+        put(subviews[0], at: Point(x: inner.x, y: inner.y), anchor: .topLeading,
+            proposal: ProposedSize(width: inner.width, height: inner.height), in: bounds, rightToLeft: rightToLeft)
     }
 }
 
@@ -218,11 +247,14 @@ package struct SafeAreaInsetLayout: ProposalLayout {
     /// Where the bar sits along the edge, 0 leading to 1 trailing (the centre by default).
     package var crossFactor: Double
     package var spacing: Double?
+    /// Whether the node is registered under a right-to-left environment (`LD-A`).
+    package var rightToLeft: Bool
 
-    package init(side: Side, crossFactor: Double = 0.5, spacing: Double? = nil) {
+    package init(side: Side, crossFactor: Double = 0.5, spacing: Double? = nil, rightToLeft: Bool = false) {
         self.side = side
         self.crossFactor = crossFactor
         self.spacing = spacing
+        self.rightToLeft = rightToLeft
     }
 
     private var isVertical: Bool { side == .top || side == .bottom }
@@ -259,20 +291,20 @@ package struct SafeAreaInsetLayout: ProposalLayout {
         var content = bounds
         switch side {
         case .top:
-            subviews[1].place(at: Point(x: bounds.x + barOffset, y: bounds.y), anchor: .topLeading,
-                              proposal: ProposedSize(width: crossExtent, height: nil))
+            put(subviews[1], at: Point(x: bounds.x + barOffset, y: bounds.y), anchor: .topLeading,
+                proposal: ProposedSize(width: crossExtent, height: nil), in: bounds, rightToLeft: rightToLeft)
             content = LayoutRect(x: bounds.x, y: bounds.y + used, width: bounds.width, height: max(0, bounds.height - used))
         case .bottom:
-            subviews[1].place(at: Point(x: bounds.x + barOffset, y: bounds.y + bounds.height), anchor: .bottomLeading,
-                              proposal: ProposedSize(width: crossExtent, height: nil))
+            put(subviews[1], at: Point(x: bounds.x + barOffset, y: bounds.y + bounds.height), anchor: .bottomLeading,
+                proposal: ProposedSize(width: crossExtent, height: nil), in: bounds, rightToLeft: rightToLeft)
             content = LayoutRect(x: bounds.x, y: bounds.y, width: bounds.width, height: max(0, bounds.height - used))
         case .left:
-            subviews[1].place(at: Point(x: bounds.x, y: bounds.y + barOffset), anchor: .topLeading,
-                              proposal: ProposedSize(width: nil, height: crossExtent))
+            put(subviews[1], at: Point(x: bounds.x, y: bounds.y + barOffset), anchor: .topLeading,
+                proposal: ProposedSize(width: nil, height: crossExtent), in: bounds, rightToLeft: rightToLeft)
             content = LayoutRect(x: bounds.x + used, y: bounds.y, width: max(0, bounds.width - used), height: bounds.height)
         case .right:
-            subviews[1].place(at: Point(x: bounds.x + bounds.width, y: bounds.y + barOffset), anchor: .topTrailing,
-                              proposal: ProposedSize(width: nil, height: crossExtent))
+            put(subviews[1], at: Point(x: bounds.x + bounds.width, y: bounds.y + barOffset), anchor: .topTrailing,
+                proposal: ProposedSize(width: nil, height: crossExtent), in: bounds, rightToLeft: rightToLeft)
             content = LayoutRect(x: bounds.x, y: bounds.y, width: max(0, bounds.width - used), height: bounds.height)
         }
         if var lines = subviews.inheritedLines {
@@ -285,7 +317,7 @@ package struct SafeAreaInsetLayout: ProposalLayout {
             }
             subviews.record(lines, forSubview: 0)
         }
-        subviews[0].place(at: Point(x: content.x + content.width / 2, y: content.y + content.height / 2), anchor: .center,
-                          proposal: ProposedSize(width: content.width, height: content.height))
+        put(subviews[0], at: Point(x: content.x + content.width / 2, y: content.y + content.height / 2), anchor: .center,
+            proposal: ProposedSize(width: content.width, height: content.height), in: bounds, rightToLeft: rightToLeft)
     }
 }
