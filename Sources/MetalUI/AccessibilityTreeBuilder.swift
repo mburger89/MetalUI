@@ -72,8 +72,27 @@ enum AccessibilityTreeBuilder {
         var order: [GlobalElementID] = []
         var records: [GlobalElementID: AXEmission] = [:]
         order.reserveCapacity(emissions.count)
+        var handsIdentifierDown = false
         for record in emissions where records.updateValue(record, forKey: record.id) == nil {
             order.append(record.id)
+            if Self.handsIdentifierDown(record) { handsIdentifierDown = true }
+        }
+        // 1b. A scroller's own place for an identifier (`CI-A`, probe `swiftui-container-identifier.swift` `W1`..`W6`): only
+        //     when a plain container declared one, so an app with none pays nothing.
+        var pressable = Set<GlobalElementID>()
+        var scrollerUnderDistributor = false
+        for hitbox in hitboxes {
+            if hitbox.handlers.onClick != nil { pressable.insert(hitbox.id) }
+            // `DA-D`: is a scroller with no node of its own below a container that hands an identifier down? Read in the
+            // loop that already walks the hitboxes, and only when such a container exists, so no other app pays for it.
+            if handsIdentifierDown, !scrollerUnderDistributor, hitbox.scroll != nil,
+               hitbox.scrollContent.width.value > 0 || hitbox.scrollContent.height.value > 0, records[hitbox.id] == nil {
+                scrollerUnderDistributor = Self.hasDistributorAbove(hitbox.id, records)
+            }
+        }
+        var standIns = Set<GlobalElementID>()
+        if scrollerUnderDistributor {
+            standIns = Self.addScrollerStandIns(hitboxes: hitboxes, order: &order, records: &records)
         }
 
         // 2. Parent. The nearest `GlobalElementID.parent` ancestor that recorded
@@ -129,10 +148,6 @@ enum AccessibilityTreeBuilder {
         //    (`IX-Y` item 1, A1 — behind the one disabled gate, A7). Focus
         //    eligibility is the registry's, not a declaration (AB-J). A named
         //    action publishes its names only while its handler is registered.
-        var pressable = Set<GlobalElementID>()
-        for hitbox in hitboxes where hitbox.handlers.onClick != nil {
-            pressable.insert(hitbox.id)
-        }
         pressable.formUnion(pressOnly.keys)
         let adjustment = ObjectIdentifier(AccessibilityAdjustment.self)
         let defaultAction = ObjectIdentifier(AccessibilityDefaultAction.self)
@@ -188,7 +203,7 @@ enum AccessibilityTreeBuilder {
         // A. Distribution (AB-T): top-down, so a chain of wrappers collapses
         //    from the outside in and the outer declaration wins.
         var placed: [GlobalElementID: [GlobalElementID]] = [:]
-        let publishedRoots = distribute(roots, Inherited(), children: children, state: &state,
+        let publishedRoots = distribute(roots, Inherited(), children: children, state: &state, standIns: standIns,
                                         placed: &placed, redirects: &result.redirects)
 
         // B. Text resolution (AB-F, AB-G), on every node that survived A.
@@ -465,6 +480,67 @@ enum AccessibilityTreeBuilder {
         }
     }
 
+    /// A plain generic element that declared an identifier: its distribution overwrites its descendants' (`DA-D`).
+    private static func handsIdentifierDown(_ record: AXEmission) -> Bool {
+        let declarations = record.declared.declarations
+        return declarations.identifier != nil && declarations.childBehavior == nil && record.declared.role == .generic
+            && !record.isClickable && record.text == nil
+    }
+
+    /// Whether a container that hands an identifier down encloses `id` (`DA-D`).
+    private static func hasDistributorAbove(_ id: GlobalElementID, _ records: [GlobalElementID: AXEmission]) -> Bool {
+        var ancestor = id.parent
+        while let candidate = ancestor {
+            if let record = records[candidate], handsIdentifierDown(record) { return true }
+            ancestor = candidate.parent
+        }
+        return false
+    }
+
+    /// Records a stand-in for each built-in scroller that published no node and has recorded content (`CI-A`): a plain
+    /// container's identifier lands on the scroller, as SwiftUI's lands on the `AXScrollArea`, and its content keeps its own.
+    /// A stand-in is a group (`.contain`) placed just before its first descendant; the distribution drops it unless an
+    /// identifier reaches it. Returns the stand-ins' ids.
+    private static func addScrollerStandIns(hitboxes: [Hitbox], order: inout [GlobalElementID],
+                                            records: inout [GlobalElementID: AXEmission]) -> Set<GlobalElementID> {
+        var scrollers: [GlobalElementID: Hitbox] = [:]
+        for hitbox in hitboxes where hitbox.scroll != nil && records[hitbox.id] == nil
+            && (hitbox.scrollContent.width.value > 0 || hitbox.scrollContent.height.value > 0) {
+            if scrollers[hitbox.id] == nil { scrollers[hitbox.id] = hitbox }
+        }
+        guard !scrollers.isEmpty else { return [] }
+        var firstBelow: [GlobalElementID: Int] = [:]
+        for (index, id) in order.enumerated() {
+            var ancestor = id.parent
+            while let candidate = ancestor {
+                if scrollers[candidate] != nil, firstBelow[candidate] == nil { firstBelow[candidate] = index }
+                ancestor = candidate.parent
+            }
+        }
+        guard !firstBelow.isEmpty else { return [] }
+        var inserted = firstBelow.map { ($0.value, $0.key) }.sorted { $0.0 < $1.0 }
+        var rebuilt: [GlobalElementID] = []
+        rebuilt.reserveCapacity(order.count + inserted.count)
+        var standIns = Set<GlobalElementID>()
+        for (index, id) in order.enumerated() {
+            while let next = inserted.first, next.0 == index {
+                inserted.removeFirst()
+                guard let hitbox = scrollers[next.1] else { continue }
+                var declared = AXNode()
+                declared.declarations.childBehavior = .contain
+                records[next.1] = AXEmission(id: next.1, declared: declared, text: nil, isClickable: false, isEnabled: true,
+                                             synthesizes: false, portal: records[required: id].portal,
+                                             geometry: AccessibilityGeometry(frame: hitbox.bounds, visibleFrame: hitbox.bounds,
+                                                                             layer: hitbox.layer))
+                rebuilt.append(next.1)
+                standIns.insert(next.1)
+            }
+            rebuilt.append(id)
+        }
+        order = rebuilt
+        return standIns
+    }
+
     /// What an enclosing distributor hands down (AB-T): each field overwrites
     /// a node's own, so the outer declaration wins.
     private struct Inherited {
@@ -483,11 +559,28 @@ enum AccessibilityTreeBuilder {
     private static func distribute(_ ids: [GlobalElementID], _ inherited: Inherited,
                                    children: [GlobalElementID: [GlobalElementID]],
                                    state: inout [GlobalElementID: Resolving],
+                                   standIns: Set<GlobalElementID>,
                                    placed: inout [GlobalElementID: [GlobalElementID]],
                                    redirects: inout [GlobalElementID: [GlobalElementID]]) -> [GlobalElementID] {
         var result: [GlobalElementID] = []
         result.reserveCapacity(ids.count)
         for id in ids {
+            if standIns.contains(id) {
+                // A scroller that declared nothing (`CI-A`): it takes an inherited identifier as its own and keeps its
+                // content's, and with none it is not a node at all.
+                let kids = children[id] ?? []
+                if let identifier = inherited.identifier {
+                    state[required: id].identifier = identifier
+                    placed[id] = distribute(kids, Inherited(), children: children, state: &state, standIns: standIns,
+                                            placed: &placed, redirects: &redirects)
+                    result.append(id)
+                } else {
+                    state[id] = nil
+                    result.append(contentsOf: distribute(kids, inherited, children: children, state: &state,
+                                                         standIns: standIns, placed: &placed, redirects: &redirects))
+                }
+                continue
+            }
             if let label = inherited.label { state[required: id].label = label }
             if let value = inherited.value { state[required: id].value = value }
             if let hint = inherited.hint { state[required: id].hint = hint }
@@ -506,10 +599,10 @@ enum AccessibilityTreeBuilder {
                                        traits: node.traits.intersection([.isHeader, .isSelected]),
                                        action: node.hasDeclaredAction ? id : nil)
                 result.append(contentsOf: distribute(kids, handed, children: children, state: &state,
-                                                     placed: &placed, redirects: &redirects))
+                                                     standIns: standIns, placed: &placed, redirects: &redirects))
                 state[id] = nil
             } else {
-                placed[id] = distribute(kids, Inherited(), children: children, state: &state,
+                placed[id] = distribute(kids, Inherited(), children: children, state: &state, standIns: standIns,
                                         placed: &placed, redirects: &redirects)
                 result.append(id)
             }
@@ -682,7 +775,9 @@ enum AccessibilityTreeBuilder {
             state[required: id].customTargets += pressing.map { .press($0) }
             build.redirects[id] = [leadID] + interactive.filter { $0 != leadID }
         } else {
-            state[required: id].combinedRole = .staticText
+            // A clickable or focusable element that combines its own text stays what it is (`CI-B`, probe
+            // `swiftui-container-identifier.swift` `P3`: a `Button` with `.combine` is still an `AXButton`).
+            state[required: id].combinedRole = state[required: id].isInteractive ? publishedRole(of: state[required: id]) : .staticText
             let value = state[required: id].value ?? (values.isEmpty ? nil : values.joined(separator: ", "))
             if let value {
                 state[required: id].label = joined

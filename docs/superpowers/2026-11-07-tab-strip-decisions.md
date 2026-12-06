@@ -1,6 +1,6 @@
 # Tab strip - decisions (prefix `TBS-`)
 
-Alloy gap G4: a closable, reorderable tab strip for an editor's file panel. Branch `feat/tab-strip` from master `7523f587`; record 238. Class `M` (SwiftUI's `TabView` is a page switcher with no closable strip). No divergence added. Next unused: `TBS-U`.
+Alloy gap G4: a closable, reorderable tab strip for an editor's file panel. Branch `feat/tab-strip` from master `7523f587`; record 238. Class `M` (SwiftUI's `TabView` is a page switcher with no closable strip). No divergence added. Next unused: `TBS-V`.
 
 ## TBS-A: the API (agreed with the app)
 
@@ -106,3 +106,7 @@ Alloy's tab strips sit on glass islands with a `.clear` bar, where `TBS-S`'s fad
 **Cost.** Nothing at rest: no timer, no animation, no scope while a frame is not drawn. Per painted frame with an end clipped over a non-opaque bar: the mask group's per-leaf work, about +4,600 allocations (17,137 to 21,716 for the 14-tab strip, +27 %) and the same element requests (290 against the opaque fade's 292; the strip without the modifier 279), the cost of any `CM-A` mask; a scroll step is the same. A strip that fits and an opaque bar are unchanged, and an unclipped end adds no rect to the mask.
 
 Not offered: a gradient raster for the ramp (a cache entry per size), fading a vertical scroller, a different ramp length.
+
+## TBS-U: the clear-bar fade costs the opaque fade's allocations (Alloy report, record 478, amends `TBS-T`)
+
+`TBS-T` measured the mask at +27 % allocations over the colour strips (clear 21,716 / 29,476 against opaque 17,137 / 25,088, idle / scroll step) and called it the cost of any `CM-A` mask. It was not unavoidable: `CM-K` takes the walk, the mark, the painted-bounds `for` loops and the sort out of every mask scope, and the strip's mask is unchanged (the same 13 or 25 rects, the same ramp, the same output). Now clear 17,572 / 25,260 (+2.5 % over master's opaque fade, +5.2 % over the opaque fade as it now is, 16,702 / 24,379), element requests unchanged (290 / 292). The pins in `TabStripFadeMaskTests` move down: clear to 18,000 / 26,300, opaque and the two strips without the modifier to master's own numbers. The ramp stays stepped (12 strips of 2 points); a smooth gradient mask and a per-(size, ends) cache of the mask were weighed and not needed (the mask is 106 allocations of the frame, built once per painted frame), so no cache.

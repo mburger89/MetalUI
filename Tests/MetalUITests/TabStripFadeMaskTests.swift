@@ -188,13 +188,14 @@ private func nonIncreasing(_ values: ArraySlice<Int>) -> Bool { zip(values, valu
         rows.append((name, (idle.requests, idle.allocations), (scroll.requests, scroll.allocations)))
     }
     print("TBS-T cost (requests, allocations) idle / scroll step: \(rows)")
-    // Requests exact; allocations at most the numbers measured here (rows: opaque 292 / 17,137 and 294 / 25,088, clear 290 / 21,716
-    // and 292 / 29,476, the two without the modifier 280 / 16,662, 282 / 24,145 and 279 / 16,670, 281 / 24,154). The mask costs a
-    // painted frame about 4,600 allocations over the colour strips (the offscreen group's per-leaf work, as any `CM-A` mask), nothing
-    // on a frame that is not drawn, and a strip that does not opt in, or whose tabs fit, is what it was.
-    #expect(rows[0].1.0 == 292 && rows[0].1.1 <= 17_300 && rows[0].2.0 == 294 && rows[0].2.1 <= 25_300, "\(rows[0])")
-    #expect(rows[1].1.0 == 290 && rows[1].1.1 <= 21_900 && rows[1].2.0 == 292 && rows[1].2.1 <= 29_700, "\(rows[1])")
-    #expect(rows[2].1.0 == 280 && rows[2].1.1 <= 16_800 && rows[2].2.0 == 282 && rows[2].2.1 <= 24_300, "\(rows[2])")
-    #expect(rows[3].1.0 == 279 && rows[3].1.1 <= 16_800 && rows[3].2.0 == 281 && rows[3].2.1 <= 24_300, "\(rows[3])")
+    // Requests exact; allocations at most the numbers measured here (rows: opaque 292 / 16,702 and 294 / 24,379, clear 290 / 17,572
+    // and 292 / 25,260, the two without the modifier 280 / 15,401, 282 / 22,850 and 279 / 15,355, 281 / 22,803). Record 473 pinned the
+    // clear bar at 21,716 / 29,476 against the opaque fade's 17,137 / 25,088; `CM-K` (record 478) took the mask's per-leaf work out, and
+    // the clear bar is within 3 % of what the opaque fade cost before it. Pins are master's numbers for the three rows that did not change (opaque,
+    // the two without the modifier: a few hundred of run-to-run drift on a shared machine) and the brief's +5 % for the clear bar. Nothing on a frame that is not drawn.
+    #expect(rows[0].1.0 == 292 && rows[0].1.1 <= 17_150 && rows[0].2.0 == 294 && rows[0].2.1 <= 25_100, "\(rows[0])")
+    #expect(rows[1].1.0 == 290 && rows[1].1.1 <= 18_000 && rows[1].2.0 == 292 && rows[1].2.1 <= 26_300, "\(rows[1])")
+    #expect(rows[2].1.0 == 280 && rows[2].1.1 <= 16_700 && rows[2].2.0 == 282 && rows[2].2.1 <= 24_200, "\(rows[2])")
+    #expect(rows[3].1.0 == 279 && rows[3].1.1 <= 16_700 && rows[3].2.0 == 281 && rows[3].2.1 <= 24_200, "\(rows[3])")
 }
 #endif

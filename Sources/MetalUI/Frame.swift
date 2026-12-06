@@ -4173,6 +4173,7 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
             leafGroup.required.append(primitive)
             return
         }
+        if capturesAtCompositeTop([primitive]) { return }
         insertThroughScopes(leaf: [primitive])
     }
 
@@ -4598,7 +4599,27 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
     func endLeafGroup() {
         guard let group = leafGroup else { return }
         leafGroup = nil
-        if !group.isEmpty { insertThroughScopes(leaf: group) }
+        if !group.isEmpty, !capturesAtCompositeTop(group) { insertThroughScopes(leaf: group) }
+    }
+
+    /// Hands `leaf` to the innermost paint scope when it is a composite one and nothing watches the walk (no recorder, the scope
+    /// not suspended, no backdrop among the leaf): the walk would append the primitives and their depth to the scope's captures
+    /// and stop there, with an array made for each leaf (`CM-K`). `false` leaves the leaf for ``insertThroughScopes(leaf:depths:emittedAt:closing:)``.
+    private func capturesAtCompositeTop(_ leaf: [CapturedPrimitive]) -> Bool {
+        guard retainLog == nil, let top = paintScopes.last, top.kind == .composite, !top.suspended else { return false }
+        var index = leaf.startIndex
+        while index != leaf.endIndex {
+            if case .backdrop = leaf[index].kind { return false }
+            index = leaf.index(after: index)
+        }
+        let depth = clipStack.count
+        index = leaf.startIndex
+        while index != leaf.endIndex {
+            top.captures.append(leaf[index])
+            top.captureDepths.append(depth)
+            index = leaf.index(after: index)
+        }
+        return true
     }
 
     /// Emits a path (`GX-B`): `path`'s points (window points, before the scroll
