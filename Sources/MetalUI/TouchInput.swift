@@ -213,7 +213,7 @@ extension Window {
         switch session.state {
         case .pending:
             // Lifted before the delay: the press and the release at once (`IOS-S2`), unless it only stopped a coast (`UK-E`).
-            if session.caught { resumeHeldTouchScroll(at: time); break }
+            guard !session.caught else { break }
             deliverTouchPress(session, at: time)
             claimed = sendTouchPointer({ .mouseUp($0) }, at: point, clickCount: session.tapCount, time: time)
         case .pressed:
@@ -227,6 +227,7 @@ extension Window {
             releaseTouchScroll(at: time)
             claimed = true
         }
+        if session.caught { resumeHeldTouchScroll(at: time) }   // a caught spring the touch did not scroll goes on back (`UK-E`)
         touchSession = nil
         // The finger is gone: nothing is under it, and no hover callback hears of it.
         sendTouchPointer({ _ in .pointerExited }, at: point, time: time)

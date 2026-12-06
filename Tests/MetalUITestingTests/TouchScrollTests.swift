@@ -702,6 +702,25 @@ private struct ShiftedRows: Component {
     #expect(frozen > 5 && abs(after - expected) <= 1, "frozen \(frozen), then \(after), expected \(expected)")
 }
 
+/// **A held spring resumes when the catching touch ends without scrolling.** Catch it, drag sideways 30 points on a vertical list (no
+/// scroller takes that), lift: it springs back to the edge and the overscroll is nil. Mutation: the resume in `touchEnded` limited to
+/// the pending state (the content stays frozen overscrolled).
+@Test @MainActor func aHeldSpringResumesWhenTheTouchEndsWithoutScrolling() throws {
+    let w = try scrollWindow(ScrollLog())
+    drag(w, from: pt(100, 100), dy: 100, steps: 5)
+    w.touchUp(at: pt(100, 200))
+    w.advance(by: 0.1)
+    w.touchDown(at: pt(100, 150))
+    let frozen = try #require(overscroll(w)?.y)
+    w.advance(by: 0.05)
+    w.touchMove(to: pt(130, 150))   // sideways: the vertical list does not take it
+    #expect(w.window.touchSession?.state != .scrolling && overscroll(w)?.y == frozen, "still held: \(String(describing: overscroll(w)))")
+    w.touchUp(at: pt(130, 150))
+    coast(w, seconds: 1.5)
+    #expect(overscroll(w) == nil && w.window.stateTable.overscroll?.active == nil, "settled: \(String(describing: overscroll(w)))")
+    #expect(off(w) == 0)
+}
+
 // MARK: - Cost
 
 private struct DesktopScroller: Component {
