@@ -10,8 +10,10 @@
 //
 // One app shows each scene as the whole root view, waits 0.8 s, finds the UIScrollView(s) behind it by
 // walking the key window's subviews, prints the properties named by each arm, and exits 0 after the
-// last. Private recognizers are read only after the Objective-C runtime confirms the property or ivar
-// exists (a missing KVC key would raise). Rates print as raw doubles (`UIScrollView.DecelerationRate`
+// last. Private properties are read through `read(_:_:)`, which checks that the property or ivar exists
+// (a missing KVC key would raise). The S2 `_touchDelayForScrollDetection` read checks the method list;
+// the S6 driver reads (`_allDrivers`, `primaryGestureRecognizer`) are unguarded, so an OS that renames
+// them traps. Rates print as raw doubles (`UIScrollView.DecelerationRate`
 // is per millisecond; `.normal` and `.fast` are printed for comparison). Not readable by program:
 // touch slop (UIKit's 10 pt) and the rubber-band coefficient (0.55); UK-B records them as approximations.
 //
@@ -21,7 +23,7 @@
 //   iPhone and iPad agree.
 // - IOS-S2. `delaysContentTouches` is true and `canCancelContentTouches` true. The delayed-touches recognizer
 //   (`UIScrollViewDelayedTouchesBeganGestureRecognizer`, `delaysTouchesBegan` true) keeps its delay in the
-//   private `_touchDelay` ivar, nil at rest; the scroll view's private `touchDelayForScrollDetection` reads
+//   private `_touchDelay` ivar, nil at rest; the scroll view's private `_touchDelayForScrollDetection` (the name the probe read) reads
 //   0.15 (seconds), the press delay. Read by KVC on a method that the class declares; UIKit private API,
 //   so the value is a measurement of this OS, not a contract.
 // - IOS-S3. `bounces` is true in every arm. For the default scroll bounce behaviour (`.automatic`) the axis
@@ -44,7 +46,7 @@
 //   constant in the driver. UK-B uses the `UILongPressGestureRecognizer` default, 0.5 s (printed in the arm),
 //   as the approximation. The iPad adds focus-movement recognizers on the window and nothing else.
 // - iPad Pro 11-inch (M5): output differs from the iPhone only in sizes and insets (bounds 834 wide, insets 32 / 20)
-//   and in the window's extra interactions and focus recognizers (S6); every constant above is identical.
+//   and in the window's extra interactions and focus recognizers (S6); the S1 to S5 lines are identical in value apart from those sizes and insets (diffed, not recorded verbatim).
 // - Not readable by program: touch slop (UIKit's 10 pt) and the rubber-band coefficient (0.55); UK-B records
 //   them as approximations.
 //

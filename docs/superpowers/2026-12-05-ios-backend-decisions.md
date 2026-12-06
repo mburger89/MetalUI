@@ -47,7 +47,7 @@ of stage 1 are measured from SwiftUI on the simulator, not recalled.
    over a minute when other simulators run.
 2. Measured by `swiftui-ios-scroll.swift` (two identical iPhone runs, one iPad run, same constants):
    - **`IOS-S1`** `TouchScrollConstants.decelerationRate = 0.998` per millisecond (`.normal`; `.fast` is 0.99).
-   - **`IOS-S2`** `TouchConstants.pressDelay = 0.15` s (`touchDelayForScrollDetection`, a private method
+   - **`IOS-S2`** `TouchConstants.pressDelay = 0.15` s (`_touchDelayForScrollDetection`, a private method
      read by KVC; `delaysContentTouches` is true).
    - **`IOS-S3`** the bounce rule: `bounces` true; under `.automatic` a scroller bounces on every axis it
      scrolls, even when its content fits (`alwaysBounce` true on those axes, false on the others);
