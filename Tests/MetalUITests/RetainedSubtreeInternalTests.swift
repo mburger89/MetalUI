@@ -83,7 +83,7 @@ private let frameChannels: [String: Channel] = [
     "collectedNavigationSubtitle": .buildOnly, "collectedDismissBehavior": .buildOnly, "collectedTitleBarMetrics": .buildOnly, "collectedWindowBackdrop": .buildOnly,
     // `WB-C`: stamped by `Window` before the build and read once by the root's paint, never by a prepaint.
     "windowBackdropFallback": .frameLocal,
-    "collectedNavigationDocument": .buildOnly, "openURLHandlers": .buildOnly,
+    "collectedNavigationDocument": .buildOnly, "collectedDocumentFlags": .buildOnly, "openURLHandlers": .buildOnly,
     // Presentation extras (`BG-B`, record 144): the popover bracket's collected fill and its depth, read inside
     // `AnchoredPresentation.requestLayout` only; an open popover is retention-ineligible by name (`BG-F`).
     "presentationBackgroundSlot": .buildOnly, "presentationBracketDepth": .buildOnly,
