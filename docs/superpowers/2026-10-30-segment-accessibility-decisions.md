@@ -36,6 +36,20 @@ option is ignored, nothing is built for it; the whole-picker `.disabled` already
 **Cost if wrong.** A picker with no per-option help pays one `String?` field per option and nothing else; a dynamic `as? any StyledElement` in `Element.tag` instead cost 3 more allocations a frame (so the overload).
 No divergence (label 260 unused).
 
+## SE-D - a menu Picker option's title is its `Text` through any wrapper, and its `.help` is the item's tooltip (record 474)
+
+**Ruling.** Probe `docs/probes/swiftui-menu-picker-help.swift` on macOS 27.2 (two identical runs; a `.menu` Picker draws itself and could not be opened headlessly, so its options are read as the items of `Menu { Picker { ... } }`):
+the item title is the option `Text`'s string whatever wraps it (`.help`, `.foregroundStyle`, `.font`, `.accessibilityLabel`, `.disabled`, T1-T6), and `.help` on the option is the `NSMenuItem.toolTip` (T1, T6, T9, also with `.disabled`);
+`.disabled` on one option leaves the item enabled (T5, T6). MetalUI matches: `optionTitle` reads the `Text` through `OptionTextCarrying` wrappers (`EnvironmentScope`, `ModifiedContent`) with one shared lookup
+`optionText(of:)` (a plain `Text` is the one cast it was), `TaggedElement.help` (`SE-C`'s overload) is recorded with the option (`PickerScope.options` gains `help`) and `PickerMenuOptions` sets `MenuNode.help`, which both
+the native item (`PlatformMenuItem.help`, `NSMenuItem.toolTip`) and the drawn row (accessibility hint, usual tooltip, `MN-AL`) already carry. Before: `.disabled` after `.help` made the title the tag's description ("4"), and no menu
+Picker option carried its help. **Carried:** a `Label` option's title is still the tag's description (SwiftUI shows its text, T7); `.foregroundStyle`/`.font` styling on an item (attributed title, T2/T3) is not built;
+`.radioGroup`'s option help is unmeasurable (no control found); the standalone menu Picker's own pop-up was not read (human check).
+**Pins.** `Tests/MetalUITests/MenuPickerHelpTests.swift` (6 tests) and `Tests/MetalUITestingTests/MenuPickerHelpCostTests.swift`: a menu Picker of plain `Text` options costs 11 element requests idle and open, 1420 and 1859
+allocations at most (master `b70544ee`'s numbers on the same fixture).
+**Cost if wrong.** A first version took the content as `Any`: boxing the option's content was +3 allocations a frame, so the lookup is generic. One `String?` per recorded option.
+No divergence (label 260 unused).
+
 ## Mutations
 
 Each applied to the declaration named, one at a time, against the six tests above (the radio-group arguments run both styles).
