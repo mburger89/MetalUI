@@ -43,7 +43,19 @@ final class UIKitHostView: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window != nil { _ = becomeFirstResponder() } else { stopMomentum() }
+        if window != nil { _ = becomeFirstResponder() } else { stopMomentum(); releaseKeys() }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        releaseKeys()
+        return super.resignFirstResponder()
+    }
+
+    /// Forgets every held key and reports the modifiers released, since the key-up will go to another responder.
+    func releaseKeys() {
+        guard !keysDown.isEmpty else { return }
+        keysDown.removeAll()
+        _ = onInput?(.modifiersChanged([]))
     }
 
     /// Hover, two-finger scroll and pinch, from the iPad's trackpad and mouse (ruling `UK-G`).
@@ -84,15 +96,27 @@ final class UIKitHostView: UIView {
     }
 
     @objc private func hovered(_ recognizer: UIHoverGestureRecognizer) {
-        guard !pointerPressActive else { return }
-        switch recognizer.state {
+        handleHover(state: recognizer.state, position: position(of: recognizer), modifiers: modifiers(of: recognizer))
+    }
+
+    /// A hover step: moves are dropped while a press is down (the drag reports them), but the pointer leaving
+    /// is never swallowed. Called by the recognizer; tests call it with made values.
+    func handleHover(state: UIGestureRecognizer.State, position: Point<Pixels>, modifiers: Modifiers) {
+        switch state {
         case .began, .changed:
-            _ = onInput?(.mouseMoved(MouseEvent(position: position(of: recognizer), modifiers: modifiers(of: recognizer),
+            guard !pointerPressActive else { return }
+            _ = onInput?(.mouseMoved(MouseEvent(position: position, modifiers: modifiers,
                                                 timestamp: ProcessInfo.processInfo.systemUptime)))
         case .ended, .cancelled:
             _ = onInput?(.pointerExited)
         default: break
         }
+    }
+
+    /// Test seam: marks a pointer press as in flight.
+    var pointerPressActiveForTesting: Bool {
+        get { pointerPressActive }
+        set { pointerPressActive = newValue }
     }
 
     @objc private func scrolled(_ recognizer: UIPanGestureRecognizer) {
@@ -117,8 +141,8 @@ final class UIKitHostView: UIView {
         let delta = Point(x: Pixels(Float(translation.x - lastPanTranslation.x)),
                           y: Pixels(Float(translation.y - lastPanTranslation.y)))
         lastPanTranslation = translation
-        let ending = phase == .ended || phase == .cancelled
-        _ = onInput?(.scrollWheel(ScrollEvent(position: position, delta: ending ? Point(x: Pixels(0), y: Pixels(0)) : delta,
+        // A cancelled gesture reports no motion; an ended one reports what moved since the last change.
+        _ = onInput?(.scrollWheel(ScrollEvent(position: position, delta: phase == .cancelled ? Point(x: Pixels(0), y: Pixels(0)) : delta,
                                               modifiers: modifiers, phase: phase, momentumPhase: .none,
                                               isPrecise: true, timestamp: timestamp)))
         if phase == .ended {

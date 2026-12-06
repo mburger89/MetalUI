@@ -18,23 +18,27 @@ public struct ScrollDeceleration: Sendable, Equatable {
         self.rate = rate
     }
 
-    /// The speed, in points per second, below which a glide is finished.
-    public static let finishedBelow: Double = 15
+    /// The speed, in points per second, below which a glide is finished: one point a second, where the distance
+    /// left to travel is half a point at UIKit's rate.
+    public static let finishedBelow: Double = 1
 
     /// The distance travelled `time` seconds after the glide began, in points, signed like `velocity`.
     public func offset(at time: Double) -> Double {
-        guard velocity != 0, rate > 0, rate < 1 else { return 0 }
+        let time = max(time, 0)
+        guard velocity != 0, rate > 0 else { return 0 }
+        if rate == 1 { return velocity * time }   // no deceleration: a straight line
+        guard rate < 1 else { return 0 }
         if time.isInfinite { return -velocity / 1000 / log(rate) }
         return velocity / 1000 * (pow(rate, time * 1000) - 1) / log(rate)
     }
 
     /// The velocity `time` seconds after the glide began, in points per second.
     public func velocity(at time: Double) -> Double {
-        guard rate > 0, rate < 1 else { return 0 }
-        return velocity * pow(rate, time * 1000)
+        guard rate > 0, rate <= 1 else { return 0 }
+        return velocity * pow(rate, max(time, 0) * 1000)
     }
 
-    /// Whether the glide has slowed below 15 points per second at `time`.
+    /// Whether the glide has slowed below `finishedBelow` (1 point per second) at `time`.
     public func isFinished(at time: Double) -> Bool {
         abs(velocity(at: time)) < Self.finishedBelow
     }

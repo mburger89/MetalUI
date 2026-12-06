@@ -78,4 +78,65 @@ import UIKit
         #expect(!view.momentum.isRunning)
     }
 }
+
+@MainActor
+@Suite struct TrackpadEdgeTests {
+    private func host() throws -> (UIKitHostView, [InputEvent].Box) {
+        let window = try UIKitTestSupport.window(points: CGSize(width: 400, height: 300), scale: 2)
+        let box = [InputEvent].Box()
+        window.hostView.onInput = { box.items.append($0); return true }
+        return (window.hostView, box)
+    }
+
+    @Test func aPansEndCarriesTheResidualSinceTheLastChange() throws {
+        let (view, box) = try host()
+        let p = Point(x: Pixels(1), y: Pixels(1))
+        view.handleScroll(state: .began, translation: .zero, velocity: .zero, position: p, modifiers: [], timestamp: 1)
+        view.handleScroll(state: .changed, translation: CGPoint(x: 0, y: 10), velocity: .zero, position: p, modifiers: [], timestamp: 1.1)
+        view.handleScroll(state: .ended, translation: CGPoint(x: 0, y: 14), velocity: .zero, position: p, modifiers: [], timestamp: 1.2)
+        guard case .scrollWheel(let last) = box.items.last else { Issue.record("no scroll"); return }
+        #expect(last.phase == .ended && last.delta.y.value == 4)
+    }
+
+    @Test func aCancelledPanReportsNoMotion() throws {
+        let (view, box) = try host()
+        let p = Point(x: Pixels(1), y: Pixels(1))
+        view.handleScroll(state: .began, translation: .zero, velocity: .zero, position: p, modifiers: [], timestamp: 1)
+        view.handleScroll(state: .cancelled, translation: CGPoint(x: 0, y: 9), velocity: .zero, position: p, modifiers: [], timestamp: 1.1)
+        guard case .scrollWheel(let last) = box.items.last else { Issue.record("no scroll"); return }
+        #expect(last.phase == .cancelled && last.delta.y.value == 0)
+    }
+
+    @Test func resigningFirstResponderReleasesHeldKeys() throws {
+        let (view, box) = try host()
+        view.handleKeyDown(hidUsage: 227, characters: "", charactersIgnoringModifiers: "", modifierFlags: 0, timestamp: 1)
+        box.items.removeAll()
+        _ = view.resignFirstResponder()
+        guard case .modifiersChanged(let m) = box.items.last else { Issue.record("no release: \(box.items)"); return }
+        #expect(m.isEmpty)
+        // And nothing is held now: a later release sends no stale modifier.
+        box.items.removeAll()
+        view.releaseKeys()
+        #expect(box.items.isEmpty)
+    }
+
+    @Test func aHoverEndingDuringAPressStillExitsButAMoveDoesNot() throws {
+        let (view, box) = try host()
+        view.pointerPressActiveForTesting = true
+        let p = Point(x: Pixels(3), y: Pixels(3))
+        view.handleHover(state: .changed, position: p, modifiers: [])
+        #expect(box.items.isEmpty)
+        view.handleHover(state: .ended, position: p, modifiers: [])
+        #expect(box.items.contains { if case .pointerExited = $0 { return true } else { return false } })
+        box.items.removeAll()
+        view.pointerPressActiveForTesting = false
+        view.handleHover(state: .cancelled, position: p, modifiers: [])
+        #expect(box.items.count == 1)
+    }
+}
+
+extension Array where Element == InputEvent {
+    /// A mutable box for a closure to append to.
+    @MainActor final class Box { var items: [InputEvent] = [] }
+}
 #endif

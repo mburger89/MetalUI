@@ -51,10 +51,12 @@ that follow; this line moves in the commit that appends a ruling; read the last 
    `momentumPhase` `began`/`changed`/`ended` from its own display link. A new `began`, a pointer press or the
    view leaving its window stops it with a zero-delta momentum `ended`.
 3. **Deceleration rate** is `UIScrollView.DecelerationRate.normal`, 0.998 per millisecond, a named constant
-   (`UIKitScrollMomentum.normalRate`); probe `IOS-S1` confirms it (the controller reconciles at merge). The
-   glide stops below **1 point per second**, not `ScrollDeceleration.isFinished`'s 15: at 15 the unemitted
-   remainder is `15 / 1000 / 0.002` = 7.5 points, which would make the emitted total differ from the glide's
-   whole distance by more than a point; at 1 it is 0.5.
+   (`UIKitScrollMomentum.normalRate`); probe `IOS-S1` confirms it (the controller reconciles at merge). One
+   stop threshold: `ScrollDeceleration.finishedBelow` is **1 point per second** and the momentum driver uses
+   `isFinished`, so Task 5's touch scrolling stops where this does; the distance left at 1 is
+   `1 / 1000 / 0.002` = 0.5 points, so the emitted total is within a point of the glide's whole distance.
+   (First version: 15 here and 1 in the driver; fix round 1 made it one.) `ScrollDeceleration` treats
+   `rate == 1` as a line and a negative time as 0.
 4. **Pinch** is a `UIPinchGestureRecognizer` with `allowedTouchTypes = [.indirectPointer]`, delivering
    `.magnify` with the step's additive magnification (`scale` less the last scale). Whether the trackpad's
    pinch passes that filter is a human check (`UK-G` H4).
@@ -76,8 +78,12 @@ that follow; this line moves in the commit that appends a ruling; read the last 
    `UIPointerStyle.hidden()`; every other style shows the system pointer until stage 3.
 8. `ScrollDeceleration` and `rubberBand(_:dimension:coefficient:)` are public in `MetalUIPlatform` (plan
    Task 5's, created here because this task consumes them): `offset(t) = v/1000 * (rate^(1000t) - 1) /
-   ln(rate)`, `velocity(t) = v * rate^(1000t)`, finished below 15 points per second;
+   ln(rate)`, `velocity(t) = v * rate^(1000t)`, finished below 1 point per second;
    `rubberBand = (1 - 1/(excess * coefficient/dimension + 1)) * dimension`, signed like the excess.
+
+9. Edges (fix round 1): a hover that ends or is cancelled during a pointer press still sends `pointerExited`;
+   resigning first responder or leaving the window clears the held keys and sends `.modifiersChanged([])`;
+   a pan's `.ended` carries the translation since the last `.changed`.
 
 **Human checks (not run; the Simulator's I/O menu cannot be clicked headlessly):** `H1` hover moves the
 hover state and shows a tooltip; `H2` a wheel or two-finger scroll scrolls and glides, a press stops it;

@@ -12,10 +12,6 @@ final class UIKitScrollMomentum {
     /// UIKit's `UIScrollView.DecelerationRate.normal`: the fraction of velocity kept per millisecond.
     /// The `IOS-S1` probe confirms it (ruling `UK-G`).
     static let normalRate = 0.998
-    /// The speed below which the glide stops, in points per second. Below `ScrollDeceleration`'s 15 so the
-    /// distance emitted stays within a point of the glide's whole distance (record `UK-G`).
-    static let stopBelow = 1.0
-
     private let emit: (ScrollEvent) -> Void
     private var x = ScrollDeceleration(velocity: 0, rate: normalRate)
     private var y = ScrollDeceleration(velocity: 0, rate: normalRate)
@@ -32,9 +28,11 @@ final class UIKitScrollMomentum {
     func start(velocity: Point<Double>, at position: Point<Pixels>, modifiers: Modifiers,
                time: Double, rate: Double = normalRate) {
         stop(at: time)
-        guard max(abs(velocity.x), abs(velocity.y)) >= Self.stopBelow else { return }
-        x = ScrollDeceleration(velocity: velocity.x, rate: rate)
-        y = ScrollDeceleration(velocity: velocity.y, rate: rate)
+        let gx = ScrollDeceleration(velocity: velocity.x, rate: rate)
+        let gy = ScrollDeceleration(velocity: velocity.y, rate: rate)
+        guard !gx.isFinished(at: 0) || !gy.isFinished(at: 0) else { return }
+        x = gx
+        y = gy
         startTime = time
         emitted = Point(x: 0, y: 0)
         self.position = position
@@ -50,7 +48,7 @@ final class UIKitScrollMomentum {
         let ox = x.offset(at: t), oy = y.offset(at: t)
         let dx = ox - emitted.x, dy = oy - emitted.y
         emitted = Point(x: ox, y: oy)
-        let finished = abs(x.velocity(at: t)) < Self.stopBelow && abs(y.velocity(at: t)) < Self.stopBelow
+        let finished = x.isFinished(at: t) && y.isFinished(at: t)
         if dx != 0 || dy != 0 {
             send(delta: Point(x: Pixels(Float(dx)), y: Pixels(Float(dy))), phase: began ? .changed : .began, time: time)
             began = true

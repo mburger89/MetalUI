@@ -30,13 +30,27 @@ import Foundation
         #expect(abs(d.velocity(at: 0.001) - 998) < 1e-9)
     }
 
-    @Test func aGlideIsFinishedBelowFifteenPointsPerSecond() {
+    @Test func aGlideIsFinishedBelowOnePointPerSecond() {
         let d = ScrollDeceleration(velocity: 800, rate: rate)
         #expect(!d.isFinished(at: 0))
-        #expect(d.isFinished(at: 3))
-        // 800 * 0.998^1986 is just under 15; 1900 ms is still above.
-        #expect(!d.isFinished(at: 1.9))
-        #expect(d.isFinished(at: 2.0))
+        #expect(d.isFinished(at: 4))
+        // 800 * 0.998^3339 is just under 1; 3.3 s is still above.
+        #expect(!d.isFinished(at: 3.3))
+        #expect(d.isFinished(at: 3.4))
+        #expect(ScrollDeceleration.finishedBelow == 1)
+    }
+
+    @Test func aRateOfOneIsALine() {
+        let d = ScrollDeceleration(velocity: 100, rate: 1)
+        #expect(d.offset(at: 2) == 200)
+        #expect(d.velocity(at: 2) == 100)
+        #expect(!d.isFinished(at: 1000))
+    }
+
+    @Test func aNegativeTimeIsTheStart() {
+        let d = ScrollDeceleration(velocity: 800, rate: rate)
+        #expect(d.offset(at: -1) == 0)
+        #expect(d.velocity(at: -1) == 800)
     }
 
     @Test func rubberBandOfNothingIsNothing() {
