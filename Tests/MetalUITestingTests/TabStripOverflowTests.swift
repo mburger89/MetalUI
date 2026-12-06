@@ -185,14 +185,14 @@ import Testing
 }
 #endif
 
-/// **8** Stored colour: a flat bar colour is the fade's colour, and a clear bar has no fade (the button still shows).
-/// Mutation: fade a `.clear` bar with the surface colour.
+/// **8** Stored colour: a flat bar colour is the fade's colour, and a clear bar or a material fades the tabs by alpha instead
+/// (`TBS-T`: no colour to ramp from). Mutation: fade a `.clear` bar with the surface colour.
 @MainActor @Test func theFadeUsesTheBarsColourAndNoneOnAClearBar() throws {
-    #expect(TabStrip<String>.fadeColor(for: .clear) == nil)
-    #expect(TabStrip<String>.fadeColor(for: .material(.regularMaterial)) == nil)
-    #expect(TabStrip<String>.fadeColor(for: .automatic) != nil)
+    #expect(TabStrip<String>.edgeFade(for: .clear).color == nil)
+    #expect(TabStrip<String>.edgeFade(for: .material(.regularMaterial)).color == nil)
+    #expect(TabStrip<String>.edgeFade(for: .automatic).color != nil)
     let red = Color(red: 1, green: 0, blue: 0)
-    #expect(TabStrip<String>.fadeColor(for: .color(red)) == red)
+    #expect(TabStrip<String>.edgeFade(for: .color(red)).color == red)
 }
 
 /// **9** Right to left: the strip mirrors, so the content starts at the physical right and the tabs past the viewport lie to
