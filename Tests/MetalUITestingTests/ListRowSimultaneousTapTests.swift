@@ -154,8 +154,10 @@ private struct RRow: Component {
     let window = try rWindow(model, kind: .simultaneous, multi: true)
     window.click(at: labelPoint(window, "A")); settle(window)
     #expect(model.multi == ["A"])
-    window.click(at: labelPoint(window, "M"), modifierFlags: .command); settle(window)
-    #expect(model.multi == ["A", "M"], "command-click extends: \(model.multi)")
+    // The toggle modifier is the platform's: Command on macOS, Control elsewhere (`ControlKeys.selectionToggleModifier`).
+    let toggle: EventModifiers = ControlKeys.selectionToggleModifier() == .command ? .command : .control
+    window.click(at: labelPoint(window, "M"), modifierFlags: toggle); settle(window)
+    #expect(model.multi == ["A", "M"], "the toggle-click extends: \(model.multi)")
     window.click(at: labelPoint(window, "A"), modifierFlags: .shift); settle(window)
     #expect(model.multi.contains("A") && model.multi.contains("M"), "shift-click keeps the range: \(model.multi)")
     #expect(model.taps.count == 3, "each click ran the tap: \(model.taps)")
