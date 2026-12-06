@@ -413,12 +413,19 @@ public struct Scene: Sendable {
                 box = (x0, y0, x1, y1)
             }
         }
-        for r in rects { add(r.bounds, mask: r.contentMask, transform: r.shape >> 8) }
-        for g in glyphs { add(g.bounds, mask: g.contentMask, transform: g.transform) }
-        for i in images { add(i.bounds, mask: i.contentMask, transform: i.filter >> 8) }
-        for q in surfaces { add(q.bounds, mask: q.contentMask, transform: q.filter >> 8) }
-        for b in backdrops { add(b.bounds, mask: b.contentMask, transform: b.shape >> 8) }
-        for q in groups { add(q.bounds, mask: q.contentMask, transform: q.filter >> 8) }
+        // `while` loops: a `for` over an array allocates once per element in a debug build (`CV-R`, `CM-K`).
+        var n = 0
+        while n < rects.count { add(rects[n].bounds, mask: rects[n].contentMask, transform: rects[n].shape >> 8); n += 1 }
+        n = 0
+        while n < glyphs.count { add(glyphs[n].bounds, mask: glyphs[n].contentMask, transform: glyphs[n].transform); n += 1 }
+        n = 0
+        while n < images.count { add(images[n].bounds, mask: images[n].contentMask, transform: images[n].filter >> 8); n += 1 }
+        n = 0
+        while n < surfaces.count { add(surfaces[n].bounds, mask: surfaces[n].contentMask, transform: surfaces[n].filter >> 8); n += 1 }
+        n = 0
+        while n < backdrops.count { add(backdrops[n].bounds, mask: backdrops[n].contentMask, transform: backdrops[n].shape >> 8); n += 1 }
+        n = 0
+        while n < groups.count { add(groups[n].bounds, mask: groups[n].contentMask, transform: groups[n].filter >> 8); n += 1 }
         return box
     }
 
@@ -643,7 +650,14 @@ public struct Scene: Sendable {
             if (b.0, b.1, b.2) < (a.0, a.1, a.2) { ordered = false; break }
             next += 1
         }
-        if !ordered { merged.sort { ($0.0, $0.1, $0.2) < ($1.0, $1.1, $1.2) } }
+        if !ordered {
+            // `merged` is six runs, one per kind, and each is nearly always in draw order itself: merged by hand, since the
+            // standard sort over this many mixed runs allocates about seven times per element in a debug build (`CM-K`).
+            // A scene of a thousand or more sorts as before, whose scratch block `G52` accounts for.
+            let counts = [rectCount, glyphCount, imageCount, surfaceCount, backdropCount, groupCount]
+            if merged.count < 1024, let order = Self.mergedByKind(merged, counts) { merged = order }
+            else { merged.sort { ($0.0, $0.1, $0.2) < ($1.0, $1.1, $1.2) } }
+        }
 
         // One walk over `merged` fills every permuted array and the draw list.
         // Written into locals and assigned once at the end, so no stored array
@@ -809,5 +823,48 @@ extension MUITransform {
                 _reserved: MUIUInt, outerMask: MUIBounds, outerMaskRadii: MUICorners) {
         self.init(a: a, b: b, c: c, d: d, tx: tx, ty: ty, pixelScale: pixelScale, _reserved: _reserved,
                   outerMask: outerMask, outerMaskRadii: outerMaskRadii, g: 0, h: 0, i: 0, det3: 0)
+    }
+}
+
+extension Scene {
+    /// `entries` (draw-key tuples, grouped as consecutive runs of `counts[k]` entries) in draw order, by merging the runs, or `nil` when
+    /// a run is not itself in draw order (the caller sorts).
+    fileprivate static func mergedByKind(_ entries: [(Int, MUIUInt, Int, PrimitiveKind, Int)], _ counts: [Int])
+        -> [(Int, MUIUInt, Int, PrimitiveKind, Int)]? {
+        func before(_ a: (Int, MUIUInt, Int, PrimitiveKind, Int), _ b: (Int, MUIUInt, Int, PrimitiveKind, Int)) -> Bool {
+            if a.0 != b.0 { return a.0 < b.0 }
+            if a.1 != b.1 { return a.1 < b.1 }
+            return a.2 < b.2
+        }
+        var heads: [Int] = [], ends: [Int] = []
+        var start = 0, run = 0
+        while run < counts.count {
+            heads.append(start)
+            start += counts[run]
+            ends.append(start)
+            run += 1
+        }
+        run = 0
+        while run < heads.count {
+            var at = heads[run] + 1
+            while at < ends[run] {
+                if before(entries[at], entries[at - 1]) { return nil }
+                at += 1
+            }
+            run += 1
+        }
+        var out: [(Int, MUIUInt, Int, PrimitiveKind, Int)] = []
+        out.reserveCapacity(entries.count)
+        while out.count < entries.count {
+            var best = -1
+            run = 0
+            while run < heads.count {
+                if heads[run] < ends[run], best < 0 || before(entries[heads[run]], entries[heads[best]]) { best = run }
+                run += 1
+            }
+            out.append(entries[heads[best]])
+            heads[best] += 1
+        }
+        return out
     }
 }

@@ -209,8 +209,9 @@ func aLedgerPaysOnlyForTheClipsItsOccurrencePushed() async throws {
     #if canImport(Darwin)
     let allocations = try #require(countAllocations { pair.on.window.setNeedsRedraw(); pair.on.tick() })
     let requests = pair.on.lastFrameWork.elementRequests
-    // The numbers master makes of this fixture (measured on 164978ef): no recorder is open on an idle frame, so no clip is journalled.
-    #expect(allocations == 7115 && requests == 67, "an idle frame: \(allocations) allocations, \(requests) requests")
+    // The numbers master makes of this fixture (measured on 164978ef, 7115 allocations): no recorder is open on an idle frame, so no clip is
+    // journalled. 6304 after `CM-K` (record 478): the scene's finalize no longer sorts its per-kind runs; pinned down, never up.
+    #expect(allocations <= 6304 && requests == 67, "an idle frame: \(allocations) allocations, \(requests) requests")
     #endif
 }
 

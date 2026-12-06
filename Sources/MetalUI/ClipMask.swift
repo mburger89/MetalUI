@@ -130,15 +130,20 @@ extension Frame {
         if scope.seenThrough {
             for capture in captures where !RetainLog.isCountable(capture) { scope.inexact = true; break }
         }
+        let before = scene.nextEmissionSequence
         if captures.contains(where: { if case .backdrop = $0.kind { true } else { false } }) {
             masksFlattenedBackdrop += 1
+            insertThroughScopes(leaf: captures, depths: scope.captureDepths, emittedAt: depth, closing: scope.seenThrough)
+        } else if paintScopes.isEmpty, retainLog == nil, stateTable.contentMemos.finalTap == nil {
+            // Nothing outside the scope maps, notes or records the leaves: the mark `insertLeaves` would read off each of them
+            // and take away again is the group it makes, made directly (`CM-K`).
+            insertMaskedGroup(captures, mask: scope.extraMask.isEmpty ? [primitive] : [primitive] + scope.extraMask)
         } else {
             let mark = GroupMark(token: GroupToken(), alpha: 1, mask: scope.extraMask.isEmpty ? [primitive] : [primitive] + scope.extraMask,
                                  maskDepth: maskDepth)
             for i in captures.indices { captures[i].groups.insert(mark, at: 0) }
+            insertThroughScopes(leaf: captures, depths: scope.captureDepths, emittedAt: depth, closing: scope.seenThrough)
         }
-        let before = scene.nextEmissionSequence
-        insertThroughScopes(leaf: captures, depths: scope.captureDepths, emittedAt: depth, closing: scope.seenThrough)
         let emitted = scene.nextEmissionSequence - before
         if scope.seenThrough { closeSeen(scope, captured: captured, emitted: emitted) }
         return (captured, emitted)
