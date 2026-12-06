@@ -18,13 +18,13 @@ Design: `docs/superpowers/specs/2026-12-05-ios-ipados-design.md`; rulings `docs/
 | 7 | `UK-G` | iPad pointer (hover, right click, modifiers), two-finger scroll with the framework's own momentum, trackpad pinch, hardware keys through one pure table, pointer styles; `ScrollDeceleration` and `rubberBand` in `MetalUIPlatform` |
 | 8 | `UK-H` | safe areas as SwiftUI's model: `ignoresSafeArea`, `safeAreaInset`, `safeAreaPadding`, `GeometryProxy.safeAreaInsets`, backgrounds and scroller clips under the bars, a per-node safe-line table held on the window's `LayoutMemo` |
 | 9 | `UK-I` | `UIPasteboard` clipboard, `UIDocumentPickerViewController` open (in place, security-scoped, left open) and save (a placeholder file), `UIAlertController` alerts and action sheets (`PlatformAlertStyle`), one presentation at a time |
-| 10 | `PB-B` | this record, `docs/ios.md`, divergences 259–268, the `IOS` human-check group, CLAUDE.md and the rule shards |
+| 10 | `PB-B` | this record, `docs/ios.md`, divergences 259–264 and 267–270, the `IOS` human-check group, CLAUDE.md and the rule shards |
 
 ## Divergences and boundary
 
-Ten live divergences, 259–268 (one scene, a drawn context menu, approximated touch constants, `DragGesture` against scroll,
+Ten live divergences, 259–264 and 267–270 (one scene, a drawn context menu, approximated touch constants, `DragGesture` against scroll,
 which scroller takes a drag, no `scrollBounceBehavior`, `SafeAreaRegions.keyboard` without effect, no Dynamic Type, sheets
-not inset, the iOS platform services); 249 live before, 259 after, next label 269. `docs/divergences.md`'s "Not offered"
+not inset, the iOS platform services); 249 live before, 259 after, next label 271. `docs/divergences.md`'s "Not offered"
 row for iOS and iPadOS became tvOS, watchOS and visionOS only, with a row for what stage 1 does not build (`hoverEffect`, the
 soft keyboard and `UITextInput`, `UIAccessibility`, `UIMenu`). The opening paragraph of `CLAUDE.md`, `README.md` and spec §2
 state the boundary (`PB-B`).
