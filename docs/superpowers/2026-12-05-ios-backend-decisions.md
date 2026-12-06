@@ -246,3 +246,17 @@ two-finger touch does not; `H5` the I-beam shows over text.
 13. **Catching a spring.** A touch whose chain contains the springing scroller freezes it as drawn (`.held`, overscroll kept) and is no tap, as a catch of a coast is; a lift or cancel that did not become a scroll, whatever the touch did meanwhile (a sideways drag, a delivered press), springs back from the held value (`resumeHeldTouchScroll`; backgrounding ends the session whole), a drag continues from it (item 12's fold). Human checks: `TS1` feel of the first 10 points, `TS2` a `DragGesture(minimumDistance: 2)` in a scroller, `TS3` the coast and the edge on a real device, `TS4` the spring's 0.5 s.
 
 **Carried.** A touch with two axes uses the dominant axis only to choose the scroller; a nested fitting inner scroller never takes a drag that an overflowing outer one can; an anchor adjustment while a drag holds the top (or bottom) overscrolled steps the content by about the band's size (the shift moves the raw position, which the rubber band then compresses).
+
+**Carried.** A touch with two axes uses the dominant axis only to choose the scroller; a nested fitting inner scroller never takes a drag that an overflowing outer one can. Human checks: `TS1` feel of the first 10 points, `TS2` a `DragGesture(minimumDistance: 2)` in a scroller, `TS3` the coast and the edge on a real device, `TS4` the spring's 0.5 s.
+
+## UK-F — two-finger pinch
+
+**Decision.**
+
+1. **Begin.** A second touch that begins while the primary is `pending` or `pressed` (not scrolling, in a menu, or spent) cancels the primary's press (`cancelPress()`: no click, no hover callback) and sends `.magnify` `.began` (magnification 0) at the midpoint of the two fingers, so the pinch arena forms at the midpoint. The session state is `.pinching`. A second touch during a touch scroll or while a menu is open, and every third touch, is ignored (a coasting scroller has no session: a new finger is a primary one that catches the coast, `UK-E`).
+2. **Deltas.** `MagnifyEvent.magnification` is additive and a gesture's value is 1 plus the sum (`CI-C`). The per-move delta is therefore `(distance - lastDistance) / startDistance`, so the sum is `current / start - 1` and `MagnifyGesture` reads exactly `current / start`, whatever the step count. The brief's `distance / lastDistance - 1` summed additively overshoots (100 to 200 pt in seven equal steps reads about 2.17), so it was not used. The start distance is floored at 1 point.
+3. **Position and source.** Every event is at the current midpoint of the raw positions (no acquisition offset). Events go through `handleInput` with `inputSource == .touch`, the path the AppKit backend's `.magnify` takes, so hover, tooltips and pointer styles stay silent.
+4. **End.** Lifting either finger sends `.ended` once, a cancel of either sends `.cancelled` (the arena's `ends` treats both alike). The remaining finger then does nothing (no press, no scroll, no mouse event) until it lifts; the session is dropped when both have.
+5. **Cost.** The pinch state is a field of `TouchSession` (`nil` until a second finger); a desktop window gains nothing.
+
+**Carried.** Pinch with rotation (`RotateGesture` from two fingers) is not built; a third finger does nothing.
