@@ -689,3 +689,54 @@ func aRemadeGeometryNoteKeepsItsInsets() async throws {
     let side = EdgeInsets(top: Pixels(0), leading: Pixels(59), bottom: Pixels(0), trailing: Pixels(59))
     #expect(log.values.allSatisfy { $0 == side }, "a remade note changed: \(Set(log.values.map { "\($0)" }))")
 }
+
+private struct InsetOccurrence: Component, @MainActor Equatable {
+    let log: InsetsLog
+    nonisolated static func == (a: Self, b: Self) -> Bool { true }
+    var content: some ElementGroup {
+        Color.clear.onGeometryChange(for: EdgeInsets.self, of: report(log)) { log.values.append($0) }
+            .background(Color.red).frame(height: Pixels(400))
+            .safeAreaInset(edge: .bottom, spacing: Pixels(0)) { Color.blue.frame(height: Pixels(30)) }
+    }
+}
+
+/// **A retained occurrence that holds a `safeAreaInset` is redone when a sibling's height change moves it onto the top line:** its
+/// content then reports 68 on top and its fill grows to the window's top, from the new position. (The line arm of
+/// `safeAreaRefusesMove` refuses it; the "layout inside" arm is covered below at the kernel.) Mutation: never refuse (Q2).
+@Test(.enabled(if: !rsVerifying, "a replayed frame is built twice in verify mode")) @MainActor
+func aMovedOccurrenceHoldingASafeAreaInsetIsRedone() async throws {
+    let header = HeaderHeight()
+    let log = InsetsLog()
+    let w = try harnessWindow(size: airSize) {
+        VStack(spacing: 0) { Color.gray.frame(height: Pixels(header.value)); InsetOccurrence(log: log).equatable(); Spacer() }
+    }
+    w.setSafeAreaInsets(airInsets)
+    for _ in 0..<8 { w.window.setNeedsRedraw(); w.tick() }
+    await rsSettle()
+    #expect(painted(w).contains([0, 168, 420, 400]), "\(painted(w))")
+    #expect(log.values.last == EdgeInsets(), "\(log.values)")
+    header.value = 0
+    w.window.setNeedsRedraw(); w.tick()
+    #expect(painted(w).contains([0, 0, 420, 468]), "\(painted(w))")
+    #expect(log.values.last == EdgeInsets(top: Pixels(68), leading: Pixels(0), bottom: Pixels(0), trailing: Pixels(0)), "\(log.values)")
+}
+
+/// **The "layout inside the occurrence" arm, at the kernel:** `safeAreaTableHoldsEntry(under:)` finds a table entry at or below a
+/// root through the parent chain, and none above or beside it. Why it is a kernel test: every safe-area layout under a scroll
+/// viewport inherits its minus-infinity lines, so no end-to-end occurrence reaches the arm without the line arm refusing first.
+/// Mutation: the function answering `false` (Q6).
+@Test func aTableEntryBelowARootIsFound() {
+    let tree = LayoutTree(generation: 1)
+    tree.memo = LayoutMemo()
+    let leaf = tree.newNativeSpacer(minLength: 0)
+    let parent = tree.newNativeLayoutPriority(child: leaf, priority: 0)
+    let top = tree.newNativeLayoutPriority(child: parent, priority: 0)
+    let beside = tree.newNativeSpacer(minLength: 0)
+    tree.safeAreaTable = SafeAreaTable(window: LayoutRect(x: 0, y: 0, width: 100, height: 100))
+    tree.safeAreaTable?.lines[leaf.index] = SafeAreaLines(top: 1, left: 0, bottom: 99, right: 100)
+    #expect(tree.safeAreaTableHoldsEntry(under: [parent]))
+    #expect(tree.safeAreaTableHoldsEntry(under: [top]))
+    #expect(tree.safeAreaTableHoldsEntry(under: [leaf]))
+    #expect(!tree.safeAreaTableHoldsEntry(under: [beside]))
+    #expect(!tree.safeAreaTableHoldsEntry(under: []))
+}
