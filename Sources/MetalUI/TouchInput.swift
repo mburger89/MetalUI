@@ -30,6 +30,19 @@ enum TouchConstants {
     static let minimumTarget: Float = 44
 }
 
+/// A two-finger pinch (ruling `UK-F`): the second touch's id and place, the distance between the fingers at the start and at
+/// the last event, and which fingers are still down.
+struct TouchPinch {
+    var secondID: Int
+    var secondPosition: Point<Pixels>
+    var startDistance: Float
+    var lastDistance: Float
+    /// Whether the pinch's `.began` was sent and its end has not been.
+    var live = true
+    var primaryDown = true
+    var secondDown = true
+}
+
 /// The primary touch while it is down (ruling `UK-D`): held by `Window` as `touchSession`, `nil` until the first touch.
 @MainActor
 final class TouchSession {
@@ -45,6 +58,8 @@ final class TouchSession {
         case spent
         /// A scroller took the touch (`UK-E`): the press is cancelled and the finger drives the scroll.
         case scrolling
+        /// A second finger joined (`UK-F`): the two drive a pinch; after either lifts the rest do nothing.
+        case pinching
     }
 
     /// The touch's id, `TouchEvent.id`.
@@ -78,6 +93,8 @@ final class TouchSession {
     var menuOpenedAt: Point<Pixels>?
     /// Whether the finger has travelled past the slop since the menu opened.
     var menuTravelled = false
+    /// The pinch the second finger began (`UK-F`), `nil` until one does.
+    var pinch: TouchPinch?
 
     init(id: Int, state: State, position: Point<Pixels>, offset: (dx: Float, dy: Float), time: Double, tapCount: Int) {
         self.id = id; self.state = state; self.downPosition = position; self.position = position
@@ -89,7 +106,7 @@ final class TouchSession {
         switch state {
         case .pending: return !movedPastSlop && !caught
         case .pressed: return longPressArmed && !movedPastSlop
-        case .menu, .spent, .scrolling: return false
+        case .menu, .spent, .scrolling, .pinching: return false
         }
     }
 
@@ -115,6 +132,14 @@ extension Window {
         let outerContext = dirtyContext
         dirtyContext = .input
         defer { dirtyContext = outerContext }
+        // A pinch that has ended waits for its fingers to lift; a new finger meanwhile is a lost lift, not a wait (`UK-F`).
+        if let session = touchSession, let pinch = session.pinch, !pinch.live, touch.phase == .began,
+           touch.id != session.id, touch.id != pinch.secondID {
+            touchSession = nil
+        }
+        if let session = touchSession, touch.id != session.id || session.pinch != nil {
+            return pinchTouch(session, touch, at: time)
+        }
         switch touch.phase {
         case .began: return touchBegan(touch, at: time)
         case .moved: return touchMoved(touch, at: time)
@@ -131,6 +156,69 @@ extension Window {
         inputSource = .touch
         defer { inputSource = saved }
         return handleInput(make(MouseEvent(position: point, clickCount: clickCount, timestamp: time)))
+    }
+
+    /// Sends one magnify step through the whole input pipeline with the touch input source set.
+    @discardableResult
+    private func sendTouchMagnify(_ delta: Double, _ phase: InputPhase, at point: Point<Pixels>, time: Double) -> Bool {
+        let saved = inputSource
+        inputSource = .touch
+        defer { inputSource = saved }
+        return handleInput(.magnify(MagnifyEvent(position: point, magnification: delta, phase: phase, timestamp: time)))
+    }
+
+    private static func midpoint(_ a: Point<Pixels>, _ b: Point<Pixels>) -> Point<Pixels> {
+        Point(x: Pixels((a.x.value + b.x.value) / 2), y: Pixels((a.y.value + b.y.value) / 2))
+    }
+
+    private static func distance(_ a: Point<Pixels>, _ b: Point<Pixels>) -> Float {
+        let dx = a.x.value - b.x.value, dy = a.y.value - b.y.value
+        return (dx * dx + dy * dy).squareRoot()
+    }
+
+    /// Every touch that is not the lone primary one (ruling `UK-F`): a second finger beginning while the primary is held back
+    /// or pressed (not scrolling, in a menu or spent) cancels the press and begins a pinch at the midpoint; moves of either
+    /// finger send the change in distance; lifting or cancelling either ends the pinch, and the other finger then does
+    /// nothing until it lifts. A further finger, or a second one at any other time, is ignored.
+    private func pinchTouch(_ session: TouchSession, _ touch: TouchEvent, at time: Double) -> Bool {
+        if touch.phase == .began {
+            guard session.pinch == nil, touch.id != session.id, session.state == .pending || session.state == .pressed else {
+                return false
+            }
+            let start = max(Self.distance(session.position, touch.position), 1)
+            cancelPress()
+            if session.caught { session.caught = false; resumeHeldTouchScroll(at: time) }   // a held spring goes on (`UK-E`)
+            session.state = .pinching
+            session.pinch = TouchPinch(secondID: touch.id, secondPosition: touch.position, startDistance: start, lastDistance: start)
+            return sendTouchMagnify(0, .began, at: Self.midpoint(session.position, touch.position), time: time)
+        }
+        guard var pinch = session.pinch, touch.id == session.id || touch.id == pinch.secondID else { return false }
+        let isPrimary = touch.id == session.id
+        if isPrimary { session.position = touch.position } else { pinch.secondPosition = touch.position }
+        var claimed = false
+        switch touch.phase {
+        case .moved:
+            if pinch.live {
+                let distance = max(Self.distance(session.position, pinch.secondPosition), 0)
+                // The gesture's value is 1 plus the sum of the deltas, so each delta is the change over the START distance: the
+                // sum is `current / start - 1`, exactly (`UK-F`).
+                let delta = Double(distance - pinch.lastDistance) / Double(pinch.startDistance)
+                pinch.lastDistance = distance
+                claimed = sendTouchMagnify(delta, .changed, at: Self.midpoint(session.position, pinch.secondPosition), time: time)
+            }
+        case .ended, .cancelled:
+            if pinch.live {
+                pinch.live = false
+                claimed = sendTouchMagnify(0, touch.phase == .ended ? .ended : .cancelled,
+                                           at: Self.midpoint(session.position, pinch.secondPosition), time: time)
+            }
+            if isPrimary { pinch.primaryDown = false } else { pinch.secondDown = false }
+        case .began:
+            break
+        }
+        session.pinch = pinch
+        if !pinch.primaryDown && !pinch.secondDown { touchSession = nil }
+        return claimed
     }
 
     private func touchBegan(_ touch: TouchEvent, at time: Double) -> Bool {
@@ -197,7 +285,7 @@ extension Window {
             }
             guard session.menuTravelled else { return false }
             return sendTouchPointer({ .mouseMoved($0) }, at: point, time: time)
-        case .spent:
+        case .spent, .pinching:
             return false
         case .scrolling:
             moveTouchScroll(to: touch.position, at: time)
@@ -220,7 +308,7 @@ extension Window {
             claimed = sendTouchPointer({ .mouseUp($0) }, at: point, clickCount: session.tapCount, time: time)
         case .menu:
             claimed = sendTouchPointer({ .rightMouseUp($0) }, at: point, time: time)
-        case .spent:
+        case .spent, .pinching:
             break
         case .scrolling:
             moveTouchScroll(to: touch.position, at: time)
@@ -232,6 +320,20 @@ extension Window {
         // The finger is gone: nothing is under it, and no hover callback hears of it.
         sendTouchPointer({ _ in .pointerExited }, at: point, time: time)
         return claimed
+    }
+
+    /// The window lost its touches for certain (the scene went to the background, the window lost key or closed; ruling
+    /// `UK-F`): any held-back or delivered press, scroll or pinch is cancelled (the pinch arena owes `onCancelled`), and no
+    /// finger's end is waited for.
+    func cancelTouchSession() {
+        guard let session = touchSession else { return }
+        touchSession = nil
+        let outerContext = dirtyContext
+        dirtyContext = .input
+        defer { dirtyContext = outerContext }
+        if session.pinch != nil { cancelPinchArena() }
+        if session.state == .scrolling { releaseTouchScroll(at: lastTick, velocityScale: 0) } else { cancelPress() }
+        if session.caught { resumeHeldTouchScroll(at: lastTick) }
     }
 
     private func touchCancelled(_ touch: TouchEvent) -> Bool {
@@ -256,7 +358,7 @@ extension Window {
             guard session.longPressArmed, !session.movedPastSlop,
                   time - session.downTime >= TouchConstants.longPressDuration else { return }
             openLongPressMenu(session, at: time)
-        case .menu, .spent, .scrolling:
+        case .menu, .spent, .scrolling, .pinching:
             break
         }
     }
