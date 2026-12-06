@@ -231,15 +231,19 @@ import Testing
 }
 
 /// 2.28 — a standard menu-bar item (Edit ▸ Copy) is the platform's own
-/// command and is not performed: `.noMenuItem` (ruling `HT-T` item 3), though
-/// the bar lists it. Mutation: the `standardAction` guard dropped.
+/// command and never reaches the bar's `perform` (ruling `HT-T` item 3), though
+/// the bar lists it; the harness simulates Close, Quit, Minimize and Zoom and
+/// throws for the rest, naming the action (ruling `HT-AF`, `HarnessStandardMenuTests`).
+/// Mutation: the unsupported arm dropped (the item runs as a command).
 @Test @MainActor func aStandardMenuBarItemIsNotPerformed() throws {
     let m = MenuModel()
     let (app, _) = try themedApp(m)
     let edit = try #require(app.menuBar.first { $0.title == "Edit" })
     let copy = try #require(edit.items.first { $0.title == "Copy" })
     #expect(copy.standardAction != nil)
-    #expect(throws: TestHarnessError.noMenuItem(["Edit", "Copy"])) { try app.performMenuBarItem("Edit", "Copy") }
+    #expect(throws: TestHarnessError.unsupportedStandardMenuItem(["Edit", "Copy"], action: "copy")) {
+        try app.performMenuBarItem("Edit", "Copy")
+    }
 }
 
 /// 2.31 (`HT-X` 1) — with `showsMenuBarNatively` off (SDL's answer to `SG-A`'s

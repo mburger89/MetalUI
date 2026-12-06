@@ -854,7 +854,7 @@ M	MetalUI	Code/CodeDecorations\.swift	.*	.*	.*	code-decorations
 M	MetalUI	Code/CodeVirtualRow\.swift	.*	.*	.*	code-virtual-rows
 M	MetalUI	Code/CodeScroll\.swift	.*	.*	.*	code-scroll
 M	MetalUI	FrameTiming\.swift	.*	.*	.*	frame-timing
-M	MetalUITesting	(TestElement|TestWindowQueries|TestWindowElementInput|TestWindowPresentations|TestAppMenuBar|MenuEvaluation|TestWindowInputMethod)\.swift	.*	.*	.*	test-harness-inspection
+M	MetalUITesting	(TestElement|TestWindowQueries|TestWindowElementInput|TestWindowPresentations|TestAppMenuBar|MenuEvaluation|TestWindowInputMethod|TestWindowDrawnText)\.swift	.*	.*	.*	test-harness-inspection
 M	MetalUI	ModifierKeysChange.swift	.*	.*	.*	input-followups-modkeys
 M	MetalUI	TextMeasurer.swift	.*	.*	.*	text-measurer
 M	MetalUI	SurfaceText.swift	.*	.*	.*	surface-text
