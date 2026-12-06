@@ -21,6 +21,9 @@ public enum TestHarnessError: Error, CustomStringConvertible, Equatable {
     case noMenuItem([String])
     /// The menu item along the path is disabled.
     case disabledMenuItem([String])
+    /// The menu item along the path is a standard command (`StandardMenuAction`) the harness does not simulate (ruling `HT-AF`);
+    /// `action` names it.
+    case unsupportedStandardMenuItem([String], action: String)
     /// ``TestWindow/runUntilIdle()`` was still drawing after this many rounds.
     case notIdle(rounds: Int)
     /// ``TestWindow/runUntil(timeout:_:)``'s condition did not hold within
@@ -46,6 +49,8 @@ public enum TestHarnessError: Error, CustomStringConvertible, Equatable {
             "no menu item at \(path.joined(separator: " > "))"
         case .disabledMenuItem(let path):
             "the menu item at \(path.joined(separator: " > ")) is disabled"
+        case .unsupportedStandardMenuItem(let path, let action):
+            "the menu item at \(path.joined(separator: " > ")) is the platform's standard \"\(action)\" command, which the harness does not simulate (ruling HT-AF)"
         case .notIdle(let rounds):
             "the window was still drawing after \(rounds) rounds"
         case .timedOut(let after):

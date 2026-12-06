@@ -9,7 +9,7 @@ Branch `feat/app-shell` from `c62d6ba`. Spec:
 [`specs/2026-10-08-app-shell-design.md`](specs/2026-10-08-app-shell-design.md).
 Record: `../record/87-app-shell.md` (written in the Record phase).
 
-**Next unused id: `AS-V`.**
+**Next unused id: `AS-W`.**
 
 ## Final spellings (MetalCreator swaps its stopgaps by these names)
 
@@ -1035,5 +1035,38 @@ steps with a run-loop turn between them: the deferred pass alone read the system
 **Cost if wrong.** An OS release that no longer lays the buttons out inside the title-bar view's layout leaves the deferred
 pass as before (the flicker returns, nothing else); an anchor that AppKit stops laying out is the same.
 
-**Next unused id: `AS-V`.**
+## AS-V — `.documentEdited(_:)` and `navigationDocument(_: URL?)`: the window chrome follows observed state (Plexus; record 475; amends `AS-D` items 3 and 4)
 
+**Finding.** Plexus (a document app) ran a hand-written `withObservationTracking` loop to set `window.title`,
+`isDocumentEdited` and `representedURL`. Title and document already follow an observed value through
+`.navigationTitle` and `.navigationDocument` (an environment write read at each build; test
+`titleAndDocumentFollowObservedValuesLive` now pins it). The edited dot had only the imperative property, and a
+represented file could be cleared only by dropping the modifier. Probe `swiftui-document-edited.sh` (the SDK's
+interface, two identical runs): SwiftUI has no edited-marker modifier outside `DocumentGroup` and no optional-URL
+`navigationDocument` (five `Transferable` overloads and one `URL`).
+
+**Ruling.**
+
+1. **`.documentEdited(_ edited: Bool)`**, class M, a new transparent `EnvironmentWrite` case modelled on
+   `.navigationTitle`: no value change, reported after its content builds (post-order, first report wins: inner beats
+   outer, the first sibling beats the second), journalled for graft replay as the other preferences are. The name is
+   free in SwiftUI (no `Edited` declaration in the interface) and says what `isDocumentEdited` says.
+2. **Precedence with the property.** The modifier beats `Window.isDocumentEdited`; when it leaves the property's value
+   shows again. `Window.isDocumentEdited` now **reads the effective state** (the tree's, else its own), so a
+   `onCloseRequest` handler that asks before closing an edited window (`AppShellDemo`) sees the modifier's value; the
+   setter stores the property's own value. (The title's property reads back what was assigned; the edited flag is a
+   state the app asks about, not text it supplied.)
+3. **Platform calls.** The effective value is compared with what the platform was last sent (`sentDocumentEdited`,
+   clean initially) after each build and in the setter; a window whose edited state does not change makes no call, and
+   a window that never uses the modifier adds one `Bool` comparison per build and no allocation. SDL already records
+   `setDocumentEdited` and shows nothing; unchanged.
+4. **`navigationDocument(_ url: URL?)`**, a disfavoured overload (SwiftUI's non-optional form is untouched): a `nil` is a
+   report like a URL, so it wins by the same precedence and shows no file, **beating `Window.representedURL`**.
+   Applying the modifier conditionally was the alternative; it changes the view's structural identity in SwiftUI-style
+   code, so the optional form is the intended pattern. A non-file URL still represents nothing. Frame
+   `collectedNavigationDocument` is `URL??` (`.some(nil)` is a reported nil).
+5. **No divergence**: both additions are class M with no SwiftUI spelling to differ from (label 261 stays unused).
+
+Mutations (record 475): see the record.
+
+**Next unused id: `AS-W`.**

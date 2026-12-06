@@ -293,7 +293,7 @@ var targets: [Target] = [
         // only — no AppKit, Metal, CoreText or Foundation — so the Linux and
         // Windows root jobs build and run it. Its tests read Noto Sans from
         // Tests/Fonts by #filePath (HT-J) and run on all three platforms.
-        .target(name: "MetalUITesting", dependencies: ["MetalUI", "MetalUIScene"]),
+        .target(name: "MetalUITesting", dependencies: ["MetalUI", "MetalUIScene", "MetalUITextSystem"]),
         .testTarget(name: "MetalUITestingTests",
                     dependencies: ["MetalUITesting", "MetalUI", "MetalUIScene", "MetalUIPortableText", "MetalUITextSystem", "MetalUITestSupport", "MetalUIDemoContent"]),
         // The whole framework's frame, pinned byte-for-byte across platforms
