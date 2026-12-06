@@ -169,9 +169,16 @@ public struct CodeFindOptions: OptionSet, Sendable {
     /// Options with these bits.
     public init(rawValue: Int) { self.rawValue = rawValue }
 
-    /// ASCII letters match regardless of case; other scalars match exactly.
+    /// Letters match regardless of case, by Unicode full case folding (`CV-CB`): `É` matches `é`, `σ` matches `ς` and
+    /// `Σ`, `ß` matches `ss` and `ẞ`, `ﬁ` matches `fi`; `ı` (dotless i) and `İ` fold to nothing ASCII. A match still
+    /// starts and ends between scalars, so `s` does not match half of `ß`. What `NSRegularExpression` does under
+    /// `.caseInsensitive`.
     public static let caseInsensitive = CodeFindOptions(rawValue: 1)
-    /// A match must not touch a word character on either side. A word character is an ASCII letter,
-    /// digit or underscore, or any non-ASCII scalar.
+    /// A match must not touch a word character on either side. A word character is what ICU's `\w` is
+    /// (`CV-CB`): a letter or other alphabetic scalar of any script, a combining mark, a decimal digit of any
+    /// script, a connector such as `_`, or a zero-width joiner. `²`, emoji, spaces and punctuation, the right
+    /// single quotation mark `’` included, are not. For a query that begins and ends with a word character this is
+    /// `NSRegularExpression`'s `\b…\b`; for one that does not, ICU's `\b` asks for a word beside the match and this
+    /// asks for none.
     public static let wholeWord = CodeFindOptions(rawValue: 2)
 }
