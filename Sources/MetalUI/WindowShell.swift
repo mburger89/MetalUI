@@ -71,7 +71,11 @@ struct WindowShellState {
     var closeRequestResolved: (@MainActor (Bool) -> Void)?
     /// The last build's `.navigationTitle` / `.navigationDocument`.
     var treeTitle: String?
-    var treeDocument: URL?
+    /// `.some(nil)` is a reported `navigationDocument(nil)`: no document, whatever `representedURL` says (`AS-V`).
+    var treeDocument: URL??
+    /// The last build's `.documentEdited` (`AS-V`), and what the platform was last sent (clean initially).
+    var treeDocumentEdited: Bool?
+    var sentDocumentEdited = false
     /// The last build's `.navigationSubtitle` / `.windowDismissBehavior` (`AE-C`).
     var treeSubtitle: String?
     var treeDismiss: WindowInteractionBehavior?
@@ -121,12 +125,20 @@ extension Window {
     /// documents). Sent to the platform when it changes. **SDL records it and
     /// shows nothing**; the title is never altered behind the app's back.
     public var isDocumentEdited: Bool {
-        get { shell.isDocumentEdited }
+        get { shell.treeDocumentEdited ?? shell.isDocumentEdited }
         set {
-            guard newValue != shell.isDocumentEdited else { return }
             shell.isDocumentEdited = newValue
-            platformWindow.setDocumentEdited(newValue)
+            reconcileDocumentEdited()
         }
+    }
+
+    /// Sends the effective edited state when it changed: the tree's `.documentEdited(_:)` (ruling `AS-V`)
+    /// else the window's own. Compared with what was last sent, so an unchanged frame makes no platform call.
+    func reconcileDocumentEdited() {
+        let edited = shell.treeDocumentEdited ?? shell.isDocumentEdited
+        guard edited != shell.sentDocumentEdited else { return }
+        shell.sentDocumentEdited = edited
+        platformWindow.setDocumentEdited(edited)
     }
 
     /// The file the window represents (ruling `AS-D` item 3, MetalUI-only;
@@ -160,8 +172,8 @@ extension Window {
             shell.sentDismissEnabled = dismissEnabled
             platformWindow.setDismissEnabled(dismissEnabled)
         }
-        let document = shell.treeDocument ?? shell.representedURL
-        let path = document.flatMap { $0.isFileURL ? $0.path : nil }
+        let document = shell.treeDocument ?? .some(shell.representedURL)
+        let path = document.flatMap { $0 }.flatMap { $0.isFileURL ? $0.path : nil }
         if path != shell.sentPath {
             shell.sentPath = path
             platformWindow.setRepresentedFilePath(path)
@@ -173,7 +185,8 @@ extension Window {
     /// title is in the frame it presents — and its `.onOpenURL` handlers.
     func adoptShellPreferences(of frame: Frame) {
         shell.treeTitle = frame.collectedNavigationTitle
-        shell.treeDocument = frame.collectedNavigationDocument
+        shell.treeDocument = frame.reportedNavigationDocument
+        shell.treeDocumentEdited = frame.collectedDocumentEdited
         shell.treeSubtitle = frame.collectedNavigationSubtitle
         shell.treeDismiss = frame.collectedDismissBehavior
         shell.treeTitleBarMetrics = frame.collectedTitleBarMetrics
@@ -182,6 +195,7 @@ extension Window {
         reconcileTitleBarMetrics()
         shell.openURLHandlers = frame.openURLHandlers
         reconcileTitleAndDocument()
+        reconcileDocumentEdited()
     }
 
     // MARK: - Title-bar style (`AS-E`, `AS-J`)
@@ -386,7 +400,7 @@ extension Window {
 /// One window preference a build reported through `EnvironmentScope.reportingPreference`.
 enum WindowPreferenceReport {
     case title(String), subtitle(String), dismiss(WindowInteractionBehavior), titleBarMetrics(TitleBarMetrics)
-    case backdrop(WindowBackdropSpec), document(URL), openURL(OpenURLHandler)
+    case backdrop(WindowBackdropSpec), document(URL?), edited(Bool), openURL(OpenURLHandler)
 }
 
 extension Frame {
@@ -402,7 +416,10 @@ extension Frame {
         case .dismiss(let behavior): if collectedDismissBehavior == nil { collectedDismissBehavior = behavior }
         case .titleBarMetrics(let metrics): if collectedTitleBarMetrics == nil { collectedTitleBarMetrics = metrics }
         case .backdrop(let spec): if collectedWindowBackdrop == nil { collectedWindowBackdrop = spec }
-        case .document(let url): if collectedNavigationDocument == nil { collectedNavigationDocument = url }
+        case .document(let url):
+            if collectedDocumentFlags & 1 == 0 { collectedDocumentFlags |= 1; collectedNavigationDocument = url }
+        case .edited(let edited):
+            if collectedDocumentFlags & 2 == 0 { collectedDocumentFlags |= edited ? 6 : 2 }
         case .openURL(let handler): openURLHandlers.append(handler)
         }
     }

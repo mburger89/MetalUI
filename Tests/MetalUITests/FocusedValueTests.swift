@@ -5,7 +5,7 @@ import MetalUICore
 import MetalUIPlatform
 @testable import MetalUI
 
-// Focused values (rulings `FCV-A`..`FCV-G`, record 475; probe `docs/probes/swiftui-focused-value.swift` `S0`..`S11`):
+// Focused values (rulings `FCV-A`..`FCV-G`, record 476; probe `docs/probes/swiftui-focused-value.swift` `S0`..`S11`):
 // what an app-level command reads to act on the key window. An `App` over `FakePlatform` with two windows, the key
 // state moved by `simulateControlActiveStateChange`, the bar read as `App.menuBarContent()` and a command run through
 // `menuBarActions`, as `PlatformMenuBar.perform` does.

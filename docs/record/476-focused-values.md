@@ -1,4 +1,4 @@
-# 475 — Focused values for app-level commands (`FCV-A`..`FCV-H`)
+# 476 — Focused values for app-level commands (`FCV-A`..`FCV-H`)
 
 Branch `feat/focused-value`, on master `b70544ee`. Foil opens one window per vault; File > New Page must reach the key
 window's vault. MetalUI had app-level `Commands` and no focused values.

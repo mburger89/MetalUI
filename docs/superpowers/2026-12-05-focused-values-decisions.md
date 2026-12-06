@@ -3,7 +3,7 @@
 Rulings for Foil phase 2 plan task 7 (user request 2026-12-05, `~/Developer/worktrees/Foil/phase2-plan/docs/superpowers/plans/2026-12-05-foil-phase2-vault-shell.md`): a notes app
 that opens one window per vault needs an app-level menu command (New Page, Quick Open) to act on the key window's
 vault. Prefix `FCV-` (`FV-` is the first-value prefix). Probe: `docs/probes/swiftui-focused-value.swift` (`S0`..`S11`,
-two identical runs). Record: `../record/475-focused-values.md`. Branch `feat/focused-value` from `b70544ee`.
+two identical runs). Record: `../record/476-focused-values.md`. Branch `feat/focused-value` from `b70544ee`.
 
 **Next unused id: `FCV-I`.**
 

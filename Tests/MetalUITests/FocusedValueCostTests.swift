@@ -7,7 +7,7 @@ import MetalUITestSupport
 import MetalUIPlatform
 @testable import MetalUI
 
-// What focused values cost (ruling `FCV-H`, record 475): a window that writes none costs master's element requests and
+// What focused values cost (ruling `FCV-H`, record 476): a window that writes none costs master's element requests and
 // allocations exactly, a window that writes some costs no request and a few allocations, and a bar that reads none
 // costs what it did. The "without" literals were measured on master `b70544ee` and on this branch (equal).
 
