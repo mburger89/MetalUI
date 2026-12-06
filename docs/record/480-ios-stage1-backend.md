@@ -1,0 +1,75 @@
+# 480 — iOS and iPadOS stage 1: the UIKit backend (`UK-A`..`UK-I`, `PB-B`)
+
+Branch `mobile` (tasks 1 to 10 merged from `ios/t1`..`ios/t10`), on master `fb64b793`. The user reversed `PB-A` for iOS and
+iPadOS (`PB-B`, 2026-12-05): MetalUI runs on them through a native UIKit backend. tvOS, watchOS and visionOS stay out.
+Design: `docs/superpowers/specs/2026-12-05-ios-ipados-design.md`; rulings `docs/superpowers/2026-12-05-ios-backend-decisions.md`
+(`UK-A`..`UK-I`, next `UK-J`); how to run and ship an app: `docs/ios.md`.
+
+## What was built
+
+| Task | Ruling | What |
+|---|---|---|
+| 1 | `UK-A` | `MetalUIUIKit` target and product (iOS only; `MetalUIAppKit` macOS only; `MetalUI` depends on exactly one); `UIKitPlatform`, `UIKitWindow`, `UIKitHostView`, `UIKitLayerSurface` (a `CAMetalLayer`); the PTY compiled out on iOS; `Examples/iOSDemo` (the demo and the iOS test host, `iOSBackendTests`), `scripts/ios-ci.sh` (`IOS_SIMULATOR`), CI job `ios`; a layout pass that changes size or scale resizes the drawable, reports `onResize` once and draws a frame synchronously |
+| 2 | `UK-B` | `docs/probes/ios/run-probe.sh` and two SwiftUI probes: deceleration 0.998 per millisecond (`IOS-S1`), press delay 0.15 s (`IOS-S2`), the bounce rule (`IOS-S3`), safe-area insets (`IOS-A1`..`A10`); slop 10 pt, rubber-band 0.55 and long press 0.5 s approximated |
+| 3 | `UK-C` | `PlatformWindow.scenePhase`, `ScenePhase` in the environment (a custom key stamped only while not `.active`), `UIKitSceneDelegate`, no drawable and a paused link in the background, traits and accessibility settings, one scene |
+| 4 | `UK-D` | `InputEvent.touch`, `Window.handleInput` (a pure move of `onInput`), touches become the pointer events they stand for, `inputSource == .touch`, 44-point acquisition, the 0.15 s press delay, `cancelPress()`, a 0.5 s long press that opens a context menu |
+| 5 | `UK-E` | touch scrolling with iOS physics: one-to-one follow, release velocity over 100 ms, `ScrollDeceleration`, rubber-band overscroll held out of line (`OverscrollRegistry`), spring-back, any other writer wins (`yieldTouchScroll`), the anchor adjustment shifts the session |
+| 6 | `UK-F` | two-finger pinch as `.magnify` with additive deltas so a `MagnifyGesture` reads `current / start` |
+| 7 | `UK-G` | iPad pointer (hover, right click, modifiers), two-finger scroll with the framework's own momentum, trackpad pinch, hardware keys through one pure table, pointer styles; `ScrollDeceleration` and `rubberBand` in `MetalUIPlatform` |
+| 8 | `UK-H` | safe areas as SwiftUI's model: `ignoresSafeArea`, `safeAreaInset`, `safeAreaPadding`, `GeometryProxy.safeAreaInsets`, backgrounds and scroller clips under the bars, a per-node safe-line table held on the window's `LayoutMemo` |
+| 9 | `UK-I` | `UIPasteboard` clipboard, `UIDocumentPickerViewController` open (in place, security-scoped, left open) and save (a placeholder file), `UIAlertController` alerts and action sheets (`PlatformAlertStyle`), one presentation at a time |
+| 10 | `PB-B` | this record, `docs/ios.md`, divergences 259–268, the `IOS` human-check group, CLAUDE.md and the rule shards |
+
+## Divergences and boundary
+
+Ten live divergences, 259–268 (one scene, a drawn context menu, approximated touch constants, `DragGesture` against scroll,
+which scroller takes a drag, no `scrollBounceBehavior`, `SafeAreaRegions.keyboard` without effect, no Dynamic Type, sheets
+not inset, the iOS platform services); 249 live before, 259 after, next label 269. `docs/divergences.md`'s "Not offered"
+row for iOS and iPadOS became tvOS, watchOS and visionOS only, with a row for what stage 1 does not build (`hoverEffect`, the
+soft keyboard and `UITextInput`, `UIAccessibility`, `UIMenu`). The opening paragraph of `CLAUDE.md`, `README.md` and spec §2
+state the boundary (`PB-B`).
+
+## Costs
+
+A desktop frame pays one nil test per iOS-only registry (`TouchSession`, `OverscrollRegistry`, the safe-area table, the scene
+phase key): `aDesktopWindowCostsWhatItDidWithTouchRouting` (idle 45 requests / 2059 allocations, a click 45 / 2222),
+`aDesktopScrollerCostsWhatItDid` (83 requests, 2729 idle and 2779 wheel allocations), `theDefaultDemoOnAZeroInsetWindowIsWhatItWas`;
+no pin moved, `theRedoneWorkFieldsAddNothingToAnIdleFrame` still 19,378 (the safe-area table moved to `LayoutMemo`
+to hold it). On an inset window a wheel step costs 1 request and 26,274 allocations against 22,302 without insets
+(fix round 3 narrowed a first version that redid every step: 361 requests).
+
+## Carried
+
+- **The placement-memo bypass:** while a safe-area table exists no placement is restored from the layout memo, so an inset
+  window's idle frame costs 1.23x the allocations of one without insets (iOS only). Narrowing plan: stamp the memo entries that
+  wrote or read the table, and restore a keyed subtree that holds none.
+- **A sideways move between window-edge lines is redone** on an inset window (`UK-H` fix round 5: correctness over the rare
+  cost); a per-record "read a depth" bit would narrow it.
+- **No fingerprint catches a depth change without a move** (`UK-H` fix round 4, contrived).
+- **Present times:** the iPhoneSimulator SDK does not declare `MTLDrawable.addPresentedHandler`, so the simulator reports none
+  (`UK-A` item 5).
+- **Caps Lock** arrives as a `keyDown` with empty characters; hardware keys send `keyDown` then `.textInput`, which stage 2's
+  `UITextInput` must replace or a typed letter arrives twice (`UK-G` item 5).
+- **`ScrollDeceleration`** treats `rate == 1` as a line, but `isFinished` is never true for it (latent).
+- **Pinch with rotation**, a third finger, a live pinch that never gets its end (recovered by key loss, background or close)
+  and a held spring not ticked while a finger rests (`UK-E`, `UK-F` Carried).
+- **A parent's `DragGesture(minimumDistance: 0)` through `.simultaneousGesture`** may disable touch scroll beneath it (the chain
+  walk takes the smallest minimum); not compared with SwiftUI.
+- **An alert action's handler** is not unit-testable (`UIAlertAction` handlers are not publicly invokable); an iPad action
+  sheet's popover dismissal needs a `.cancel` action; an atomic save into a file-provider location is unverified.
+- **Stage 2:** the soft keyboard and `UITextInput`, `SafeAreaRegions.keyboard`, menus as `UIMenu`, `UIAccessibility`, multiple
+  windows, sheets inset by the safe area, `hoverEffect`, Dynamic Type.
+
+## Tests
+
+iOS (`Examples/iOSDemo`, `scripts/ios-ci.sh`): `iOSBackendTests` (window geometry, lifecycle, touch mapping, key mapping,
+trackpad momentum, platform services). macOS: `TouchPressTests`, `TouchScrollTests`, `TouchPinchTests`, `SafeAreaTests`
+(`Tests/MetalUITestingTests`), `ScenePhaseTests`, `ScrollDecelerationTests`; each new test was reddened by a reverted mutation
+(the task reports). The full-run total and the Counts line are in `CLAUDE.md`.
+
+## Human checks
+
+`docs/verification/human-checks.md`, group `IOS` (`IOS1`..`IOS17`): the slop step, a low-minimum `DragGesture` in a scroller, coast
+and edge feel, spring timing, press delay and long press, pinch, hover, tooltip and I-beam, two-finger scroll, shortcuts and typing,
+trackpad pinch, backgrounding, landscape and Stage Manager, the iPhone Duo fold, alert and folder picker, signing on the user's
+own devices, and Foil's iCloud folder through the picker.

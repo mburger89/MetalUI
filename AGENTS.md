@@ -5,9 +5,11 @@ A GPU-accelerated UI framework for Swift, modeled on
 idiomatic Swift, with SwiftUI as the design authority. **Supported: macOS
 (AppKit + Metal, the default), Linux and Windows** (`Backends/SDL`,
 `App(platform:textSystem:)`, the portable text system; `XP-A`/`XP-B`,
-`docs/superpowers/plans/2026-09-23-cross-platform-roadmap.md`). **iOS, iPadOS, tvOS, watchOS
-and visionOS are an explicit product boundary** (`PB-A`, record §65): no UIKit
-conformer, no touch, no safe areas, none planned.
+`docs/superpowers/plans/2026-09-23-cross-platform-roadmap.md`). **iOS and iPadOS are supported
+since 2026-12-05** (`PB-B`, record 480, `docs/ios.md`): a native UIKit backend
+(`MetalUIUIKit`), touch, safe areas, scene lifecycle, one scene. **tvOS, watchOS
+and visionOS are an explicit product boundary** (`PB-A`, record §65): no
+conformer, none planned.
 
 **This file is rules only.** The full 2026-10-01 version (177 KB: every
 milestone summary, count history, renumbering note, guard-by-guard tally and
@@ -45,7 +47,7 @@ one or two sentences, not a summary.
 - **Practices:** `docs/practices/verifying-tests-can-fail.md` — read before
   writing tests.
 - **Public documents:** `docs/api-overview.md`, `docs/divergences.md` (every
-  live SwiftUI difference — **249 live, next label 259** (255 is retired); which labels each milestone reserved, used or
+  live SwiftUI difference — **259 live, next label 269** (255 is retired); which labels each milestone reserved, used or
   retired: `docs/rules/divergence-labels.md`; retired labels are never reused), `docs/migration.md`, `THIRD-PARTY-NOTICES.md` (licences of the vendored C code, the bundled Lucide icons and SDL3/AccessKit, per product), `docs/verification/human-checks.md`
   (one group per milestone, each headed in the file; **not run — an agent cannot**), `docs/verification/voiceover-script.md`.
 - **Public-API inventory:** `docs/probes/closeout-public-api.sh` censuses every
@@ -63,6 +65,8 @@ swift test --no-parallel
 swift build --build-system native --build-tests && swift test --build-system native --no-parallel  # guards run
 swiftlint lint --strict --baseline .swiftlint-baseline.json   # prints new violations only, CI fails on any (docs/practices/linting.md)
 swift run MetalUIDemo            # and -c release
+IOS_SIMULATOR="iPhone 17e" scripts/ios-ci.sh   # the iOS gate: root scheme for simulator and device, then Examples/iOSDemo's iOSBackendTests (docs/ios.md)
+Examples/iOSDemo/build-app.sh simulator        # build/iOSDemo.app, then xcrun simctl install/launch booted com.example.iOSDemo
 METALUI_NATIVE_LAYOUT_PREVIEW=1 swift run MetalUIDemo   # value exactly "1"
 # also METALUI_TEXT_INPUT_DEMO=1, METALUI_CONTROLS_DEMO=1, METALUI_DND_DEMO=1, METALUI_LOOKS_DEMO=1, METALUI_METALVIEW_DEMO=1, METALUI_MENUS_DEMO=1, METALUI_SERVICES_DEMO=1, METALUI_LIST_DEMO=1, METALUI_RICH_TEXT_DEMO=1, METALUI_CANVAS_DEMO=1, METALUI_APP_SHELL_DEMO=1, METALUI_SELECTION_DEMO=1, METALUI_INVALIDATION_DEMO=1, METALUI_RETAINED_DEMO=1, METALUI_CHROME_DEMO=1, METALUI_CLIPBOARD_DEMO=1, METALUI_LAZY_DEMO=1, METALUI_CODE_DEMO=1, METALUI_MARKDOWN_DEMO=1, METALUI_TABS_DEMO=1, METALUI_OUTLINE_DEMO=1, METALUI_TERMINAL_DEMO=1, METALUI_GLASS_DEMO=1, METALUI_KEY_FOCUS_DEMO=1, METALUI_OVERLAYS_DEMO=1, METALUI_ACCESSIBILITY_DEMO=1, METALUI_TABLE_DEMO=1, METALUI_TEXT_SELECTION_DEMO=1
 METALUI_RUN_100K_LIST_TEST=1 swift test --filter aListsWorkIsTheSameFor100kRowsAsFor500

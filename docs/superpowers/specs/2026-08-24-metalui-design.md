@@ -69,6 +69,15 @@ CoreText).
 > different axis from this section's Apple-device-class framing (iOS/tvOS/
 > visionOS as backends of one platform family). `PB-A` names what lifting
 > the iOS boundary would need, if ever asked for again.
+>
+> **Amended on 2026-12-05 (ruling `PB-B`,
+> `docs/superpowers/2026-09-30-platform-boundary-decisions.md`).** The user
+> reversed `PB-A` for iOS and iPadOS: they are supported through a native
+> UIKit backend (`MetalUIUIKit`), designed in
+> `docs/superpowers/specs/2026-12-05-ios-ipados-design.md` and built by the
+> stage 1 plan (rulings `UK-A`..`UK-I`, record 480, `docs/ios.md`). tvOS,
+> watchOS and visionOS stay outside the boundary with `PB-A`'s reasons
+> unchanged for them.
 
 **tvOS is deferred but designed for.** *(Revised — v1 in the first draft.)* It shares the UIKit
 backend built for iOS, so it stays cheap to add, but its interaction model is pointerless: remote

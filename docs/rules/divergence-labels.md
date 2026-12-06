@@ -1,12 +1,13 @@
 # Divergence labels: reservations and use
 
-`docs/divergences.md` labels are stable ids: a retired label is never reused. **249 live, next label 259**
+`docs/divergences.md` labels are stable ids: a retired label is never reused. **259 live, next label 269**
 (also in `CLAUDE.md`). A milestone that expects divergences reserves a block of ten; a new divergence takes the
 next sequential label or the next unused label of its milestone's block. Update this list and `CLAUDE.md`'s
 "next label" in the commit that adds the row.
 
 Moved verbatim from `CLAUDE.md` on 2026-11-18, one entry per item:
 
+- 259–268 used by `UK` (record 480, taken sequentially, no block: 259 one scene, 260 drawn context menu on iOS, 261 approximated touch constants, 262 `DragGesture` against scroll, 263 which scroller takes a drag and the first 10 points, 264 no `scrollBounceBehavior`, 265 `SafeAreaRegions.keyboard` without effect, 266 no Dynamic Type, 267 sheets not inset, 268 the iOS platform services); the next label is 269
 - 256 used by `MN-AV` (an image-only `Menu` with `menuIndicator(.hidden)` keeps its button chrome and height; no `menuStyle`)
 - 258 used by `FCV-E` (`@FocusedValue` reads inside a menu-bar evaluation only; `nil` in a view body); the next label is 259
 - 257 used by `BY-Q` (the checkbox `Toggle`'s box and mark: a 14-point box with the separator border and the mark scaled by 14/16, theme-token colours; no mixed dash); the next label is 258
