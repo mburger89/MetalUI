@@ -37,7 +37,6 @@ extension Frame {
     /// map cannot be moved exactly (`geometryNamedSpace`).
     func movedGeometryNotes(_ notes: [GeometryNoteRecord], ledger: PrepaintLedger, shift: LayoutShift)
         -> TranslationOutcome<[GeometryNoteRecord]> {
-        if tree.safeAreaTable != nil { return .refused("safeAreaTable") }   // `UK-H`: `remade` rebuilds no insets
         let dx = shift.windowX, dy = shift.windowY
         guard isExactSixteenth(dx), isExactSixteenth(dy) else { return .refused("inexactTranslation") }
         let base = ledger.key.extras.effects.count
@@ -72,7 +71,6 @@ extension Frame {
     func translatedGeometryNotes(_ notes: [GeometryNoteRecord], ledger: PrepaintLedger, affine: Bool = false)
         -> TranslationOutcome<[GeometryNoteRecord]> {
         // A named space moves by a translation only, so under a changed linear part a note holding one refuses (`RZ-E`).
-        if tree.safeAreaTable != nil, !notes.isEmpty { return .refused("safeAreaTable") }   // `UK-H`: `remade` rebuilds no insets
         if affine, notes.contains(where: { !$0.namedSpaces.isEmpty }) { return .refused("geometryNamedSpace") }
         guard let ambient = prepaintEffects.last, let recorded = ledger.key.extras.effects.last, recorded.count > PrepaintExtras.effectTy
         else { return .refused("geometryUnrecorded") }
@@ -103,9 +101,11 @@ extension Frame {
         -> GeometryNoteRecord {
         let global = composed.map { $0.boundingBox(of: moved) } ?? moved
         let value = note.watch.transform(GeometryProxy(size: note.size, globalFrame: global, scrolledFrame: moved,
-                                                       composed: composed, namedSpaces: namedSpaces))
+                                                       composed: composed, namedSpaces: namedSpaces,
+                                                       safeAreaInsets: note.safeAreaInsets))
         return GeometryNoteRecord(watch: note.watch, key: note.key, owner: note.owner, value: value, global: global,
-                                  size: note.size, moved: moved, composed: composed, chain: note.chain, namedSpaces: namedSpaces)
+                                  size: note.size, moved: moved, composed: composed, chain: note.chain, namedSpaces: namedSpaces,
+                                  safeAreaInsets: note.safeAreaInsets)
     }
 
     /// `ledger`'s accessibility emissions and nodes moved by a layout or scroll shift (`RL-H`, amending `AT-C`): a frame is the rect
@@ -177,7 +177,6 @@ extension Frame {
     /// (`effectAndLayoutInner`, `EL-D`: such an effect's map is anchored at the occurrence's own position). The effect change itself
     /// (`.refused`) is the caller's to name.
     func movedCombinedLedger(_ ledger: PrepaintLedger, shift: LayoutShift, clip: [Float], to key: PrepaintKey? = nil) -> TranslationOutcome<LedgerTranslation> {
-        if tree.safeAreaTable != nil { return .refused("safeAreaTable") }   // `UK-H`
         if !ledger.pressOnly.isEmpty { return .refused("pressOnly") }
         if !ledger.inertBlockers.isEmpty { return .refused("inertChromeBlockers") }
         if !ledger.contextMenus.isEmpty { return .refused("contextMenus") }

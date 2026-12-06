@@ -595,7 +595,8 @@ private struct TranscriptRow: Component, @MainActor Equatable {
 /// **What the safe-area table costs a retained transcript (measuring, not a fix).** The same fixture, a scroller of 60 retained
 /// `.equatable()` rows, in a window with insets 68 / 34 and in one with none: an idle frame and one wheel step, element requests
 /// and allocations, each pinned as measured (`SA-COST` lines in the fix report and `UK-H`'s "Carried" note the ratio).
-/// While a table exists no placement is restored from the memo and no retained record translates.
+/// While a table exists no placement is restored from the memo (the idle ratio); a retained record refuses to translate only where its
+/// layout origin moves along a safe line, so a wheel step costs what it does without insets.
 @Test(.enabled(if: !rsVerifying, "METALUI_VERIFY_RETAINED=1 builds a replayed frame twice")) @MainActor
 func anInsetWindowCostsWhatItCosts() async throws {
     func measure(inset: Bool) async throws -> (idle: (Int, Int), step: (Int, Int)) {
@@ -614,10 +615,77 @@ func anInsetWindowCostsWhatItCosts() async throws {
     }
     let desktop = try await measure(inset: false)
     let inset = try await measure(inset: true)
-    // Measured: desktop idle 1 request / 17,499 allocations, step 1 / 22,302 alone (22,235 after other tests); inset idle 1 / 21,548, step 361 / 80,795 alone (80,732) (ratios 1.23 and
-    // 3.63 in allocations; the wheel step redoes every row because no retained record translates while a table exists).
+    // Measured, alone in the process: desktop idle 1 request / 17,499 allocations, step 1 / 22,302; inset idle 1 / 21,548, step 1 / 26,274
+    // (1.23x and 1.18x in allocations). Before the narrowing of the translation refusal the inset step cost 361 requests and 80,795
+    // allocations; a scroll step moves the offset, never the layout origin, so no record refuses (`safeAreaRefusesMove`).
     #expect(desktop.idle.0 == 1 && desktop.idle.1 <= 17_499, "desktop idle \(desktop.idle)")
     #expect(desktop.step.0 == 1 && desktop.step.1 <= 22_302, "desktop step \(desktop.step)")
     #expect(inset.idle.0 == 1 && inset.idle.1 <= 21_548, "inset idle \(inset.idle)")
-    #expect(inset.step.0 == 361 && inset.step.1 <= 80_795, "inset step \(inset.step)")
+    #expect(inset.step.0 == 1 && inset.step.1 <= 26_274, "inset step \(inset.step)")
+}
+
+private struct RedRow: Component, @MainActor Equatable {
+    let index: Int
+    var content: some ElementGroup {
+        HStack(spacing: 8) { Color.blue.frame(width: Pixels(24), height: Pixels(24)); Text("message \(index)"); Spacer() }
+            .frame(height: Pixels(44)).background(Color.red)
+    }
+}
+
+/// **A row can grow under a scroller (across the scroll axis) and a scroll step keeps it grown without redoing it.** In
+/// landscape a row's left and right edges touch the 59-point side lines, so its background goes to the window's sides; a wheel
+/// step moves the offset and not the layout origin, so the retained rows replay (no `safeAreaTable` refusal, one element
+/// request) and every red fill is still the full window width. Mutation: the fill not grown across the scroll axis (the scroll
+/// viewport writing -infinity on all four lines); the refusal arithmetic itself is pinned by `anInsetWindowCostsWhatItCosts`.
+@Test(.enabled(if: !rsVerifying, "METALUI_VERIFY_RETAINED=1 builds a replayed frame twice")) @MainActor
+func aRowThatGrewUnderAScrollerRegrowsAfterAWheelStep() async throws {
+    func step(inset: Bool) async throws -> (grown: Bool, requests: Int, refused: Int) {
+        let w = try airWindow(insets: inset ? physical(68, 30, 34, 30) : Edges(all: Pixels(0))) {
+            ProposalScrollView { VStack(spacing: 0) { ForEach(0..<60) { index in RedRow(index: index).equatable() } } }
+        }
+        for _ in 0..<6 { w.window.setNeedsRedraw(); w.tick() }
+        try await w.runUntilIdle()
+        func everyRowIsFullWidth() -> Bool {
+            let all = Set(painted(w).filter { $0[3] == 44 }.map { $0[1] })
+            let wide = Set(painted(w).filter { $0[3] == 44 && $0[0] == 0 && $0[2] == 420 }.map { $0[1] })
+            return !all.isEmpty && all == wide
+        }
+        let before = everyRowIsFullWidth()
+        w.resetFrameWork()
+        w.scroll(at: pt(400, 200), byDeltaX: 0, deltaY: -30)
+        return (before && everyRowIsFullWidth(), w.lastFrameWork.elementRequests,
+                w.lastFrameWork.retainedTranslationRefusedReasons["safeAreaTable", default: 0])
+    }
+    let inset = try await step(inset: true)
+    let control = try await step(inset: false)
+    #expect(inset.grown, "every row's fill is the window's width, before and after the step")
+    #expect(inset.refused == 0, "no safeAreaTable refusal: \(inset)")
+    #expect(inset.requests == control.requests, "a step costs the control's requests: \(inset) against \(control)")
+}
+
+private struct ReadingRow: Component, @MainActor Equatable {
+    let index: Int
+    let log: InsetsLog
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.index == b.index }
+    var content: some ElementGroup {
+        Color.clear.frame(height: Pixels(44)).onGeometryChange(for: EdgeInsets.self, of: report(log)) { log.values.append($0) }
+    }
+}
+
+/// **A retained row's geometry note keeps its insets through a scroll step** (a replayed note is remade from its operands): in
+/// landscape every row reports 59 on each side, and a wheel step delivers no different value. Mutation: `remade` rebuilding the
+/// proxy without the recorded insets.
+@Test(.enabled(if: !rsVerifying, "METALUI_VERIFY_RETAINED=1 builds a replayed frame twice")) @MainActor
+func aRemadeGeometryNoteKeepsItsInsets() async throws {
+    let log = InsetsLog()
+    let w = try airWindow(size: sz(912, 420), insets: physical(0, 59, 21, 59)) {
+        ProposalScrollView { VStack(spacing: 0) { ForEach(0..<60) { index in ReadingRow(index: index, log: log).equatable() } } }
+    }
+    for _ in 0..<6 { w.window.setNeedsRedraw(); w.tick() }
+    try await w.runUntilIdle()
+    #expect(log.values.last == EdgeInsets(top: Pixels(0), leading: Pixels(59), bottom: Pixels(0), trailing: Pixels(59)), "\(log.values)")
+    log.values = []
+    for _ in 0..<3 { w.scroll(at: pt(400, 200), byDeltaX: 0, deltaY: -30) }
+    let side = EdgeInsets(top: Pixels(0), leading: Pixels(59), bottom: Pixels(0), trailing: Pixels(59))
+    #expect(log.values.allSatisfy { $0 == side }, "a remade note changed: \(Set(log.values.map { "\($0)" }))")
 }

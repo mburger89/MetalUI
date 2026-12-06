@@ -47,6 +47,22 @@ extension LayoutTree {
         }
     }
 
+    /// Whether a safe-area layout registered lines for a node at or below one of `roots` (so the lines under them are not the ones
+    /// in force around them).
+    package func safeAreaTableHoldsEntry(under roots: [LayoutNodeID]) -> Bool {
+        guard let table = safeAreaTable, !roots.isEmpty else { return false }
+        let tops = Set(roots.map(\.index))
+        for key in table.lines.keys {
+            var index = key
+            while true {
+                if tops.contains(index) { return true }
+                guard let parent = nativeParents[index] else { break }
+                index = parent
+            }
+        }
+        return false
+    }
+
     /// The unsafe depth on each edge for `node` placed at `bounds`: the distance from the safe line to the window's edge
     /// where the node's own edge touches the line, else 0. `nil` without a table, so a desktop caller does nothing.
     ///

@@ -169,6 +169,9 @@ struct GeometryNoteRecord {
     let composed: Homography2D?
     let chain: AXEffectChain
     let namedSpaces: [NamedSpace]
+    /// The proxy's `safeAreaInsets` (`UK-H`): a translated replay rebuilds the proxy with the same ones, because a move it is
+    /// allowed to make (a scroll step, an effect translation) leaves them as they were.
+    var safeAreaInsets = EdgeInsets()
 }
 
 /// One `onModifierKeysChanged` note a prepaint made (`RL-B`): the position and watch only. **No value**: the note's value is the
@@ -421,6 +424,11 @@ extension Frame {
                 noteRun(phase, ledger.key.describeDifference(from: key).joined(separator: ", "))
             }
             if memos.translatesLayout, let shift = layoutShift {
+                if safeAreaRefusesMove(of: build.topNodes, by: shift) {   // `UK-H`
+                    noteRun(phase, "translationRefused: safeAreaTable")
+                    memos.retained.noteTranslationRefused(reason: "safeAreaTable")
+                    return .run(phase.grafted ? nil : openPrepaintWindow())
+                }
                 switch movedPrepaintLedger(ledger, shift: shift, clip: key.ambient.clip, to: key) {
                 case .moved(let translation):
                     // Hover resolves after prepaint: the pointer is read against the hitboxes where they will stand, not where they stood.
@@ -528,6 +536,7 @@ extension Frame {
             phase.effectRefusalCounted = true   // the paint's own count of the same relation is not repeated (`EL-M`)
             return refuseEffect(reason, build: build, phase: phase)
         }
+        if safeAreaRefusesMove(of: build.topNodes, by: shift) { return refuseEffect("safeAreaTable", build: build, phase: phase) }   // `UK-H`
         switch movedCombinedLedger(ledger, shift: shift, clip: key.ambient.clip, to: key) {
         case .refused(let reason):
             return refuseEffect(reason, build: build, phase: phase)

@@ -211,6 +211,24 @@ extension ProposalElementGroup {
     }
 }
 
+extension Frame {
+    /// Whether moving an occurrence by `shift` could change a depth it read (`UK-H`): its layout origin moves on an axis along which
+    /// a safe line is in force for one of its top nodes, or a safe-area layout lies inside it (its own lines are not the ones
+    /// the occurrence was made under). **Content under a scroll viewport has no line on the scroll axis** (probe `IOS-A10`), and a
+    /// scroll step moves the occurrence's offset, not its layout origin, so a wheel step never refuses. A tree with no table
+    /// (a desktop frame) never refuses.
+    func safeAreaRefusesMove(of topNodes: [LayoutNodeID], by shift: LayoutShift) -> Bool {
+        guard tree.safeAreaTable != nil, shift.layoutX != 0 || shift.layoutY != 0 else { return false }
+        for node in topNodes {
+            if let lines = tree.safeAreaLines(for: node) {
+                if shift.layoutY != 0, lines.top.isFinite || lines.bottom.isFinite { return true }
+                if shift.layoutX != 0, lines.left.isFinite || lines.right.isFinite { return true }
+            }
+        }
+        return tree.safeAreaTableHoldsEntry(under: topNodes)
+    }
+}
+
 extension Decoration {
     /// Whether this decoration's fill may grow under the bars (ruling `UK-H`): a square, borderless plain fill with no glass and
     /// no hover or focus colour, SwiftUI's `background(_:)` and not `background(_:in:)` or `glassEffect`.
