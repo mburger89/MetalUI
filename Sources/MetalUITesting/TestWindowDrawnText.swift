@@ -48,16 +48,19 @@ extension TestWindow {
 
     /// The strings the last frame that drew placed inside `element`'s frame, one per text run, in the order the frame placed
     /// them (paint order: a container's children in order, a `ZStack`'s back to front). A run belongs to the element whose
-    /// ``TestElement/frame`` holds the pen position of its first glyph (window points times the scale factor, against device
-    /// pixels), so a container answers every text inside it and an element that drew no text answers `[]`.
+    /// ``TestElement/frame`` holds the pen position of its first glyph **where it is drawn** (window points times the scale
+    /// factor, against device pixels): the position is taken through the scroll translation and every `.offset`,
+    /// `.scaleEffect`, rotation or 3D effect open around the text (`Frame.windowPosition`, `HT-AG`), so a card in a panned or
+    /// zoomed layer answers its own text, and a container answers every text inside it and an element that drew no text answers `[]`.
     ///
     /// **What it covers**: every run a text system placed for the frame — a `Text` and `ProposalText`, a control's label, a
     /// `TextField`'s text or placeholder, a menu, alert or tooltip the window draws, rich and styled text, a `CodeView`'s lines
     /// — which is all text drawn into the scene, the strings exactly as laid out (a truncated text answers its whole string,
     /// as it was placed, with the ellipsis the system adds not in it; a wrapped text answers one string). A string with no
     /// glyph (empty, only a space) was drawn as nothing and is left out. **What it does not**: text a `GPUSurface`'s `draw`
-    /// closure writes (`HT-Q`, not in the headless scene), and a run under an effect that moves it (a scale, a rotation, an
-    /// offset animation), which sits where it was placed, not where the effect draws it. Throws
+    /// closure writes (`HT-Q`, not in the headless scene); a run whose effect map is degenerate or behind the eye, which is
+    /// left where it was placed; and, under a rotation, the pen of the first glyph is the point read, which can sit on the
+    /// rotated frame's bounding-box edge. Throws
     /// ``TestHarnessError/notRecorded(_:)`` unless ``recordsDrawnText`` is on and a frame has drawn since.
     public func drawnText(in element: TestElement) throws -> [String] {
         let capture = try drawnTextRecording()
@@ -90,10 +93,14 @@ extension TestWindow {
         let previous = TextPlacementTap.sink
         TextPlacementTap.sink = { [collector] string, glyphs in
             guard let first = glyphs.first else { return }
-            collector.runs.append(DrawnTextRun(string: string, x: first.pixelX, baselineY: first.baselineY))
+            // Where the run is drawn, in window pixels: the paint's translation and effects applied (`HT-AG`).
+            let at = TextPlacementTap.locate?(first.pixelX, first.baselineY)
+            collector.runs.append(DrawnTextRun(string: string, x: at.map { Int($0.x.rounded()) } ?? first.pixelX,
+                                               baselineY: at.map { Int($0.y.rounded()) } ?? first.baselineY))
         }
         platformWindow.simulateTick(timestamp: now)
         TextPlacementTap.sink = previous
+        TextPlacementTap.locate = nil
         if window.framesDrawn != framesBefore { drawnTextCapture?.runs = collector.runs }
     }
 }

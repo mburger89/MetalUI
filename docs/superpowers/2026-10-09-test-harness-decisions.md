@@ -1018,3 +1018,18 @@ No SwiftUI probe: these are harness APIs, and SwiftUI has no in-process test sur
 
 **Cost if wrong.** A test that records drawn text pays the retention-off frame cost and sees a run under a scale effect at its un-effected place; a standard item outside
 Close, Quit, Minimize and Zoom is an error, not a no-op.
+
+## HT-AG — The harness's per-element queries read where a thing is drawn, under `.offset`, `.scaleEffect`, rotation and a scroll (Plexus; record 481; amends `HT-AF` items 2 and 3; class `M`, no divergence)
+
+No SwiftUI probe: harness API (`HT-B`). Plexus's canvas puts every node card in a layer with `.offset(x:y:)`; `drawnText(in: card)` answered `[]` for every card while `allDrawnText` held the strings.
+
+**Ruling.**
+
+1. **`drawnText(in:)` attributes a run by where it is drawn.** The tap's pen position is the text system's, before the translation and the effects open around the paint (`.offset` and `.scaleEffect` are paint scopes the scene applies later). `Frame.windowPosition(x:y:)` maps a point through what a primitive that reaches the scene goes through: the translation in force (`activeOffset`, a scroller's content offset) and every open effect scope, innermost first, a flattening effect on the CPU and any other (a rotation, a 3D or projective effect) composed onto a transform record that is then applied; shadow, blur, composite and fade scopes do not move content and a `Deferred` barrier stops the effects outside it, as `processScopes` does. `TextPlacementTap.locate` (`package`, a static optional closure) is set by a `Frame` **only while a sink is installed** (one load and a branch per frame, nothing when off) and cleared after the frame; the sink maps the first glyph's pen through it, and falls back to the pen as placed when there is none. No field was added to a hot record.
+2. **`images(in:)` and `drawnTextColors(in:)` apply the scene's transform record.** A scale or offset has moved a quad's and a glyph's bounds already (a flattening map), so their centres were right; a rotation or 3D effect keeps the bounds local and holds the map in `scene.transforms` (`MUIGlyph.transform`, `MUIImage.filter >> 8`), which the centre now goes through (projective included).
+3. **`TestElement.frame` was already right** under all of these (the accessibility frame is the effect's bounding box): the new tests assert each query against it for an offset layer, a scaled layer (0.5 and 2, about the centre and `.topLeading`), an offset inside a scale and a scale inside an offset, and a rotation (90 and 30 degrees).
+4. **Not covered**: `images(in:)` for a card inside a scrolled `ScrollView` is untested (one card's quad was not found in its frame; not investigated); text a `GPUSurface` `draw` closure writes (`HT-Q`); a glyph inside an offscreen group (a blur, an opacity or masking group) is attributed by its own scene's transform record and not by the group quad's own (`scene.groups`), so a group quad that is itself rotated or scaled by a filtered group is read in the group's coordinates; a run whose map is degenerate or behind the eye is left where it was placed; under a rotation the run is read at its first glyph's pen, which can lie on the rotated frame's bounding-box edge.
+
+**Cost.** A window that never asks: unchanged (`aWindowThatNeverAsksCostsWhatItDid` holds, 48 element requests and at most 6545 allocations); a `Frame` with no sink pays one load of `TextPlacementTap.sink`.
+
+**Cost if wrong.** A test that records drawn text against an element under a rotation edge reads the run in a neighbour; a test asserting a zero-size or fully clipped element's text is unaffected.
