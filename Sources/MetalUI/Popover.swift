@@ -106,6 +106,15 @@ public struct PopoverModifier<Content: ElementGroup, PopoverContent: ElementGrou
                 } else {
                     frame.requestAnotherFrame()
                 }
+            case .sheet(let onDismiss):
+                // A sheet needs no anchor (`SV-AV`): it is placed against the window, so it appears the frame it is
+                // presented in. The item's name is unused (`SV-AZ`).
+                slot = PopoverSlot(AnchoredPresentation(
+                    content: Self.chrome(body, name: nil, padding: 0, popoverHint: false, sheet: true), owner: id,
+                    anchor: previous ?? Bounds(origin: Point(x: Pixels(0), y: Pixels(0)),
+                                               size: Size(width: Pixels(0), height: Pixels(0))),
+                    placement: .sheet, chrome: true, consumesAnchorPress: false, dismiss: dismiss,
+                    isModal: true, onDismiss: onDismiss))
             case .suggestion(let edge, let alignment, let spacing):
                 if let previous {
                     slot = PopoverSlot(AnchoredPresentation(
@@ -150,7 +159,8 @@ public struct PopoverModifier<Content: ElementGroup, PopoverContent: ElementGrou
     /// one bordered rect (a legacy `Box` would paint its fill and border as two
     /// primitives, each with its own shadow).
     static func chrome(_ body: PopoverContent, name: String?, padding: Float,
-                       popoverHint: Bool = true, textAnchor: CodeTextAnchorBox? = nil) -> Box<PopoverContent> {
+                       popoverHint: Bool = true, sheet: Bool = false,
+                       textAnchor: CodeTextAnchorBox? = nil) -> Box<PopoverContent> {
         var box = Box(content: body)
         if let textAnchor, textAnchor.kind == .popover {   // a text-anchored popover's panel tells the view's hover the pointer is in it (`CV-AS`)
             box.handlers.hover = HoverAttachment.hover({ [weak textAnchor] inside in
@@ -160,6 +170,10 @@ public struct PopoverModifier<Content: ElementGroup, PopoverContent: ElementGrou
         box.style.padding = Edges(all: .pixels(Pixels(padding)))
         box.elementID = name.map { ElementID($0) }
         box.handlers.axNode.popoverHint = popoverHint
+        if sheet {   // a sheet's node: `.sheet`, isolating the tree to itself (`SV-BA`)
+            box.handlers.axNode.roleHint = .sheet
+            box.handlers.axNode.declarations.addedTraits.formUnion(.isModal)
+        }
         return box
     }
 
@@ -270,6 +284,8 @@ enum PopoverKind {
     /// `suggestionOverlay`: no chrome, no key or focus capture, no dismissal; against the
     /// declarer's frame on a vertical edge (`SOC-A`).
     case suggestion(edge: VerticalEdge, alignment: HorizontalAlignment, spacing: Float)
+    /// `sheet`: modal chrome centred in the window, its `onDismiss` run after it closes (`SV-AU`..`SV-AW`).
+    case sheet(onDismiss: (@MainActor () -> Void)?)
 }
 
 /// `isPresented:`'s presentation: the content while the binding is `true`.
@@ -390,10 +406,16 @@ extension Window {
             return true
         case .mouseDown(let mouse), .rightMouseDown(let mouse):
             var onAnchor = false
-            while let top = lastOpenPopovers.last, !top.bounds.contains(mouse.position) {
+            while let top = lastOpenPopovers.last, !top.isModal, !top.bounds.contains(mouse.position) {
                 lastOpenPopovers.removeLast()
                 StateDispatch.dispatching(to: top.id) { top.dismiss() }
                 if top.consumesAnchorPress && top.anchor.contains(mouse.position) { onAnchor = true }
+            }
+            // A sheet takes every press outside it and is never dismissed by one (`SV-AU`; probe `S2`).
+            if let top = lastOpenPopovers.last, top.isModal, !top.bounds.contains(mouse.position) {
+                releasePressForMenu()
+                if case .rightMouseDown = event { popoverClaimsRelease = true } else { popoverClaimsRelease = false }
+                return true
             }
             guard onAnchor else { return false }
             releasePressForMenu()   // never drawn pressed, never a click on release
@@ -403,13 +425,18 @@ extension Window {
         // `MN-Y` item 1) and always passes on: it clicks nothing, so an
         // anchor has no release to consume.
         case .otherMouseDown(let mouse):
-            while let top = lastOpenPopovers.last, !top.bounds.contains(mouse.position) {
+            while let top = lastOpenPopovers.last, !top.isModal, !top.bounds.contains(mouse.position) {
                 lastOpenPopovers.removeLast()
                 StateDispatch.dispatching(to: top.id) { top.dismiss() }
             }
+            if let top = lastOpenPopovers.last, top.isModal, !top.bounds.contains(mouse.position) { return true }
             return false
         case .keyDown(let key) where key.charactersIgnoringModifiers == "\u{1b}" && key.modifiers.isEmpty:
-            guard let top = lastOpenPopovers.popLast() else { return false }
+            guard let top = lastOpenPopovers.last else { return false }
+            // A sheet's own `.cancelAction` button takes Escape (probe `S3`: it ran and the sheet closed through it); the
+            // sheet closes by itself only when it has none (`SV-AX`).
+            if top.isModal, lastFocusRegistry.shortcut(matching: key) != nil { return false }
+            lastOpenPopovers.removeLast()
             StateDispatch.dispatching(to: top.id) { top.dismiss() }
             return true
         default:
