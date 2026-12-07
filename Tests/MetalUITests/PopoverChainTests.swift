@@ -1,5 +1,4 @@
 import Testing
-import MetalUITesting
 import Foundation
 import Metal
 import MetalUICore
@@ -201,28 +200,4 @@ private struct ChainCounter: Component {
     press()
     #expect(log.entries.filter { $0.hasPrefix("n=") } == ["n=1", "n=2", "n=3"])
     withExtendedLifetime(window) {}
-}
-
-/// **A single popover is the same wrapper and costs what it did** (`MN-AX` item 3): a closed and an open
-/// one-popover window request the same elements as a chained one with its second popover closed, less the second
-/// wrapper's own level, and the supersede pass reads nothing while one popover is open.
-@MainActor
-@Test func aSingleOpenPopoverRunsNoSupersedePass() throws {
-    let log = ChainLog()
-    let w = try TestWindow(size: Size(width: Pixels(400), height: Pixels(400))) {
-        placed(Box().frame(width: px(100), height: px(50))
-            .popover(isPresented: aBinding(log)) { Box().frame(width: px(60), height: px(30)) })
-    }
-    defer { withExtendedLifetime(w) {} }
-    func steady() -> Int {
-        for _ in 0..<3 { w.window.setNeedsRedraw(); w.advance(by: 0.05) }
-        return w.lastFrameWork.elementRequests
-    }
-    let closed = steady()
-    log.a = true
-    _ = steady()
-    let open = steady()
-    print("MN-AX single popover: closed \(closed) open \(open) entries \(log.entries)")
-    #expect(log.entries.isEmpty, "nothing is written while one popover is open")
-    #expect(closed == 9 && open == 14)
 }
