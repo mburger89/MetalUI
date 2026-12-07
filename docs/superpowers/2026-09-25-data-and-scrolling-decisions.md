@@ -4,7 +4,7 @@ Rulings for [`specs/2026-09-25-data-and-scrolling-design.md`](specs/2026-09-25-d
 on `feat/data-and-scrolling` from `e7bc2e7` (part 1, `DD-A`…`DD-P`), and for
 [`specs/2026-09-26-controls-and-selection-design.md`](specs/2026-09-26-controls-and-selection-design.md),
 on `feat/controls-and-selection` from `27b2fcc` (part 2, `DD-Q` onward). Ids
-are **lettered**, `DD-A`…`DD-AK`; next unused is **`DD-AL`**. A bare `DD-3`
+are **lettered**, `DD-A`…`DD-AL`; next unused is **`DD-AM`**. A bare `DD-3`
 is a typo, not a citation. **A round that appends a ruling moves this line in
 the same commit.**
 
@@ -2068,3 +2068,39 @@ DisclosureGroup(isExpanded: binding(for: node.id)) { children } label: {
 }
 ```
 **Cost if wrong.** Item 1 is one comparison in the owed-selection guard; item 3 one scan per press under a gesture.
+
+## DD-AL — a tap gesture never covers a context menu, and `.equatable()` takes gestures directly (Alloy, file tree)
+
+**Want.** With `DD-AK` Alloy put `.simultaneousGesture(TapGesture())` on a folder label. (1) A right click on the label then
+showed the list's root menu (empty-space items) instead of the row's `contextMenu(forSelectionType:)` menu. (2) Alloy's labels
+are `.equatable()` components, which took no gesture, so it wrapped each in a one-child `HStack`, and reported that the wrapper
+reran more labels than the old and new one and cut the selected row's text colour off.
+
+**SwiftUI (measured, `docs/probes/swiftui-tap-contextmenu.swift`, two identical runs).** `onTapGesture`, `simultaneousGesture`
+and `highPriorityGesture` on the pressed view never stop a secondary press reaching the container's `.contextMenu`, and a view's
+own `.contextMenu` beside a tap still wins.
+
+1. **A hitbox opaque only for primary-button gestures does not cover a context-menu region.** `Window.contextualTarget`
+   (`MN-V`) skips a hitbox whose handlers have gestures and no `onClick`, text input or value track, and none of whose gestures
+   is a drag of a non-primary button (`Handlers.passesContextualPress`, `GestureNode.takesSecondaryButton`). The press then
+   reaches the region under it, here the row's selection menu region, with the row as the selection. **An exclusive
+   `onTapGesture` passes it too**, as SwiftUI's does. A secondary-button drag, an `onClick`, a text field and a value track keep
+   covering (`C14`). A `.contextMenu` on the label itself wins as before: its region is the label's own. Tooltips share the
+   query (`MN-V` item 3) and now reach a `.help` beneath a tapped view.
+2. **`EquatableComponent` takes `onTapGesture(count:perform:)` (both spellings), `gesture(_:)`, `simultaneousGesture(_:)` and
+   `highPriorityGesture(_:)`**, each one `GestureModifier<LegacyContent<EquatableComponent<C>>>`: one gesture layer round the
+   component, no stack. The attachment is outside the component's value, so its `content` is skipped while `==` holds, as
+   `EquatableView` with a gesture is in SwiftUI.
+3. **Alloy's two wrapper symptoms do not reproduce in MetalUI.** `HStack { label.equatable() }.simultaneousGesture(..)` runs
+   exactly the labels the direct spelling and the bare `.equatable()` run (only the old and the new row's on a selection change)
+   and the selected label reads `backgroundProminence == .increased` in all three. The text colour of a selected row is the
+   label's own to choose (MetalUI draws the same default colour selected or not); whatever Alloy's guard reads through the
+   wrapper is not the environment or the equatable skip. Reported, not changed. The direct spelling is the one to use.
+
+**Alloy writes:**
+```swift
+FileTreeLabel(...).equatable()
+    .simultaneousGesture(TapGesture().onEnded { expanded.toggle(for: node.id) })
+```
+**Cost if wrong.** Item 1 is one field check per opaque hitbox the contextual query visits (secondary presses and hover
+tooltips only, no frame cost); a gesture-free list costs master's element requests and allocations.

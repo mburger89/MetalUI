@@ -28,7 +28,7 @@ next frame against the first match; only the nearest scroller moves. `scrollTo` 
 (`topmostOpaqueHitbox` is its specialization; drag-and-drop uses it too) —
 **never a second lookup**. `onClick`, `textInput`, `valueTrack` make an opaque
 target; the keyboard gate is separate. A wheel over a non-scrolling target
-passes to its nearest same-layer ancestor scroller (`DD-Y`). A `List` row's child with a count-2 tap or a simultaneous tap (no exclusive gesture beside it) still owes the row its click (`DD-AJ`, `DD-AK`); a single-count `onTapGesture` takes it.
+passes to its nearest same-layer ancestor scroller (`DD-Y`). A `List` row's child with a count-2 tap or a simultaneous tap (no exclusive gesture beside it) still owes the row its click (`DD-AJ`, `DD-AK`); a single-count `onTapGesture` takes it. A hitbox opaque only for primary-button gestures never covers a context-menu region, so a right click over a tapped label reaches the row's menu (`DD-AL`); `.equatable()` takes `simultaneousGesture`, `gesture`, `highPriorityGesture` and `onTapGesture` itself.
 `allowsHitTesting(false)` gates only `registerHandlers`' pointer hitbox
 (`OM-AK`), per layer; an accessibility press still runs (`IX-Z`).
 `contentShape` takes any `Shape` (`IX-L`). Handlers outlive the frame:

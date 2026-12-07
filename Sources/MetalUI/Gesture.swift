@@ -109,6 +109,19 @@ final class CompositeHooks: @unchecked Sendable {
 }
 
 extension GestureNode {
+    /// Whether any leaf is a drag of a button other than the primary one (`DD-AL`): the only gesture a secondary
+    /// press can belong to, so the only one whose hitbox keeps a context menu from opening.
+    var takesSecondaryButton: Bool {
+        switch self {
+        case .leaf(let leaf):
+            if case .drag(_, _, let button) = leaf.kind { return button != .primary }
+            return false
+        case .exclusive(let nodes), .simultaneous(let nodes): return nodes.contains { $0.takesSecondaryButton }
+        case .sequence(let first, let second): return first.takesSecondaryButton || second.takesSecondaryButton
+        case .hooked(let node, _): return node.takesSecondaryButton
+        }
+    }
+
     /// Lets `changed` and `ended` hear this node's values. A leaf's typed callbacks are wrapped in place (the
     /// tap runs after the leaf's own, in declaration order, `GS-E`); a composite node adds to its hooks.
     mutating func tap(changed: (@MainActor (Any) -> Void)?, ended: (@MainActor (Any) -> Void)?) {
