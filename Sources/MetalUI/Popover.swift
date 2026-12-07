@@ -367,9 +367,70 @@ extension ProposalElementGroup {
     }
 }
 
+extension PopoverModifier {
+    /// A second `.popover` on a popover's result, so `view.popover(..).popover(..)` chains on the legacy vocabulary
+    /// as SwiftUI's does (`MN-AX`, record 485): one more `PopoverModifier` level around this one, its identity level
+    /// for its caller only. The wrapped popover's anchor, `@State` and node are the same open or closed, so adding
+    /// or removing a popover below does not move the content's id. Where this type is also a
+    /// ``ProposalElementGroup`` the concrete overload is the one chosen; the wrapper it builds is the same.
+    public func popover<P: ElementGroup>(isPresented: Binding<Bool>,
+                                         attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
+                                         arrowEdge: Edge? = nil,
+                                         @ElementBuilder content: @escaping @MainActor () -> P)
+        -> PopoverModifier<Self, P> {
+        PopoverModifier<Self, P>(content: self, kind: .popover(attachmentAnchor, arrowEdge ?? .top),
+                                 presented: presenting(isPresented, content), dismiss: { isPresented.wrappedValue = false })
+    }
+
+    /// `popover(isPresented:attachmentAnchor:arrowEdge:content:)` with an item, on a popover's result (`MN-AX`).
+    public func popover<Item: Identifiable, P: ElementGroup>(item: Binding<Item?>,
+                                                             attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
+                                                             arrowEdge: Edge? = nil,
+                                                             @ElementBuilder content: @escaping @MainActor (Item) -> P)
+        -> PopoverModifier<Self, P> {
+        PopoverModifier<Self, P>(content: self, kind: .popover(attachmentAnchor, arrowEdge ?? .top),
+                                 presented: presenting(item, content), dismiss: { item.wrappedValue = nil })
+    }
+}
+
 // MARK: - Window's popover stage (spec §3.8)
 
 extension Window {
+    /// SwiftUI presents one popover per anchor, the outermost of a chain (`MN-AX`, probe
+    /// `swiftui-popover-chain.swift` `S1`..`S4`, `B1`..`B3`), so the others are written closed from here, under their
+    /// declarer's dispatch. For a popover that appeared in this frame (`new`) and another on the same anchor (a
+    /// wrapper chained directly around the other: one owner's id an ancestor of the other's, the same recorded
+    /// anchor rect, both plain anchored popovers, `consumesAnchorPress`; a text-anchored popover, `CV-BC`, and the
+    /// overlays keep presenting together): an inner one open or opening beside a `new` outer one is dismissed
+    /// (`S1`, `S3`, and `B1`..`B3` where SwiftUI keeps the inner binding `true` and shows only the outer: divergence
+    /// 259), and a `new` inner one beside an outer one already open is dismissed along with it (`S2`, `S4`).
+    /// Runs only while two or more popovers are open; an app with one or none pays nothing.
+    func supersedeChainedPopovers(before: [OpenPopover]) {
+        let opened = lastOpenPopovers.filter { new in new.consumesAnchorPress && !before.contains { $0.id == new.id } }
+        guard !opened.isEmpty else { return }
+        var dismissed: [OpenPopover] = []
+        func dismiss(_ popover: OpenPopover) {
+            if !dismissed.contains(where: { $0.id == popover.id }) { dismissed.append(popover) }
+        }
+        for new in opened {
+            for other in lastOpenPopovers where other.id != new.id && other.consumesAnchorPress && other.anchor == new.anchor {
+                if Self.descends(other.id, from: new.id) {
+                    dismiss(other)
+                } else if Self.descends(new.id, from: other.id), before.contains(where: { $0.id == other.id }) {
+                    dismiss(other)
+                    dismiss(new)
+                }
+            }
+        }
+        for popover in dismissed { StateDispatch.dispatching(to: popover.id) { popover.dismiss() } }
+    }
+
+    private static func descends(_ id: GlobalElementID, from ancestor: GlobalElementID) -> Bool {
+        var cursor: GlobalElementID? = id.parent
+        while let current = cursor { if current == ancestor { return true }; cursor = current.parent }
+        return false
+    }
+
     /// The popovers' stage (rulings `MN-N`, `MN-Y`), between the open menu's
     /// and the context menu's:
     ///
