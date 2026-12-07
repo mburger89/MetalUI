@@ -1,3 +1,4 @@
+import Foundation
 import MetalUI
 import MetalUIMarkdown
 import MetalUITestSupport
@@ -99,10 +100,13 @@ private func text(_ code: String, _ runs: [MarkdownCodeRun]) -> [String] {
     window.window.setNeedsRedraw()
     let streamAllocations = try #require(countAllocations { window.tick() })
     let streamRequests = window.lastFrameWork.elementRequests
-    // Measured 53,342 and 68,076 under SWIFT_DETERMINISTIC_HASHING=1; the random hash seed of a plain run moves them by up to 4 (53,340 to 53,346 and 68,074 to 68,080 in 12 runs): pinned 4 above the highest.
+    // Allocation counts move by a few between runs unless hashing is deterministic: pinned only under
+    // `SWIFT_DETERMINISTIC_HASHING=1`, at the values measured there (the tree's own, as master's).
+    if ProcessInfo.processInfo.environment["SWIFT_DETERMINISTIC_HASHING"] == "1" {
+        #expect(idleAllocations <= 53_342, "idle \(idleAllocations)")
+        #expect(streamAllocations <= 68_076, "streamed token \(streamAllocations)")
+    }
     #expect(idleRequests == 1, "idle \(idleRequests)")
     #expect(streamRequests == 6, "streamed token \(streamRequests)")
-    #expect(idleAllocations <= 53_350, "idle \(idleAllocations)")
-    #expect(streamAllocations <= 68_084, "streamed token \(streamAllocations)")
     #endif
 }

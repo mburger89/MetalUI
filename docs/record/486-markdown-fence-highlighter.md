@@ -27,9 +27,10 @@ quadratic: 3.9 s for 200 KB, now under 50 ms).
 Called once per changed fence on the whole code (`BM-F`): a streamed token on a 100 KB fence re-lexes it for about 1 ms.
 No highlighter set: the view path is unchanged (`git diff` touches only new files, the demo and docs), measured
 (`aMarkdownViewWithNoHighlighterCostsWhatItDid`, a three-reply fenced transcript, debug, harness text system): idle frame 1 element
-request and 53,340 to 53,346 allocations, a streamed token 6 requests and 68,074 to 68,080 (random hash seed; 53,342 and 68,076
-under `SWIFT_DETERMINISTIC_HASHING=1`). These are the tree's own numbers with the new files unreferenced by the view; the pins are
-the observed maximum plus 4 for the seed.
+request and 53,342 allocations, a streamed token 6 requests and 68,076, under `SWIFT_DETERMINISTIC_HASHING=1` (three identical
+runs); a plain run's random hash seed moves the allocations by up to 4, so they are pinned only under that variable, at those
+values, as `RowTapMenuTests` does; the requests are pinned always. These are the tree's own numbers with the new files unreferenced
+by the view.
 
 ## Tests (+14)
 `CodeLexerTests` 10: `theInfoStringNamesTheLanguageWithAliasesInAnyCase`, `swiftTokens`, `pythonTokens`, `javaScriptTokens`, `jsonTokens`,
@@ -48,7 +49,7 @@ changed reddens `javaScriptTokens`; the info string not lower-cased reddens the 
 `shellTokens`; Swift's single-line newline stop removed reddens `malformedInput...`; the Markdown heading test changed reddens
 `markdownTokens`. Highlighter: the style table indexed one kind off reddens the palette test; the language guard replaced by a Swift
 default reddens the unknown-language test; punctuation always lexed reddens the cost test's allocations; `MarkdownCodeFence`
-calling a default `BasicCodeHighlighter` when none is set reddens the cost test (54,158 and 68,380 against the pins).
+calling a default `BasicCodeHighlighter` when none is set reddens the cost test (54,158 and 68,380 against the pins, measured before the pins were tightened).
 
 ## Carried
 A regex literal in JS, shell heredocs and `$(..)` inside double quotes, Python's `match` soft keywords, TypeScript generics and
