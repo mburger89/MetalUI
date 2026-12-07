@@ -1232,6 +1232,20 @@ struct GestureArena {
         leaves.contains { ($0.tapCount ?? 0) >= 2 && $0.status != .failed }
     }
 
+    /// Whether the press owes the `List` row beneath its target the row's own
+    /// click (`DD-AK`): a live tap of two or more clicks (G39), or a live
+    /// simultaneous tap with no live exclusive gesture beside it — a
+    /// simultaneous gesture runs beside the row's click and takes nothing from it.
+    var leavesRowSelectionToTheRow: Bool {
+        if holdsMultiClickTap { return true }
+        guard simultaneousRoots.contains(where: { root in root.leaves.contains { $0.tapCount != nil && $0.status != .failed } })
+        else { return false }
+        return !exclusiveRoot.leaves.contains {
+            if case .gesture = $0.recognizer { return $0.status != .failed }
+            return false
+        }
+    }
+
     /// Something is still undecided, or the press is still down; a pinch arena
     /// while a begun kind has not ended (`CI-D` item 4).
     var isAlive: Bool {

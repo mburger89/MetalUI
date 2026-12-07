@@ -313,6 +313,11 @@ public struct CodeTheme: Equatable, Sendable {
     public var findMatch: Color
     /// The background of the current find match (``CodeDecorations/currentMatch``); distinct from ``findMatch``.
     public var currentFindMatch: Color
+    /// A 1 pt inset border round the current find match (``CodeDecorations/currentMatch``), drawn on top of the find
+    /// fills and the selection and under the text, one stroke per row the match covers (`CV-CC`). `nil` (the default)
+    /// draws none and costs nothing. A border tells the current match apart where no fill can sit far enough from
+    /// ``findMatch`` and keep the text readable on it; VS Code and Zed draw one.
+    public var currentFindMatchBorder: Color?
     /// A tint across the row of the caret while nothing is selected; `nil` (the default) draws none.
     public var currentLine: Color?
     /// The tint of the placeholders of a running snippet other than the current one (``CodeSelectionState/isSnippetActive``,
@@ -334,7 +339,9 @@ public struct CodeTheme: Equatable, Sendable {
                 currentFindMatch: Color = Color.orange.opacity(0.65),
                 currentLine: Color? = nil,
                 inactiveSelection: Color = CodeTheme.defaultInactiveSelection,
-                snippetPlaceholder: Color? = Color.textPrimary.opacity(0.12)) {
+                snippetPlaceholder: Color? = Color.textPrimary.opacity(0.12),
+                currentFindMatchBorder: Color? = nil) {
+        self.currentFindMatchBorder = currentFindMatchBorder
         self.snippetPlaceholder = snippetPlaceholder
         self.inactiveSelection = inactiveSelection
         self.findMatch = findMatch
