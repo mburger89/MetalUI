@@ -19,7 +19,115 @@
 // POSITIVE CONTROLS: P0 (no sheet: no attachedSheet; a click on the parent's
 // button fires it) against S2 (the same click with a sheet up).
 //
-// OUTPUT, verbatim: see below (filled in by the recording run).
+// WHAT THE INSTRUMENTS CAN AND CANNOT SEE (read before resting a ruling on an arm).
+// - The app never became active (`isKeyWindow` is false for every window, here and in a hold-the-sheet run), so a
+//   synthesized key reaches a window's key equivalents (`.cancelAction` ran on Escape, S3) but not the responder
+//   chain: an Escape KEY EVENT to a sheet with no cancel button did nothing, while `NSWindow.cancelOperation(_:)`,
+//   the command AppKit's key binding sends for Escape, closed it (and did nothing under `interactiveDismissDisabled()`).
+//   That the physical key reaches `cancelOperation:` and that Tab stays in the sheet (S6, the Tab lines read the same
+//   responder four times) are UNMEASURED: human checks SHT1.
+// - P0's AXPress and S2's "AXPress on ParentButton" ran the parent button with a sheet up: accessibility actions bypass
+//   AppKit's modality (the mouse click and the key equivalent did not run it). Not a statement about a user's click.
+// - S1's `gapBelowParentTop` is half the slack: the sheet is CENTRED in its window frame (title bar included), at least
+//   32 (the title bar) from the top (minOnly, big), not hung under the title bar as macOS 12's sheets were. A capture of
+//   a held sheet (screencapture of the display) showed a rounded panel centred over the parent.
+// - S1: the sheet is the content's size at proposal (470 wide, no height), at least 100 x 80: `ideal` (Text + 20
+//   padding) is 100 x 80, `flexible`/`flex2` (a Color) 470 x 80, `text` (a long Text) 459 x 80, `sized` 240 x 120 stays,
+//   `big` 800 x 600 overflows the 300 x 232 parent (dx -250) and sits 32 from its top.
+// - S2: with a sheet up a mouse click and a key equivalent on the parent did nothing.
+// - S5: item 2 while item 1 is presented swaps the content in place (`item 2 | taps=2`: @State kept, no appear or
+//   disappear, no onDismiss).
+// - S8: sheets nest: the inner is attached to the outer sheet.
+// - S9: the parent window alone, captured with `screencapture -l`, reads 0.8 of its pixel value with a sheet up (dark
+//   mode; the raw values drift run to run with the desktop behind the translucent window, so the ratio is printed).
+//
+// RECORDED 2026-12-07 by the sheet session (record 484), macOS 27.2, Apple Swift 6.4, screen unlocked, app not active.
+// Compiled form, run twice: stdout byte-identical (82 lines), exit 0.
+//
+// OUTPUT, verbatim:
+//
+//   --- P: control
+//   === P0 no sheet
+//     sheet=false parentKey=false sheetKey=false attached=true
+//     click on ParentButton -> log [parentButton]; AXPress -> true log [parentButton]; cmd-K ->   log [parentCmdK] window state sheet=false parentKey=false sheetKey=false
+//   --- S1: size and placement
+//   === S1 sized
+//     sheet 240x120 parent 300x232 contentLayoutRect.h=200 dx(left)=30 dx(right)=30 gapBelowParentTop=56 sheetParent=true isSheet=true styleMask=65  sheet=true parentKey=false sheetKey=false
+//     sheet contentView=(0,0 240x120) resizable=false minSize=(0.0, 0.0) maxSize=(1.7976931348623157e+308, 1.7976931348623157e+308)
+//   === S1 ideal
+//     sheet 100x80 parent 300x232 contentLayoutRect.h=200 dx(left)=100 dx(right)=100 gapBelowParentTop=76 sheetParent=true isSheet=true styleMask=65  sheet=true parentKey=false sheetKey=false
+//     sheet contentView=(0,0 100x80) resizable=false minSize=(0.0, 0.0) maxSize=(1.7976931348623157e+308, 1.7976931348623157e+308)
+//   === S1 flexible
+//     sheet 470x80 parent 300x232 contentLayoutRect.h=200 dx(left)=-85 dx(right)=-85 gapBelowParentTop=76 sheetParent=true isSheet=true styleMask=65  sheet=true parentKey=false sheetKey=false
+//     sheet contentView=(0,0 470x80) resizable=false minSize=(0.0, 0.0) maxSize=(1.7976931348623157e+308, 1.7976931348623157e+308)
+//   === S1 flex2
+//     sheet 470x80 parent 300x232 contentLayoutRect.h=200 dx(left)=-85 dx(right)=-85 gapBelowParentTop=76 sheetParent=true isSheet=true styleMask=65  sheet=true parentKey=false sheetKey=false
+//     sheet contentView=(0,0 470x80) resizable=false minSize=(0.0, 0.0) maxSize=(1.7976931348623157e+308, 1.7976931348623157e+308)
+//   === S1 minOnly
+//     sheet 300x200 parent 300x232 contentLayoutRect.h=200 dx(left)=0 dx(right)=0 gapBelowParentTop=32 sheetParent=true isSheet=true styleMask=65  sheet=true parentKey=false sheetKey=false
+//     sheet contentView=(0,0 300x200) resizable=false minSize=(0.0, 0.0) maxSize=(1.7976931348623157e+308, 1.7976931348623157e+308)
+//   === S1 text
+//     sheet 459x80 parent 300x232 contentLayoutRect.h=200 dx(left)=-79 dx(right)=-80 gapBelowParentTop=76 sheetParent=true isSheet=true styleMask=65  sheet=true parentKey=false sheetKey=false
+//     sheet contentView=(0,0 459x80) resizable=false minSize=(0.0, 0.0) maxSize=(1.7976931348623157e+308, 1.7976931348623157e+308)
+//   === S1 big
+//     sheet 800x600 parent 300x232 contentLayoutRect.h=200 dx(left)=-250 dx(right)=-250 gapBelowParentTop=32 sheetParent=true isSheet=true styleMask=65  sheet=true parentKey=false sheetKey=false
+//     sheet contentView=(0,0 800x600) resizable=false minSize=(0.0, 0.0) maxSize=(1.7976931348623157e+308, 1.7976931348623157e+308)
+//   --- S2: parent input while a sheet is up
+//   === S2 sheet up
+//     sheet=true parentKey=false sheetKey=false
+//     click ParentButton -> log [] sheet=true
+//     AXPress on ParentButton found=true log [parentButton]
+//     cmd-K to parent -> log []
+//     click on parent outside the sheet -> sheet=true
+//   --- S3: Escape
+//   === S3 noCancel: Escape to the sheet
+//     Escape sent to sheet -> log [] binding=true sheet=true
+//     Escape sent to parent -> log [] binding=true sheet=true
+//     sheet.cancelOperation -> log [] binding=false sheet=false
+//   === S3 cancelButton: Escape to the sheet
+//     Escape sent to sheet -> log [cancelAction] binding=false sheet=false
+//   === S3 roleCancel: Escape to the sheet
+//     Escape sent to sheet -> log [] binding=true sheet=true
+//     Escape sent to parent -> log [] binding=true sheet=true
+//     sheet.cancelOperation -> log [] binding=false sheet=false
+//   === S3 disabled: Escape to the sheet
+//     Escape sent to sheet -> log [] binding=true sheet=true
+//     Escape sent to parent -> log [] binding=true sheet=true
+//     sheet.cancelOperation -> log [] binding=true sheet=true
+//   --- S4: onDismiss order
+//   === S4a programmatic dismiss
+//     presented log []
+//     binding written false from code -> log [onDismiss,disappear] sheet=false
+//   === S4b dismiss by a button writing the binding
+//     Close tapped -> log [closeTap,onDismiss] sheet=false
+//   === S4c Escape
+//     Escape -> log [] binding=true sheet=true
+//   --- S5: item identity
+//   === S5 item
+//     item 1 -> log [appear(1,state=true)] sheet=true
+//     before the swap texts [item 1 | taps=2]
+//     item 2 while presented -> log [] sheet=true texts [item 2 | taps=2]
+//     sheet frame (400,462 100x109)
+//     the same id again -> log []
+//     item nil -> log [onDismiss] sheet=false
+//   --- S6: focus
+//   === S6 focus
+//     sheet=true parentKey=false sheetKey=false sheet firstResponder=_SystemTextFieldFieldEditor parent firstResponder=NSWindow
+//     Tab 1: sheet firstResponder=_SystemTextFieldFieldEditor inSheet=true parentFR=NSWindow
+//     Tab 2: sheet firstResponder=_SystemTextFieldFieldEditor inSheet=true parentFR=NSWindow
+//     Tab 3: sheet firstResponder=_SystemTextFieldFieldEditor inSheet=true parentFR=NSWindow
+//     Tab 4: sheet firstResponder=_SystemTextFieldFieldEditor inSheet=true parentFR=NSWindow
+//   --- S7: dismiss
+//   === S7 @Environment(\.dismiss)
+//     dismiss() -> log [dismissCall,set(false),onDismiss] binding=false sheet=false
+//   --- S8: nested
+//   === S8 nested
+//     outer attachedSheet=true inner attachedSheet=true innerBinding=true
+//     inner frame (396,476 108x80) outer frame (400,472 100x89)
+//   --- S9: is the parent dimmed? (screencapture -l of the parent window alone, a pixel inside its content away from the sheet)
+//   === S9 sized
+//     parent pixel, with-sheet / without-sheet per channel (rounded to 0.1): 0.8 0.8 0.8
+//   done
 
 import AppKit
 import SwiftUI

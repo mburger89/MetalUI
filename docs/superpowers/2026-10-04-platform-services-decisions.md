@@ -1654,3 +1654,47 @@ pass of `default_location` to SDL (no SDL dialog runs here): human check `FD1`.
 **Ruling.** MetalUI keeps an alert's title and message fixed at presentation, as it already does; no live message is added. Alloy asked for one ("Counting sessions…" then the count) and withdrew the request on this evidence: it counts before presenting, as a SwiftUI app must.
 
 **Carried.** A button label that changes while its alert is shown is not measured in MetalUI; no app has asked for it.
+
+## SV-AU — A sheet is a drawn, modal presentation layer on every platform (class D, divergence 259; record 484)
+
+**Decision (the rule the code and the rulings set).** `.sheet` is drawn by the window as a presentation layer, as `.popover` is (`MN-L`, `OV-A`; `AnchoredPresentation`) and as the colour panel is (`LK-C`), not hosted in a second `NSWindow` sheet the way the native `NSAlert` and file panels are (`SV-I`, `SV-C`). The alert and the panels are *fixed content the platform owns*; a sheet's content is the caller's element tree (`@State`, focus, `onKeyPress`, nested sheets), which one MetalUI `Window` can host and a second `NSWindow` would have to host again, and SDL has no sheet at all. One implementation, so Linux and Windows get what macOS gets.
+
+**Modal.** While a sheet is the topmost presentation: a raw opaque hitbox over the whole window sits below the panel's (`MN-Z`'s footing, one more), so a press, wheel or drop outside reaches nothing beneath (probe `S2`: the parent's click and ⌘K did nothing); `dispatchPopovers` consumes a press outside the sheet and its release, never dismisses on one, and stops its pop loop at a modal entry so a popover opened inside the sheet closes alone; the keyboard side the window dispatches to is the sheet's content alone (`FocusRegistry.restrict(toDescendantsOf:)`, run on `Window.lastFocusRegistry` after each frame and never on the frame's own, so Tab, `Button` shortcuts, `onKeyPress`/`onKey`, the keymap's contexts and text input behind it do not run). App-menu commands are untouched, as AppKit's are.
+
+**Cost if wrong.** A window with no sheet pays an `isEmpty` check at frame adoption and one in the post-frame reconcile; `aWindowWithNoSheetCostsWhatMasterCosts` pins requests and allocations to master's.
+
+## SV-AV — A sheet is its content's size, centred in the window (class D, divergence 259)
+
+**Measured** (probe `swiftui-sheet.swift` `S1`): the content is measured at width 470 with no height and the sheet is that size, at least 100 x 80 (a `Text` plus 20 padding is 100 x 80, not its 73 x 56; a flexible `Color` is 470 x 80; a long `Text` wraps inside 470; a fixed 240 x 120 stays 240 x 120). It is centred in its window (a capture shows it centred over the parent, a 14-point-radius panel; the horizontal offsets in the probe read exactly half the slack), never above the title bar. The parent is dimmed: a pixel inside its content reads 0.8 of its value with a sheet up (`S9`, the ratio read with `screencapture -l` of the parent alone; the raw values drift with the desktop behind the window).
+
+**Ruling.** `SheetFrame` is the panel's own box: its content's size at the proposal, at least 100 x 80, the content centred in it, so a flexible content fills it. `SheetPlacement` measures it at `SheetChrome.proposedWidth` (470, capped at the window's width), centres it in the content area and clamps its origin to the window's top-left corner, so a fixed content larger than the window overflows from that corner (divergence 259: SwiftUI centres it past the window's edge). SwiftUI centres in the whole frame, title bar included, so its sheet sits 16 pt higher than a content-area centre when the window has a 32-pt title bar. The panel is `AnchoredPresentation`'s (`.surface`, 1-pt `.separator` border, default shadow) with radius 14; the wash is `Hsla` black at 0.2 (light mode unmeasured: dark was). A sheet needs no anchor, so it appears on the frame it is presented in (a popover waits one frame for its anchor, `MN-M` item 2).
+
+**Carried.** The radius was read off a capture, not probed to the point; the light-mode wash is not measured.
+
+## SV-AW — `onDismiss` runs once, after the binding is `false` and the sheet is gone (class A, record 484)
+
+**Measured** (`S4`, `S7`): a button writing the binding then `onDismiss` (`closeTap, onDismiss`); `dismiss()` writes the binding `false` through its setter and then runs `onDismiss` (`dismissCall, set(false), onDismiss`); a write from code runs `onDismiss` and then the content's disappear; it never runs while the sheet is up.
+
+**Ruling.** The window remembers the modal entries of the last frame (`Window.openSheets`, empty and untouched for a window with none); `reconcileSheets()`, after the frame in `reconcilePresentations`' place (`LC-E`: outside every phase), runs the `onDismiss` of each that is no longer open, under its declarer's dispatch (`ID-F`), once. A sheet whose declaring element leaves the tree is dismissed the same way. A new `item` while the sheet is up is not a dismissal (`SV-AZ`).
+
+## SV-AX — Escape runs the sheet's `.cancelAction` button, else closes the sheet; a click outside does nothing (class A, record 484)
+
+**Measured** (`S3`; **not assumed**): with a `.keyboardShortcut(.cancelAction)` button the Escape key ran that button (`cancelAction` logged, the sheet closed through the button's own write). With no cancel button, and with only a `Button(role: .cancel)`, an Escape *key event* sent to the sheet did nothing in the probe, while `NSWindow.cancelOperation(_:)`, the command AppKit's key binding sends for Escape, **closed the sheet** (binding written `false`, `onDismiss` run) and did not run the role-`.cancel` button; under `interactiveDismissDisabled()` it did nothing. The probe's windows never became key (`isKeyWindow` false in the sandbox's headless run), so the physical key reaching `cancelOperation:` is **unmeasured** (human check `SHT1`); the command's effect is measured.
+
+**Ruling.** `dispatchPopovers`'s Escape arm, before the keymap: a modal top entry with a `.cancelAction` shortcut registered in its content (the restricted registry) passes the key on to `dispatchShortcut`; any other top entry is dismissed as a popover is (`MN-N` item 2). A press outside never dismisses (`S2`: the parent click left the sheet up). `interactiveDismissDisabled(_:)` is **not offered** (carried; Bismuth does not need it): Escape always closes a sheet with no cancel button.
+
+## SV-AY — `@Environment(\.dismiss)` closes the sheet (class A, record 484)
+
+**Measured** (`S7`): inside a sheet `dismiss()` wrote the presenting binding `false` through its setter, then `onDismiss` ran. **Ruling.** `EnvironmentValues.dismiss` is a `DismissAction` (a no-op outside a sheet; MetalUI had none) written on the sheet's content by the `.sheet` overloads: it writes the binding `false` (`nil` for `item:`). `DismissAction` is `Equatable` with every live action equal, so a retained subtree that reads it stays retainable: its effect, the presenting binding's write, does not change from frame to frame.
+
+## SV-AZ — `sheet(item:)` keeps the sheet and its state for a new item (class A, record 484)
+
+**Measured** (`S5`): item 1 presents (`appear(1)`), two taps make `taps=2`; setting item 2 while presented re-evaluates the content (`item 2 | taps=2`) with no disappear, no appear and no `onDismiss`; the same id again changes nothing; `nil` closes it and runs `onDismiss`. **This differs from MetalUI's `popover(item:)` (`ID-R`)**, whose content restarts on a new id, and the sheet does not copy it: the content is not named by the item's id.
+
+## SV-BA — A sheet publishes a `.sheet` node and isolates the tree (class A, record 484)
+
+AppKit's role for a sheet window is `AXSheet`; `AccessibilityRole.sheet` (new, public; AppKit `.sheet`, AccessKit `DIALOG` with its modal flag carried, not set) is published by the chrome's `roleHint = .sheet` (a hint stripped as `popoverHint` is, `AB-U`), and the chrome declares `.isModal`, so the tree is isolated to the sheet while it is up (`IX-X` item 3; SwiftUI's parent window is blocked the same way). **Migration:** an exhaustive `switch` over `AccessibilityRole` outside this package adds the case or a `default:`. Focus: a new sheet's focus is the first text field inside it (probe `S6`: the field editor of the first `TextField` was first responder), else none: the window's focus is dropped so a field behind cannot take the typing. The element focused before is **not** restored when a sheet with no text field closes (the restoring scope records focus that enters it; carried). Tab containment is by construction (`SV-AU`) and unmeasured headless (human check `SHT1`).
+
+## SV-BB — What a window with no sheet pays (cost, record 484)
+
+An app with no `.sheet` pays: one `isEmpty`/`contains` check per frame at adoption (`lastOpenPopovers`, usually empty) and one in `reconcileSheets()`; `OpenPopover` gained three fields (frame-scoped, one entry per open popover); `PopoverKind` and `PresentationPlacement` each one case. No `Frame`, `Hitbox` or primitive field was added, and `theRedoneWorkFieldsAddNothingToAnIdleFrame` holds. `aWindowWithNoSheetCostsWhatMasterCosts`: an idle frame 6 element requests and 476 allocations, and a frame after an unclaimed Escape and click 6 and 1741, master's (`4694a3f5`); a closed `.sheet` costs what a closed `.popover` costs.

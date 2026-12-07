@@ -146,9 +146,9 @@ private struct SCloser: Component {
     #expect(m.entries.isEmpty, "nothing behind the sheet is hovered: \(m.entries)")
 }
 
-/// **S2** (`SV-AU`). A press outside the sheet leaves the sheet's focus where it is: the stage consumes it before the window's
-/// press-focus step would clear it. Mutation: drop the stage's consumption of an outside press.
-@MainActor @Test func aPressOutsideASheetKeepsItsFocus() throws {
+/// **S2** (`SV-AU`). A press outside the sheet is not offered to the window's own `onInput` fallback and leaves the sheet's
+/// focus where it is: the stage consumes it and its release. Mutation: drop the stage's consumption of an outside press.
+@MainActor @Test func aPressOutsideASheetIsConsumedByTheStage() throws {
     let m = SheetModel()
     let w = try sheetWindow {
         Column {
@@ -159,10 +159,21 @@ private struct SCloser: Component {
             TextField("First", text: Binding(get: { m.first }, set: { m.first = $0 })).frame(width: px(240), height: px(100))
         }
     }
+    w.window.onInput = { event in
+        switch event {
+        case .mouseDown, .mouseUp: m.entries.append("onInput"); return false
+        default: return false
+        }
+    }
+    w.click(at: Point(x: px(20), y: px(380)))
+    #expect(m.entries == ["onInput", "onInput"], "the control: with no sheet a click reaches the window's fallback")
+    m.entries = []
     m.shown = true
     settle(w)
+    m.entries = []
     #expect(try w.focusedElement?.label == "First")
     w.click(at: Point(x: px(20), y: px(380)))
+    #expect(m.entries.isEmpty, "the press and its release were consumed: \(m.entries)")
     #expect(try w.focusedElement?.label == "First", "the press outside did not blur the sheet's field")
     #expect(m.shown)
 }
