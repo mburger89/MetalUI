@@ -1,0 +1,374 @@
+import MetalUITestSupport
+import Testing
+import Foundation
+import Metal
+import AppKit
+import MetalUICore
+@testable import MetalUI
+import MetalUIRender
+@testable import MetalUIPlatform
+@testable import MetalUIAppKit
+
+// Native `NSView` hosting on AppKit, stage 2 (`NV-E`, `NV-F`, `NV-G`, record 490): a real `AppKitPlatform` window and its own
+// `NSWindow`, never ordered on screen, with a real `Window` drawing real frames into its Metal layer. The hosted views are a
+// plain `NSView` subclass, never a `WKWebView`. What the compositor then shows is human check `NVH`.
+
+@MainActor private final class QuietSignal: AccessibilityClientSignal {
+    func observe(_ handler: @escaping @MainActor (Bool) -> Void) { handler(false) }
+}
+
+@MainActor private final class HostedProbe: NSView {
+    var intrinsic = NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric)
+    override var intrinsicContentSize: NSSize { intrinsic }
+    override var isFlipped: Bool { true }
+    var cursorRectsCalls = 0
+}
+
+/// A hosted element over a shared probe view: the representable value is `Equatable` (never changes), so the view is made once.
+private struct ProbeRep: NSViewRepresentable, @MainActor Equatable {
+    let view: HostedProbe
+    nonisolated static func == (a: ProbeRep, b: ProbeRep) -> Bool { a.view === b.view }
+    func makeNSView(context: Context) -> HostedProbe { view }
+    func updateNSView(_ nsView: HostedProbe, context: Context) {}
+}
+
+@MainActor private func px(_ v: Float) -> Pixels { Pixels(v) }
+
+@MainActor private struct Rig {
+    let window: Window
+    let appKit: AppKitWindow
+    let nsWindow: NSWindow
+    let layer: CAMetalLayer
+    let content: NSView
+
+    func draw(_ times: Int = 1) {
+        for _ in 0..<times { window.setNeedsRedraw(); window.drawFrameIfNeeded() }
+    }
+    /// A point in the window's top-left coordinates as `contentView.hitTest` takes it (the frame view's, bottom-left).
+    func hit(_ x: CGFloat, _ y: CGFloat) -> NSView? {
+        let point = NSPoint(x: x, y: content.bounds.height - y)
+        return content.hitTest(content.convert(point, to: content.superview))
+    }
+    var container: HostedViewsContainer? { appKit.hostedViews }
+}
+
+@MainActor private func rig<Content: Element>(width: Float = 400, height: Float = 300,
+                                              _ content: @escaping @MainActor () -> Content) throws -> Rig {
+    let device = try #require(MTLCreateSystemDefaultDevice(), "no Metal device; run on macOS hardware")
+    installAppKitEventSignal()
+    let platform = AppKitPlatform(device: device, accessibilitySignal: { QuietSignal() })
+    let platformWindow = try platform.openWindow(title: "NV2 \(UUID().uuidString)", size: Size(width: px(width), height: px(height)))
+    let appKit = try #require(platformWindow as? AppKitWindow)
+    let nsWindow = try #require(appKit.hostView.window)
+    appKit.onInput = { _ in false }
+    let window = Window(platformWindow: appKit, startsDisplayLink: false, textSystem: nil, content: content)
+    return Rig(window: window, appKit: appKit, nsWindow: nsWindow,
+               layer: try #require(appKit.hostView.layer as? CAMetalLayer), content: try #require(nsWindow.contentView))
+}
+
+@MainActor private func drain(_ seconds: Double = 0.05) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+
+// MARK: - The view hierarchy
+
+/// **NVA-1** (`NV-G`, `WB-I` amended). A window that hosts no view has the host view as the content view's only subview and no
+/// container; the first hosted view makes the container **above** the host view (`[host, container]`, with a material
+/// backdrop `[effect, host, container]`), the view sits in a wrapper inside it, and the container is not an accessibility
+/// element and hides its children from the content view. Mutations: the container made eagerly (the first arm), added below
+/// the host (the order arms), the container's own `accessibilityChildren` answering `super`'s (the last arm: AppKit then lists the hosted view at window level).
+@MainActor
+@Test func theContainerIsMadeByTheFirstHostedViewAboveTheHostView() throws {
+    let probe = HostedProbe()
+    var showing = false
+    let r = try rig {
+        ZStack(alignment: .topLeading) {
+            if showing { ProbeRep(view: probe).frame(width: px(100), height: px(50)) }
+        }.frame(width: px(400), height: px(300), alignment: .topLeading)
+    }
+    defer { r.nsWindow.close() }
+    r.draw(2)
+    #expect(r.container == nil && r.content.subviews.count == 1 && r.content.subviews.first === r.appKit.hostView,
+            "no hosted view, no container")
+    showing = true
+    r.window.setNeedsRedraw()
+    r.draw(2)
+    let container = try #require(r.container)
+    #expect(r.content.subviews.count == 2 && r.content.subviews[0] === r.appKit.hostView && r.content.subviews[1] === container,
+            "host, then container")
+    #expect(probe.superview is HostedViewClip && probe.superview?.superview === container)
+    #expect(!container.isAccessibilityElement() && container.accessibilityChildren()?.isEmpty == true)
+    let exposed = NSAccessibility.unignoredChildren(from: r.content.subviews)
+    #expect(!exposed.contains { ($0 as? NSView)?.isDescendant(of: container) == true },
+            "the window's unignored accessibility children exclude the container and the hosted view: \(exposed)")
+    #expect(r.appKit.setWindowBackdrop(.material(.regular)))
+    let subs = r.content.subviews
+    #expect(subs.count == 3 && subs[0] === r.appKit.backdropEffectView && subs[1] === r.appKit.hostView && subs[2] === container,
+            "effect, host, container")
+}
+
+// MARK: - Placement, clip, opacity
+
+/// **NVA-2** (`NV-F`). The wrapper's frame is the clip in force, the hosted view's frame is its laid-out rect relative to it,
+/// a rounded clip is the layer's corner radius and unequal corners a shape mask, the painted opacity is the wrapper's alpha,
+/// and a view clipped out is hidden. Mutations: the hosted frame relative to the window (the frame arm), `masksToBounds` off,
+/// the radii ignored (the radius arm), the alpha on the hosted view instead of the wrapper.
+@MainActor
+@Test func theFrameClipRadiiAndOpacityAreAppliedToTheWrapper() throws {
+    let probe = HostedProbe()
+    let rounded = HostedProbe()
+    let uneven = HostedProbe()
+    let r = try rig {
+        ZStack(alignment: .topLeading) {
+            ProbeRep(view: probe).frame(width: px(100), height: px(50)).offset(x: px(20), y: px(30))
+            ProbeRep(view: rounded).frame(width: px(80), height: px(60)).clipShape(RoundedRectangle(cornerRadius: px(12)))
+                .opacity(0.5).offset(x: px(200), y: px(10))
+            ProbeRep(view: uneven).frame(width: px(80), height: px(60))
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: px(10), bottomLeadingRadius: px(0),
+                                                  bottomTrailingRadius: px(20), topTrailingRadius: px(0)))
+                .offset(x: px(200), y: px(150))
+        }.frame(width: px(400), height: px(300), alignment: .topLeading)
+    }
+    defer { r.nsWindow.close() }
+    r.draw(2)
+    let plain = try #require(probe.superview as? HostedViewClip)
+    #expect(plain.frame == NSRect(x: 20, y: 30, width: 100, height: 50), "\(plain.frame)")
+    #expect(probe.frame == NSRect(x: 0, y: 0, width: 100, height: 50) && plain.layer?.masksToBounds == true && !plain.isHidden)
+    #expect(plain.alphaValue == 1 && plain.layer?.cornerRadius == 0 && plain.layer?.mask == nil)
+    let card = try #require(rounded.superview as? HostedViewClip)
+    #expect(card.frame == NSRect(x: 200, y: 10, width: 80, height: 60), "\(card.frame)")
+    #expect(card.layer?.cornerRadius == 12, "\(String(describing: card.layer?.cornerRadius))")
+    #expect(card.alphaValue == 0.5 && rounded.alphaValue == 1, "the alpha is on the wrapper, as SwiftUI puts it (probe R4)")
+    let odd = try #require(uneven.superview as? HostedViewClip)
+    #expect(odd.layer?.cornerRadius == 0 && odd.layer?.mask is CAShapeLayer, "unequal corners mask the layer")
+}
+
+/// **NVA-3** (`NV-F`, `NV-B`). Paint order is z order among hosted views; a view the build drops is detached, its wrapper gone,
+/// and its size observer goes. Mutations: the subviews left in attach order, the observer not removed, the wrapper not removed.
+@MainActor
+@Test func hostedViewsStackInPaintOrderAndADroppedViewLeavesCleanly() throws {
+    let below = HostedProbe(), above = HostedProbe()
+    var both = true
+    let r = try rig {
+        ZStack(alignment: .topLeading) {
+            ProbeRep(view: above).frame(width: px(100), height: px(50))
+                .background { if both { ProbeRep(view: below).frame(width: px(100), height: px(50)) } }
+        }.frame(width: px(400), height: px(300), alignment: .topLeading)
+    }
+    defer { r.nsWindow.close() }
+    r.draw(2)
+    let container = try #require(r.container)
+    #expect(container.subviews.map { ($0 as? HostedViewClip)?.hosted } .elementsEqual([below, above]) { $0 === $1 },
+            "a background paints first: the first subview is the lowest")
+    let observed = IntrinsicSizeInvalidation.observedCount
+    both = false
+    r.draw(2)
+    #expect(container.subviews.count == 1 && below.superview == nil, "the dropped view and its wrapper left")
+    #expect(IntrinsicSizeInvalidation.observedCount == observed - 1, "and its size observer")
+    #expect(r.hit(50, 25) === above)
+}
+
+// MARK: - Hit testing and the cursor
+
+/// **NVA-4** (`NV-G`). `contentView.hitTest` returns the hosted view where nothing outranks it, `MetalHostView` outside it, and
+/// `MetalHostView` under an opaque MetalUI hitbox painted above it (a popover's, a scrim's, a ZStack sibling's); a hidden
+/// (clipped out) view answers nothing. Mutations: the container's `hitTest` answering without asking MetalUI (the overlay arm),
+/// the native hitbox not opaque or not registered.
+@MainActor
+@Test func theHitTestRoutesByMetalUIsHitboxOrder() throws {
+    let probe = HostedProbe()
+    let r = try rig {
+        ZStack(alignment: .topLeading) {
+            ProbeRep(view: probe).frame(width: px(200), height: px(100))
+            Box().frame(width: px(60), height: px(40)).onTapGesture {}.offset(x: px(20), y: px(20))
+        }.frame(width: px(400), height: px(300), alignment: .topLeading)
+    }
+    defer { r.nsWindow.close() }
+    r.draw(2)
+    #expect(r.hit(150, 70) === probe, "over the view: the view")
+    #expect(r.hit(40, 40) === r.appKit.hostView, "under an opaque MetalUI hitbox above it: MetalUI")
+    #expect(r.hit(300, 200) === r.appKit.hostView, "beside the view: MetalUI")
+    #expect(r.hit(210, 70) === r.appKit.hostView, "just past the view's edge: MetalUI")
+}
+
+/// **NVA-5** (`NV-G`). A popover's opaque presentation hitbox over the view takes the click from the view. Mutation: as above.
+@MainActor
+@Test func aPopoverOverTheViewTakesTheClickFromIt() throws {
+    let probe = HostedProbe()
+    var open = false
+    let r = try rig {
+        ZStack(alignment: .topLeading) {
+            ProbeRep(view: probe).frame(width: px(300), height: px(200))
+            Box().frame(width: px(20), height: px(20)).offset(x: px(10), y: px(10))
+                .popover(isPresented: Binding(get: { open }, set: { open = $0 })) {
+                    Box().frame(width: px(120), height: px(80))
+                }
+        }.frame(width: px(400), height: px(300), alignment: .topLeading)
+    }
+    defer { r.nsWindow.close() }
+    r.draw(2)
+    #expect(r.hit(250, 150) === probe)
+    open = true
+    r.draw(2)
+    let presented = r.window.lastHitboxes.filter { $0.opaque && $0.layer > 0 }
+    #expect(!presented.isEmpty, "the popover registered an opaque hitbox on the presentation layer")
+    let target = try #require(presented.first)
+    let x = CGFloat(target.bounds.origin.x.value + target.bounds.size.width.value / 2)
+    let y = CGFloat(target.bounds.origin.y.value + target.bounds.size.height.value / 2)
+    #expect(r.hit(x, y) === r.appKit.hostView, "the popover wins the click at (\(x), \(y)) although the view is under it")
+}
+
+/// **NVA-6** (`NV-G`). The cursor over a hosted view is the view's: `cursorUpdate` on the host view and `setPointerStyle` leave
+/// the cursor alone while the pointer is over a view MetalUI does not outrank, and set it elsewhere. Mutation: the guard removed.
+@MainActor
+@Test func theCursorOverAHostedViewIsLeftToTheView() throws {
+    let probe = HostedProbe()
+    let r = try rig {
+        ZStack(alignment: .topLeading) {
+            ProbeRep(view: probe).frame(width: px(200), height: px(100))
+        }.frame(width: px(400), height: px(300), alignment: .topLeading)
+    }
+    defer { r.nsWindow.close() }
+    r.draw(2)
+    let height = r.content.bounds.height
+    func place(_ x: CGFloat, _ y: CGFloat) { r.appKit.pointerLocationOverride = { NSPoint(x: x, y: height - y) } }
+    let event = try #require(NSEvent.mouseEvent(with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0,
+                                                windowNumber: r.nsWindow.windowNumber, context: nil, eventNumber: 0,
+                                                clickCount: 0, pressure: 0))
+    r.appKit.hostView.pointerCursor = .pointingHand
+    place(100, 50)
+    NSCursor.arrow.set()
+    r.appKit.hostView.cursorUpdate(with: event)
+    #expect(NSCursor.current === NSCursor.arrow, "over the view MetalUI's cursor is not set")
+    #expect(r.appKit.pointerIsOverNativeView)
+    place(300, 200)
+    r.appKit.hostView.cursorUpdate(with: event)
+    #expect(NSCursor.current === NSCursor.pointingHand, "elsewhere it is")
+    #expect(!r.appKit.pointerIsOverNativeView)
+}
+
+// MARK: - Frame sync
+
+/// **NVA-7** (`NV-E`). `presentsWithTransaction` is on exactly for a frame that moved a hosted view (the first, a move, the
+/// drop of a view) or came from a resize, and off for an unchanged frame, which presents async. The count of synced frames is
+/// the renderer's. Mutations: the flag always on (the unchanged arm), never set (the first arm), the placements compared after
+/// the send (the moved arm).
+@MainActor
+@Test func aFrameIsPresentedWithTheTransactionOnlyWhenItMovedAHostedView() throws {
+    let probe = HostedProbe()
+    var x: Float = 20
+    let r = try rig {
+        ZStack(alignment: .topLeading) {
+            ProbeRep(view: probe).frame(width: px(100), height: px(50)).offset(x: px(x), y: px(30))
+        }.frame(width: px(400), height: px(300), alignment: .topLeading)
+    }
+    defer { r.nsWindow.close() }
+    #expect(!r.layer.presentsWithTransaction && r.appKit.windowRenderer.syncedFrames == 0)
+    r.draw()
+    #expect(r.layer.presentsWithTransaction && r.appKit.windowRenderer.syncedFrames == 1, "the first frame places the view")
+    r.draw()
+    #expect(!r.layer.presentsWithTransaction && r.appKit.windowRenderer.syncedFrames == 1, "an unchanged frame presents async")
+    x = 60
+    r.draw()
+    #expect(r.layer.presentsWithTransaction && r.appKit.windowRenderer.syncedFrames == 2, "a moved view")
+    r.draw(3)
+    #expect(!r.layer.presentsWithTransaction && r.appKit.windowRenderer.syncedFrames == 2)
+    #expect((probe.superview as? HostedViewClip)?.frame.origin.x == 60)
+}
+
+/// **NVA-8** (`NV-E`). Live resize: in `setFrame(_:display:)` steps the hosted view's frame is the layout's **before any
+/// run-loop turn**, the frame having been drawn inside AppKit's resize and presented with the transaction; and the draw is
+/// once per size. Mutations: the synchronous draw removed from `onResize` (frames stale until a tick), the flag dropped (the
+/// synced count arm).
+@MainActor
+@Test func liveResizeStepsPlaceTheHostedFrameBeforeAnyRunLoopTurn() throws {
+    let probe = HostedProbe()
+    let r = try rig {
+        ProbeRep(view: probe).padding(px(10))
+    }
+    defer { r.nsWindow.close() }
+    r.draw(2)
+    drain()
+    r.appKit.hostView.viewWillStartLiveResize()
+    var frame = r.nsWindow.frame
+    var wrong: [String] = []
+    let syncedBefore = r.appKit.windowRenderer.syncedFrames
+    for step in 0..<30 {
+        frame.size.width += step.isMultiple(of: 3) ? -21 : 15
+        frame.size.height += step.isMultiple(of: 4) ? 9 : -7
+        r.nsWindow.setFrame(frame, display: true)
+        let size = r.appKit.contentSize
+        let expected = NSRect(x: 10, y: 10, width: CGFloat(size.width.value) - 20, height: CGFloat(size.height.value) - 20)
+        let clip = probe.superview as? HostedViewClip
+        if clip?.frame != expected || probe.frame != NSRect(origin: .zero, size: expected.size) {
+            wrong.append("step \(step): wrapper \(String(describing: clip?.frame)) hosted \(probe.frame) expected \(expected)")
+        }
+    }
+    r.appKit.hostView.viewDidEndLiveResize()
+    #expect(wrong.isEmpty, "frames off the layout right after setFrame: \(wrong.prefix(3)) (\(wrong.count) in all)")
+    #expect(r.appKit.windowRenderer.syncedFrames - syncedBefore >= 20,
+            "the resize frames were presented with the transaction: \(r.appKit.windowRenderer.syncedFrames - syncedBefore)")
+}
+
+// MARK: - The carried item: `invalidateIntrinsicContentSize`
+
+/// **NVA-9** (`NV-C`; carried from stage 1). A hosted view that calls `invalidateIntrinsicContentSize` with the window idle
+/// dirties the window, which then re-measures it: its frame follows the new intrinsic size. and a view no longer hosted is not heard. Mutations: the method not wrapped (the first arm), the observer kept after the view left
+/// (the last arm), a notification during a build dirtying the window.
+@MainActor
+@Test func invalidatingAHostedViewsIntrinsicSizeMeasuresItAgain() throws {
+    let probe = HostedProbe()
+    probe.intrinsic = NSSize(width: 80, height: 20)
+    let r = try rig {
+        HStack(spacing: 0) { ProbeRep(view: probe).fixedSize(); Spacer() }
+            .frame(width: px(400), height: px(300), alignment: .topLeading)
+    }
+    defer { r.nsWindow.close() }
+    r.draw(2)
+    drain()
+    var dirtied = 0
+    r.appKit.onNativeIntrinsicSizeChange = { dirtied += 1; r.window.setNeedsRedraw() }
+    #expect(r.window.needsRedraw == false)
+    let clip = try #require(probe.superview as? HostedViewClip)
+    #expect(clip.frame.size == NSSize(width: 80, height: 20), "\(clip.frame)")
+
+    probe.intrinsic = NSSize(width: 120, height: 40)
+    probe.invalidateIntrinsicContentSize()
+    #expect(dirtied == 1 && r.window.needsRedraw, "the invalidation reached the window")
+    r.window.drawFrameIfNeeded()
+    #expect(clip.frame.size == NSSize(width: 120, height: 40), "measured again: \(clip.frame)")
+    let other = HostedProbe()
+    other.invalidateIntrinsicContentSize()
+    #expect(dirtied == 1, "a view that is not hosted is not heard")
+}
+
+// MARK: - Cost
+
+/// **NVA-10** (`NV-B`, cost). A window with no hosted view makes no container, no wrapper and no layer change: its frames are
+/// all async, `presentsWithTransaction` is never set, the renderer counts no synced frame, and the content view holds the host
+/// view alone. A static hosted view idles: after its frames nothing draws and nothing is sent; an unchanged frame touches no
+/// wrapper and presents async. Mutations: `pendingSynced` set for every frame of a registry-less window, a placement applied
+/// per frame (the wrapper's `applied` counter via an `alphaValue` spy), the container made at init.
+@MainActor
+@Test func aWindowWithoutHostedViewsTouchesNothingAndAStaticOneIdles() throws {
+    let plain = try rig { Box().frame(width: px(100), height: px(50)) }
+    defer { plain.nsWindow.close() }
+    plain.draw(5)
+    #expect(plain.container == nil && plain.content.subviews.count == 1)
+    #expect(!plain.layer.presentsWithTransaction && plain.appKit.windowRenderer.syncedFrames == 0 && plain.window.surfaceRegistry.native == nil)
+
+    let probe = HostedProbe()
+    let r = try rig {
+        ZStack(alignment: .topLeading) { ProbeRep(view: probe).frame(width: px(100), height: px(50)) }
+            .frame(width: px(400), height: px(300), alignment: .topLeading)
+    }
+    defer { r.nsWindow.close() }
+    r.draw(2)
+    let clip = try #require(probe.superview as? HostedViewClip)
+    let applied = clip.applied
+    let synced = r.appKit.windowRenderer.syncedFrames
+    let drawn = r.window.framesDrawn
+    for _ in 0..<20 { r.window.drawFrameIfNeeded() }
+    #expect(r.window.framesDrawn == drawn, "nothing is dirty: no frame")
+    r.draw(3)
+    #expect(r.appKit.windowRenderer.syncedFrames == synced && clip.applied == applied && !r.layer.presentsWithTransaction,
+            "an unchanged frame sends no placement and presents async")
+}

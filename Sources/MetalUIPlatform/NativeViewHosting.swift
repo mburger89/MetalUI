@@ -43,8 +43,9 @@ package enum NativeFocusDirection: Sendable { case direct, forward, backward }
 /// A native focus change a platform reports (stage 4).
 package enum NativeFocusEvent: Sendable { case entered(NativeViewToken), left(NativeViewToken, NativeFocusDirection) }
 
-/// A platform window that can host native views. **Stage 1 uses `attachNativeView`, `detachNativeView` and
-/// `applyNativePlacements`**; the rest is declared now so the seam is whole (record 488) and implemented by later stages.
+/// A platform window that can host native views. **Stage 2 uses attach, detach, `prepareNativeFrame`'s `synced` flag,
+/// `applyNativePlacements`, `nativeHitTest` and `onNativeIntrinsicSizeChange`**; focus is stage 4 and the overlay cut stage 3
+/// (record 490).
 @MainActor
 package protocol NativeViewHosting: AnyObject {
     /// Whether this window can show native views at all. A window that conforms and answers `false` is treated as one that
@@ -66,6 +67,9 @@ package protocol NativeViewHosting: AnyObject {
     var onNativeFocus: (@MainActor (NativeFocusEvent) -> Void)? { get set }
     func focusNativeView(token: NativeViewToken, direction: NativeFocusDirection)
     func resignNativeFocus()
+    /// Installed by `Window`: the platform calls it when a hosted view says its intrinsic content size changed
+    /// (`invalidateIntrinsicContentSize`), so the window builds again and measures it (`NV-C`, stage 2).
+    var onNativeIntrinsicSizeChange: (@MainActor () -> Void)? { get set }
 }
 
 extension NativeViewHosting {
