@@ -117,48 +117,8 @@ public func markdownDemoReply(_ n: Int) -> String {
     """
 }
 
-/// A highlighter for the demo: Swift keywords, strings and comments by a byte scan. A pure read of its arguments.
-final class MarkdownDemoHighlighter: MarkdownCodeHighlighter {
-    private static let keywords: Set<String> = ["func", "let", "var", "return", "if", "else", "for", "in", "print"]
-    private let keyword = CodeStyle(foreground: Color(hue: 0.83, saturation: 0.7, brightness: 0.8))
-    private let string = CodeStyle(foreground: Color(hue: 0.05, saturation: 0.8, brightness: 0.85))
-    private let comment = CodeStyle(foreground: Color(hue: 0.33, saturation: 0.6, brightness: 0.6))
-
-    func highlight(code: String, language: String?, isClosed: Bool) -> [MarkdownCodeRun] {
-        guard language == "swift" else { return [] }
-        let bytes = Array(code.utf8)
-        var runs: [MarkdownCodeRun] = []
-        var i = 0
-        while i < bytes.count {
-            let b = bytes[i]
-            if b == UInt8(ascii: "/"), i + 1 < bytes.count, bytes[i + 1] == UInt8(ascii: "/") {
-                var j = i
-                while j < bytes.count, bytes[j] != 10 { j += 1 }
-                runs.append(MarkdownCodeRun(range: i..<j, style: comment))
-                i = j
-            } else if b == UInt8(ascii: "\"") {
-                var j = i + 1
-                while j < bytes.count, bytes[j] != UInt8(ascii: "\""), bytes[j] != 10 { j += 1 }
-                j = min(j + 1, bytes.count)
-                runs.append(MarkdownCodeRun(range: i..<j, style: string))
-                i = j
-            } else if (b >= 97 && b <= 122) || (b >= 65 && b <= 90) {
-                var j = i
-                while j < bytes.count, (bytes[j] >= 97 && bytes[j] <= 122) || (bytes[j] >= 65 && bytes[j] <= 90) { j += 1 }
-                if Self.keywords.contains(String(decoding: bytes[i..<j], as: UTF8.self)) {
-                    runs.append(MarkdownCodeRun(range: i..<j, style: keyword))
-                }
-                i = j
-            } else {
-                i += 1
-            }
-        }
-        return runs
-    }
-}
-
-/// The demo highlighter, one instance (the view compares highlighters by identity).
-@MainActor private let markdownDemoHighlighter = MarkdownDemoHighlighter()
+/// The demo highlighter, the ready-made one (`BM-Q`), one instance (the view compares highlighters by identity).
+@MainActor private let markdownDemoHighlighter = BasicCodeHighlighter()
 
 /// The bar: a title, the stream button and the wrap toggle.
 struct MarkdownDemoBar: Component {
