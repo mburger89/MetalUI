@@ -370,16 +370,15 @@ private struct FenceReply: Component {
     streamed.document.append("```swift\n")
     for part in tokens(of: code, most: 200, &rng) {
         streamed.document.append(part)
+        window.window.setNeedsRedraw()   // off Apple an `@Observable` write does not dirty the window by itself
         window.tick()
     }
     streamed.document.append("```\n")
-    window.tick()
-    window.tick()
+    for _ in 0..<2 { window.window.setNeedsRedraw(); window.tick() }
     let whole = FenceModel()
     whole.document.append("```swift\n" + code + "```\n")
     let reference = try fenceWindow(whole, highlighter: highlighter)
-    reference.tick()
-    reference.tick()
+    for _ in 0..<2 { reference.window.setNeedsRedraw(); reference.tick() }
     let a = window.scene.glyphs.map { [$0.color.h, $0.color.s, $0.color.l, $0.color.a] }
     let b = reference.scene.glyphs.map { [$0.color.h, $0.color.s, $0.color.l, $0.color.a] }
     #expect(a.count == b.count && a.count > 300, "\(a.count) \(b.count)")
