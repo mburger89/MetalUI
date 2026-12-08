@@ -2008,7 +2008,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         if timing !== observedFrameTiming || (timing != nil && !frameTimingObserverInstalled) {
             bindFrameTimingObserver(timing)
         }
-        timing?.beginFrame()
+        if let timing { timing.beginFrame() } else if RetainedTrace.frameIndex != nil { RetainedTrace.frameIndex = nil }   // `FP-W`
 
         // No drawable is an ordinary condition: stay dirty and retry (the
         // window's `WindowRenderer` says so with `nil`, ruling RS-A).
@@ -2207,7 +2207,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         if timing !== observedFrameTiming || (timing != nil && !frameTimingObserverInstalled) {
             bindFrameTimingObserver(timing)
         }
-        timing?.beginFrame()
+        if let timing { timing.beginFrame() } else if RetainedTrace.frameIndex != nil { RetainedTrace.frameIndex = nil }   // `FP-W`
         guard platformWindow.renderer.beginFrame() != nil else {
             timing?.abandonFrame()   // no drawable: the surfaces stay pending and the link keeps ticking
             return true
@@ -2236,6 +2236,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     private func bindFrameTimingObserver(_ timing: FrameTiming?) {
         observedFrameTiming = timing
         guard let timing else {
+            RetainedTrace.frameIndex = nil   // `FP-W`
             if frameTimingObserverInstalled {
                 platformWindow.renderer.setPresentationObserver(nil)
                 platformWindow.renderer.setGPUTimeObserver(nil)   // `FP-P`: no completion handler once off
@@ -2704,6 +2705,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         reconcileContentSizeLimits()
         publishChromeRegions()   // the platform's drag regions, after the build (CW-E)
         onFrameAdopted?(frame)
+        if let timing = frameTiming { timing.noteBuild(buildWork(of: frame)) }   // `FP-W`: the frame's work counters, only while timed
         return (frame, scene)
     }
 
