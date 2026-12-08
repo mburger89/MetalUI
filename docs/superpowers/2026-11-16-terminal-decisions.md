@@ -591,4 +591,14 @@ Pinned by `PseudoTerminalWriteCompletionTests` (`Tests/MetalUITerminalTests`, re
 
 Pinned by `FallbackFontTests` (`Tests/MetalUITerminalUITests`, record 464's mutation list).
 
-Next unused: `TRM-BT` (`TRM-BN` was skipped and is unused).
+## TRM-BT — a remounted terminal asks its source for a full frame (record 491; amends `TRM-BA`)
+
+A `TerminalView` mounted over a `TerminalSnapshotSource` that an earlier view already drew from painted blank until new output arrived (Alloy: hide and re-show the pane). `TerminalViewModel.bind()` resets its own rows and snapshot, but the emulator had already published and cleared `needsFullFrame` and its dirty rows, so the first publish carried no damage and `draw()` filled nothing.
+
+1. **Rule:** `bind()` calls `TerminalSnapshotSource.requestFullFrame()` (`package`), which runs `emulator.needsFullFrame = true` through `perform`, so the one wake it always made now carries every row.
+2. **Cost:** one queued closure per mount, nothing per frame. A fresh source is full already, so its first bind is unchanged.
+3. Class M, no probe (no SwiftUI counterpart), no divergence.
+
+Pinned by `SnapshotSourceTests` (`aFullFrameRequestAfterATakeRepublishesEveryRow`, `aFullFrameRequestOnAFreshSourceIsTheFirstFrame`), `aRemountedTerminalPaintsItsRowsWithNoNewOutput` and `TerminalFallbackCostTests` (unchanged numbers).
+
+Next unused: `TRM-BU` (`TRM-BN` was skipped and is unused).

@@ -169,4 +169,35 @@ import Testing
         #expect(text.with { $0 } == "hello" && wakes.with { $0 } == 1)
         #expect(try #require(source.takeSnapshot()).damagedRows[0].row.text == "hello")
     }
+
+    /// `TRM-BT`: a source an earlier view already took from publishes a full frame on `requestFullFrame()`, one wake.
+    /// Mutation: `requestFullFrame` publishes with no flag (the body `{ _ in }`).
+    @Test func aFullFrameRequestAfterATakeRepublishesEveryRow() throws {
+        let (source, queue) = make()
+        feed(source, "one\r\ntwo")
+        queue.sync {}
+        _ = try #require(source.takeSnapshot())
+        let wakes = Box(0)
+        source.onWake = { wakes.with { $0 += 1 } }
+        source.perform { _ in }
+        queue.sync {}
+        let plain = try #require(source.takeSnapshot())
+        #expect(!plain.isFullFrame && plain.damagedRows.isEmpty, "the old bind left nothing to draw")
+        source.requestFullFrame()
+        queue.sync {}
+        #expect(wakes.with { $0 } == 2)
+        let full = try #require(source.takeSnapshot())
+        #expect(full.isFullFrame && full.damagedRows.map(\.index) == Array(0..<6))
+        #expect(source.takeSnapshot() == nil, "once: the next publish is damage only")
+    }
+
+    /// `TRM-BT`: on a fresh source the request changes nothing (the emulator starts full): one full snapshot.
+    @Test func aFullFrameRequestOnAFreshSourceIsTheFirstFrame() throws {
+        let (source, queue) = make()
+        source.requestFullFrame()
+        queue.sync {}
+        let first = try #require(source.takeSnapshot())
+        #expect(first.isFullFrame && first.damagedRows.count == 6)
+        #expect(source.takeSnapshot() == nil)
+    }
 }
