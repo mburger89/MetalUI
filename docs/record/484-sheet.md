@@ -1,4 +1,4 @@
-# 484 — `.sheet(isPresented:onDismiss:content:)` and `.sheet(item:onDismiss:content:)` (`SV-AU`..`SV-BB`)
+# 484 — `.sheet(isPresented:onDismiss:content:)` and `.sheet(item:onDismiss:content:)` (`SV-AU`..`SV-BC`)
 
 Branch `feat/sheet`, from master `4694a3f5`. Bismuth (a local-LLM chat app) needed a modal sheet attached to its window and was
 using a popover as a stopgap.
@@ -25,11 +25,11 @@ handlers and text input behind it are silent, and `reconcileSheets()` (after the
 focus on the first text field. `DismissAction` / `EnvironmentValues.dismiss` (new, public) and `AccessibilityRole.sheet` (new,
 public; `AXSheet`, AccessKit `DIALOG`) via `AXRoleHint.sheet` and the `.isModal` trait.
 
-## Tests (16: `SheetTests` 14, `SheetCostTests` 1, `SheetCompileGuards` 1)
+## Tests (18: `SheetTests` 16 functions, `SheetCostTests` 1, `SheetCompileGuards` 1)
 Cost: a window with no sheet, 6 element requests, idle 476 and after an unclaimed Escape and click 1741 allocations, master's
 (`4694a3f5`, measured by the same bodies in a detached worktree); a mutation that restricts the registry unconditionally reads
-481. Divergence 259 (drawn, window-capped proposal, no `interactiveDismissDisabled`, a larger fixed content overflows from the
-top-left corner, no focus restore for a sheet without a text field).
+481. Divergence 260 (259 is #503's: drawn, window-capped proposal, no `interactiveDismissDisabled`, a larger fixed content overflows
+from the top-left corner). Focus: `OpenSheet.restoreTo` gives back the element focused at presentation (`SV-BC`).
 
 ## Mutations (each reverted; named tests reddened)
 | # | Mutation | Reddened |
@@ -48,6 +48,8 @@ top-left corner, no focus restore for a sheet without a text field).
 | 12 | `onDismiss` never run | `escapeClosesASheetWithNoCancelButton`, `escapeRunsTheCancelActionButtonInsteadOfClosingTheSheet`, `onDismissRunsOnceAfterTheSheetIsGone`, `theDismissActionClosesTheSheetThenRunsOnDismiss`, `aNewItemKeepsTheSheetAndItsState` |
 | 13 | `item:` content named by the item's id | `aNewItemKeepsTheSheetAndItsState` |
 | 14 | registry restriction run on every frame | `aWindowWithNoSheetCostsWhatMasterCosts` |
+| 16 | no focus restore when a sheet closes | `focusIsGivenBackAfterASheetWithATextFieldCloses`, `focusIsGivenBackAfterASheetWithNoTextFieldCloses` |
+| 16 | no focus restore when a sheet closes | `focusIsGivenBackAfterASheetWithNoTextFieldCloses` (the with-field case is also restored by the restoring scope, `KF-AM`, so it stays green) |
 | 15 | the proposal-path `sheet(isPresented:)` overload removed | `theSheetSpellingsCompileFromAPlainImport` |
 
 ## Full run

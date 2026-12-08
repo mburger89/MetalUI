@@ -182,6 +182,8 @@ struct OpenSheet {
     let id: GlobalElementID
     let contentRoot: GlobalElementID
     let onDismiss: (@MainActor () -> Void)?
+    /// The element focused when the sheet presented (`SV-BC`): where focus returns when it closes.
+    let restoreTo: GlobalElementID?
 }
 
 extension Window {
@@ -192,11 +194,18 @@ extension Window {
         guard !openSheets.isEmpty || lastOpenPopovers.contains(where: { $0.isModal }) else { return }
         let now = lastOpenPopovers.filter { $0.isModal }
         let before = openSheets
+        let focusWas = focusedElement
         openSheets = now.compactMap { entry in
-            entry.contentRoot.map { OpenSheet(id: entry.id, contentRoot: $0, onDismiss: entry.onDismiss) }
+            entry.contentRoot.map { root in
+                OpenSheet(id: entry.id, contentRoot: root, onDismiss: entry.onDismiss,
+                          restoreTo: before.first(where: { $0.id == entry.id })?.restoreTo ?? focusWas)
+            }
         }
-        for sheet in before where !now.contains(where: { $0.id == sheet.id }) {
+        for sheet in before.reversed() where !now.contains(where: { $0.id == sheet.id }) {
             if let onDismiss = sheet.onDismiss { StateDispatch.dispatching(to: sheet.id) { onDismiss() } }
+            // The sheet was its own window: the one under it still has the first responder it had (`SV-BC`). Restored only
+            // while nothing holds focus (a restoring scope or the user may have moved it already) and the element is still there.
+            if focusedElement == nil, let target = sheet.restoreTo, lastFocusRegistry.isFocusable(target) { focus(target) }
         }
         if let opened = openSheets.last(where: { new in !before.contains(where: { $0.id == new.id }) }) {
             seatFocus(inSheet: opened)
@@ -204,7 +213,8 @@ extension Window {
     }
 
     /// Focus starts on the first text field inside a newly presented sheet; with none, the window's focus is dropped so a
-    /// field behind the sheet cannot take the typing (probe `S6`: the first text field is the first responder).
+    /// field behind the sheet cannot take the typing (probe `S6`: the first text field is the first responder). Either way the
+    /// element focused before is given back when the sheet closes (`SV-BC`).
     private func seatFocus(inSheet sheet: OpenSheet) {
         let seat = lastFocusRegistry.firstTextInput(within: sheet.contentRoot)
         focus(seat)

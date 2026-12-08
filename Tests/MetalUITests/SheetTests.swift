@@ -354,3 +354,55 @@ private struct SCloser: Component {
     _ = try w.element(label: "Inner")
     #expect(throws: (any Error).self, "the parent is not in the tree while the sheet is up") { try w.element(label: "Parent") }
 }
+
+// MARK: - Focus given back (SV-BC)
+
+/// A composer field behind a sheet whose content has a text field (`withField`) or only a closer.
+@MainActor private func composerWindow(_ m: SheetModel, withField: Bool) throws -> TestWindow {
+    try sheetWindow {
+        Column {
+            TextField("Composer", text: Binding(get: { m.outside }, set: { m.outside = $0 }))
+            Box().frame(width: px(400), height: px(300))
+        }
+        .frame(width: px(400), height: px(400))
+        .sheet(isPresented: m.shownBinding) {
+            Column {
+                if withField { TextField("Sheet field", text: Binding(get: { m.first }, set: { m.first = $0 })) }
+                SCloser()
+            }.frame(width: px(240), height: px(150))
+        }
+    }
+}
+
+/// **SV-BC** (a sheet is its own window, so the one under it keeps its first responder). The element focused before a sheet
+/// with a text field presented is focused again after it closes by Escape and by `dismiss`. Mutation: drop the restore.
+@MainActor @Test(arguments: [true, false]) func focusIsGivenBackAfterASheetWithATextFieldCloses(byEscape: Bool) throws {
+    let m = SheetModel()
+    let w = try composerWindow(m, withField: true)
+    try w.click(w.element(label: "Composer"))
+    #expect(try w.focusedElement?.label == "Composer")
+    m.shown = true
+    settle(w)
+    #expect(try w.focusedElement?.label == "Sheet field")
+    if byEscape { w.typeKey(.escape) } else { try w.click(w.element(label: "Close")) }
+    settle(w)
+    settle(w)
+    #expect(!m.shown)
+    #expect(try w.focusedElement?.label == "Composer", "the composer is focused again")
+    w.typeText("x")
+    #expect(m.outside == "x" && m.first.isEmpty)
+}
+
+/// **SV-BC**. The same behind a sheet with no text field: focus was dropped while it was up and is given back. Mutation: as above.
+@MainActor @Test(arguments: [true, false]) func focusIsGivenBackAfterASheetWithNoTextFieldCloses(byEscape: Bool) throws {
+    let m = SheetModel()
+    let w = try composerWindow(m, withField: false)
+    try w.click(w.element(label: "Composer"))
+    m.shown = true
+    settle(w)
+    #expect(try w.focusedElement?.label != "Composer", "nothing behind the sheet holds focus")
+    if byEscape { w.typeKey(.escape) } else { try w.click(w.element(label: "Close")) }
+    settle(w)
+    settle(w)
+    #expect(try w.focusedElement?.label == "Composer")
+}
