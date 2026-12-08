@@ -174,7 +174,7 @@ extension Frame {
     /// Where this frame's flattening effects put `rect` (window points in, window points out): a translation with a uniform
     /// positive scale (`.offset`, `.scaleEffect`) moves the rect the way ``windowPosition(x:y:)`` moves a point; a rotation, a
     /// 3D or projective effect, a shadow, a blur or a compositing group does **not** touch a native view's pixels and stops
-    /// the walk (divergence 1137). Method only: no stored property.
+    /// the walk (a stage-2 divergence, design §9 item 4; probe arm R5 is unrun). Method only: no stored property.
     func windowRect(of rect: Bounds<Pixels>) -> Bounds<Pixels> {
         var device = MUIBounds(origin: MUIPoint(x: rect.origin.x.value * scaleFactor, y: rect.origin.y.value * scaleFactor),
                                size: MUISize(width: rect.size.width.value * scaleFactor, height: rect.size.height.value * scaleFactor))

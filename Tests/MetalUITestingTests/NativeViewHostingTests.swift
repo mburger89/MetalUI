@@ -307,6 +307,30 @@ func anAbandonedRedoFrameMakesAndDismantlesNothing() async throws {
     #expect(w.nativeViewCount == 4)
 }
 
+/// R3 (divergence 1136): SwiftUI's `LazyVStack` kept the view of a row scrolled out (and fired `onDisappear`); MetalUI's lazy
+/// container stops building the row, so the view is dismantled, and a row that comes back is a new view. Mutation: removal
+/// decided from the painted set instead of the built one reddens `aViewRemovedByAnIf...`; not dismantling reddens this.
+@Test @MainActor func aLazyRowScrolledOutIsDismantledAndRemadeOnReturn() throws {
+    let log = NVLog()
+    let w = try nvWindow(log) {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(Array(0..<200), id: \.self) { i in
+                    if i == 0 { FakeRep(name: "row0", log: log, fits: SizeD(width: 100, height: 40)) }
+                    else { Box().frame(width: Pixels(100), height: Pixels(40)) }
+                }
+            }
+        }.frame(width: Pixels(200), height: Pixels(120))
+    }
+    #expect(log.count("row0 make") == 1 && w.nativeViewCount == 1)
+    w.scroll(at: pt(50, 50), byDeltaX: 0, deltaY: -4000)
+    redraw(w, 2)
+    #expect(log.count("row0 dismantle") == 1 && w.nativeViewCount == 0, "\(log.lines)")
+    w.scroll(at: pt(50, 50), byDeltaX: 0, deltaY: 4000)
+    redraw(w, 2)
+    #expect(log.count("row0 make") == 2 && w.nativeViewCount == 1, "the row that comes back is a new view: \(log.lines)")
+}
+
 // MARK: Placement (`NV-F`)
 
 /// The placement is the laid-out rect in window points with the clip in force: a padded view, a rounded clip, an `.offset`.
