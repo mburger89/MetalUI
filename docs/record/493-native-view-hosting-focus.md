@@ -31,7 +31,7 @@ the output. Events are posted into the probe's own key window (`NSApp.sendEvent`
   `makeFirstResponder` with a key-descendant fallback, `resignNativeFocus` by `makeFirstResponder(hostView)`.
 - **Keys:** a ⌘ or ⌃ key goes to Button shortcuts then commands, a plain key to `onKeyPress`, before the hosted view (divergence 1145).
 - **Sheet interplay:** a sheet seats focus inside itself, which the general "focus is elsewhere, resign" rule handles; the base has no
-  sheet, so it is tested with the drawn alert (resigns, takes the pointer). **The sheet arm is checked at merge-up with `feat/sheet`.**
+  sheet, so it is tested with the drawn alert (resigns, takes the pointer). **The sheet arm was checked at the merge-up (below).**
 
 ## Divergence labels
 The block 1135–1144 had only 1137 left. Extended to **1135–1154** (`docs/rules/divergence-labels.md`); 1145–1154 collide with no label on
@@ -71,4 +71,11 @@ Each applied, one filtered run, reverted:
 `swiftlint lint --strict --baseline .swiftlint-baseline.json` prints nothing new; `closeout-inventory-check.sh` and `closeout-undocumented.sh` print nothing (no public declaration added: the seam, the registry and the test hooks are `package` or internal).
 
 ## Carried
-Stage 5: accessibility (`NV-I`), the demo (`METALUI_NATIVE_VIEW_DEMO=1`), the remaining probe arms. The sheet's interplay (`feat/sheet`, record 484) is checked at merge-up: a sheet seats focus inside itself and its scrim hitbox makes `nativeHitTest` answer MetalUI; both should follow from the rules above, with the sheet not in the alert's `drawnAlert` check. Human checks `NVH16`..`NVH18`.
+Stage 5: accessibility (`NV-I`), the demo (`METALUI_NATIVE_VIEW_DEMO=1`), the remaining probe arms. The sheet's interplay (record 484) was checked at the merge-up and needed no code (below). Human checks `NVH16`..`NVH18`.
+
+## Merge-up (master `53ee7089`, with stage 3)
+`.sheet` (record 484) arrived on master after this stage was built. Three tests in `NativeViewFocusTests`, over a real `.sheet` with a text field and a `dismiss` button, a hosted view behind it. **No code changed: every arm held first time.**
+- `aSheetResignsTheHostedViewAndKeysGoToTheSheet`: a hosted view that is first responder is resigned once when the sheet presents (the sheet seats focus in its first field, so the general "focus is elsewhere" rule applies and the sheet needs no `drawnAlert`-style check); the sheet's field is focused; typed text and a key the parent's `onKeyPress` would take go to the field; the key-equivalent stage claims nothing for the view; the platform is asked to focus no view.
+- `aPressOnTheScrimOverAHostedViewIsMetalUIs`: `nativeHitTest` answers the view with no sheet and nothing over it with the sheet up (the scrim's hitbox is the topmost owner).
+- `focusIsGivenBackToTheHostedViewAfterASheetCloses` (Escape and `dismiss`, with and without a field in the sheet): `Window.openSheets` stored the hosted element as `restoreTo`; it is focused again after the close and the platform is asked once to make its view first responder (a hosted element is represented as an ordinary focusable element whose `focusedElement` the post-frame reconcile follows, so no native-specific restore exists). With a field in the sheet something besides `reconcileSheets`' restore also returns focus (master's own text-field restore test does not redden without it), so the no-field arms carry the mutation.
+Mutations, each reverted: the resign removed from `reconcileNativeFocus` (`aSheetResignsTheHostedViewAndKeysGoToTheSheet`, `focusIsGivenBackToTheHostedViewAfterASheetCloses` x2 of its arms, and the three older resign tests); the hit test ignoring hitboxes (`aPressOnTheScrimOverAHostedViewIsMetalUIs`); `reconcileSheets`' restore removed (`focusIsGivenBackToTheHostedViewAfterASheetCloses`, both no-field arms); `seatFocus` removed (`aSheetResignsTheHostedViewAndKeysGoToTheSheet`, and the restore test).

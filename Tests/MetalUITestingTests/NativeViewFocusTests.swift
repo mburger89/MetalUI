@@ -271,8 +271,7 @@ private func shortcut(_ characters: String, _ modifiers: Modifiers = []) -> KeyE
 }
 
 /// The drawn alert is modal: it resigns a hosted view that holds the keyboard, takes the hosted element's focus and the
-/// pointer from it. The sheet on master seats focus inside itself, which the rule above resigns; that arm is checked at
-/// merge-up. Mutations: the alert check removed from the reconcile (first arm) and from the hit test (second).
+/// pointer from it. (A sheet is the arms after this one.) Mutations: the alert check removed from the reconcile (first arm) and from the hit test (second).
 @Test @MainActor func aDrawnAlertResignsTheHostedViewAndTakesItsPointer() throws {
     let model = NVFocusModel()
     let (w, _) = try focusWindow(model)
@@ -287,6 +286,121 @@ private func shortcut(_ characters: String, _ modifiers: Modifiers = []) -> KeyE
     #expect(w.window.drawnAlert != nil)
     #expect(w.nativeFocusResigns > resigns && w.window.focusedElement == nil, "resigned, and the element no longer focused")
     #expect(w.nativeViewToken(at: Point(x: Pixels(30), y: Pixels(50))) == nil, "no hosted view under the pointer while the alert is up")
+}
+
+// MARK: Sheet (`SV-AU`..`SV-BC`, record 484; checked at the merge-up, record 493)
+
+@Observable @MainActor private final class NVSheetModel {
+    var shown = false
+    var text = ""
+    var presses: [String] = []
+    var withField = true
+}
+
+/// A hosted view behind a window that presents a `.sheet` with a text field and a closer.
+private struct NVSheetCloser: Component {
+    @Environment(\.dismiss) var dismiss
+    var content: some ElementGroup { Button("Close") { dismiss() }.frame(width: Pixels(60), height: Pixels(20)) }
+}
+
+private struct NVSheetHost: Component {
+    let log: NVLog
+    let model: NVSheetModel
+    var content: some ElementGroup {
+        VStack(spacing: 4) {
+            FakeRep(name: "web", log: log, fits: webSize, acceptsKey: true)
+        }
+        .frame(width: Pixels(300), height: Pixels(300), alignment: .topLeading)
+        .onKeyPress(characters: CharacterSet(charactersIn: "qz")) { press in
+            model.presses.append(press.characters)
+            return .handled
+        }
+        .sheet(isPresented: Binding(get: { model.shown }, set: { model.shown = $0 })) {
+            VStack {
+                if model.withField { TextField("Sheet field", text: Binding(get: { model.text }, set: { model.text = $0 })) }
+                NVSheetCloser()
+            }.frame(width: Pixels(150), height: Pixels(80))
+        }
+    }
+}
+
+@MainActor private func sheetFocusWindow(_ model: NVSheetModel) throws -> (TestWindow, NVLog) {
+    let log = NVLog()
+    let w = try harnessWindow(size: sz(300, 300)) {
+        ZStack(alignment: .topLeading) { NVSheetHost(log: log, model: model) }
+            .frame(width: Pixels(300), height: Pixels(300), alignment: .topLeading)
+    }
+    log.attached = { w.attachedNativeViews.count }
+    for _ in 0..<3 { w.window.setNeedsRedraw(); w.tick() }
+    return (w, log)
+}
+
+@MainActor private func hasModalSheet(_ w: TestWindow) -> Bool { w.window.lastOpenPopovers.contains(where: { $0.isModal }) }
+
+@MainActor private func settleSheet(_ w: TestWindow) { for _ in 0..<6 { w.window.setNeedsRedraw(); w.tick() } }
+
+/// A sheet presented over a hosted view that holds the keyboard resigns the view (the sheet seats focus in its own first
+/// field, so the hosted element is no longer focused and the reconcile resigns it), the sheet's field takes focus, and typed
+/// keys reach the field: neither the hosted view's key equivalent stage nor the parent's `onKeyPress` sees them.
+/// Mutation: the resign branch of `reconcileNativeFocus` removed (first arm); sheet seating removed (second and third).
+@Test @MainActor func aSheetResignsTheHostedViewAndKeysGoToTheSheet() throws {
+    let model = NVSheetModel()
+    let (w, _) = try sheetFocusWindow(model)
+    defer { quiesce(w) }
+    let token = try hostedToken(w)
+    w.simulateNativeFocus(.entered(token))
+    #expect(w.window.focusedElement == (try hostedID(w)))
+    let resigns = w.nativeFocusResigns
+    model.shown = true
+    settleSheet(w)
+    #expect(hasModalSheet(w), "a sheet is open")
+    #expect(w.nativeFocusResigns == resigns + 1, "the hosted view was resigned once")
+    #expect(try w.focusedElement?.label == "Sheet field", "the sheet's first field takes focus")
+    w.typeText("a")
+    #expect(model.text == "a", "typing goes to the sheet's field")
+    #expect(!w.simulateNativeKeyEquivalent(shortcut("q")) && model.presses.isEmpty, "the parent's onKeyPress and the view see nothing")
+    w.typeText("q")
+    #expect(model.presses.isEmpty && model.text == "aq", "a key the parent would take goes to the sheet")
+    #expect(w.nativeFocusRequests.isEmpty, "the platform was not asked to focus a view")
+}
+
+/// The sheet's scrim is over the hosted view: a press there is MetalUI's (`nativeHitTest` answers nil), where without a sheet
+/// it is the view's. Mutation: the scrim's hitbox left out of the owner lookup (the hit test answers the view regardless).
+@Test @MainActor func aPressOnTheScrimOverAHostedViewIsMetalUIs() throws {
+    let model = NVSheetModel()
+    let (w, _) = try sheetFocusWindow(model)
+    defer { quiesce(w) }
+    let token = try hostedToken(w)
+    let over = Point(x: Pixels(30), y: Pixels(20))
+    #expect(w.nativeViewToken(at: over) == token, "no sheet: the view's")
+    model.shown = true
+    settleSheet(w)
+    #expect(hasModalSheet(w))
+    #expect(w.nativeViewToken(at: over) == nil, "the scrim outranks the view")
+}
+
+/// The focus a sheet found is given back when it closes, by Escape and by `dismiss`: the hosted element is focused again and
+/// the platform is asked to make its view the first responder (a `forward` or `direct` entry, not left to the next click).
+/// With a field in the sheet something other than `reconcileSheets`' restore also returns focus (master's own
+/// `focusIsGivenBackAfterASheetWithATextFieldCloses` does not redden without it); with none the restore is the only way.
+/// Mutation: the restore removed from `reconcileSheets` (the two no-field arms).
+@Test(arguments: [(true, true), (false, true), (true, false), (false, false)]) @MainActor
+func focusIsGivenBackToTheHostedViewAfterASheetCloses(byEscape: Bool, withField: Bool) throws {
+    let model = NVSheetModel()
+    model.withField = withField
+    let (w, _) = try sheetFocusWindow(model)
+    defer { quiesce(w) }
+    let token = try hostedToken(w)
+    w.simulateNativeFocus(.entered(token))
+    model.shown = true
+    settleSheet(w)
+    #expect(w.window.focusedElement != (try hostedID(w)))
+    let requests = w.nativeFocusRequests.count
+    if byEscape { w.typeKey(.escape) } else { try w.click(w.element(label: "Close")) }
+    settleSheet(w)
+    #expect(!model.shown && !hasModalSheet(w))
+    #expect(w.window.focusedElement == (try hostedID(w)), "the hosted element is focused again")
+    #expect(w.nativeFocusRequests.count == requests + 1 && w.nativeFocusRequests.last?.token == token, "and its view is asked to take the keyboard")
 }
 
 // MARK: Key equivalents
