@@ -2603,11 +2603,13 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         settleTextSelection()   // `TXS-F`: a `Text` that was not produced, or whose string changed, ends the session
         lastPresentationAnchors = frame.presentationAnchors
         lastPresentationSpaces = frame.presentationSpaces
+        let popoversBefore = lastOpenPopovers
         lastOpenPopovers = frame.openPopovers
         // A sheet is modal (`SV-AU`): the keyboard side this window dispatches to is the topmost sheet's content alone.
         if let sheetRoot = lastOpenPopovers.last(where: { $0.isModal })?.contentRoot {
             lastFocusRegistry.restrict(toDescendantsOf: sheetRoot)
         }
+        if lastOpenPopovers.count > 1 { supersedeChainedPopovers(before: popoversBefore) }   // `MN-AX`
         lastDragCapturedPrimitives = frame.dragCapturedPrimitives
         lastEffectScopesPushed = frame.effectScopesPushed
         if let captured = frame.dragSnapshot, dragSession != nil {
