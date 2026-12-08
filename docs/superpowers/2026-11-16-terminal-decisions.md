@@ -613,4 +613,15 @@ Switching a terminal's palette to one with another background left the strip rig
 
 Pinned by `TerminalPaletteClearTests` (record 495's mutation list) and `TerminalFallbackCostTests` (unchanged numbers).
 
-Next unused: `TRM-BV` (`TRM-BN` was skipped and is unused).
+## TRM-BV — a terminal's render statistics, read-only and public (record 497)
+
+Alloy asserts from its own package that a theme change clears a `TerminalView`'s surface (`TRM-BU`). The counters were `TerminalViewModel.Statistics`, internal. Class M (a testing API; SwiftUI has no terminal and no render counter, so no probe), no divergence.
+
+1. **API:** `TerminalRenderStatistics` (`draws`, `fullRedraws`, `clears`, `rowsDrawn`, `snapshotsTaken`, `cursorsDrawn`, `markedDraws`; `Equatable`, `Sendable`, a value copy) and `TerminalView.renderStatistics(of: AccessibilityNodeID) -> TerminalRenderStatistics?`. `lastRows` and `lastMarkedColumns` stay internal (a frame's detail, not a promise).
+2. **Finding a terminal:** by the accessibility node a test already reads (`TestWindow.element(label:).id`), the same way the harness's other readbacks take a `TestElement`; `MetalUITesting` cannot import `MetalUITerminalUI`, so the lookup lives in the terminal module. The node exists while an accessibility client is present (`accessibilityClientActive: true`), so a window without one answers nil. Node ids repeat across windows that mount the same tree: the terminal mounted last answers.
+3. **Cost:** no field on `TerminalView` or `TerminalViewField`. The model stores its surface's `GlobalElementID` at prepaint (a class reference, no allocation) and enters a weak list once, at its first draw (once per mount, none per frame, dead entries pruned on entry). `TerminalFallbackCostTests` and the new cost test hold master's idle 0 requests and 545 allocations and output 0 and 97.
+4. **Pending clear (amends `TRM-BU`):** `draw` sets `pendingClear` when `isNewTarget` before its early return for a missing cache or colours, and the first draw that can clear consumes it, so a new target is never left unclear. Found while testing: the missing-cache path never ran in the headless harness (the guard was not hit); the harness's first target is spent by the init frame, drawn with `runsSurfaceDraws` still off, so the first real draw is not new. A real window draws only after build has made the cache, so the flag is a safety net there, cost one `Bool` store on a new target and a read on a clear. Tests read differences.
+
+Pinned by `TerminalRenderStatisticsTests` (public surface only, no `@testable`) and `TerminalRenderStatisticsCostTests` (record 497's mutation list).
+
+Next unused: `TRM-BW` (`TRM-BN` was skipped and is unused).
