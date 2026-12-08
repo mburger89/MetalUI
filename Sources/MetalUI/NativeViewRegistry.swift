@@ -127,6 +127,20 @@ final class NativeViewRegistry {
         return best
     }
 
+    /// The hosted views behind the published nodes (`NV-I`): for each node id whose element is a hosted view the token of the
+    /// view the node stands for — with two siblings sharing one id the earliest made, as the one node they share is. Called only
+    /// while an accessibility client collects, once per published tree.
+    func tokens(for nodes: [AccessibilityNodeID: AccessibilityNode]) -> [AccessibilityNodeID: NativeViewToken] {
+        var result: [AccessibilityNodeID: NativeViewToken] = [:]
+        for entry in entries.values {
+            let node = AccessibilityNodeID(entry.key.element)
+            guard nodes[node] != nil else { continue }
+            if let current = result[node], current.rawValue < entry.token.rawValue { continue }
+            result[node] = entry.token
+        }
+        return result
+    }
+
     /// Whether any view holds the window's first responder.
     var holdsFocus: Bool { entries.values.contains { $0.holdsFocus } }
 

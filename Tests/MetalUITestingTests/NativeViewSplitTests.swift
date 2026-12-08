@@ -353,7 +353,7 @@ private struct SplitCostFixture: Component {
 @Test(.enabled(if: !rsVerifying, splitVerifyingNote)) @MainActor func aHostedFrameWithNoOverlapCostsStageTwosPin() throws {
     func window() throws -> (TestWindow, NVLog) {
         let log = NVLog()
-        let w = try harnessWindow(size: sz(200, 200)) {
+        let w = try harnessWindow(size: sz(200, 200), options: .init(accessibilityClientActive: false)) {
             VStack(spacing: 0) { SplitCostFixture(); EqFakeRep(name: "c", log: log, fits: SizeD(width: 100, height: 50)) }
         }
         for _ in 0..<4 { w.window.setNeedsRedraw(); w.tick() }
@@ -382,7 +382,7 @@ private struct SplitCostFixture: Component {
 @Test(.enabled(if: !rsVerifying, splitVerifyingNote)) @MainActor func aSteadySplitFrameCostsItsPinnedAllocations() throws {
     func window(block: Bool, at: (Float, Float) = (30, 40)) throws -> TestWindow {
         let log = NVLog()
-        let w = try harnessWindow(size: sz(200, 200)) {
+        let w = try harnessWindow(size: sz(200, 200), options: .init(accessibilityClientActive: false)) {
             ZStack(alignment: .topLeading) {
                 SplitCostFixture()
                 EqFakeRep(name: "c", log: log, fits: SizeD(width: 100, height: 50)).offset(x: Pixels(20), y: Pixels(30))
@@ -420,5 +420,5 @@ private struct SplitCostFixture: Component {
 /// This branch's numbers for `aSteadySplitFrameCostsItsPinnedAllocations`.
 enum NVSplit {
     static let requests = 39
-    static let allocations = 3934
+    static let allocations = 3245   // no accessibility client; stage 3 and 4 measured 3934 with the harness's default client
 }

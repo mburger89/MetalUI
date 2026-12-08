@@ -458,6 +458,14 @@ func drawingGlassRoot() -> some Element {
 The scene holds two backdrop records, the blob of three members and the standalone glass (pin:
 `theDrawingGuideAContainerMergesItsMembersIntoOneBlob`).
 
+## How do I host a native view, such as a web view?
+
+On macOS, conform a struct to `NSViewRepresentable` as in SwiftUI: `makeNSView(context:)` returns the `NSView` (a `WKWebView`, say), `updateNSView(_:context:)` brings it up to date,
+and the element is laid out, clipped and faded by MetalUI like any other. It is a real view above the Metal layer, so a popover, an alert or a tooltip that MetalUI
+paints over it is drawn into a transparent layer above the view, only on the frames where it overlaps. Tab and `.focused` reach a view that can take key focus, and a ⌘ shortcut
+reaches your `Button` before the view's own responder. With VoiceOver on, the view's own accessibility elements appear in place of the element's node.
+Run `METALUI_NATIVE_VIEW_DEMO=1 swift run MetalUIDemo` for a chat pane beside a web view with a popover and an alert over it. The protocol does not exist on Linux and Windows.
+
 ## Divergences you will hit
 
 Each row is in [`divergences.md`](../divergences.md); the list is checked against it.
@@ -476,6 +484,8 @@ Each row is in [`divergences.md`](../divergences.md); the list is checked agains
 - divergence 295: an empty `Text` measures one line tall.
 - divergence 296: a text measurer is an environment value; MetalUI has no `Canvas`.
 - divergence 315: a material under Reduce Transparency is the scheme's tint grey at alpha 1.
+- divergence 1137: only translation and opacity reach a hosted native view's pixels.
+- divergence 1143: a material over a hosted view draws its flat tint.
 
 Next: [cross-platform](cross-platform.md), and [`api-overview.md`](../api-overview.md) for every
 declaration.
