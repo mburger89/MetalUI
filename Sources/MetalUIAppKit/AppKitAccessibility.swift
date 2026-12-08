@@ -532,6 +532,7 @@ struct MainThreadAnswer<T>: @unchecked Sendable { let value: T }
         case .menuItem, .menuItemCheckBox: .menuItem
         case .menuButton: .menuButton
         case .popover: .popover
+        case .sheet: .sheet   // `SV-BA`
         // Platform services (ruling `SV-S`): a `.menu` picker is SwiftUI's
         // `AXPopUpButton` (`P0`–`P3`); a drawn alert an `AXGroup` with subrole
         // `AXDialog` — never published here, where the alert is native.
