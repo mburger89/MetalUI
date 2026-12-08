@@ -51,11 +51,21 @@ package enum RetainedTrace {
         return "…" + String(path.suffix(length - 1))
     }
 
-    /// One trace line, built only when something listens.
+    /// The index of the frame under way (`FP-W`): the ``FrameTimingSample/frameIndex`` the window's ``FrameTiming`` gives the frame
+    /// being built, set when that frame begins and `nil` while the window has no `FrameTiming`. A line printed between frames (a
+    /// session firing after an observation) carries the last frame begun. Windows draw one at a time on the main actor, so one
+    /// static is the current window's.
+    nonisolated(unsafe) package static var frameIndex: UInt64?
+
+    /// The prefix every line carries (`FP-W`): `frame=<index> ` joining it to the latency trace's line of the same index, `frame=- `
+    /// with no `FrameTiming`.
+    static var framePrefix: String { "frame=\(frameIndex.map(String.init) ?? "-") " }
+
+    /// One trace line, built only when something listens, prefixed by ``framePrefix``.
     @MainActor
     static func emit(_ line: @autoclosure () -> String) {
         guard active else { return }
-        let text = line()
+        let text = framePrefix + line()
         linesBuilt += 1
         if let sink { sink(text) } else { print(text) }
     }
