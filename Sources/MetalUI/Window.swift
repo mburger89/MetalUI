@@ -2606,7 +2606,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         let popoversBefore = lastOpenPopovers
         lastOpenPopovers = frame.openPopovers
         // A sheet is modal (`SV-AU`): the keyboard side this window dispatches to is the topmost sheet's content alone.
-        if let sheetRoot = lastOpenPopovers.last(where: { $0.isModal })?.contentRoot {
+        if let sheetRoot = topSheetContentRoot {
             lastFocusRegistry.restrict(toDescendantsOf: sheetRoot)
         }
         if lastOpenPopovers.count > 1 { supersedeChainedPopovers(before: popoversBefore) }   // `MN-AX`

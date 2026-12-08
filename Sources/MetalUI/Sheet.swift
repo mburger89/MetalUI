@@ -187,11 +187,22 @@ struct OpenSheet {
 }
 
 extension Window {
+    /// The topmost open sheet's content root, `nil` with none: a plain loop, so a window with popovers and no sheet allocates
+    /// nothing asking (`SV-BB`).
+    var topSheetContentRoot: GlobalElementID? {
+        var index = lastOpenPopovers.count - 1
+        while index >= 0 {
+            if lastOpenPopovers[index].isModal { return lastOpenPopovers[index].contentRoot }
+            index -= 1
+        }
+        return nil
+    }
+
     /// After the frame (`SV-AW`, `LC-E`'s place — outside every phase): a sheet that was open the frame before and is not now
     /// has been dismissed and runs its `onDismiss`; one that is new seats focus inside it. Costs one `isEmpty` check
     /// when no sheet is or was open.
     func reconcileSheets() {
-        guard !openSheets.isEmpty || lastOpenPopovers.contains(where: { $0.isModal }) else { return }
+        guard !openSheets.isEmpty || topSheetContentRoot != nil else { return }
         let now = lastOpenPopovers.filter { $0.isModal }
         let before = openSheets
         let focusWas = focusedElement
