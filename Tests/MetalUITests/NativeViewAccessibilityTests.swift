@@ -317,3 +317,41 @@ private func label(_ element: Any) -> String { ((element as? NSObject)?.value(fo
     #expect(AccessibilityTreeChanges(from: plain, to: native).structureChanged)
     #expect(!AccessibilityTreeChanges(from: native, to: native).structureChanged)
 }
+
+// MARK: - A sheet over a hosted view
+
+@MainActor private final class SheetFlag { var shown = false }
+
+/// **NVX-9** (`NV-I`, record 494 merge-up; `SV-AU`..`SV-BC`). A `.sheet` isolates MetalUI's tree to its own content, and the hosted
+/// view behind it goes with the nodes it sat among: no `nativeViews` entry while the sheet is up, the view not among the
+/// host view's accessibility children (so a client cannot reach a view the sheet covers), the sheet's own text there; closing
+/// it brings the node and the view back. Mutation: `NativeViewRegistry.tokens(for:)` not skipping a view whose node is not in the
+/// tree (the `nativeViews` expectations).
+@MainActor
+@Test func aSheetHidesTheHostedViewBehindItFromAccessibilityLikeTheNodesBehindIt() throws {
+    let probe = AXProbe()
+    let flag = SheetFlag()
+    let r = try rig(width: 400, height: 300) {
+        ZStack(alignment: .topLeading) { ProbeRep(view: probe).frame(width: px(100), height: px(50)) }
+            .frame(width: px(400), height: px(300), alignment: .topLeading)
+            .sheet(isPresented: Binding(get: { flag.shown }, set: { flag.shown = $0 })) {
+                Text("In the sheet").frame(width: px(120), height: px(40))
+            }
+    }
+    defer { r.nsWindow.close() }
+    r.activate()
+    #expect(r.window.accessibility.lastPublished.nativeViews.count == 1)
+    #expect((r.host.accessibilityChildren() ?? []).contains { $0 as AnyObject === probe }, "no sheet: the view is exposed")
+    flag.shown = true
+    r.draw(6)
+    #expect(r.window.lastOpenPopovers.contains { $0.isModal }, "the sheet is open")
+    #expect(r.window.accessibility.lastPublished.nativeViews.isEmpty && r.bridge.tree.nativeViews.isEmpty, "no node, no view")
+    let kids = r.host.accessibilityChildren() ?? []
+    #expect(!kids.contains { $0 as AnyObject === probe }, "the covered view is not reachable")
+    #expect(r.bridge.tree.nodes.values.contains { $0.role == .sheet } && r.bridge.tree.nodes.values.contains { $0.value == "In the sheet" } && !kids.isEmpty,
+            "the sheet and its own text are in the tree")
+    flag.shown = false
+    r.draw(6)
+    #expect(r.window.accessibility.lastPublished.nativeViews.count == 1)
+    #expect((r.host.accessibilityChildren() ?? []).contains { $0 as AnyObject === probe }, "closed: the view is back")
+}

@@ -7,8 +7,9 @@ import WebKit
 /// The native view hosting demo (`NV-A`..`NV-I`, records 488 to 494, human check `NVH`), reached with
 /// `METALUI_NATIVE_VIEW_DEMO=1 swift run MetalUIDemo`: a chat-like pane (a transcript and a composer `TextField`) beside a real
 /// `WKWebView` in a `HSplitView`, the page an inline HTML string (**no network URL is loaded**). Over the page sit a "Popover"
-/// button (a MetalUI popover painted above the native view, the overlay layer) and an "Alert" button (a drawn alert; the
-/// sheet is on master, not on this stage's base, so the sheet button joins at the merge-up).
+/// button (a MetalUI popover painted above the native view, the overlay layer), an "Alert" button (a drawn alert) and a "Sheet"
+/// button (a small `.sheet` with a text field and a Close button, whose first field takes focus: a page holding the keyboard
+/// gives it up, and Close or Escape gives it back).
 ///
 /// **The human looks** (`NVH`): the page and the chat resize together on a divider drag and a window live resize with no gap or
 /// lag; the popover and the alert draw above the page and dim it; Tab walks the composer, the page and back; a click in the page
@@ -55,11 +56,13 @@ private struct NativeViewDemo: Component {
     @State var lines = ["Welcome. The page on the right is a real WKWebView."]
     @State var showPopover = false
     @State var showAlert = false
+    @State var showSheet = false
+    @State var sheetText = ""
 
     var content: some ElementGroup {
         HSplitView {
             NativeViewDemoChat(draft: $draft, lines: $lines).frame(minWidth: 220, idealWidth: 280)
-            NativeViewDemoPage(showPopover: $showPopover, showAlert: $showAlert).frame(minWidth: 300)
+            NativeViewDemoPage(showPopover: $showPopover, showAlert: $showAlert, showSheet: $showSheet, sheetText: $sheetText).frame(minWidth: 300)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -88,10 +91,12 @@ private struct NativeViewDemoChat: Component {
     }
 }
 
-/// The web view with a popover button and an alert button painted over it.
+/// The web view with a popover, an alert and a sheet button painted over it.
 private struct NativeViewDemoPage: Component {
     let showPopover: Binding<Bool>
     let showAlert: Binding<Bool>
+    let showSheet: Binding<Bool>
+    let sheetText: Binding<String>
 
     var content: some ElementGroup {
         ZStack(alignment: .topTrailing) {
@@ -107,9 +112,29 @@ private struct NativeViewDemoPage: Component {
                     } message: {
                         Text("Drawn by MetalUI above the web view.")
                     }
+                Button("Sheet") { showSheet.wrappedValue = true }
+                    .sheet(isPresented: showSheet) {
+                        NativeViewDemoSheet(text: sheetText)
+                    }
             }
             .padding(Pixels(12))
         }
+    }
+}
+
+/// The sheet's content: a field (it takes focus on presenting) and a button that dismisses.
+private struct NativeViewDemoSheet: Component {
+    let text: Binding<String>
+    @Environment(\.dismiss) var dismiss
+
+    var content: some ElementGroup {
+        VStack(alignment: .leading, spacing: Pixels(8)) {
+            Text("A sheet over the native view")
+            TextField("Type here", text: text)
+            Button("Close") { dismiss() }
+        }
+        .padding(Pixels(16))
+        .frame(width: Pixels(260))
     }
 }
 #endif

@@ -25,7 +25,7 @@ node replaced by the view) is SwiftUI's; the one addition is the label reaching 
 - **SDL:** `AccessKitTree` never reads `nativeViews` (nothing to change; the property is `package`).
 - **Demo** `METALUI_NATIVE_VIEW_DEMO=1` (`Sources/MetalUIDemoContent/NativeViewDemo.swift`, registered in `Sources/MetalUIDemo/main.swift`, `README.md`, `CLAUDE.md`):
   a chat pane (transcript, composer `TextField`) beside a `WKWebView` on an inline HTML string in a `HSplitView`, a Popover and an Alert button over the page; no
-  network URL; off macOS the window says so. **The sheet button is not on this stage's base (the sheet is on master): add it at the merge-up with `feat/sheet`.**
+  network URL; off macOS the window says so. The "Sheet" button was added at the merge-up (below).
 
 ## Divergence labels
 Used: **1137** (render effects other than translation and opacity, `NV-F`; test `onlyTranslationAndOpacityReachAHostedViewsPlacement`), **1146** (no native
@@ -76,5 +76,9 @@ public function is in the demo target, which the census does not list; no other 
 Root 8055 tests in 87 suites (8045 at stage 4, +10: `NativeViewAccessibilityTests` 8, `onlyTranslationAndOpacityReachAHostedViewsPlacement`, `aCollectingFrameWithAHostedViewCostsItsPublishedNode`), `--build-system native --no-parallel`. Green except the machine's SF-symbol size and raster tests, the same 12 issues as stage 4 and master (`SymbolImageTests` x4, `RetainedSymbolImageTests`, `anImageScaleChangeAboveAnEquatablePanelRemeasuresIt`, `theSeamForcesTheBundledRouteOnMacOSAndNothingElsewhere`).
 
 ## Carried
-Human check `NVH` (NVH19 to NVH21: VoiceOver over the demo, the popover and alert, the sheet at the merge-up; the unmeasured arms R5 to R7, R12 to R14 as human
-checks NVH1 to NVH8). The sheet button in the demo and the sheet arm of focus and AX at the merge-up with `feat/sheet`.
+Human check `NVH` (NVH19 to NVH21: VoiceOver over the demo, the popover and alert, the sheet; the unmeasured arms R5 to R7, R12 to R14 as human
+checks NVH1 to NVH8). The sheet button in the demo and the sheet arm of focus and AX were done at the merge-up (below).
+
+## Merge-up (stage 4 at master `53ee7089`, `.sheet`, record 484)
+No code changed. `NVX-9` (`aSheetHidesTheHostedViewBehindItFromAccessibilityLikeTheNodesBehindIt`, a real `AppKitPlatform` window and bridge): with a `.sheet` open over a hosted view, `nativeViews` is empty in the published and the bridge's tree and the view is not among the host view's accessibility children, as the nodes behind the sheet are not in the tree (the `.sheet` node isolates it, and `tokens(for:)` keeps only views whose node was built); the sheet's own node and text are; closing the sheet brings the node and the view back. Mutation: `NativeViewRegistry.tokens(for:)` without its `nodes[node] != nil` guard reddened `NVX-9` and `aLabelOnTheRepresentableReachesTheViewAndHiddenRemovesIt`.
+The demo (`Sources/MetalUIDemoContent/NativeViewDemo.swift`) has a "Sheet" button over the page: a small sheet with a text field and a Close button; human check `NVH21` is rewritten for it (focus gives way and back, the wash, VoiceOver).
