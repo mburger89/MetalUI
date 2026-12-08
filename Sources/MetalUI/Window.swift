@@ -2152,12 +2152,14 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // `MV-F`): the renderer runs them into this frame's command buffer
         // after its atlas upload and before it encodes `scene`.
         surfaceRedraw.presenting(surfaceOnly: false)
+        attachNativeViews()   // `NV-B`: nothing unless a native view is hosted
         guard platformWindow.renderer.finishFrame(scene: scene, atlas: glyphAtlas,
                                                   surfaces: surfaceRedraw.forcing(frame.surfaceRequests, at: lastTick)) else {
             timing?.abandonFrame()
             setNeedsRedraw(from: .platform)
             return
         }
+        finishNativeViews()   // `NV-B`: placements, then dismantle what this frame dropped
         adoptSurfaceRedraw(of: frame, scale: drawScaleFactor)
         timing?.commitFrame()   // `FP-B`: stamped the moment `finishFrame` returned
         framesDrawn += 1
