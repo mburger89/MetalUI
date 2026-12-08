@@ -72,12 +72,6 @@ public struct NSViewRepresentableContext<Representable: NSViewRepresentable> {
     public internal(set) var environment: EnvironmentValues
     /// The transaction in force when the hook runs: its `animation` is set in an update made inside `withAnimation`.
     public internal(set) var transaction: Transaction
-
-    init(coordinator: Representable.Coordinator, environment: EnvironmentValues, transaction: Transaction) {
-        self.coordinator = coordinator
-        self.environment = environment
-        self.transaction = transaction
-    }
 }
 
 extension NSViewRepresentable {
@@ -86,7 +80,7 @@ extension NSViewRepresentable {
         let element = self
         func context(_ coordinator: Any, _ environment: EnvironmentValues,
                      _ transaction: Transaction) -> NSViewRepresentableContext<Self> {
-            NSViewRepresentableContext(coordinator: coordinator as! Coordinator, environment: environment, transaction: transaction)
+            NSViewRepresentableContext(coordinator: nativeViewCast(coordinator, as: Coordinator.self), environment: environment, transaction: transaction)
         }
         return NativeViewDriver(
             value: element,
@@ -95,17 +89,17 @@ extension NSViewRepresentable {
                 element.makeNSView(context: context(coordinator, environment, transaction))
             },
             update: { view, coordinator, environment, transaction in
-                element.updateNSView(view as! NSViewType, context: context(coordinator, environment, transaction))
+                element.updateNSView(nativeViewCast(view, as: NSViewType.self), context: context(coordinator, environment, transaction))
             },
             dismantle: { view, coordinator in
-                Self.dismantleNSView(view as! NSViewType, coordinator: coordinator as! Coordinator)
+                Self.dismantleNSView(nativeViewCast(view, as: NSViewType.self), coordinator: nativeViewCast(coordinator, as: Coordinator.self))
             },
             sizeThatFits: { proposal, view, coordinator, environment, transaction in
-                element.sizeThatFits(proposal, nsView: view as! NSViewType, context: context(coordinator, environment, transaction))
+                element.sizeThatFits(proposal, nsView: nativeViewCast(view, as: NSViewType.self), context: context(coordinator, environment, transaction))
                     .map { SizeD(width: Double($0.width), height: Double($0.height)) }
             },
             intrinsics: { view in
-                let view = view as! NSViewType
+                let view = nativeViewCast(view, as: NSViewType.self)
                 let size = view.intrinsicContentSize
                 func axis(_ value: CGFloat) -> Double? { value == NSView.noIntrinsicMetric ? nil : Double(value) }
                 return NativeViewIntrinsics(

@@ -458,7 +458,7 @@ private struct NVRetained: Component, @MainActor Equatable {
     #expect(try w.element(identifier: "after").frame.origin.x.value == 100, "the element still takes its 100 points")
     #expect(log.count("n make") == 1 && w.nativeViewsMade == 1 && w.nativeViewNonHostingFrames >= 1)
     #expect(w.attachedNativeViews.isEmpty, "nothing attached")
-    #expect(w.platformWindow.nativeViewPlacementLists.count == 0 || w.nativeViewPlacements.isEmpty)
+    #expect(w.platformWindow.nativeViewPlacementLists.isEmpty || w.nativeViewPlacements.isEmpty)
     let events = w.nativeViewEvents.count
     model.show = false; redraw(w, 2)
     #expect(log.count("n dismantle") == 1 && w.nativeViewEvents.count == events, "dismantled and never detached: \(log.lines)")

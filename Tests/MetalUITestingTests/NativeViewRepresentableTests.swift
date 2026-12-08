@@ -43,10 +43,11 @@ private struct ProbeRep: NSViewRepresentable, @MainActor Equatable {
     func sizeThatFits(_ proposal: ProposedSize, nsView: ProbeView, context: Context) -> CGSize? { answer }
 }
 
-@MainActor private func probeWindow(_ rep: @escaping @MainActor () -> ProbeRep) throws -> TestWindow {
+@MainActor private func probeWindow(fixedSize: Bool = false, _ rep: @escaping @MainActor () -> ProbeRep) throws -> TestWindow {
     let w = try harnessWindow(size: sz(400, 300)) {
-        ZStack(alignment: .topLeading) { rep().frame(width: Pixels(300), height: Pixels(200)) }
-            .frame(width: Pixels(400), height: Pixels(300), alignment: .topLeading)
+        ZStack(alignment: .topLeading) {
+            if fixedSize { rep().fixedSize() } else { rep().frame(width: Pixels(300), height: Pixels(200)) }
+        }.frame(width: Pixels(400), height: Pixels(300), alignment: .topLeading)
     }
     for _ in 0..<2 { w.window.setNeedsRedraw(); w.tick() }
     return w
@@ -67,8 +68,8 @@ private struct ProbeRep: NSViewRepresentable, @MainActor Equatable {
 /// a default intrinsic one stretches, a hugging one keeps its size, `sizeThatFits` is the answer.
 /// Mutation: `noIntrinsicMetric` read as a size of -1 (0 wide), or the priority ignored.
 @Test @MainActor func anNSViewIsSizedByItsIntrinsicSizeAndPriorities() throws {
-    func size(_ rep: ProbeRep, _ log: NSLog) throws -> [Float] {
-        let w = try probeWindow { rep }
+    func size(_ rep: ProbeRep, _ log: NSLog, fixedSize: Bool = false) throws -> [Float] {
+        let w = try probeWindow(fixedSize: fixedSize) { rep }
         let p = try #require(w.nativeViewPlacements.first)
         return [p.frame.size.width.value, p.frame.size.height.value]
     }
@@ -76,6 +77,8 @@ private struct ProbeRep: NSViewRepresentable, @MainActor Equatable {
     #expect(try size(ProbeRep(log: log), log) == [300, 200], "no intrinsic size: the frame")
     #expect(try size(ProbeRep(log: log, intrinsic: NSSize(width: 80, height: 20)), log) == [300, 200], "hugging 250 stretches")
     #expect(try size(ProbeRep(log: log, intrinsic: NSSize(width: 80, height: 20), hugging: .required), log) == [80, 20])
+    #expect(try size(ProbeRep(log: log), log, fixedSize: true) == [0, 0], "`.fixedSize()` of a view with no intrinsic size is 0x0 (probe R2)")
+    #expect(try size(ProbeRep(log: log, intrinsic: NSSize(width: 80, height: 20)), log, fixedSize: true) == [80, 20])
     #expect(try size(ProbeRep(log: log, intrinsic: NSSize(width: 80, height: 20), answer: CGSize(width: 10, height: 11)), log) == [10, 11])
 }
 #endif

@@ -261,7 +261,7 @@ extension PlatformViewRepresentable {
     package var nativeViewDriver: NativeViewDriver {
         let element = self
         func context(_ coordinator: Any, _ environment: EnvironmentValues, _ transaction: Transaction) -> NativeViewContext<PlatformCoordinator> {
-            NativeViewContext(coordinator: coordinator as! PlatformCoordinator, environment: environment, transaction: transaction)
+            NativeViewContext(coordinator: nativeViewCast(coordinator, as: PlatformCoordinator.self), environment: environment, transaction: transaction)
         }
         return NativeViewDriver(
             value: element,
@@ -270,16 +270,16 @@ extension PlatformViewRepresentable {
                 element.platformMake(context: context(coordinator, environment, transaction))
             },
             update: { view, coordinator, environment, transaction in
-                element.platformUpdate(view as! PlatformView, context: context(coordinator, environment, transaction))
+                element.platformUpdate(nativeViewCast(view, as: PlatformView.self), context: context(coordinator, environment, transaction))
             },
             dismantle: { view, coordinator in
-                Self.platformDismantle(view as! PlatformView, coordinator: coordinator as! PlatformCoordinator)
+                Self.platformDismantle(nativeViewCast(view, as: PlatformView.self), coordinator: nativeViewCast(coordinator, as: PlatformCoordinator.self))
             },
             sizeThatFits: { proposal, view, coordinator, environment, transaction in
-                element.platformSizeThatFits(proposal, view: view as! PlatformView,
+                element.platformSizeThatFits(proposal, view: nativeViewCast(view, as: PlatformView.self),
                                              context: context(coordinator, environment, transaction))
             },
-            intrinsics: { view in element.platformIntrinsics(of: view as! PlatformView) },
+            intrinsics: { view in element.platformIntrinsics(of: nativeViewCast(view, as: PlatformView.self)) },
             isUpToDate: { previous in nativeViewValuesAreEqual(previous, element) })
     }
 
@@ -309,4 +309,14 @@ package func nativeViewValuesAreEqual(_ previous: Any, _ current: Any) -> Bool {
         return a == b
     }
     return open(previous)
+}
+
+/// `value` as a `T`, or a trap naming the mismatch: the entry's view and coordinator were made by this representable's own hooks,
+/// so a mismatch is a bug in the registry (`NV-B`), never in an app.
+@MainActor
+package func nativeViewCast<T>(_ value: Any, as type: T.Type) -> T {
+    guard let typed = value as? T else {
+        preconditionFailure("native view hosting: a \(Swift.type(of: value)) is not a \(T.self) (NV-B)")
+    }
+    return typed
 }
