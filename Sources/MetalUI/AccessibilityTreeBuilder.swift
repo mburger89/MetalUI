@@ -874,8 +874,10 @@ enum AccessibilityTreeBuilder {
         if node.record.declared.roleHint == .disclosureTriangle, role == .button { role = .disclosureTriangle }
         // A split view's divider (`HS-K`): a group with the hint.
         if node.record.declared.roleHint == .splitter, role == .group { role = .splitter }
+        // A sheet's panel (`SV-BA`): a group with the hint.
+        if node.record.declared.roleHint == .sheet, role == .group { role = .sheet }
         // A `ProgressView`'s indicator (`LK-G`, V7, V8): a group with the hint.
-        if let hint = node.record.declared.roleHint, hint != .disclosureTriangle, hint != .splitter, role == .group {
+        if let hint = node.record.declared.roleHint, hint != .disclosureTriangle, hint != .splitter, hint != .sheet, role == .group {
             role = hint == .determinate ? .progressIndicator : .busyIndicator
         }
         return role

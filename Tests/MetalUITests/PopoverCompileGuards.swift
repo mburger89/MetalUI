@@ -136,9 +136,9 @@ func aStyledModifierCannotFollowALegacyPopover() throws {
         padding succeeded=\(padding.succeeded) messages=[\(padding.messages)]; \
         second succeeded=\(second.succeeded) messages=[\(second.messages)]
         """)
-    try #require(control.succeeded && !padding.succeeded && !second.succeeded,
+    try #require(control.succeeded && !padding.succeeded && second.succeeded,
                  """
-                 the control must compile and both chains must not, or this guard cannot fail:
+                 the control and a second popover must compile and `.padding` must not, or this guard cannot fail:
                  control:
                  \(control.output)
                  padding:
@@ -147,5 +147,38 @@ func aStyledModifierCannotFollowALegacyPopover() throws {
                  \(second.output)
                  """)
     #expect(padding.messages.contains("padding"), "refused FOR padding:\n\(padding.output)")
-    #expect(second.messages.contains("popover"), "refused FOR popover:\n\(second.output)")
+}
+
+/// **G3.4** (`MN-AX`, record 485). A popover chains after a popover on both vocabularies, with `isPresented:` and
+/// `item:` mixed, three deep, and after a text-anchored `CodeView` popover, with no ambiguity between the
+/// `PopoverModifier` overloads and the protocol ones. **Negative control**: a second popover still needs a
+/// binding argument.
+///
+/// Mutation **MG3.4**: delete the `extension PopoverModifier` overloads in `Popover.swift` (the legacy chain fails).
+@Test(.enabled(if: canTypecheck(module: "MetalUI"), metalUISkipReason))
+func popoversChainOnBothVocabularies() throws {
+    let chains = try typecheckFile("""
+        struct Note: Identifiable { let id: Int }
+
+        @MainActor func legacy(a: Binding<Bool>, b: Binding<Bool>, n: Binding<Note?>) -> some ElementGroup {
+            Box().popover(isPresented: a) { Text("A") }
+                .popover(isPresented: b) { Text("B") }
+                .popover(item: n, arrowEdge: .bottom) { _ in Text("N") }
+        }
+
+        @MainActor func proposal(a: Binding<Bool>, b: Binding<Bool>) -> some ElementGroup {
+            VStack { Text("X") }.popover(isPresented: a) { Text("A") }.popover(isPresented: b) { Text("B") }
+        }
+
+        @MainActor func code(view: CodeView, a: Binding<Bool>, b: Binding<Bool>) -> some ElementGroup {
+            view.popover(isPresented: a, attachmentAnchor: .caret) { Text("A") }.popover(isPresented: b) { Text("B") }
+        }
+        """, importing: "MetalUI")
+    let negative = try typecheckFile("""
+        @MainActor func view(a: Binding<Bool>) -> some ElementGroup {
+            Box().popover(isPresented: a) { Text("A") }.popover { Text("B") }
+        }
+        """, importing: "MetalUI")
+    print("MN-AX chaining: chains succeeded=\(chains.succeeded) messages=[\(chains.messages)]; negative succeeded=\(negative.succeeded)")
+    try #require(chains.succeeded && !negative.succeeded, "the chains must compile and the bindingless one must not:\n\(chains.output)\n\(negative.output)")
 }

@@ -2720,3 +2720,10 @@ Run MetalCreator (or any app with a `.help { location in ... }` surface under `.
 - [ ] **LRC5.** Single-click `X.L`, then ⌘-click `X.G1`, then ⌘-click `X.G1` again. **Observe:** the selection extends to both then drops `X.G1`; the tap fires in B and C each time.
 - [ ] **LRC6.** Single-click `X.G1` (G2 collapsed), then ⇧-click `X.L`; then with G2 open, click `X.G1` and ⇧-click `X.G2/b`. **Observe:** the range selects; the tap fires in B and C.
 - [ ] **LRC7.** Right-click a group label and a leaf in each column. **Observe:** the menu opens; the selection does not change.
+
+## SHT. `.sheet` on a real window (record 484; rulings `SV-AX`, `SV-BA`; probe `docs/probes/swiftui-sheet.swift`)
+
+*An agent cannot: the probe's windows never became key (a headless run), so the Escape key reaching `cancelOperation:` and Tab inside a real sheet are unmeasured; `MetalUIDemo` has no sheet (open Bismuth's, or any app with `.sheet`).*
+
+- [ ] **SHT1.** In a SwiftUI app (the probe's `Plain` host) and in a MetalUI app, present a sheet with one `TextField`, one plain `Button` and no cancel button. **Observe:** focus starts in the field; Escape closes the sheet in both; Tab cycles the field and the button and never reaches the window behind. Repeat with a `Button("Cancel").keyboardShortcut(.cancelAction)`: Escape runs the button. Repeat in a SwiftUI sheet with `.interactiveDismissDisabled()`: Escape does nothing there (MetalUI does not offer the modifier).
+- [ ] **SHT2.** Compare the two sheets' size and place with a 240 x 120 content, a `Text` with 20 padding, and a flexible `Color`: centred over the window, 100 x 80 at least, 470 wide when flexible; compare the dimming wash and corner radius in light mode (the probe measured dark mode only).

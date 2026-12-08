@@ -2093,6 +2093,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // make schedule the next frame.
         dirtyContext = .presentation
         reconcilePresentations()
+        reconcileSheets()   // `SV-AW`: a closed sheet's `onDismiss`, a new one's focus
         dirtyContext = nil
         updateHover(at: lastMousePosition, reportsMoves: false)
         dirtyContext = .animation
@@ -2602,7 +2603,13 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         settleTextSelection()   // `TXS-F`: a `Text` that was not produced, or whose string changed, ends the session
         lastPresentationAnchors = frame.presentationAnchors
         lastPresentationSpaces = frame.presentationSpaces
+        let popoversBefore = lastOpenPopovers
         lastOpenPopovers = frame.openPopovers
+        // A sheet is modal (`SV-AU`): the keyboard side this window dispatches to is the topmost sheet's content alone.
+        if let sheetRoot = topSheetContentRoot {
+            lastFocusRegistry.restrict(toDescendantsOf: sheetRoot)
+        }
+        if lastOpenPopovers.count > 1 { supersedeChainedPopovers(before: popoversBefore) }   // `MN-AX`
         lastDragCapturedPrimitives = frame.dragCapturedPrimitives
         lastEffectScopesPushed = frame.effectScopesPushed
         if let captured = frame.dragSnapshot, dragSession != nil {
@@ -3355,6 +3362,8 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// dismissal stage's table. A dismissed one leaves it at once, so a second
     /// event before the next frame does not dismiss it again.
     var lastOpenPopovers: [OpenPopover] = []
+    /// The sheets open as of the last frame (`SV-AW`): empty, and never touched, for a window with none.
+    var openSheets: [OpenSheet] = []
 
     /// The release a popover's consumed anchor press owes a claim (`MN-Y`
     /// item 2): `true` for the secondary button, `false` for the primary.

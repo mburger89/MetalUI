@@ -19,6 +19,14 @@ struct OpenPopover {
     let anchor: Bounds<Pixels>
     let consumesAnchorPress: Bool
     let dismiss: @MainActor () -> Void
+    /// A sheet (`SV-AU`): it takes every press outside it, and the keys and focus of the window are its own while it is
+    /// the topmost one. `false` for a popover and an overlay.
+    var isModal = false
+    /// The presentation's content root: a modal sheet's focusables, shortcuts and key handlers are the ones at or under
+    /// it (`FocusRegistry.restrict(toDescendantsOf:)`). Meaningful for a modal entry only.
+    var contentRoot: GlobalElementID?
+    /// Run once, outside every phase, after the sheet this entry stood for was dismissed (`SV-AW`).
+    var onDismiss: (@MainActor () -> Void)?
 }
 
 /// Where an anchored presentation goes (`OV-A` item 2, `OV-B`), in window
@@ -31,6 +39,8 @@ enum PresentationPlacement {
     case overlay(point: Point<Pixels>, anchor: UnitPoint)
     /// A suggestion list against the declarer's frame (`SuggestionPlacement`, `SOC-A`).
     case suggestion(anchor: Bounds<Pixels>, edge: VerticalEdge, alignment: HorizontalAlignment, spacing: Float)
+    /// A sheet (`SV-AV`): centred in the window at its content's size, over a dimmed window that takes every press.
+    case sheet
 }
 
 /// A popover's chrome hoisted above everything and placed against `anchor`
@@ -66,6 +76,9 @@ struct AnchoredPresentation<Content: Element>: Element {
     /// item 3).
     let consumesAnchorPress: Bool
     let dismiss: @MainActor () -> Void
+    /// A sheet's modality and what runs after it closes (`SV-AU`, `SV-AW`).
+    var isModal = false
+    var onDismiss: (@MainActor () -> Void)?
 
     struct LayoutState {
         var content: Content.GroupLayout
@@ -102,9 +115,14 @@ struct AnchoredPresentation<Content: Element>: Element {
             placed = frame.requestNativeOverlayAttachment(child: node, overlay: backgroundNode, alignment: alignment)
             backgroundContent = PanelBackgroundContent(element: element, id: backgroundID, node: backgroundNode)
         }
+        var panel = node   // the node whose rect the panel, the modal hitbox and the open entry are
+        if case .sheet = placement {   // the sheet's own box: at least 100 x 80, its content centred in it (`SV-AV`)
+            placed = frame.requestNativeLayout(SheetFrame(), children: [placed])
+            panel = placed
+        }
         let root = pass.lowerAnchoredPresentation(placed, placement: placement)
         let placeholder = frame.requestNativeLeaf { _ in LayoutMeasurement(size: SizeD(width: 0, height: 0)) }
-        frame.lowering.alias(placeholder, to: frame.lowering.alias(node))
+        frame.lowering.alias(placeholder, to: frame.lowering.alias(panel))
         frame.lowering.presentations.append((placeholder: placeholder, root: root))
         return (placeholder, LayoutState(content: contentLayout, background: reported,
                                          backgroundContent: backgroundContent))
@@ -115,13 +133,21 @@ struct AnchoredPresentation<Content: Element>: Element {
         var result: Content.GroupPrepaint?
         pass.deferred {
             let frame = pass.frame
+            if isModal {
+                // The sheet's modal layer (`SV-AU`): an opaque hitbox over the whole window, below the panel's, so a press,
+                // wheel or drop outside the sheet reaches nothing beneath it.
+                _ = frame.insertHitbox(Bounds(origin: Point(x: Pixels(0), y: Pixels(0)), size: frame.contentSize),
+                                       id: SheetChrome.scrimID(owner), opaque: true)
+            }
             _ = frame.insertHitbox(bounds, id: id, opaque: true)   // `MN-Z`
             // A suggestion overlay is not in the dismissal stack: nothing dismisses it from input
             // (`SOC-B`); its opaque hitbox above is all it needs to be a layer.
             if case .suggestion = placement {} else {
                 frame.registerOpenPopover(OpenPopover(id: owner, bounds: bounds,
                                                       anchor: frame.presentationAnchors[owner] ?? anchor,
-                                                      consumesAnchorPress: consumesAnchorPress, dismiss: dismiss))
+                                                      consumesAnchorPress: consumesAnchorPress, dismiss: dismiss,
+                                                      isModal: isModal, contentRoot: isModal ? id : nil,
+                                                      onDismiss: onDismiss))
             }
             if var background = layout.backgroundContent {
                 let backgroundBounds = frame.bounds(of: background.node)
@@ -141,10 +167,14 @@ struct AnchoredPresentation<Content: Element>: Element {
             // default shadow, then the content on it. An overlay has none
             // (`OV-A` item 1).
             let frame = pass.frame
+            if isModal {   // the dimmed window behind a sheet (`SV-AU`)
+                frame.fill(Bounds(origin: Point(x: Pixels(0), y: Pixels(0)), size: frame.contentSize),
+                           color: SheetChrome.scrim)
+            }
             if chrome {
                 paintPanel(bounds, background: layout.background, pass: pass)
                 if var background = layout.backgroundContent {
-                    let radii = Corners(all: Pixels(PopoverChrome.cornerRadius))
+                    let radii = Corners(all: Pixels(panelRadius))
                     frame.pushClip(bounds, offset: Point(x: Pixels(0), y: Pixels(0)), radii: radii)
                     background.element.paint(background.id, bounds: frame.bounds(of: background.node), pass: &pass)
                     frame.popClip()
@@ -157,6 +187,9 @@ struct AnchoredPresentation<Content: Element>: Element {
 }
 
 extension AnchoredPresentation {
+    /// The panel's corner radius: a popover's 10, a sheet's (`SV-AV`).
+    var panelRadius: Float { isModal ? SheetChrome.cornerRadius : PopoverChrome.cornerRadius }
+
     /// The panel (`MN-M` item 5, `BG-C`): one bordered rounded rect under the default shadow, its fill
     /// `.surface` or what a `.presentationBackground` reported. The border, the radius and the shadow stay
     /// whatever the fill is. A material goes through `Frame.fillMaterial` with the border as its own
@@ -164,7 +197,7 @@ extension AnchoredPresentation {
     /// goes through the gradient path inside the shadow scope with the border stroked over it.
     func paintPanel(_ bounds: Bounds<Pixels>, background: PresentationBackgroundSpec?, pass: PaintPass) {
         let frame = pass.frame
-        let radii = Corners(all: Pixels(PopoverChrome.cornerRadius))
+        let radii = Corners(all: Pixels(panelRadius))
         let border = Edges(all: Pixels(1))
         func shadowed(_ draw: () -> Void) {
             frame.paintWithShadow(color: frame.theme[.shadow], radius: Pixels(PopoverChrome.shadowRadius),
@@ -217,6 +250,8 @@ extension LayoutPass {
         case .overlay(let point, let anchor):
             return frame.requestNativeLayout(OverlayPlacement(point: point, anchor: anchor, window: window),
                                              children: [node])
+        case .sheet:
+            return frame.requestNativeLayout(SheetPlacement(window: window), children: [node])
         case .suggestion(let anchor, let edge, let alignment, let spacing):
             return frame.requestNativeLayout(SuggestionPlacement(anchor: anchor, edge: edge, alignment: alignment,
                                                                  spacing: spacing, window: window),

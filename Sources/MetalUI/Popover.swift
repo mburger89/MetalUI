@@ -106,6 +106,15 @@ public struct PopoverModifier<Content: ElementGroup, PopoverContent: ElementGrou
                 } else {
                     frame.requestAnotherFrame()
                 }
+            case .sheet(let onDismiss):
+                // A sheet needs no anchor (`SV-AV`): it is placed against the window, so it appears the frame it is
+                // presented in. The item's name is unused (`SV-AZ`).
+                slot = PopoverSlot(AnchoredPresentation(
+                    content: Self.chrome(body, name: nil, padding: 0, popoverHint: false, sheet: true), owner: id,
+                    anchor: previous ?? Bounds(origin: Point(x: Pixels(0), y: Pixels(0)),
+                                               size: Size(width: Pixels(0), height: Pixels(0))),
+                    placement: .sheet, chrome: true, consumesAnchorPress: false, dismiss: dismiss,
+                    isModal: true, onDismiss: onDismiss))
             case .suggestion(let edge, let alignment, let spacing):
                 if let previous {
                     slot = PopoverSlot(AnchoredPresentation(
@@ -150,7 +159,8 @@ public struct PopoverModifier<Content: ElementGroup, PopoverContent: ElementGrou
     /// one bordered rect (a legacy `Box` would paint its fill and border as two
     /// primitives, each with its own shadow).
     static func chrome(_ body: PopoverContent, name: String?, padding: Float,
-                       popoverHint: Bool = true, textAnchor: CodeTextAnchorBox? = nil) -> Box<PopoverContent> {
+                       popoverHint: Bool = true, sheet: Bool = false,
+                       textAnchor: CodeTextAnchorBox? = nil) -> Box<PopoverContent> {
         var box = Box(content: body)
         if let textAnchor, textAnchor.kind == .popover {   // a text-anchored popover's panel tells the view's hover the pointer is in it (`CV-AS`)
             box.handlers.hover = HoverAttachment.hover({ [weak textAnchor] inside in
@@ -160,6 +170,10 @@ public struct PopoverModifier<Content: ElementGroup, PopoverContent: ElementGrou
         box.style.padding = Edges(all: .pixels(Pixels(padding)))
         box.elementID = name.map { ElementID($0) }
         box.handlers.axNode.popoverHint = popoverHint
+        if sheet {   // a sheet's node: `.sheet`, isolating the tree to itself (`SV-BA`)
+            box.handlers.axNode.roleHint = .sheet
+            box.handlers.axNode.declarations.addedTraits.formUnion(.isModal)
+        }
         return box
     }
 
@@ -270,6 +284,8 @@ enum PopoverKind {
     /// `suggestionOverlay`: no chrome, no key or focus capture, no dismissal; against the
     /// declarer's frame on a vertical edge (`SOC-A`).
     case suggestion(edge: VerticalEdge, alignment: HorizontalAlignment, spacing: Float)
+    /// `sheet`: modal chrome centred in the window, its `onDismiss` run after it closes (`SV-AU`..`SV-AW`).
+    case sheet(onDismiss: (@MainActor () -> Void)?)
 }
 
 /// `isPresented:`'s presentation: the content while the binding is `true`.
@@ -367,9 +383,70 @@ extension ProposalElementGroup {
     }
 }
 
+extension PopoverModifier {
+    /// A second `.popover` on a popover's result, so `view.popover(..).popover(..)` chains on the legacy vocabulary
+    /// as SwiftUI's does (`MN-AX`, record 485): one more `PopoverModifier` level around this one, its identity level
+    /// for its caller only. The wrapped popover's anchor, `@State` and node are the same open or closed, so adding
+    /// or removing a popover below does not move the content's id. Where this type is also a
+    /// ``ProposalElementGroup`` the concrete overload is the one chosen; the wrapper it builds is the same.
+    public func popover<P: ElementGroup>(isPresented: Binding<Bool>,
+                                         attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
+                                         arrowEdge: Edge? = nil,
+                                         @ElementBuilder content: @escaping @MainActor () -> P)
+        -> PopoverModifier<Self, P> {
+        PopoverModifier<Self, P>(content: self, kind: .popover(attachmentAnchor, arrowEdge ?? .top),
+                                 presented: presenting(isPresented, content), dismiss: { isPresented.wrappedValue = false })
+    }
+
+    /// `popover(isPresented:attachmentAnchor:arrowEdge:content:)` with an item, on a popover's result (`MN-AX`).
+    public func popover<Item: Identifiable, P: ElementGroup>(item: Binding<Item?>,
+                                                             attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
+                                                             arrowEdge: Edge? = nil,
+                                                             @ElementBuilder content: @escaping @MainActor (Item) -> P)
+        -> PopoverModifier<Self, P> {
+        PopoverModifier<Self, P>(content: self, kind: .popover(attachmentAnchor, arrowEdge ?? .top),
+                                 presented: presenting(item, content), dismiss: { item.wrappedValue = nil })
+    }
+}
+
 // MARK: - Window's popover stage (spec §3.8)
 
 extension Window {
+    /// SwiftUI presents one popover per anchor, the outermost of a chain (`MN-AX`, probe
+    /// `swiftui-popover-chain.swift` `S1`..`S4`, `B1`..`B3`), so the others are written closed from here, under their
+    /// declarer's dispatch. For a popover that appeared in this frame (`new`) and another on the same anchor (a
+    /// wrapper chained directly around the other: one owner's id an ancestor of the other's, the same recorded
+    /// anchor rect, both plain anchored popovers, `consumesAnchorPress`; a text-anchored popover, `CV-BC`, and the
+    /// overlays keep presenting together): an inner one open or opening beside a `new` outer one is dismissed
+    /// (`S1`, `S3`, and `B1`..`B3` where SwiftUI keeps the inner binding `true` and shows only the outer: divergence
+    /// 259), and a `new` inner one beside an outer one already open is dismissed along with it (`S2`, `S4`).
+    /// Runs only while two or more popovers are open; an app with one or none pays nothing.
+    func supersedeChainedPopovers(before: [OpenPopover]) {
+        let opened = lastOpenPopovers.filter { new in new.consumesAnchorPress && !before.contains { $0.id == new.id } }
+        guard !opened.isEmpty else { return }
+        var dismissed: [OpenPopover] = []
+        func dismiss(_ popover: OpenPopover) {
+            if !dismissed.contains(where: { $0.id == popover.id }) { dismissed.append(popover) }
+        }
+        for new in opened {
+            for other in lastOpenPopovers where other.id != new.id && other.consumesAnchorPress && other.anchor == new.anchor {
+                if Self.descends(other.id, from: new.id) {
+                    dismiss(other)
+                } else if Self.descends(new.id, from: other.id), before.contains(where: { $0.id == other.id }) {
+                    dismiss(other)
+                    dismiss(new)
+                }
+            }
+        }
+        for popover in dismissed { StateDispatch.dispatching(to: popover.id) { popover.dismiss() } }
+    }
+
+    private static func descends(_ id: GlobalElementID, from ancestor: GlobalElementID) -> Bool {
+        var cursor: GlobalElementID? = id.parent
+        while let current = cursor { if current == ancestor { return true }; cursor = current.parent }
+        return false
+    }
+
     /// The popovers' stage (rulings `MN-N`, `MN-Y`), between the open menu's
     /// and the context menu's:
     ///
@@ -390,10 +467,16 @@ extension Window {
             return true
         case .mouseDown(let mouse), .rightMouseDown(let mouse):
             var onAnchor = false
-            while let top = lastOpenPopovers.last, !top.bounds.contains(mouse.position) {
+            while let top = lastOpenPopovers.last, !top.isModal, !top.bounds.contains(mouse.position) {
                 lastOpenPopovers.removeLast()
                 StateDispatch.dispatching(to: top.id) { top.dismiss() }
                 if top.consumesAnchorPress && top.anchor.contains(mouse.position) { onAnchor = true }
+            }
+            // A sheet takes every press outside it and is never dismissed by one (`SV-AU`; probe `S2`).
+            if let top = lastOpenPopovers.last, top.isModal, !top.bounds.contains(mouse.position) {
+                releasePressForMenu()
+                if case .rightMouseDown = event { popoverClaimsRelease = true } else { popoverClaimsRelease = false }
+                return true
             }
             guard onAnchor else { return false }
             releasePressForMenu()   // never drawn pressed, never a click on release
@@ -403,13 +486,18 @@ extension Window {
         // `MN-Y` item 1) and always passes on: it clicks nothing, so an
         // anchor has no release to consume.
         case .otherMouseDown(let mouse):
-            while let top = lastOpenPopovers.last, !top.bounds.contains(mouse.position) {
+            while let top = lastOpenPopovers.last, !top.isModal, !top.bounds.contains(mouse.position) {
                 lastOpenPopovers.removeLast()
                 StateDispatch.dispatching(to: top.id) { top.dismiss() }
             }
+            if let top = lastOpenPopovers.last, top.isModal, !top.bounds.contains(mouse.position) { return true }
             return false
         case .keyDown(let key) where key.charactersIgnoringModifiers == "\u{1b}" && key.modifiers.isEmpty:
-            guard let top = lastOpenPopovers.popLast() else { return false }
+            guard let top = lastOpenPopovers.last else { return false }
+            // A sheet's own `.cancelAction` button takes Escape (probe `S3`: it ran and the sheet closed through it); the
+            // sheet closes by itself only when it has none (`SV-AX`).
+            if top.isModal, lastFocusRegistry.shortcut(matching: key) != nil { return false }
+            lastOpenPopovers.removeLast()
             StateDispatch.dispatching(to: top.id) { top.dismiss() }
             return true
         default:
