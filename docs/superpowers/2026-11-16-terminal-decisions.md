@@ -613,4 +613,15 @@ Switching a terminal's palette to one with another background left the strip rig
 
 Pinned by `TerminalPaletteClearTests` (record 495's mutation list) and `TerminalFallbackCostTests` (unchanged numbers).
 
-Next unused: `TRM-BV` (`TRM-BN` was skipped and is unused).
+## TRM-BV — a terminal's render statistics, read-only and public (record 497)
+
+Alloy asserts from its own package that a theme change clears a `TerminalView`'s surface (`TRM-BU`). The counters were `TerminalViewModel.Statistics`, internal. Class M (a testing API; SwiftUI has no terminal and no render counter, so no probe), no divergence.
+
+1. **API:** `TerminalRenderStatistics` (`draws`, `fullRedraws`, `clears`, `rowsDrawn`, `snapshotsTaken`, `cursorsDrawn`, `markedDraws`; `Equatable`, `Sendable`, a value copy) and `TerminalView.renderStatistics(of: AccessibilityNodeID) -> TerminalRenderStatistics?`. `lastRows` and `lastMarkedColumns` stay internal (a frame's detail, not a promise).
+2. **Finding a terminal:** by the accessibility node a test already reads (`TestWindow.element(label:).id`), the same way the harness's other readbacks take a `TestElement`; `MetalUITesting` cannot import `MetalUITerminalUI`, so the lookup lives in the terminal module. The node exists while an accessibility client is present (`accessibilityClientActive: true`), so a window without one answers nil. Node ids repeat across windows that mount the same tree: the terminal mounted last answers.
+3. **Cost:** no field on `TerminalView` or `TerminalViewField`. The model stores its surface's `GlobalElementID` at prepaint (a class reference, no allocation) and enters a weak list once, at its first draw (once per mount, none per frame, dead entries pruned on entry). `TerminalFallbackCostTests` and the new cost test hold master's idle 0 requests and 545 allocations and output 0 and 97.
+4. A first draw before the glyph cache exists spends its new-target `isNewTarget` without clearing (`guard let cache` returns first), so a mounted terminal's first counted clear can come at the next new target; tests read differences, not the absolute count.
+
+Pinned by `TerminalRenderStatisticsTests` (public surface only, no `@testable`) and `TerminalRenderStatisticsCostTests` (record 497's mutation list).
+
+Next unused: `TRM-BW` (`TRM-BN` was skipped and is unused).

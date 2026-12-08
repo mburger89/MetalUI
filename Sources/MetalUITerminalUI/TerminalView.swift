@@ -310,6 +310,7 @@ struct TerminalSurfaceElement: ProposalElement {
         // One read-only text area node, only while an accessibility client is present; its value is re-read after
         // every surface-only frame, so output never rebuilds the tree (`TRM-BH`).
         let model = self.model
+        model.surfaceID = id
         pass.terminalDeclareAccessibility(id, bounds: bounds, label: accessibilityLabel, value: { model.accessibilityText() })
     }
 

@@ -77,3 +77,5 @@ Rulings: `docs/superpowers/2026-11-16-terminal-decisions.md`; frozen and draft s
 **Remount** (`TRM-BT`, record 491). `TerminalViewModel.bind()` calls `TerminalSnapshotSource.requestFullFrame()`, so a view mounted over a source an earlier view drew from paints every row on its first frame; once per mount, nothing per frame.
 
 **Background change** (`TRM-BU`, record 495). `TerminalViewModel.draw` clears to the scheme background on a new target and when the background differs from the last draw's; a palette change that keeps the background only repaints the rows.
+
+**Render statistics** (`TRM-BV`, record 497). `TerminalView.renderStatistics(of:)` reads a mounted terminal's draw counters (`TerminalRenderStatistics`) by its accessibility node, for other packages' tests; no field on the view, one weak registry entry per mount, nothing per frame.

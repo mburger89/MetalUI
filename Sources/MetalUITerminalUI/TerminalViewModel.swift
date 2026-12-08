@@ -124,6 +124,9 @@ final class TerminalViewModel {
     private var drawnLink: TerminalLinkHit?
     private var activityTime: Double?
     private(set) var statistics = Statistics()
+    /// The id of the surface leaf's node, stored at prepaint (a class reference: no allocation), so a test can find
+    /// this model from the accessibility node it reads (`TerminalView.renderStatistics(of:)`, `TRM-BV`).
+    var surfaceID: GlobalElementID?
 
     /// The shape the last draw gave the cursor, or nil when none was drawn (tests).
     var drawnCursorShape: TerminalRowPainter.CursorShape? { drawnCursor?.shape }
@@ -307,6 +310,7 @@ final class TerminalViewModel {
     /// whole policy runs and is counted, nothing is recorded.
     func draw(into sink: SurfaceTextSink?, time: Double, isNewTarget: Bool, // swiftlint:disable:this cyclomatic_complexity - one switch over every key and mouse input
               clear: (Float, Float, Float, Float) -> Void) {
+        if statistics.draws == 0 { TerminalRenderStatisticsRegistry.register(self) }   // once per mount (`TRM-BV`)
         statistics.draws += 1
         guard let cache, let colors else { return }
         let scheme = colors.scheme
