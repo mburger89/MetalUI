@@ -202,6 +202,12 @@ public final class HeadlessPlatformWindow: PlatformWindow {
     /// Stage 2 and later: installed by `Window`, never called by stage 1.
     package var nativeHitTest: (@MainActor (Point<Pixels>) -> NativeViewToken?)?
     package var onNativeFocus: (@MainActor (NativeFocusEvent) -> Void)?
+    package var onNativeKeyEquivalent: (@MainActor (KeyEvent) -> Bool)?
+    /// Every `focusNativeView` call the window made, in order, and how many `resignNativeFocus` calls (`NV-H`); whether the
+    /// recorder answers a request with a view that took focus.
+    package internal(set) var nativeFocusRequests: [(token: NativeViewToken, direction: NativeFocusDirection)] = []
+    package internal(set) var nativeFocusResigns = 0
+    package var nativeFocusAccepts = true
     package var onNativeIntrinsicSizeChange: (@MainActor () -> Void)?
     /// The `synced` flag of every `prepareNativeFrame` call, in order (`NV-E`).
     package internal(set) var nativeFrameSyncFlags: [Bool] = []

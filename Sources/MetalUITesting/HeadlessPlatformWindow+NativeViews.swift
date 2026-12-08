@@ -37,7 +37,10 @@ extension HeadlessPlatformWindow: NativeViewHosting {
         nativeViewEvents.append(.placements(placements))
     }
 
-    package func focusNativeView(token: NativeViewToken, direction: NativeFocusDirection) {}
+    package func focusNativeView(token: NativeViewToken, direction: NativeFocusDirection) -> Bool {
+        nativeFocusRequests.append((token, direction))
+        return nativeFocusAccepts
+    }
 
-    package func resignNativeFocus() {}
+    package func resignNativeFocus() { nativeFocusResigns += 1 }
 }

@@ -3,17 +3,17 @@
 Rulings for hosting an arbitrary `NSView` (a `WKWebView` is the first customer: Bismuth's browser pane) inside a MetalUI
 window. Prefix `NV-`. Design (approved): `specs/2026-12-07-native-view-hosting-design.md`. Probe:
 `docs/probes/swiftui-nsviewrepresentable-app.swift` (arms `R0`..`R4`, `R11`; two identical runs; the other arms
-`R5`..`R10`, `R12`..`R14` need a key window or real input and wait for their stages and for human check `NVH`). Record:
-`../record/488-native-view-hosting.md`. Branch `feat/native-view-hosting` from `3b718d02`. Divergence block 1135–1144
-(`docs/rules/divergence-labels.md`).
+`R5`..`R7`, `R10`, `R12`..`R14` need a key window or real input and wait for their stages and for human check `NVH`; `R8` and `R9` are `docs/probes/swiftui-nsviewrepresentable-focus-app.swift`, run with posted events into the probe's own key window). Record:
+`../record/488-native-view-hosting.md`. Branch `feat/native-view-hosting` from `3b718d02`. Divergence block 1135–1154
+(`docs/rules/divergence-labels.md`; extended by record 493).
 
 **Stage 1 (record 488) is the probe, the portable core and the public API; stage 2 (record 490, `NV-E`, `NV-F`, `NV-G`) is the
 AppKit host: the container and wrappers, clip, hit testing, the cursor, frame sync and the intrinsic-size hook; stage 3 (record
-492, `NV-D`) is the z-order split and the overlay layer.** Stage 4 (focus, `NV-H`) and stage 5 (accessibility, `NV-I`) are the
-design's §8 and own the ids their letters were reserved for. Records: `../record/490-native-view-hosting-appkit.md` (branch
-`feat/native-view-hosting-2`), `../record/492-native-view-hosting-overlay.md` (branch `feat/native-view-hosting-3`).
+492, `NV-D`) is the z-order split and the overlay layer.** **Stage 4 (record 493, `NV-H`) is focus and the keyboard.** Stage 5 (accessibility, `NV-I`) is the
+design's §8 and owns the id its letter was reserved for. Records: `../record/490-native-view-hosting-appkit.md` (branch
+`feat/native-view-hosting-2`), `../record/492-native-view-hosting-overlay.md` (branch `feat/native-view-hosting-3`), `../record/493-native-view-hosting-focus.md` (branch `feat/native-view-hosting-4`).
 
-**Next unused id: `NV-L`.** (`NV-H` and `NV-I` are reserved for stages 4–5.)
+**Next unused id: `NV-L`.** (`NV-I` is reserved for stage 5.)
 
 ## NV-A — the public API is `NSViewRepresentable` and `NSViewRepresentableContext`, macOS only (class A)
 
@@ -204,3 +204,19 @@ and `applyNativeOverlay(visible:)` was added.
 **Not measured:** SwiftUI's own z-order of a sheet, popover or sibling over a representable (probe arm `R6`, human check `NVH2`) and
 whether the toggle ever shows an older frame or a reorder (design §10; human checks `NVH14`, `NVH15`): the design's fallback, a synced
 present for the whole time a split is on, is the place to go if `NVH15` shows one.
+
+## NV-H — focus and the keyboard: a Tab stop when the view has a key view, a key equivalent goes to the window's shortcut stage first (class A; divergence 1145)
+
+**Probe** `docs/probes/swiftui-nsviewrepresentable-focus-app.swift`, arms `R8` and `R9`, two identical runs (events posted with `NSApp.sendEvent` and clicks with `NSWindow.sendEvent` into the probe's own key window; Full Keyboard Access, a real web page and an input method are unmeasured, human check `NVH`). `R8`: SwiftUI's key loop is one loop: `TextField`, a representable `NSTextField`, a representable focusable plain `NSView` and a `TextField` are visited in tree order and wrap, and Shift-Tab is the reverse. `.focused($focus, equals:)` on a representable follows the native first responder on a click, on Tab and on Shift-Tab; a click on a SwiftUI field resigns the representable; a `@FocusState` write focuses it (`focus = nil` leaves the window itself first responder). A focusable view reads `window.keyViewSelectionDirection` as `selectingNext` on Tab in and `selectingPrevious` on Shift-Tab in, direct on a click and a write; leaving by Tab resigns with `next` or `previous`. `R9`, an `NSTextView` first responder: a `Button`'s `.keyboardShortcut` with ⌘ fires and **wins over the text view's own select-all and copy** (selection 0, the view's `performKeyEquivalent` never called), exactly as with a SwiftUI `TextField`; a plain key reaches the view **and** an ancestor's `onKeyPress`, which sees it first (`.handled` kept it from the view); a `Button` shortcut with no modifier did not fire. **The design's §4.6 order (native responder first, then shortcuts) is the opposite of SwiftUI's: SwiftUI's stands.**
+
+**Registration.** A hosted element registers `Handlers.isFocusable` through the one gate every element passes (so `.disabled` and a hidden ancestor keep it out) when its view subtree has a key view (`canBecomeKeyView` of the view or a descendant, with `acceptsFirstResponder` standing in for a view with a hidden ancestor; asked on make and on each update only, `NativeViewDriver.acceptsKeyFocus`), **or** while it holds the first responder. No `FocusRegistry` field: `Entry.acceptsKeyFocus` and `Entry.holdsFocus` live on the registry's entry, and `.focused($state, equals:)` finds the element as it finds a control.
+
+**MetalUI to native.** `Window.reconcileNativeFocus()` after `finishNativeViews()`, one optional check for a window with no hosted view. A focused hosted element whose view does not hold the first responder gets `NativeViewHosting.focusNativeView(token:direction:) -> Bool`; `moveFocusInTabOrder` (Tab's one move, shared with the report below) records `forward` or `backward` on the registry for it, anything else is `direct`. AppKit: `forward` is `hostView.nextKeyView = view; selectKeyView(following: hostView)`, `backward` `view.nextKeyView = hostView; selectKeyView(preceding: hostView)` (so a `WKWebView` that reads the direction enters at its first or last element), `direct` `makeFirstResponder(view)`; a view that is not itself a key view is entered through its first (last) key descendant. A request no view takes (`false`: hidden, nothing accepts) is skipped in the direction of travel, `direct` clears. A view that holds the first responder while the focus is elsewhere (a click on a MetalUI field, a `@FocusState` write, `nil`) is resigned: `resignNativeFocus()` is `makeFirstResponder(hostView)`. **The drawn alert is modal**: it resigns the view and clears its element's focus, and `nativeViewToken(at:)` answers `nil` while it is up (no pointer to the view). A sheet seats focus inside itself, which the same rule resigns; that arm is checked at merge-up with `feat/sheet`.
+
+**Native to MetalUI.** `NSWindow.firstResponder` is observed by KVO, **installed by the first attached view** (`AppKitWindow.firstResponderObservation`, `nil` before, with the content view's `nativeKeyEquivalent`). The observation is idempotent and ignores the transient state where AppKit passes through the window itself while a field editor resigns (read once more after a run-loop turn when it really ends there). `entered(token)` when the first responder is in a hosted view (a text field's field editor is its subview): the element is focused, the other views' `holdsFocus` cleared, the key views re-pointed (`view.nextKeyView = hostView`, `hostView.nextKeyView = view`, design §4.6); a hand-over between two hosted views is one `entered`. `left(token, direction)` when it goes anywhere else, with `selectingNext` as `forward`, `selectingPrevious` as `backward` and anything else `direct`: forward focuses the next element of the tab order, backward the previous, wrapping (`TI-J`); direct clears (the click that caused it then focuses what it hit, the resign being reported before the press). A report for an element that no longer holds focus changes nothing.
+
+**Keys while a hosted view is first responder** (`NativeViewHosting.onNativeKeyEquivalent`, `HostContainerView.performKeyEquivalent`, which AppKit calls first for every key). Offered to the window **before** the hosted responder sees the key, once per event, not while the view's input method is composing: a ⌘ or ⌃ key runs the `Button` shortcuts then the app's commands; a plain key runs `onKeyPress` along the focus chain. A claim ends it, otherwise AppKit goes on to the hosted view and the menu. The keymap, a field's editing keys and the raw `onKey` bubble are not offered (divergence 1145). Edit-menu actions reach the hosted view through the responder chain, which does not pass through `MetalHostView`.
+
+**Cost.** A window that hosts no view installs no observation and no key hook and makes no focus call; a hosted view with no key view registers nothing (the frame is stage 3's, pinned); the observation costs one comparison per first-responder change.
+
+**Not measured:** Full Keyboard Access (it changes which controls are key views), Tab in and out of a real web page (human check `NVH16`), an input method in the page (`NVH17`).

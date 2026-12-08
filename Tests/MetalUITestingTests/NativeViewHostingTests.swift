@@ -37,7 +37,10 @@ struct FakeRep: PlatformViewRepresentable {
     var log: NVLog
     var fits: SizeD?
     var intrinsics = NativeViewIntrinsics.none
+    /// Whether the fake view subtree has a key view (`NV-H`).
+    var acceptsKey = false
 
+    func platformAcceptsKeyFocus(_ view: FakeView) -> Bool { acceptsKey }
     func platformMakeCoordinator() -> Int { log.lines.append("\(name) coordinator"); return 7 }
     func platformMake(context: NativeViewContext<Int>) -> FakeView {
         log.lines.append("\(name) make")

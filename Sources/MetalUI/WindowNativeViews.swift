@@ -19,6 +19,8 @@ extension Window {
         surfaceRegistry.nativeHostAvailable = { [weak self] in self?.nativeViewHost != nil }
         guard let host = platformWindow as? any NativeViewHosting else { return }
         host.nativeHitTest = { [weak self] point in self?.nativeViewToken(at: point) }
+        host.onNativeFocus = { [weak self] event in self?.handleNativeFocus(event) }
+        host.onNativeKeyEquivalent = { [weak self] key in self?.dispatchNativeKeyEquivalent(key) ?? false }
         // A view that invalidates its size while the frame is being built is measured by that build anyway.
         host.onNativeIntrinsicSizeChange = { [weak self] in
             guard let self, !self.isDrawingFrame else { return }
@@ -30,7 +32,8 @@ extension Window {
     /// popover, a scrim or a sibling painted over the view outranks it and the view keeps what nothing outranks it for
     /// (`NV-G`, `MN-Z`).
     func nativeViewToken(at point: Point<Pixels>) -> NativeViewToken? {
-        guard let registry = surfaceRegistry.native, let owner = topmostHitboxOwner(at: point) else { return nil }
+        // The drawn alert takes every pointer event (`SV-J` item 3): no hosted view is under the pointer while it is up.
+        guard drawnAlert == nil, let registry = surfaceRegistry.native, let owner = topmostHitboxOwner(at: point) else { return nil }
         return registry.token(ownedBy: owner, at: point)
     }
 
@@ -73,6 +76,106 @@ extension Window {
     func dismantleNativeViews() {
         guard let registry = surfaceRegistry.native else { return }
         registry.dismantleAll(host: nativeViewHost)
+    }
+
+    /// The attached hosted view whose element is `id`, by its token (`NV-H`).
+    package func nativeViewToken(forElement id: GlobalElementID) -> NativeViewToken? {
+        surfaceRegistry.native?.attachedEntry(forElement: id)?.token
+    }
+
+    // MARK: Focus (`NV-H`, record 493)
+
+    /// The platform's report of a native focus change.
+    ///
+    /// - `entered`: the hosted view (or a descendant) is the first responder, so its element is the focused one. The composer or
+    ///   a field that had focus loses it (`setTextInputArea(nil)` follows), the way a click on another SwiftUI field does.
+    /// - `left` by a click or a direct selection: the element's focus is cleared; the click then focuses what it hit.
+    /// - `left` by Tab or Shift-Tab (the page's last or first element passed it on): focus moves to the next or previous element
+    ///   of the tab order, wrapping (`TI-J`).
+    ///
+    /// A report for an element that no longer holds focus (focus moved first, and the window resigned the view) changes nothing.
+    func handleNativeFocus(_ event: NativeFocusEvent) {
+        guard let registry = surfaceRegistry.native else { return }
+        switch event {
+        case .entered(let token):
+            guard let entry = registry.entry(forToken: token) else { return }
+            registry.clearHeldFocus(except: token)
+            entry.holdsFocus = true
+            registry.pendingDirection = nil
+            focus(entry.key.element)
+        case .left(let token, let direction):
+            guard let entry = registry.entry(forToken: token) else { return }
+            entry.holdsFocus = false
+            guard focusedElement == entry.key.element else { return }
+            switch direction {
+            case .direct: focus(nil)
+            case .forward: if !moveFocusInTabOrder(backward: false, from: entry.key.element) { focus(nil) }
+            case .backward: if !moveFocusInTabOrder(backward: true, from: entry.key.element) { focus(nil) }
+            }
+        }
+    }
+
+    /// **After the frame** (`NV-H`): the platform's first responder follows `focusedElement`. A focused hosted element whose view
+    /// does not hold the first responder is entered (`focusNativeView`, with the direction of the Tab that moved here); a view
+    /// that holds it while the focus is elsewhere — a `@FocusState` write, a click on a MetalUI field, a modal presentation
+    /// that seated focus, the drawn alert — is resigned. A request no view takes is skipped in the direction of travel, so
+    /// Tab passes over a view that cannot take focus now. One optional check for a window with no hosted view.
+    func reconcileNativeFocus() {
+        guard let registry = surfaceRegistry.native else { return }
+        let direction = registry.pendingDirection
+        registry.pendingDirection = nil
+        // Nothing to reconcile: no hosted view is focused or holds the first responder, and no alert is up. The common frame.
+        if drawnAlert == nil, !registry.holdsFocus {
+            guard let focused = focusedElement, registry.attachedEntry(forElement: focused) != nil else { return }
+        }
+        guard let host = nativeViewHost else { return }
+        // The drawn alert is modal: keys go to it, so no hosted view keeps the keyboard (a sheet seats focus inside itself,
+        // which resigns the view by the rule below).
+        if drawnAlert != nil {
+            if registry.holdsFocus { registry.clearHeldFocus(); host.resignNativeFocus() }
+            if let focused = focusedElement, registry.attachedEntry(forElement: focused) != nil { focus(nil) }
+            return
+        }
+        let travel = direction ?? .direct
+        var attempts = lastFocusRegistry.tabOrder.count + 1
+        while attempts > 0 {
+            attempts -= 1
+            guard let focused = focusedElement, let entry = registry.attachedEntry(forElement: focused) else {
+                if registry.holdsFocus { registry.clearHeldFocus(); host.resignNativeFocus() }
+                return
+            }
+            if entry.holdsFocus { return }
+            if host.focusNativeView(token: entry.token, direction: travel) {
+                registry.clearHeldFocus(except: entry.token)
+                entry.holdsFocus = true
+                return
+            }
+            // Nothing in the view took focus: skip it.
+            switch travel {
+            case .direct: focus(nil); return
+            case .forward, .backward:
+                guard moveFocusInTabOrder(backward: travel == .backward, from: focused) else { focus(nil); return }
+                registry.pendingDirection = nil
+            }
+        }
+        focus(nil)
+    }
+
+    /// A key equivalent offered while a hosted view is the first responder, **before the view sees it** (`NV-H`, probe R9: a
+    /// SwiftUI `Button`'s shortcut ran and won over the first responder's own select-all and copy, and an ancestor's `onKeyPress`
+    /// saw a plain key first and could keep it from the view). A ⌘ or ⌃ key goes to the Button shortcuts and the app's commands,
+    /// a plain key to `onKeyPress` along the focus chain; the keymap, a field's editing keys and `onKey` are the window's own and
+    /// are not offered. `true` claims the key: the hosted view never sees it.
+    func dispatchNativeKeyEquivalent(_ key: KeyEvent) -> Bool {
+        let event = InputEvent.keyDown(key)
+        let handled: Bool
+        if key.modifiers.contains(.command) || key.modifiers.contains(.control) {
+            handled = dispatchShortcut(event) || dispatchCommandShortcut(event)
+        } else {
+            handled = dispatchKeyPress(event, along: keyChain)
+        }
+        if handled { setNeedsRedraw() }
+        return handled
     }
 
     /// How many hosted views the window holds now — test observability (`NV-K`).

@@ -37,4 +37,24 @@ extension TestWindow {
     package var nativeViewsDismantled: Int { window.nativeViewsDismantled }
     /// Frames that held a hosted element on a window that cannot host (`NV-J`).
     package var nativeViewNonHostingFrames: Int { window.nativeViewNonHostingFrames }
+
+    // MARK: Focus (`NV-H`, record 493)
+
+    /// What a platform reports when the first responder moves into a hosted view, or out of it with a key-loop direction.
+    package func simulateNativeFocus(_ event: NativeFocusEvent) {
+        platformWindow.onNativeFocus?(event)
+        window.drawFrameIfNeeded()
+    }
+    /// A key equivalent a platform offers while a hosted view is first responder; `true` when the window claimed it.
+    package func simulateNativeKeyEquivalent(_ key: KeyEvent) -> Bool { platformWindow.onNativeKeyEquivalent?(key) ?? false }
+    /// Every `focusNativeView` call the platform received, and the `resignNativeFocus` count.
+    package var nativeFocusRequests: [(token: NativeViewToken, direction: NativeFocusDirection)] { platformWindow.nativeFocusRequests }
+    package var nativeFocusResigns: Int { platformWindow.nativeFocusResigns }
+    /// Whether the recorder answers a `focusNativeView` with a view that took focus.
+    package var nativeFocusAccepts: Bool {
+        get { platformWindow.nativeFocusAccepts }
+        set { platformWindow.nativeFocusAccepts = newValue }
+    }
+    /// The hosted view whose element is `id`'s, by its token.
+    package func nativeViewToken(forElement id: GlobalElementID) -> NativeViewToken? { window.nativeViewToken(forElement: id) }
 }
