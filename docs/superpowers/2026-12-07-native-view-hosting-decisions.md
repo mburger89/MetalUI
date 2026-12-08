@@ -8,11 +8,12 @@ window. Prefix `NV-`. Design (approved): `specs/2026-12-07-native-view-hosting-d
 (`docs/rules/divergence-labels.md`).
 
 **Stage 1 (record 488) is the probe, the portable core and the public API; stage 2 (record 490, `NV-E`, `NV-F`, `NV-G`) is the
-AppKit host: the container and wrappers, clip, hit testing, the cursor, frame sync and the intrinsic-size hook.** Stage 3 (the
-z-order split, `NV-D`), stage 4 (focus, `NV-H`) and stage 5 (accessibility, `NV-I`) are the design's §8 and own the ids their
-letters were reserved for. Record 490: `../record/490-native-view-hosting-appkit.md`, branch `feat/native-view-hosting-2`.
+AppKit host: the container and wrappers, clip, hit testing, the cursor, frame sync and the intrinsic-size hook; stage 3 (record
+492, `NV-D`) is the z-order split and the overlay layer.** Stage 4 (focus, `NV-H`) and stage 5 (accessibility, `NV-I`) are the
+design's §8 and own the ids their letters were reserved for. Records: `../record/490-native-view-hosting-appkit.md` (branch
+`feat/native-view-hosting-2`), `../record/492-native-view-hosting-overlay.md` (branch `feat/native-view-hosting-3`).
 
-**Next unused id: `NV-L`.** (`NV-D`, `NV-H` and `NV-I` are reserved for stages 3–5.)
+**Next unused id: `NV-L`.** (`NV-H` and `NV-I` are reserved for stages 4–5.)
 
 ## NV-A — the public API is `NSViewRepresentable` and `NSViewRepresentableContext`, macOS only (class A)
 
@@ -134,3 +135,72 @@ The hosted element's prepaint registers an **opaque** hitbox over its bounds (`N
 **`WB-I` amended** (`2026-11-13-window-backdrop-decisions.md`): the content view's subviews are `[effect?, host, container?]`; the container is made by the first hosted view, is AX-ignored and answers `accessibilityChildren() == []`, so the native subtree appears at window level nowhere (stage 5 vends it in place). The design's extra `HostContainerView.accessibilityChildren` filter was dropped: AppKit already lists only the host view there, the container's own empty answer is the guard (mutation: the container answering `super` reddens `theContainerIsMadeByTheFirstHostedViewAboveTheHostView`).
 
 **Carried from stage 1 (`NV-C`): `invalidateIntrinsicContentSize`.** Measured on AppKit: an `NSView` with `translatesAutoresizingMaskIntoConstraints == true` (the default) reports nothing to its superview or window when it invalidates, and pinning it with constraints so the engine reports stops reporting as soon as the pins' priority beats the view's hugging and compression ones (they must, or the frame is not MetalUI's). So the one hook is the method itself: `IntrinsicSizeInvalidation` wraps `NSView.invalidateIntrinsicContentSize`'s implementation **once per process, when the first view is hosted**; the wrapper calls the original, then a handler only for a view in its table (identity, removed when the view leaves). `Window` marks itself dirty from it (not while a frame is being built: that build measures it anyway), and the unkeyed leaf re-measures every build, so the view's new size lands on the next frame (`invalidatingAHostedViewsIntrinsicSizeMeasuresItAgain`). Cost: nothing for an app that hosts no view (the method is untouched); one dictionary lookup per invalidation of any view for an app that does. Divergence 1140: a subclass that overrides the method without calling `super` is not heard.
+
+## NV-D — z-order: the draw list is cut where the lowest hosted view painted and drawn into a second, transparent layer above the views, only on a frame where what paints after the cut overlaps a visible view (class M; divergences 1142–1144)
+
+A hosted view is a real `NSView` above `MetalHostView`, so everything MetalUI paints over it (a popover, a sheet and its wash, a
+tooltip, a drag preview, a ZStack sibling) would draw **under** it. The rule is one for all of them, not a list of
+presentations: **the scene is cut at the point in its draw order where the lowest hosted view painted, and everything at or after
+the cut that covers a pixel of a visible hosted view is drawn into an overlay layer.** A frame where nothing does is one drawable
+and presents as before.
+
+**The cut is a layer and a sequence** (`SceneCut`), not the sequence alone the design wrote: `Scene.finalize` sorts by layer ahead
+of emission order, so a popover panel emitted *before* a hosted view still draws after it. A view painted on layer 0 at sequence
+`S` puts every layer-1 primitive and every layer-0 primitive at or after `S` in the overlay; a view painted inside a popover (layer
+1) cuts within layer 1, leaving layer 0 and the panel's own chrome in the base. `Frame.noteNativeViewPaint` records it
+(`noteOverlayCut`, a method, no stored property) on `NativeViewRegistry`, the lowest across the window's views, per build, forgotten
+by `rollbackBuild`, adopted by `endBuild`.
+
+**Inside a scope that collects its leaves** (a compositing or opacity group, a mask scope) the primitives reach the scene when the
+**outermost** such scope closes, so the cut is **pending** and resolves to `scene.emissionCount` after that close: `paintWithCompositingGroup`
+and `closeMaskScope` each end in one `surfaceRegistry.native?.resolvePendingCuts(...)`, a `defer`, nil for a window that hosts no view.
+A `Deferred` barrier ends the search for the scope (what is outside it does not see the content); suspended scopes and pass-through
+scopes (`.offset`, shadow, effect) are not collecting. So what the group painted after the view stays beneath it and what is painted
+after the group is above (divergence 1144).
+
+**The scan** is `Scene.paints(over:fromSequence:layer:)` on the finalized scene: it walks the draw list **backwards, only the
+suffix**, stops at the first primitive that draws before the cut (every frame primitive has order 0, so draw order is `(layer,
+sequence)` order), and tests each primitive's box (its bounds under its transform record through four corners, cut by its content
+mask or the record's outer mask; a nested group is its quad) against the views' visible device rects (placed rect cut by its
+clip, scaled), **half-open**: an abutting divider does not split. It allocates nothing (the corner arithmetic of `paintedBounds()`
+was factored into the scalar `coveredBox`, which `paintedBounds()` shares), exits at the first overlap and is **not run at all**
+for a window with no hosted view, nor for one whose views are all hidden or culled. `Scene.drawListSplit(atSequence:layer:)`
+returns the two halves of the draw list as runs of the same arrays; a run straddling the cut is cut in two (same kind, same
+texture or target). `DrawRun` gets a `package init`.
+
+**Renderer.** `Renderer.encode`, `encodeSinglePass` and `encodeWithBackdrops` (and the region-target plan) take `runs:` (default
+`scene.drawList`), and `encode` a `degradesBackdrops:` flag for the overlay half. `MetalWindowRenderer` gains `overlaySurface`,
+`pendingSplit` and `onOverlayReleased`. **`finishFrame` acquires the overlay drawable first and returns `false` without it** — the
+window stays dirty and the frame is never drawn unsplit, which would put the popover under the view. Base and overlay are two passes
+in **one command buffer**: the base half with the frame's backdrops as before, the overlay half through the single pass (a clear to
+transparent, premultiplied source-over), where a material or glass in it draws its **flat tint** (`BB-I`; divergence 1143): the
+pixels beneath are a native view's and cannot be sampled. The overlay half leaves the window's backdrop state alone (the base half's
+frame target and pool are not freed by it). Plain rects composite correctly, so **the sheet's 0.2 wash dims the web view**. A split
+frame's two drawables present together: on the command buffer for an async frame, inside the transaction (both `presentScheduled`) for
+a synced one; only a split frame touches the overlay layer's `presentsWithTransaction`. Each offscreen group is rendered by each
+half's `encode` (twice on a split frame that has groups; a carried optimization).
+
+**The toggle is synced** (amends `NV-E`'s decision): the platform is told `synced` for a frame whose split state differs from the one
+last sent, so the overlay layer is shown or hidden **in the transaction the pixels arrive in**: `NativeViewHosting.applyNativeOverlay(visible:)`,
+called after `finishFrame`, **only when the state changed**, in a `CATransaction` with actions off, next to `applyNativePlacements`. A
+steady split (placements and cut unchanged) presents async. A **surface-only frame** (`drawSurfaceOnlyFrame`) sends the last split
+again (`resendOverlay`), the scene being the same.
+
+**AppKit.** `OverlayMetalView` is made lazily by the first split frame (`AppKitWindow.ensureOverlay`, from `prepareNativeFrame`), as the
+**last subview of the content view** (above the container), sized as the host view, its layer a second `MetalLayerSurface`'s
+transparent `CAMetalLayer` (`isOpaque = false`, premultiplied), `hitTest` answering `nil` and not an accessibility element (children
+`[]`). `syncSurfaceGeometry` resizes its drawable with the host's. It is **hidden** by the frame that does not split and **released
+after `idleReleaseDelay` (1 s)** with no split frame, by the renderer's watcher (`MetalWindowRenderer.watchOverlayForIdle`, `watchForIdle`'s
+pattern, `BB-U`), which drops `overlaySurface` and calls `onOverlayReleased`; the window removes the view. A window that hosts a view
+with nothing over it never makes any of it.
+
+**Headless.** `HeadlessWindowRenderer` records the cut and the base and overlay runs (`lastSplit`), the drawables a frame took (1 or 2)
+and can fail the overlay drawable; `HeadlessPlatformWindow` records every cut and every show or hide; `TestWindow.lastNativeSplit`,
+`nativeOverlayCuts`, `nativeOverlayVisibility`, `lastFrameDrawables`, `splitFrames`.
+
+**Protocol** (`package`): `prepareNativeFrame(overlayFromSequence: Int?, synced:)` became `prepareNativeFrame(overlay: SceneCut?, synced:)`
+and `applyNativeOverlay(visible:)` was added.
+
+**Not measured:** SwiftUI's own z-order of a sheet, popover or sibling over a representable (probe arm `R6`, human check `NVH2`) and
+whether the toggle ever shows an older frame or a reorder (design §10; human checks `NVH14`, `NVH15`): the design's fallback, a synced
+present for the whole time a split is on, is the place to go if `NVH15` shows one.

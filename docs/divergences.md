@@ -1,7 +1,7 @@
 # MetalUI and SwiftUI — where they differ
 
 MetalUI's public vocabulary follows SwiftUI on macOS. This page lists every
-place it knowingly does not: **256 live divergences**, each measured (a probe
+place it knowingly does not: **259 live divergences**, each measured (a probe
 arm in `docs/probes/`, run against real SwiftUI) or ruled as MetalUI's own
 choice, each with the test that pins MetalUI's answer. A divergence is not a
 bug report: it is expected, measured behaviour. If a test named here starts
@@ -284,6 +284,9 @@ scheduled).
 | 1139 | `NSViewControllerRepresentable`, and `sizeThatFits`'s proposal type | `NSViewControllerRepresentable` exists; `sizeThatFits(_:nsView:context:)` takes `ProposedViewSize` | `NSViewControllerRepresentable` is not offered; `sizeThatFits` takes MetalUI's `ProposedSize` (the same two optional axes) and returns a `CGSize?` | `NV-A` | `anNSViewRepresentableRunsItsHooksInOrderWithAContext` | none |
 | 1140 | a hosted view's `invalidateIntrinsicContentSize` | SwiftUI re-measures the representable whenever the view invalidates its size (probe `R2`) | the same, through a one-time wrap of `NSView.invalidateIntrinsicContentSize` made by the first hosted view: a subclass that overrides the method and does not call `super` is not heard, and its size is measured at the next frame some other change causes (`NV-G`) | `NV-G` | `invalidatingAHostedViewsIntrinsicSizeMeasuresItAgain` | none |
 | 1141 | the clip of a hosted view | SwiftUI's superview chain decides (probe `R5`, unrun, human check `NVH1`) | a native view is clipped to the clip rectangle with circular corner radii (`cornerRadius`, or a shape mask for unequal corners); a continuous curve, a path or a mask that is not a rounded rectangle clips to the rectangle (`NV-F`) | `NV-F` | `theFrameClipRadiiAndOpacityAreAppliedToTheWrapper` | none |
+| 1142 | MetalUI content painted between two overlapping hosted views | each native view is stacked where its SwiftUI siblings put it, so content between two views is between them (expected; probe `R6` unrun, human check `NVH2`) | one overlay layer sits above every hosted view, and the draw list is cut at the lowest view: content painted between two overlapping views draws above both (`NV-D`) | `NV-D` | `theCutIsTheLowestHostedViewsAndBetweenContentPaintsAboveBoth` | none |
+| 1143 | a material or glass painted over a hosted view | a material over a native view blurs what is beneath it (expected; probe `R6` unrun, human check `NVH2`) | in the overlay layer a material and glass draw their flat tint (`BB-I`): the native pixels cannot be sampled, and the overlay is composited above them premultiplied, so a plain wash or shadow is exact and a blur is not (`NV-D`) | `NV-D` | `aMaterialInTheOverlayDrawsItsFlatTint` | none |
+| 1144 | content in the same compositing or opacity group as a hosted view, painted after it | an overlapping sibling inside the group is above the view (expected; probe `R6` unrun, human check `NVH2`) | the group's leaves reach the scene when the group closes, so the cut falls after the group's quad: what the group paints after the view stays beneath it, and only what is painted after the group is above (`NV-D`) | `NV-D` | `aHostedViewInsideAGroupCutsAfterTheGroupsQuad` | none |
 
 ## Retired
 
