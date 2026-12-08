@@ -294,8 +294,9 @@ final class TerminalViewModel {
         guard let source else { return }
         let trigger = self.trigger
         source.onWake = { trigger.requestRedraw() }
-        // A source that already holds a snapshot has woken before this view existed: ask for one wake.
-        source.perform { _ in }
+        // A source an earlier view drew from has no damage left for this one: ask for a full frame, which also wakes
+        // (`TRM-BT`). A fresh source is full already, so the flag changes nothing there.
+        source.requestFullFrame()
     }
 
     // MARK: Draw time

@@ -504,12 +504,12 @@ func aVerifiedFocusedGraftThatDiffersTraps(arm: (channel: String, word: String))
     }
     // By phase. Build: `TableBody` (compared with its own ids: a function of `retainedFocus(under:)`), `TerminalView` (a `@FocusState`, versioned). Prepaint: `TextField`, `TextEditor`,
     // `CodeViewPlan` (ledger and record keyed on the focus), `Frame` (registration, `$focus`), `RetainedPrepaint`, `RetainedSubtree`, `Window`. Paint: `AnimatedColor`, `Passes`
-    // (`PaintPass.isFocused`), `Stack`. Outside every phase: `HoverKeyRegion`, `MenuBarStrip`, `SelectableText`, `KeyCapture`, `ScrollKeys` (input time only: a page key's scroller lookup, record 456). Test support and accessors: `TestingHooks`,
+    // (`PaintPass.isFocused`), `Stack`. Outside every phase: `HoverKeyRegion`, `MenuBarStrip`, `SelectableText`, `KeyCapture`, `ScrollKeys` (input time only: a page key's scroller lookup, record 456), `Sheet` (after the frame: the focus a sheet found and gives back, `SV-BC`). Test support and accessors: `TestingHooks`,
     // `TestElement`, `TestWindow`, `TestWindowQueries`, `AppKitAccessibility`, the demos.
     let named: Set<String> = [
         "TableBody.swift", "TerminalView.swift", "TextField.swift", "TextEditor.swift", "CodeViewPlan.swift", "Frame.swift", "RetainedPrepaint.swift",
         "RetainedSubtree.swift", "Window.swift", "AnimatedColor.swift", "Passes.swift", "HoverKeyRegion.swift", "MenuBarStrip.swift", "SelectableText.swift",
-        "KeyCapture.swift", "ScrollKeys.swift", "TestingHooks.swift", "TestElement.swift", "TestWindowQueries.swift", "AppKitAccessibility.swift"
+        "KeyCapture.swift", "ScrollKeys.swift", "Sheet.swift", "TestingHooks.swift", "TestElement.swift", "TestWindowQueries.swift", "AppKitAccessibility.swift"
     ]
     #expect(readers == named, "a new reader: \(readers.subtracting(named).sorted()); one gone: \(named.subtracting(readers).sorted())")
 }
