@@ -61,6 +61,8 @@ import MetalUIRender
     }
     #expect(ac.requests == bc.requests && ac.requests > 0, "\(ac.requests) against \(bc.requests)")
     #expect(least.gate <= least.control, "allocations: gate \(least.gate), control \(least.control)")
+    // Master's own measurement (the same window and frame at `973ecce1`, before this change): 168 allocations, 1 element request.
+    #expect(least.gate <= 168 && ac.requests == 1, "allocations \(least.gate) against master's 168, requests \(ac.requests) against 1")
     #expect(aRenderer.drawableSkips == 0, "an unloaded window never skips")
     let drawn = a.framesDrawn
     for _ in 0..<5 { a.drawFrameIfNeeded() }
