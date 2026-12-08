@@ -138,10 +138,18 @@ func runDemo() throws { // swiftlint:disable:this function_body_length - the dem
     // scroller, beside a field, a tapped selectable `Text` and a plain one.
     let textSelectionDemo = ProcessInfo.processInfo.environment["METALUI_TEXT_SELECTION_DEMO"] == "1"
 
+    // Native view hosting (`NV-A`..`NV-I`, record 494, human check `NVH`): a chat-like pane beside a `WKWebView` on an inline
+    // page, a popover and an alert over it. macOS only; elsewhere the window says so.
+    let nativeViewDemo = ProcessInfo.processInfo.environment["METALUI_NATIVE_VIEW_DEMO"] == "1"
+
     // Non-square on purpose, and wider than tall: a square window cannot show a
     // width/height transposition.
     let window: Window
-    if terminalDemo {
+    if nativeViewDemo {
+        window = try app.openWindow(title: "MetalUI — Native View",
+                                    size: Size(width: Pixels(980), height: Pixels(620)),
+                                    content: nativeViewDemoContent)
+    } else if terminalDemo {
         let session = try TerminalDemoSession()
         window = try app.openWindow(title: "MetalUI — Terminal",
                                     size: Size(width: Pixels(900), height: Pixels(560)),

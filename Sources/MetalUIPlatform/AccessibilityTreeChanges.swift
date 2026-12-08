@@ -17,7 +17,7 @@ import MetalUICore
 package struct AccessibilityTreeChanges: Equatable {
     /// Ids in `old` and not in `new`, in old-tree order.
     package var removed: [AccessibilityNodeID]
-    /// The id set, the roots, any node's children, or any node's role changed:
+    /// The id set, the roots, any node's children, or any node's role changed, or a node gained or lost its hosted view:
     /// what makes a client re-read children (`.layoutChanged`).
     package var structureChanged: Bool
     /// Ids in both trees whose label changed, in new-tree order.
@@ -32,7 +32,7 @@ package struct AccessibilityTreeChanges: Equatable {
         removed = Self.preOrder(old).filter { new.nodes[$0] == nil }
         focusChanged = old.focused != new.focused
         var structureChanged = !removed.isEmpty || old.roots != new.roots
-            || old.nodes.count != new.nodes.count
+            || old.nodes.count != new.nodes.count || old.nativeViews != new.nativeViews   // a node's hosted view (`NV-I`)
         var labelChanged: [AccessibilityNodeID] = []
         var valueChanged: [AccessibilityNodeID] = []
         var rowCountChanged: [AccessibilityNodeID] = []

@@ -571,13 +571,13 @@ enum NVMaster {
             "frames \(drawn) -> \(w.framesDrawn), sends \(sends) -> \(w.nativeViewPlacementSends)")
 }
 
-/// One frame with a hosted view costs (`NV-K`): the pins are this branch's, measured under `SWIFT_DETERMINISTIC_HASHING=1`
+/// One frame with a hosted view costs (`NV-K`), **with no accessibility client** (stage 5 gave a collecting frame its own record, pinned below): the pins are this branch's, measured under `SWIFT_DETERMINISTIC_HASHING=1`
 /// (a hosted element has no master to compare to). The unchanged frame sends no placement, so the platform sees no call.
 /// Mutation: a per-frame list allocation compared and rebuilt, or the measure closure capturing per proposal.
 @Test(.enabled(if: !rsVerifying, nvVerifyingNote)) @MainActor func aFrameWithAHostedViewCostsItsPinnedAllocations() throws {
     func window() throws -> (TestWindow, NVLog) {
         let log = NVLog()
-        let w = try harnessWindow(size: sz(200, 200)) {
+        let w = try harnessWindow(size: sz(200, 200), options: .init(accessibilityClientActive: false)) {
             VStack(spacing: 0) { NVCostFixture(); EqFakeRep(name: "c", log: log, fits: box100x50) }
         }
         for _ in 0..<4 { w.window.setNeedsRedraw(); w.tick() }
@@ -600,10 +600,41 @@ enum NVMaster {
     #endif
 }
 
+/// Stage 5 (`NV-I`): the same frame **with** an accessibility client collecting (the harness default). The hosted element then
+/// records and publishes a group node and the window maps it to its view: measured 3915 against stages 1 to 4's 3878 for the same
+/// frame (+37 allocations, the node, its geometry, the map), nothing for a window with no client or no hosted view. Pinned `<=`.
+/// Mutation: the map built (or the record made) per frame while no client is active reddens the no-client pins above; a second
+/// record per element reddens this one.
+@Test(.enabled(if: !rsVerifying, nvVerifyingNote)) @MainActor func aCollectingFrameWithAHostedViewCostsItsPublishedNode() throws {
+    func window() throws -> TestWindow {
+        let log = NVLog()
+        let w = try harnessWindow(size: sz(200, 200)) {
+            VStack(spacing: 0) { NVCostFixture(); EqFakeRep(name: "c", log: log, fits: box100x50) }
+        }
+        for _ in 0..<4 { w.window.setNeedsRedraw(); w.tick() }
+        return w
+    }
+    _ = try window()
+    let w = try window()
+    #expect(w.window.accessibility.isActive && w.window.accessibility.lastPublished.nativeViews.count == 1)
+    var allocations = 0
+    #if canImport(Darwin)
+    allocations = try #require(countAllocations { w.window.setNeedsRedraw(); w.tick() })
+    #else
+    w.window.setNeedsRedraw(); w.tick()
+    #endif
+    #expect(w.lastFrameWork.elementRequests == NVHosted.requests, "requests \(w.lastFrameWork.elementRequests)")
+    #if canImport(Darwin)
+    if ProcessInfo.processInfo.environment["SWIFT_DETERMINISTIC_HASHING"] == "1" {
+        #expect(allocations <= 3915, "allocations \(allocations)")
+    }
+    #endif
+}
+
 /// This branch's numbers for `aFrameWithAHostedViewCostsItsPinnedAllocations`.
 enum NVHosted {
     static let requests = 36
-    static let allocations = 3878
+    static let allocations = 3188   // no accessibility client; stages 1 to 4 measured 3878 with the harness's default client
 }
 
 // MARK: Stage 2 — frame sync, hit testing and the intrinsic-size callback (`NV-E`, `NV-G`, `NV-C`; record 490)
@@ -697,4 +728,29 @@ enum NVHosted {
     #expect(!w.window.needsRedraw)
     w.simulateNativeIntrinsicSizeChange()
     #expect(w.window.needsRedraw)
+}
+
+/// Divergence 1137 (`NV-F`): only translation and opacity reach a hosted view's placement. A rotation, a blur and a shadow around
+/// it leave the laid-out rect where it was (the control's), and a uniform scale resizes the rect. Mutation: the walk of
+/// `Frame.windowRect(of:)` mapping a rotation (the rotated arm moves) or skipping the scale (the scaled arm keeps 100 x 50).
+@Test @MainActor func onlyTranslationAndOpacityReachAHostedViewsPlacement() throws {
+    let log = NVLog()
+    let w = try nvWindow(log) {
+        FakeRep(name: "plain", log: log, fits: box100x50)
+        FakeRep(name: "rot", log: log, fits: box100x50).rotationEffect(.degrees(30))
+        FakeRep(name: "blur", log: log, fits: box100x50).blur(radius: Pixels(4))
+        FakeRep(name: "shadow", log: log, fits: box100x50).shadow(radius: Pixels(6))
+        FakeRep(name: "scaled", log: log, fits: box100x50).scaleEffect(0.5)
+    }
+    func frame(_ name: String) throws -> [Float] {
+        xywh(try #require(w.nativeViewPlacements.first { (w.attachedNativeViews[$0.token] as? FakeView)?.name == name }).frame)
+    }
+    let plain = try frame("plain")
+    #expect(plain == [0, 0, 100, 50])
+    for name in ["rot", "blur", "shadow"] {
+        let got = try frame(name)
+        #expect(got == plain, "\(name): \(got)")
+    }
+    let scaled = try frame("scaled")
+    #expect(Array(scaled[2...]) == [50, 25], "a uniform scale resizes the rect: \(scaled)")
 }

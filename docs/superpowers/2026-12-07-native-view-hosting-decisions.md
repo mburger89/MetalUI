@@ -5,15 +5,14 @@ window. Prefix `NV-`. Design (approved): `specs/2026-12-07-native-view-hosting-d
 `docs/probes/swiftui-nsviewrepresentable-app.swift` (arms `R0`..`R4`, `R11`; two identical runs; the other arms
 `R5`..`R7`, `R10`, `R12`..`R14` need a key window or real input and wait for their stages and for human check `NVH`; `R8` and `R9` are `docs/probes/swiftui-nsviewrepresentable-focus-app.swift`, run with posted events into the probe's own key window). Record:
 `../record/488-native-view-hosting.md`. Branch `feat/native-view-hosting` from `3b718d02`. Divergence block 1135–1154
-(`docs/rules/divergence-labels.md`; extended by record 493).
+(`docs/rules/divergence-labels.md`; extended by record 493). Probe `docs/probes/swiftui-nsviewrepresentable-ax.swift` (arm `R10`, stage 5, two identical runs).
 
 **Stage 1 (record 488) is the probe, the portable core and the public API; stage 2 (record 490, `NV-E`, `NV-F`, `NV-G`) is the
 AppKit host: the container and wrappers, clip, hit testing, the cursor, frame sync and the intrinsic-size hook; stage 3 (record
-492, `NV-D`) is the z-order split and the overlay layer.** **Stage 4 (record 493, `NV-H`) is focus and the keyboard.** Stage 5 (accessibility, `NV-I`) is the
-design's §8 and owns the id its letter was reserved for. Records: `../record/490-native-view-hosting-appkit.md` (branch
+492, `NV-D`) is the z-order split and the overlay layer.** **Stage 4 (record 493, `NV-H`) is focus and the keyboard; stage 5 (record 494, `NV-I`) is accessibility, the demo and the closeout.** Records: `../record/490-native-view-hosting-appkit.md` (branch
 `feat/native-view-hosting-2`), `../record/492-native-view-hosting-overlay.md` (branch `feat/native-view-hosting-3`), `../record/493-native-view-hosting-focus.md` (branch `feat/native-view-hosting-4`).
 
-**Next unused id: `NV-L`.** (`NV-I` is reserved for stage 5.)
+**Next unused id: `NV-L`.**
 
 ## NV-A — the public API is `NSViewRepresentable` and `NSViewRepresentableContext`, macOS only (class A)
 
@@ -220,3 +219,40 @@ present for the whole time a split is on, is the place to go if `NVH15` shows on
 **Cost.** A window that hosts no view installs no observation and no key hook and makes no focus call; a hosted view with no key view registers nothing (the frame is stage 3's, pinned); the observation costs one comparison per first-responder change.
 
 **Not measured:** Full Keyboard Access (it changes which controls are key views), Tab in and out of a real web page (human check `NVH16`), an input method in the page (`NVH17`).
+
+## NV-I — accessibility: the hosted view is vended in place of its node, and its parent chain re-enters MetalUI's tree (class A; no divergence)
+
+**Probe** `docs/probes/swiftui-nsviewrepresentable-ax.swift`, arm `R10`, two identical runs (macOS 27.2). SwiftUI wraps a hosted view in an ignored
+`AppKitPlatformViewHost`, so **the `NSView` is the node itself**: no group between the hosting view and it, its `AXParent` is the hosting view, and
+the climb is view, hosting view, window, application (`R10.1`, `R10.7`). A control reports through its cell (`NSButtonCell`, `AXButton`). A view that is not
+an accessibility element has **no node at all** (`R10.2`); one that is keeps its own role, label and children (`R10.3`). `.accessibilityLabel` on the
+representable **applies to the view's element** (`outer`, `R10.4`) and `.accessibilityHidden(true)` removes it (`R10.5`). It sits among its SwiftUI siblings
+in declaration order, and in a `ZStack` the last declared first, as any node (`R10.1`, `R10.6`). The hosting view's hit test reaches the view's own element.
+The design's "a group node that the bridge replaces" is therefore SwiftUI's shape; one thing it did not say is that the label reaches the view.
+
+**The tree.** While a client collects, the hosted element records an ordinary group node at its own id (`NativeViewCore.prepaint`, `Frame.recordAccessibility`;
+one `Bool` read otherwise), so a modifier's label, hint and identifier distribute onto it and `.accessibilityHidden(true)` drops it. `Window` fills the new
+`AccessibilityTree.nativeViews: [AccessibilityNodeID: NativeViewToken]` (`package`, empty by default, no public API, no new role) from
+`NativeViewRegistry.tokens(for:)` **inside the accessibility build's autoclosure**, so it runs only for a window with a client **and** a native registry. It
+takes part in `hasSameStructure` and in `AccessibilityTreeChanges.structureChanged`: a node gaining or losing its view makes a client re-read children.
+SDL's `AccessKitTree` never reads it.
+
+**The bridge** (`AppKitAccessibilityBridge`, active only): `vended(_:)` answers, for a node with a shown view (wrapper not hidden, in a window),
+`NSAccessibility.unignoredChildren(from: [view])` **in place** of the node's element, so a view that is not an element offers the elements below it and one with
+none offers nothing (`R10.2`); a node whose view is hidden or not yet attached is its own element, so a client still sees the group. `rootElements()` and an
+element's `children` flat-map it. The node's label is set on the view's one exposed element when it differs (`setAccessibilityLabel`, `R10.4`; the app's own
+label stays when no modifier labels the node). `hitTest(screenPoint:)` ranks nodes as before and answers `view.accessibilityHitTest(point)` for a native one,
+and `focusedElement()` the first responder's `NSAccessibility.unignoredAncestor(of:)` while the view holds it (the field editor answers its field).
+
+**The parent chain.** `HostedViewClip` (ignored) overrides `accessibilityParent()` to the bridge's `accessibilityParent(forNativeView:)`: the element of the
+native node's parent, or the host view for a root node **and before activation** (verified: AppKit asks the ignored wrapper, so the web view's unignored-ancestor walk
+climbs back into MetalUI's tree, view, element, host view, window).
+
+**`AB-B` kept.** Nothing native is vended before a client activates the bridge: no tree is built, `nativeViews` is empty, the container is not an element and
+answers no children (stage 2, `NV-G`, kept as the guard; the design's extra `HostContainerView.accessibilityChildren` filter stays dropped since AppKit lists only
+the host view there), the overlay answers none. The native subtree appears **only in place**, after a client's read of the host view activates the bridge and a frame
+publishes, which is also SwiftUI's own order (an `NSHostingView` listed no children before `AXEnhancedUserInterface`, `swiftui-accessibility-bridge.swift`), so
+design §9 item 9 is **not a divergence** and takes no label.
+
+**Cost.** A window with no hosted view adds one nil check inside the collecting build and nothing otherwise (`aCollectingWindowWithNoHostedViewAddsNoElementRequest`);
+a hosted element adds one record while collecting. **Not measured:** what VoiceOver reads of a real `WKWebView` through this chain (human check `NVH`).

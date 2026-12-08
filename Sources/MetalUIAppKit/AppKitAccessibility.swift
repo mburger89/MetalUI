@@ -136,6 +136,10 @@ struct MainThreadAnswer<T>: @unchecked Sendable { let value: T }
     /// an element leaves this map exactly when it detaches.
     private(set) var elements: [AccessibilityNodeID: AppKitAccessibilityElement] = [:]
 
+    /// The wrapper of a hosted native view by token, set by the window with its first hosted view (`NV-I`); `nil` for a window
+    /// that hosts none.
+    var nativeClip: ((NativeViewToken) -> HostedViewClip?)?
+
     /// Child → parent over `tree`, rebuilt on a structural publish only.
     private(set) var parents: [AccessibilityNodeID: AccessibilityNodeID] = [:]
 
@@ -243,8 +247,39 @@ struct MainThreadAnswer<T>: @unchecked Sendable { let value: T }
     }
 
     /// The roots' elements, in published order. Reading does not activate;
-    /// the host view's override does that.
-    func rootElements() -> [Any] { tree.roots.map { element(for: $0) } }
+    /// the host view's override does that. A root that is a hosted native view's node is vended as the view (`NV-I`).
+    func rootElements() -> [Any] { tree.roots.flatMap { vended($0) } }
+
+    /// The hosted view a node stands for, when it is shown: the wrapper's view, not hidden and in a window (`NV-I`).
+    func nativeView(for id: AccessibilityNodeID) -> NSView? {
+        guard let token = tree.nativeViews[id], let clip = nativeClip?(token), !clip.isHidden, clip.window != nil
+        else { return nil }
+        return clip.hosted
+    }
+
+    /// What a client is handed for `id` (`NV-I`): the node's element, or for a node standing for a hosted native view the
+    /// view's own unignored accessibility elements **in its place** (`NSAccessibility.unignoredChildren(from:)`, so a view
+    /// that is not itself an element offers the elements below it and one with none offers nothing, as SwiftUI's does: probe
+    /// R10.2). A node whose view is hidden or not yet attached is its own element. The node's label reaches the view's one
+    /// element as it does in SwiftUI (probe R10.4).
+    func vended(_ id: AccessibilityNodeID) -> [Any] {
+        guard let view = nativeView(for: id) else { return [element(for: id)] }
+        let exposed = NSAccessibility.unignoredChildren(from: [view])
+        if let label = tree.nodes[id]?.label, exposed.count == 1, let object = exposed.first as? any NSAccessibilityProtocol,
+           object.accessibilityLabel() != label {
+            object.setAccessibilityLabel(label)
+        }
+        return exposed
+    }
+
+    /// The accessibility parent of a hosted view: the element of the node's parent, the host view for a root node or before
+    /// activation (`NV-I`, probe R10.1: a hosted view's `AXParent` is the hosting view). `HostedViewClip.accessibilityParent`
+    /// answers this, so a client climbing from the view re-enters MetalUI's tree.
+    func accessibilityParent(forNativeView token: NativeViewToken) -> Any? {
+        guard isActive, let node = tree.nativeViews.first(where: { $0.value == token })?.key else { return hostView }
+        if let parent = parents[node] { return element(for: parent) }
+        return hostView
+    }
 
     /// The published element whose **visible** frame contains `screenPoint`
     /// with the greatest `(layer, order)` — click dispatch's own ranking — or
@@ -263,7 +298,12 @@ struct MainThreadAnswer<T>: @unchecked Sendable { let value: T }
             if let current = best, (current.layer, current.order) >= (geometry.layer, geometry.order) { continue }
             best = (id, geometry.layer, geometry.order)
         }
-        return best.map { element(for: $0.id) }
+        guard let best else { return nil }
+        // A hosted view's node: the view answers for its own subtree (`NV-I`), and a view with no element is no hit.
+        if let view = nativeView(for: best.id) {
+            return view.accessibilityHitTest(screenPoint) ?? NSAccessibility.unignoredChildren(from: [view]).first
+        }
+        return element(for: best.id)
     }
 
     /// The focused element, or `nil` before activation or when nothing is
@@ -271,6 +311,13 @@ struct MainThreadAnswer<T>: @unchecked Sendable { let value: T }
     /// SwiftUI reports its first focusable node).
     func focusedElement() -> Any? {
         guard isActive, let focused = tree.focused, tree.nodes[focused] != nil else { return nil }
+        // A focused hosted view: the first responder's unignored ancestor, the field editor's text field, the page's focused
+        // element (`NV-I`).
+        if let view = nativeView(for: focused) {
+            if let responder = view.window?.firstResponder, responder is NSView, (responder as? NSView)?.isDescendant(of: view) == true,
+               let element = NSAccessibility.unignoredAncestor(of: responder) { return element }
+            return vended(focused).first
+        }
         return element(for: focused)
     }
 
@@ -702,7 +749,7 @@ struct MainThreadAnswer<T>: @unchecked Sendable { let value: T }
     private var children: [Any] {
         guard let bridge = liveBridge else { return [] }
         bridge.noteClientRead()
-        return node.children.map { bridge.element(for: $0) }
+        return node.children.flatMap { bridge.vended($0) }
     }
 
     /// Converted now, from the live geometry while attached and from the last

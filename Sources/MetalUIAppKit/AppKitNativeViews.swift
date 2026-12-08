@@ -42,6 +42,18 @@ final class HostedViewClip: NSView {
     override var isFlipped: Bool { true }
     override func isAccessibilityElement() -> Bool { false }
 
+    /// What the hosted view's accessibility parent is (`NV-I`): set by the container to the bridge's answer, so the wrapper
+    /// being ignored does not cut the chain. Before a client activated the bridge it is the host view.
+    var accessibilityParentOfHostedView: (@MainActor (NativeViewToken) -> Any?)?
+
+    /// The element of the native node's parent, or the host view (`NV-I`): AppKit climbs from the hosted view through this
+    /// ignored wrapper by asking it for its parent, so the view's unignored-ancestor walk re-enters MetalUI's tree.
+    override func accessibilityParent() -> Any? {
+        mainActorAnswer(self, fallback: super.accessibilityParent()) { clip in
+            clip.accessibilityParentOfHostedView?(clip.token) ?? clip.superview
+        }
+    }
+
     /// Nothing but the hosted view answers: the wrapper's own area is MetalUI's (`NV-G`).
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
@@ -178,6 +190,8 @@ final class HostedViewsContainer: NSView {
     /// MetalUI's own answer: which hosted view the point belongs to by hitbox order, or `nil` (`NV-G`).
     var nativeHitTest: (@MainActor (Point<Pixels>) -> NativeViewToken?)?
     private(set) var clips: [NativeViewToken: HostedViewClip] = [:]
+    /// The bridge's answer for a hosted view's accessibility parent (`NV-I`), handed to every wrapper made after it is set.
+    var accessibilityParentOfHostedView: (@MainActor (NativeViewToken) -> Any?)?
 
     override var isFlipped: Bool { true }
     override func isAccessibilityElement() -> Bool { false }
@@ -186,6 +200,7 @@ final class HostedViewsContainer: NSView {
     func attach(_ view: NSView, token: NativeViewToken, onIntrinsicSizeChange: @escaping @MainActor () -> Void) {
         clips.removeValue(forKey: token)?.release()
         let clip = HostedViewClip(token: token, hosted: view)
+        clip.accessibilityParentOfHostedView = accessibilityParentOfHostedView
         IntrinsicSizeInvalidation.observe(view, onIntrinsicSizeChange)
         clips[token] = clip
         addSubview(clip)
@@ -267,6 +282,10 @@ extension AppKitWindow: NativeViewHosting {
         let container = HostedViewsContainer(frame: content.bounds)
         container.autoresizingMask = [.width, .height]
         container.nativeHitTest = { [weak self] point in self?.nativeHitTest?(point) }
+        // The bridge sees the wrappers (`NV-I`): to vend a hosted view in place of its node and to answer its parent.
+        let bridge = accessibilityBridge
+        bridge.nativeClip = { [weak container] token in container?.clips[token] }
+        container.accessibilityParentOfHostedView = { [weak bridge] token in bridge?.accessibilityParent(forNativeView: token) }
         // Above the host view, which the effect view (a backdrop) sits below: effect, host, container (`WB-I`).
         content.addSubview(container, positioned: .above, relativeTo: hostView)
         hostedViews = container
