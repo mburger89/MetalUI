@@ -73,3 +73,5 @@ Rulings: `docs/superpowers/2026-11-16-terminal-decisions.md`; frozen and draft s
 **Write completion** (`TRM-BR`, record 461). `PseudoTerminal.write(_:completion:)` calls back once, in call order, never inside the call or under a lock, when the master took the bytes or they were dropped (close, failure, after close); the plain `write(_:)` costs what it did. A new queued path completes or drops what it holds in `close()`.
 
 **Fallback fonts** (`TRM-BS`, record 464). A cluster the terminal's font and the cascade lack (CoreText's `LastResort`, glyph 0) is drawn by the first `TerminalPalette.fallbackFonts` font that has it, read and registered lazily once, on the primary baseline; no font is bundled, and with none supplied the lookups and allocations are unchanged.
+
+**Remount** (`TRM-BT`, record 491). `TerminalViewModel.bind()` calls `TerminalSnapshotSource.requestFullFrame()`, so a view mounted over a source an earlier view drew from paints every row on its first frame; once per mount, nothing per frame.
