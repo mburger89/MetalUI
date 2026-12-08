@@ -205,6 +205,10 @@ public final class HeadlessPlatformWindow: PlatformWindow {
     package var onNativeIntrinsicSizeChange: (@MainActor () -> Void)?
     /// The `synced` flag of every `prepareNativeFrame` call, in order (`NV-E`).
     package internal(set) var nativeFrameSyncFlags: [Bool] = []
+    /// The overlay cut of every `prepareNativeFrame` call (`nil`: not split), and every show or hide of the overlay layer the
+    /// window asked for (`NV-D`).
+    package internal(set) var nativeOverlayCuts: [SceneCut?] = []
+    package internal(set) var nativeOverlayVisibility: [Bool] = []
     /// Installed by `Window`; ``simulateAccessibilityRequest(_:)`` calls it.
     /// With ``Options/accessibilityClientActive`` the first handler installed
     /// is sent `.activate` at once (`HT-D` item 4).

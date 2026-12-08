@@ -1,4 +1,5 @@
 import MetalUICore
+import MetalUIScene
 
 // The seam between `Window` and a platform that can host native views (`NV-J`, record 488; design
 // `docs/superpowers/specs/2026-12-07-native-view-hosting-design.md` §5): `package`, portable, with `AnyObject` views, so
@@ -44,8 +45,8 @@ package enum NativeFocusDirection: Sendable { case direct, forward, backward }
 package enum NativeFocusEvent: Sendable { case entered(NativeViewToken), left(NativeViewToken, NativeFocusDirection) }
 
 /// A platform window that can host native views. **Stage 2 uses attach, detach, `prepareNativeFrame`'s `synced` flag,
-/// `applyNativePlacements`, `nativeHitTest` and `onNativeIntrinsicSizeChange`**; focus is stage 4 and the overlay cut stage 3
-/// (record 490).
+/// `applyNativePlacements`, `nativeHitTest` and `onNativeIntrinsicSizeChange`, stage 3 the overlay cut and
+/// `applyNativeOverlay`**; focus is stage 4 (records 490, 492).
 @MainActor
 package protocol NativeViewHosting: AnyObject {
     /// Whether this window can show native views at all. A window that conforms and answers `false` is treated as one that
@@ -55,9 +56,14 @@ package protocol NativeViewHosting: AnyObject {
     func attachNativeView(_ view: AnyObject, token: NativeViewToken)
     /// Takes the view out of the window.
     func detachNativeView(token: NativeViewToken)
-    /// Before `finishFrame`: the overlay cut (a scene emission sequence) or `nil`, and whether this frame presents with the
-    /// Core Animation transaction (stage 3).
-    func prepareNativeFrame(overlayFromSequence: Int?, synced: Bool)
+    /// Before `finishFrame`: the overlay cut (`NV-D`: where in the scene's draw order the content that must draw above the
+    /// hosted views begins) or `nil` when nothing does, and whether this frame presents with the Core Animation transaction
+    /// (`NV-E`). A non-nil cut makes the renderer draw the frame into two layers and fail the frame when the second has no
+    /// drawable; it never draws it unsplit.
+    func prepareNativeFrame(overlay: SceneCut?, synced: Bool)
+    /// After a successful `finishFrame`, in the same turn, **only when it changed** (`NV-D`): the overlay layer is now shown
+    /// (the frame was split) or hidden (it was not). Runs in the transaction the frame's pixels land in.
+    func applyNativeOverlay(visible: Bool)
     /// After a successful `finishFrame`, in the same turn: every attached view, in paint order (= z order), unpainted ones
     /// last with `isVisible == false`. Sent only when it changed.
     func applyNativePlacements(_ placements: [NativeViewPlacement])

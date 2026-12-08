@@ -32,6 +32,31 @@ public struct DrawRun: Sendable, Equatable {
     public let start: Int
     /// The number of primitives in the run.
     public let count: Int
+
+    /// A run of `count` primitives of `kind` from `start` (`NV-D`: a draw-list split cuts a run in two).
+    package init(kind: PrimitiveKind, start: Int, count: Int) {
+        self.kind = kind
+        self.start = start
+        self.count = count
+    }
+}
+
+/// A position in a finalized scene's draw order (`NV-D`): primitives sort by layer, then emission sequence, so everything at
+/// or after `(layer, sequence)` is a contiguous suffix of the draw list. The overlay cut of a window with hosted native
+/// views: what paints at or after it may have to draw above the views.
+package struct SceneCut: Equatable, Sendable {
+    package var layer: Int
+    package var sequence: Int
+
+    package init(layer: Int, sequence: Int) {
+        self.layer = layer
+        self.sequence = sequence
+    }
+
+    /// Whether `self` draws before `other`.
+    package func precedes(_ other: SceneCut) -> Bool {
+        layer != other.layer ? layer < other.layer : sequence < other.sequence
+    }
 }
 
 /// Primitives accumulated during a frame's paint phase.
@@ -384,33 +409,12 @@ public struct Scene: Sendable {
     package func paintedBounds() -> (minX: Float, minY: Float, maxX: Float, maxY: Float)? {
         var box: (minX: Float, minY: Float, maxX: Float, maxY: Float)?
         func add(_ b: MUIBounds, mask: MUIBounds, transform index: UInt32) {
-            var x0 = b.origin.x, y0 = b.origin.y, x1 = b.origin.x + b.size.width, y1 = b.origin.y + b.size.height
-            var cut = mask
-            if index > 0, Int(index) <= transforms.count {
-                let m = transforms[Int(index) - 1]
-                var xs: [Float] = [], ys: [Float] = []
-                var unbounded = false
-                for (x, y) in [(x0, y0), (x1, y0), (x0, y1), (x1, y1)] {
-                    let w = m.det3 != 0 ? m.g * x + m.h * y + m.i : 1
-                    if w <= 0 { unbounded = true; break }
-                    xs.append((m.a * x + m.c * y + m.tx) / w)
-                    ys.append((m.b * x + m.d * y + m.ty) / w)
-                }
-                if unbounded {
-                    x0 = -1e9; y0 = -1e9; x1 = 1e9; y1 = 1e9
-                } else {
-                    x0 = Swift.min(xs[0], xs[1], xs[2], xs[3]); x1 = Swift.max(xs[0], xs[1], xs[2], xs[3])   // four corners each
-                    y0 = Swift.min(ys[0], ys[1], ys[2], ys[3]); y1 = Swift.max(ys[0], ys[1], ys[2], ys[3])
-                }
-                cut = m.outerMask
-            }
-            x0 = max(x0, cut.origin.x); y0 = max(y0, cut.origin.y)
-            x1 = min(x1, cut.origin.x + cut.size.width); y1 = min(y1, cut.origin.y + cut.size.height)
-            guard x1 > x0, y1 > y0 else { return }
+            guard let covered = coveredBox(b, mask: mask, transform: index) else { return }
             if let current = box {
-                box = (min(current.minX, x0), min(current.minY, y0), max(current.maxX, x1), max(current.maxY, y1))
+                box = (min(current.minX, covered.minX), min(current.minY, covered.minY),
+                       max(current.maxX, covered.maxX), max(current.maxY, covered.maxY))
             } else {
-                box = (x0, y0, x1, y1)
+                box = covered
             }
         }
         // `while` loops: a `for` over an array allocates once per element in a debug build (`CV-R`, `CM-K`).
@@ -427,6 +431,135 @@ public struct Scene: Sendable {
         n = 0
         while n < groups.count { add(groups[n].bounds, mask: groups[n].contentMask, transform: groups[n].filter >> 8); n += 1 }
         return box
+    }
+
+    /// The device-pixel box primitive bounds `b` cover: mapped by transform record `index` (`0`: none) through its four corners
+    /// and cut by the content mask (the record's outer mask under one); `nil` when nothing is left. A projective record whose
+    /// corner is on or behind the eye counts as unbounded. **Allocation-free**, so ``paints(over:fromSequence:layer:)`` can
+    /// walk a scene's suffix every frame (`NV-D`); ``paintedBounds()`` shares it.
+    private func coveredBox(_ b: MUIBounds, mask: MUIBounds, transform index: UInt32)
+        -> (minX: Float, minY: Float, maxX: Float, maxY: Float)? {
+        var x0 = b.origin.x, y0 = b.origin.y, x1 = b.origin.x + b.size.width, y1 = b.origin.y + b.size.height
+        var cut = mask
+        if index > 0, Int(index) <= transforms.count {
+            let m = transforms[Int(index) - 1]
+            var minX = Float.greatestFiniteMagnitude, minY = Float.greatestFiniteMagnitude
+            var maxX = -Float.greatestFiniteMagnitude, maxY = -Float.greatestFiniteMagnitude
+            var unbounded = false
+            var corner = 0
+            while corner < 4 {
+                let x = corner & 1 == 0 ? x0 : x1, y = corner & 2 == 0 ? y0 : y1
+                let w = m.det3 != 0 ? m.g * x + m.h * y + m.i : 1
+                if w <= 0 { unbounded = true; break }
+                let mx = (m.a * x + m.c * y + m.tx) / w, my = (m.b * x + m.d * y + m.ty) / w
+                minX = Swift.min(minX, mx); maxX = Swift.max(maxX, mx)
+                minY = Swift.min(minY, my); maxY = Swift.max(maxY, my)
+                corner += 1
+            }
+            if unbounded {
+                x0 = -1e9; y0 = -1e9; x1 = 1e9; y1 = 1e9
+            } else {
+                x0 = minX; x1 = maxX; y0 = minY; y1 = maxY
+            }
+            cut = m.outerMask
+        }
+        x0 = max(x0, cut.origin.x); y0 = max(y0, cut.origin.y)
+        x1 = min(x1, cut.origin.x + cut.size.width); y1 = min(y1, cut.origin.y + cut.size.height)
+        guard x1 > x0, y1 > y0 else { return nil }
+        return (x0, y0, x1, y1)
+    }
+
+    /// The layer and emission sequence of the `index`th primitive of `kind` in a finalized scene's draw order.
+    private func drawKey(_ kind: PrimitiveKind, _ index: Int) -> (layer: Int, sequence: Int) {
+        switch kind {
+        case .rect: (rectLayer[index], rectSequence[index])
+        case .glyph: (glyphLayer[index], glyphSequence[index])
+        case .image: (imageLayer[index], imageSequence[index])
+        case .surface: (surfaceLayer[index], surfaceSequence[index])
+        case .backdrop: (backdropLayer[index], backdropSequence[index])
+        case .group: (groupLayer[index], groupSequence[index])
+        }
+    }
+
+    /// The emission sequence the next inserted primitive takes (`NV-D`): what a hosted native view's paint reads to mark where
+    /// the overlay cut falls. A method on existing storage, no new field.
+    package var emissionCount: Int { nextSequence }
+
+    /// Whether any primitive at or after the cut `(layer, sequence)` of this **finalized** scene covers a pixel of `targets`
+    /// (`NV-D`): the test for whether content painted over a hosted native view needs the overlay layer. It walks the draw
+    /// list **backwards, only the suffix**, and stops at the first primitive that draws before the cut (every frame primitive
+    /// has order 0, so draw order is `(layer, sequence)` order). Each primitive's box is its bounds under its transform, cut
+    /// by its content mask (``coveredBox``); a nested group is its quad's. **Half-open**: boxes that only share an edge do not
+    /// overlap, so a divider abutting the view does not split. Allocates nothing and exits at the first overlap.
+    package func paints(over targets: [MUIBounds], fromSequence sequence: Int, layer: Int = 0) -> Bool {
+        let cut = SceneCut(layer: layer, sequence: sequence)
+        func hit(_ b: MUIBounds, mask: MUIBounds, transform: UInt32) -> Bool {
+            guard let box = coveredBox(b, mask: mask, transform: transform) else { return false }
+            var i = 0
+            while i < targets.count {
+                let r = targets[i]
+                if box.minX < r.origin.x + r.size.width, r.origin.x < box.maxX,
+                   box.minY < r.origin.y + r.size.height, r.origin.y < box.maxY { return true }
+                i += 1
+            }
+            return false
+        }
+        var run = drawList.count
+        while run > 0 {
+            run -= 1
+            let r = drawList[run]
+            var index = r.start + r.count
+            while index > r.start {
+                index -= 1
+                let key = drawKey(r.kind, index)
+                if SceneCut(layer: key.layer, sequence: key.sequence).precedes(cut) { return false }
+                let covers: Bool
+                switch r.kind {
+                case .rect: covers = hit(rects[index].bounds, mask: rects[index].contentMask, transform: rects[index].shape >> 8)
+                case .glyph: covers = hit(glyphs[index].bounds, mask: glyphs[index].contentMask, transform: glyphs[index].transform)
+                case .image: covers = hit(images[index].bounds, mask: images[index].contentMask, transform: images[index].filter >> 8)
+                case .surface: covers = hit(surfaces[index].bounds, mask: surfaces[index].contentMask, transform: surfaces[index].filter >> 8)
+                case .backdrop: covers = hit(backdrops[index].bounds, mask: backdrops[index].contentMask, transform: backdrops[index].shape >> 8)
+                case .group: covers = hit(groups[index].bounds, mask: groups[index].contentMask, transform: groups[index].filter >> 8)
+                }
+                if covers { return true }
+            }
+        }
+        return false
+    }
+
+    /// The finalized draw list cut at `(layer, sequence)` (`NV-D`): `base` is every primitive that draws before the cut,
+    /// `overlay` the cut and everything after it, each as runs of the same arrays. **A run that straddles the cut is cut in
+    /// two** (same kind, same texture or target, contiguous ranges), so the two lists together draw exactly ``drawList``.
+    /// The cut is found from the back, as ``paints(over:fromSequence:layer:)`` walks.
+    package func drawListSplit(atSequence sequence: Int, layer: Int = 0) -> (base: [DrawRun], overlay: [DrawRun]) {
+        let cut = SceneCut(layer: layer, sequence: sequence)
+        var run = drawList.count
+        var offset = 0   // primitives of `drawList[run]` that draw before the cut
+        found: while run > 0 {
+            run -= 1
+            let r = drawList[run]
+            var index = r.start + r.count
+            while index > r.start {
+                index -= 1
+                let key = drawKey(r.kind, index)
+                if SceneCut(layer: key.layer, sequence: key.sequence).precedes(cut) {
+                    offset = index + 1 - r.start
+                    break found
+                }
+            }
+            if run == 0 { offset = -1 }
+        }
+        // `offset == -1`: nothing draws before the cut; everything is overlay.
+        if offset < 0 { return ([], drawList) }
+        guard run < drawList.count else { return ([], drawList) }
+        var base = Array(drawList[..<run])
+        var overlay: [DrawRun] = []
+        let r = drawList[run]
+        if offset > 0 { base.append(DrawRun(kind: r.kind, start: r.start, count: offset)) }
+        if offset < r.count { overlay.append(DrawRun(kind: r.kind, start: r.start + offset, count: r.count - offset)) }
+        overlay.append(contentsOf: drawList[(run + 1)...])
+        return (base, overlay)
     }
 
     /// The surface targets this scene and every group scene inside it sample, each id once, the root's first (`GF-C`):

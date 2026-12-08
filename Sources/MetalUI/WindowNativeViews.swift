@@ -1,5 +1,6 @@
 import MetalUICore
 import MetalUIPlatform
+import MetalUIScene
 
 // A window's hosted native views, driven from `drawFrameIfNeeded` (`NV-B`, `NV-J`, record 488; design §2). Everything here is
 // behind `surfaceRegistry.native`: a window that never hosted a view pays one optional check per frame and nothing else.
@@ -48,9 +49,16 @@ extension Window {
 
     /// **Before `finishFrame`:** attaches the views made since the last frame, hidden until placed (stage 1: the platform's
     /// recorder; AppKit from stage 2).
-    func attachNativeViews() {
+    func attachNativeViews(scene: Scene, scale: Float) {
         guard let registry = surfaceRegistry.native else { return }
-        registry.attachNewViews(host: nativeViewHost)
+        registry.attachNewViews(host: nativeViewHost, scene: scene, scale: scale)
+    }
+
+    /// **Before a surface-only frame's `finishFrame`:** the last full frame's overlay split is sent again (`NV-D`): the frame
+    /// draws the same scene, and drawing it unsplit would put a popover under the view.
+    func resendNativeOverlay() {
+        guard let registry = surfaceRegistry.native else { return }
+        registry.resendOverlay(host: nativeViewHost)
     }
 
     /// **After a successful `finishFrame`:** sends the placements when they changed, then dismantles and detaches what the
@@ -74,4 +82,6 @@ extension Window {
     package var nativeViewsDismantled: Int { surfaceRegistry.native?.dismantledCount ?? 0 }
     /// Frames that held a hosted element on a platform that cannot host (`NV-J`) — test observability.
     package var nativeViewNonHostingFrames: Int { surfaceRegistry.native?.nonHostingFrames ?? 0 }
+    /// How many times the overlap scan ran over a scene (`NV-D`): 0 for a window that never hosted a view.
+    package var nativeOverlapScans: Int { surfaceRegistry.native?.overlapScans ?? 0 }
 }

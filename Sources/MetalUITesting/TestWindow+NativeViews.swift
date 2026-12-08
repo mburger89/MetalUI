@@ -1,6 +1,7 @@
 import MetalUI
 import MetalUICore
 import MetalUIPlatform
+import MetalUIScene
 
 // What a test reads of a window's hosted native views (`NV-K`, record 488). `package`: the harness's own tests and the
 // framework's, not API an app's tests use.
@@ -14,6 +15,16 @@ extension TestWindow {
     package var nativeViewEvents: [NativeViewEvent] { platformWindow.nativeViewEvents }
     /// The `synced` flag the window gave the platform for each frame that held hosted views (`NV-E`).
     package var nativeFrameSyncFlags: [Bool] { platformWindow.nativeFrameSyncFlags }
+    /// The last presented frame's overlay split (`NV-D`): the cut and the base and overlay runs, or `nil` when it was one drawable.
+    package var lastNativeSplit: HeadlessWindowRenderer.Split? { platformWindow.headlessRenderer.lastSplit }
+    /// The drawables the last presented frame took: 1, or 2 when split.
+    package var lastFrameDrawables: Int { platformWindow.headlessRenderer.lastDrawables }
+    package var splitFrames: Int { platformWindow.headlessRenderer.splitFrames }
+    /// The cut of every `prepareNativeFrame` call, and each show or hide of the overlay layer the window asked for.
+    package var nativeOverlayCuts: [SceneCut?] { platformWindow.nativeOverlayCuts }
+    package var nativeOverlayVisibility: [Bool] { platformWindow.nativeOverlayVisibility }
+    /// The next split frame finds no overlay drawable and is not presented.
+    package func failNextOverlayDrawable() { platformWindow.headlessRenderer.failsNextOverlayDrawable = true }
     /// Which hosted view `point` (window points) belongs to by MetalUI's hitbox order, or `nil` (`NV-G`).
     package func nativeViewToken(at point: Point<Pixels>) -> NativeViewToken? { platformWindow.nativeHitTest?(point) }
     /// A hosted view told the window its intrinsic size changed (`NV-C`): what the platform's callback does.

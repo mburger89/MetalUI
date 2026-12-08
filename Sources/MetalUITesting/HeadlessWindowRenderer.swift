@@ -29,6 +29,26 @@ public final class HeadlessWindowRenderer: WindowRenderer {
     /// How many frames this renderer has presented.
     public private(set) var framesPresented = 0
 
+    /// The overlay cut the window set before the next ``finishFrame(scene:atlas:surfaces:)`` (`NV-D`); cleared by
+    /// ``beginFrame()`` and by the frame. `package`: the platform window's recorder sets it.
+    package var pendingSplit: SceneCut?
+
+    /// What a split frame would draw (`NV-D`): the cut, and the runs the base and the overlay layer each get.
+    package struct Split: Equatable {
+        package var cut: SceneCut
+        package var base: [DrawRun]
+        package var overlay: [DrawRun]
+    }
+
+    /// The last presented frame's split, or `nil` when it was drawn into one drawable.
+    package private(set) var lastSplit: Split?
+    /// The drawables the last presented frame took (1, or 2 when split), and the frames that took 2.
+    package private(set) var lastDrawables = 1
+    package private(set) var splitFrames = 0
+    /// When `true`, the next split frame finds no overlay drawable: ``finishFrame(scene:atlas:surfaces:)`` answers `false`
+    /// (the window stays dirty), as the Metal renderer does, and the flag clears.
+    package var failsNextOverlayDrawable = false
+
     /// The last presented frame's app-surface draw requests, in paint order —
     /// recorded, never run (`HT-Q` item 2).
     public private(set) var lastSurfaceRequests: [SurfaceDrawRequest] = []
@@ -139,6 +159,7 @@ public final class HeadlessWindowRenderer: WindowRenderer {
     /// Answers the window's scale factor, or `nil` once after
     /// ``failsNextFrame`` was set.
     public func beginFrame() -> Float? {
+        pendingSplit = nil
         if let setup = onFirstBeginFrame {
             onFirstBeginFrame = nil
             setup()
@@ -154,6 +175,21 @@ public final class HeadlessWindowRenderer: WindowRenderer {
     /// rect, counts new textures, records `surfaces` without running them, and
     /// answers `true`.
     public func finishFrame(scene: Scene, atlas: GlyphAtlas, surfaces: [SurfaceDrawRequest]) -> Bool {
+        let cut = pendingSplit
+        pendingSplit = nil
+        if cut != nil, failsNextOverlayDrawable {
+            failsNextOverlayDrawable = false
+            return false   // never drawn unsplit (`NV-D`)
+        }
+        if let cut {
+            let halves = scene.drawListSplit(atSequence: cut.sequence, layer: cut.layer)
+            lastSplit = Split(cut: cut, base: halves.base, overlay: halves.overlay)
+            lastDrawables = 2
+            splitFrames += 1
+        } else {
+            lastSplit = nil
+            lastDrawables = 1
+        }
         lastScene = scene
         lastAtlas = atlas
         // The sum of the rects' areas, as a renderer that uploads one region per rect moves (`RG-H`).

@@ -1,5 +1,6 @@
 import MetalUI
 import MetalUIPlatform
+import MetalUIScene
 
 /// One call a window made to its platform's native-view host (`NV-K`).
 package enum NativeViewEvent: Equatable {
@@ -21,8 +22,14 @@ extension HeadlessPlatformWindow: NativeViewHosting {
         nativeViewEvents.append(.detached(token))
     }
 
-    package func prepareNativeFrame(overlayFromSequence: Int?, synced: Bool) {
+    package func prepareNativeFrame(overlay: SceneCut?, synced: Bool) {
         nativeFrameSyncFlags.append(synced)
+        nativeOverlayCuts.append(overlay)
+        headlessRenderer.pendingSplit = overlay
+    }
+
+    package func applyNativeOverlay(visible: Bool) {
+        nativeOverlayVisibility.append(visible)
     }
 
     package func applyNativePlacements(_ placements: [NativeViewPlacement]) {
