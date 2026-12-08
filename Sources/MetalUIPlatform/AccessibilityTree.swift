@@ -69,6 +69,11 @@ public enum AccessibilityRole: Equatable, Sendable {
     /// A popover's panel (`MN-O`; AppKit `AXPopover`, AccessKit a non-modal
     /// `DIALOG`).
     case popover
+    /// A sheet's panel (`SV-BA`; AppKit `AXSheet`, AccessKit a modal `DIALOG`). A drawn sheet is modal: the tree is isolated
+    /// to it while it is up.
+    ///
+    /// **Migration**: an exhaustive `switch` over `AccessibilityRole` outside this package adds the new case or a `default:`.
+    case sheet
     /// A pop-up button showing its selection and opening a menu of choices —
     /// a `.menu` `Picker` (ruling `SV-S`; AppKit `AXPopUpButton`, the probe's
     /// `P0`–`P3`; AccessKit `COMBO_BOX` with a menu popup — `accesskit.h` 0.23

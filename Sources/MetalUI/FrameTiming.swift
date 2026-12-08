@@ -143,6 +143,9 @@ public struct FrameTimingSample: Sendable, Equatable {
     /// `animations`, `timer`, `drawing` or `pacing(<ms>ms)`. `nil` for an immediate frame, a tick frame no input
     /// caused, and when no trace is on.
     package var declineReason: String?
+    /// What the frame did (`FP-W`): the counters `MetalUITesting`'s `FrameWork` reports, summed over every build of the
+    /// frame. All 0 for a frame that built nothing (a surface-only frame).
+    public var work = FrameTimingWork()
 
     /// A sample whose phases all read `start`; the window stamps the rest.
     package init(frameIndex: UInt64, start: UInt64) {
@@ -401,6 +404,7 @@ public final class FrameTiming {
         var trailer = ""
         if let why = s.declineReason { trailer += " why=\(why)" }
         if let source = s.dirtySource { trailer += " dirty=\(source.rawValue)\(s.dirtySite.map { "@" + $0.text } ?? s.dirtyOwner.map { "@" + $0.text } ?? "")/\(s.dirtyCount)" }
+        trailer += s.work.traceFields   // `FP-W`: the frame's nonzero work counters, appended last
         return "metalui-latency \(s.frameIndex) \(kind) \(s.inputCount) | "
             + [ms(gap(s.inputTimestamp, s.inputReceived)), ms(s.inputToTick),
                ms(gap(s.tickStart, s.buildStart)), ms(s.drawableWait),
@@ -585,6 +589,7 @@ public final class FrameTiming {
 
     /// A frame starts: takes the pending input.
     func beginFrame() {
+        RetainedTrace.frameIndex = framesRecorded   // `FP-W`: the number the retained trace's lines carry
         var sample = FrameTimingSample(frameIndex: framesRecorded, start: Self.now())
         if let tick = pendingTick { sample.tickStart = tick.start; sample.tickTarget = tick.target }
         pendingTick = nil
@@ -618,6 +623,11 @@ public final class FrameTiming {
         #if canImport(os)
         signposts?.endFrame()
         #endif
+    }
+
+    /// One build of the frame under way was adopted (`FP-W`): its counters join the frame's.
+    func noteBuild(_ work: BuildWork) {
+        current?.work.add(work)
     }
 
     func stampLayoutEnd() {
