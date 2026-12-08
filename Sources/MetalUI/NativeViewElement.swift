@@ -222,6 +222,30 @@ extension Frame {
             && overlapWidth > 0 && overlapHeight > 0
         registry.notePainted(key, placement: NativeViewPlacement(token: entry.token, frame: placed, clip: clip,
                                                                  clipRadii: activeClipRadii, opacity: opacity, isVisible: visible))
+        noteOverlayCut(registry)
+    }
+
+    /// Marks where in the scene's draw order this hosted view painted (`NV-D`): everything emitted at or after that point may
+    /// have to draw above the view. Inside a scope that collects its leaves (a compositing or opacity group, a mask scope)
+    /// the primitives reach the scene when the **outermost** such scope closes (`paintWithCompositingGroup`,
+    /// `closeMaskScope` call ``NativeViewRegistry/resolvePendingCuts(closedIndex:emission:)``), so the cut waits for it and
+    /// falls after the group's quad. A `Deferred` barrier ends the search: the scopes outside it do not see its content.
+    /// Pass-through scopes (`.offset`, shadow) insert at once and need nothing. Method only: no stored property.
+    private func noteOverlayCut(_ registry: NativeViewRegistry) {
+        var outermost: Int?
+        var index = paintScopes.count
+        while index > 0 {
+            index -= 1
+            let scope = paintScopes[index]
+            if scope.suspended { continue }
+            if scope.kind == .barrier { break }
+            if scope.kind == .composite { outermost = index }
+        }
+        if let outermost {
+            registry.notePendingCut(scopeIndex: outermost, layer: activeLayer)
+        } else {
+            registry.noteCut(SceneCut(layer: activeLayer, sequence: scene.emissionCount))
+        }
     }
 }
 

@@ -372,3 +372,98 @@ private struct ProbeRep: NSViewRepresentable, @MainActor Equatable {
     #expect(r.appKit.windowRenderer.syncedFrames == synced && clip.applied == applied && !r.layer.presentsWithTransaction,
             "an unchanged frame sends no placement and presents async")
 }
+
+// MARK: - Stage 3: the overlay layer (`NV-D`, record 492)
+
+/// **NVA-11** (`NV-D`). The overlay layer of a split frame: a popover over a hosted view makes an `OverlayMetalView` — the last
+/// subview of the content view, above the container, with no hit test and no accessibility, its layer a transparent
+/// premultiplied `CAMetalLayer` of the host layer's drawable size — shown in the transaction of the frame that splits (which is
+/// synced: both layers present inside it, the overlay's flag set) and hidden by the frame that does not; a steady split
+/// presents async and both layers take one drawable per frame. Closing the popover and a second of no split releases the view
+/// and the surface, and a resize keeps the overlay's drawable in step. A window with a view and no overlap never makes it.
+/// Mutations: the view added below the container (the order arm), `hitTest` answering `super` (the click arm), the hide
+/// left out of `applyNativeOverlay` (the hidden arm), the release callback removed (the release arm), the overlay's resize left
+/// out of `syncSurfaceGeometry` (the size arm), the toggle left out of the synced decision (the flag arms).
+@MainActor
+@Test func aPopoverOverTheViewMakesTheOverlayViewAndTheIdleReleaseRemovesIt() async throws {
+    let probe = HostedProbe()
+    var open = false
+    let r = try rig {
+        ZStack(alignment: .topLeading) {
+            ProbeRep(view: probe).frame(width: px(300), height: px(200))
+            Box().frame(width: px(20), height: px(20)).offset(x: px(10), y: px(10))
+                .popover(isPresented: Binding(get: { open }, set: { open = $0 })) {
+                    Box().frame(width: px(120), height: px(80))
+                }
+        }.frame(width: px(400), height: px(300), alignment: .topLeading)
+    }
+    defer { r.nsWindow.close() }
+    r.appKit.windowRenderer.idleReleaseDelay = .milliseconds(300)
+    let baseSurface = try #require(r.appKit.surface as? MetalLayerSurface)
+    r.draw(3)
+    #expect(r.appKit.overlayView == nil && r.content.subviews.count == 2, "a hosted view with nothing over it makes no overlay")
+    #expect(r.appKit.windowRenderer.splitFrames == 0)
+
+    let presentedBefore = baseSurface.transactionPresents
+    open = true
+    r.draw(1)
+    let overlay = try #require(r.appKit.overlayView, "the first split frame makes the overlay")
+    let overlaySurface = try #require(r.appKit.overlaySurface)
+    #expect(r.content.subviews.last === overlay && r.content.subviews[1] === r.container, "last subview, above the container")
+    #expect(!overlay.isHidden && r.appKit.windowRenderer.splitFrames == 1)
+    #expect(overlay.hitTest(NSPoint(x: 50, y: 50)) == nil && !overlay.isAccessibilityElement() && overlay.accessibilityChildren()?.isEmpty == true)
+    #expect(r.hit(250, 150) !== overlay, "a click never reaches it")
+    let layer = overlaySurface.backingLayer
+    #expect(overlay.layer === layer && !layer.isOpaque && layer.pixelFormat == r.layer.pixelFormat)
+    #expect(layer.drawableSize == r.layer.drawableSize, "\(layer.drawableSize) against \(r.layer.drawableSize)")
+    #expect(layer.presentsWithTransaction && r.layer.presentsWithTransaction, "the frame that splits is synced, both layers in it")
+    #expect(baseSurface.transactionPresents == presentedBefore + 1 && overlaySurface.transactionPresents == 1,
+            "both drawables presented in the transaction, once")
+    r.draw(2)
+    #expect(!layer.presentsWithTransaction && !r.layer.presentsWithTransaction, "a steady split presents async")
+    #expect(r.appKit.windowRenderer.splitFrames == 3 && !overlay.isHidden)
+
+    // A resize keeps the overlay's drawable the host's.
+    r.nsWindow.setContentSize(NSSize(width: 480, height: 320))
+    drain()
+    r.draw(2)
+    #expect(layer.drawableSize == r.layer.drawableSize && layer.drawableSize.width >= 480, "\(layer.drawableSize)")
+
+    open = false
+    r.draw(1)
+    #expect(overlay.isHidden && r.appKit.overlayView === overlay, "hidden in the frame that does not split, not yet released")
+    #expect(r.layer.presentsWithTransaction, "the frame that unsplits is synced: the base presents in the transaction the hide lands in")
+    r.draw(2)
+    #expect(overlay.isHidden)
+    try await Task.sleep(for: .milliseconds(900))
+    #expect(r.appKit.overlayView == nil && r.appKit.overlaySurface == nil && r.appKit.windowRenderer.overlaySurface == nil,
+            "released after the idle delay")
+    #expect(r.content.subviews.count == 2 && overlay.superview == nil)
+
+    // It is made again by the next split.
+    open = true
+    r.draw(2)
+    #expect(r.appKit.overlayView != nil && r.content.subviews.last === r.appKit.overlayView && r.appKit.overlayView?.isHidden == false)
+}
+
+/// **NVA-12** (`NV-D`, cost). A window that hosts a view and never has anything over it draws one drawable a frame, makes no
+/// overlay view or surface, and sets no overlay flag; a window with no hosted view never scans. Mutation: the overlay made
+/// with the container.
+@MainActor
+@Test func aWindowWhoseViewHasNothingOverItNeverMakesTheOverlay() throws {
+    let probe = HostedProbe()
+    let r = try rig {
+        ZStack(alignment: .topLeading) {
+            ProbeRep(view: probe).frame(width: px(200), height: px(150))
+            Box().frame(width: px(20), height: px(20)).offset(x: px(300), y: px(200))
+        }.frame(width: px(400), height: px(300), alignment: .topLeading)
+    }
+    defer { r.nsWindow.close() }
+    r.draw(6)
+    #expect(r.appKit.overlayView == nil && r.appKit.windowRenderer.overlaySurface == nil && r.appKit.windowRenderer.splitFrames == 0)
+    #expect(r.window.nativeOverlapScans > 0 && r.content.subviews.count == 2)
+    let plain = try rig { Box().frame(width: px(100), height: px(50)) }
+    defer { plain.nsWindow.close() }
+    plain.draw(4)
+    #expect(plain.window.nativeOverlapScans == 0 && plain.appKit.overlayView == nil)
+}

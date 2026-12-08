@@ -309,7 +309,9 @@ public final class Renderer {
                 in commandBuffer: any MTLCommandBuffer,
                 surfaces: [SurfaceID: any MTLTexture],
                 backdropState: BackdropFrameState?,
-                atlasState: WindowTextureState? = nil) throws {
+                atlasState: WindowTextureState? = nil,
+                runs: [DrawRun]? = nil,
+                degradesBackdrops: Bool = false) throws {
         activeTextures = atlasState ?? defaultTextureState
         defer { activeTextures = defaultTextureState }
         lastBackdropSplits = 0; lastBackdropBlurs = 0; lastBackdropPasses = 0
@@ -336,8 +338,13 @@ public final class Renderer {
             _ = try prepareImageTextures(for: scene)
             groupTextures = try encodeGroups(of: scene, in: commandBuffer, surfaces: surfaces, state: state)
         }
-        let wantsBackdrops = !scene.isEmpty
-            && (!scene.backdrops.isEmpty || routesEveryFrameThroughTheFrameTarget)
+        // `runs` (`NV-D`): one half of a split frame draws the runs it is given. The overlay half (`degradesBackdrops`) draws
+        // every material and glass as its flat tint (`BB-I`): the pixels beneath it are a native view's, which cannot be
+        // sampled, so it takes the single pass and leaves the frame state the base half made alone.
+        var hasBackdropRuns = !scene.backdrops.isEmpty
+        if hasBackdropRuns, let given = runs { hasBackdropRuns = given.contains { $0.kind == .backdrop } }
+        let runs = runs ?? scene.drawList
+        let wantsBackdrops = !scene.isEmpty && !degradesBackdrops && (hasBackdropRuns || routesEveryFrameThroughTheFrameTarget)
         // A projection, a rasterization rate map or a drawable of another
         // format cannot be copied texel for texel: the flat tint (`BB-I`).
         let copyable = view.rasterizationRateMap == nil
@@ -345,18 +352,20 @@ public final class Renderer {
             && view.colorTexture.pixelFormat == Self.pixelFormat
         if wantsBackdrops, copyable,
            try encodeWithBackdrops(scene, view: view, in: commandBuffer, surfaces: surfaces, state: state,
-                                   groupTextures: groupTextures, beginsFrame: !hasGroups) {
+                                   groupTextures: groupTextures, beginsFrame: !hasGroups, runs: runs) {
             return
         }
-        if !wantsBackdrops { if hasGroups { state.releaseFrameTarget() } else { state.releaseAll() } }
-        try encodeSinglePass(scene, view: view, in: commandBuffer, surfaces: surfaces, groupTextures: groupTextures)
+        if !wantsBackdrops, !degradesBackdrops { if hasGroups { state.releaseFrameTarget() } else { state.releaseAll() } }
+        try encodeSinglePass(scene, view: view, in: commandBuffer, surfaces: surfaces, groupTextures: groupTextures,
+                             runs: runs)
     }
 
     /// The old single pass into `view` (`BB-C`): clear, then one draw per run of the draw list. Also what an
     /// offscreen group's target is drawn by (`GO-E`; a group scene's own backdrops draw their flat tint, `BB-I`).
     private func encodeSinglePass(_ scene: Scene, view: SurfaceView, in commandBuffer: any MTLCommandBuffer,
                                   surfaces: [SurfaceID: any MTLTexture],
-                                  groupTextures: [(any MTLTexture)?], isGroup: Bool = false) throws {
+                                  groupTextures: [(any MTLTexture)?], isGroup: Bool = false,
+                                  runs: [DrawRun]? = nil) throws {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = view.colorTexture
         // RESTRICTION: clearing per view means `encode` cannot be called twice
@@ -432,7 +441,9 @@ public final class Renderer {
         // is a real optimisation (slicing without copying, or batching by kind
         // with a per-instance kind tag) with its own design, not a comment's
         // worth of change.
-        for run in scene.drawList {
+        // A backdrop run in `runs` draws its flat tint here (`encodeRun`): the single pass is also what the overlay half of a
+        // split frame takes (`NV-D`, divergence 1142).
+        for run in runs ?? scene.drawList {
             try encodeRun(run, of: scene, into: encoder, imageTextures: imageTextures, surfaces: surfaces,
                           groupTextures: groupTextures,
                           viewport: &viewport, projection: &projection, transforms: transformBuffer)
@@ -700,18 +711,20 @@ public final class Renderer {
                                      in commandBuffer: any MTLCommandBuffer,
                                      surfaces: [SurfaceID: any MTLTexture],
                                      state: BackdropFrameState,
-                                     groupTextures: [(any MTLTexture)?], beginsFrame: Bool) throws -> Bool {
+                                     groupTextures: [(any MTLTexture)?], beginsFrame: Bool,
+                                     runs: [DrawRun]? = nil) throws -> Bool {
+        let runs = runs ?? scene.drawList
         precondition(!scene.drawList.isEmpty,
                      "Renderer.encode: the scene holds primitives but its draw list is empty — call Scene.finalize() (or use Frame.finalizedScene()) before encoding, or this frame draws nothing at all.")
         let pipelines = try backdropPipelines()
         let imageTextures = try prepareImageTextures(for: scene)
         let width = view.colorTexture.width, height = view.colorTexture.height
         if beginsFrame { state.beginFrame() }
-        if let regions = regionTargetPlan(scene, width: width, height: height),
+        if let regions = regionTargetPlan(scene, runs: runs, width: width, height: height),
            let done = try encodeWithRegionTargets(scene, view: view, in: commandBuffer, surfaces: surfaces, state: state,
                                                   groupTextures: groupTextures, pipelines: pipelines,
                                                   imageTextures: imageTextures, regions: regions,
-                                                  width: width, height: height), done {
+                                                  width: width, height: height, runs: runs), done {
             // A frame that drew into region targets holds no frame target: the one a previous frame made is dropped.
             state.releaseFrameTarget()
             if beginsFrame { state.endFrame() }
@@ -739,7 +752,7 @@ public final class Renderer {
         let transformBuffer = try transformTable(for: scene)
 
         var encoder = try segment(load: .clear)
-        for run in scene.drawList {
+        for run in runs {
             guard run.kind == .backdrop else {
                 try encodeRun(run, of: scene, into: encoder, imageTextures: imageTextures, surfaces: surfaces,
                               groupTextures: groupTextures,
@@ -805,11 +818,11 @@ public final class Renderer {
     /// The device-pixel region of each backdrop record that has one, when the frame qualifies for region targets
     /// (`BB-U`): few backdrop runs, regions that together are a small part of the frame, a drawable-sized projection
     /// handled by the caller. `nil` takes the frame target (`BB-C`).
-    private func regionTargetPlan(_ scene: Scene, width: Int, height: Int) -> [Int: Scene.BackdropRegion]? {
+    private func regionTargetPlan(_ scene: Scene, runs drawList: [DrawRun], width: Int, height: Int) -> [Int: Scene.BackdropRegion]? {
         guard !backdropRegionTargetsDisabled, !routesEveryFrameThroughTheFrameTarget else { return nil }
         var runs = 0, area = 0
         var regions: [Int: Scene.BackdropRegion] = [:]
-        for run in scene.drawList where run.kind == .backdrop {
+        for run in drawList where run.kind == .backdrop {
             runs += 1
             for index in run.start..<(run.start + run.count) {
                 if let region = scene.backdropRegion(index, target: (width, height)) {
@@ -833,7 +846,7 @@ public final class Renderer {
                                          surfaces: [SurfaceID: any MTLTexture], state: BackdropFrameState,
                                          groupTextures: [(any MTLTexture)?], pipelines: BackdropPipelines,
                                          imageTextures: [any MTLTexture], regions: [Int: Scene.BackdropRegion],
-                                         width: Int, height: Int) throws -> Bool? {
+                                         width: Int, height: Int, runs: [DrawRun]) throws -> Bool? {
         var targets: [Int: any MTLTexture] = [:]
         for (index, region) in regions.sorted(by: { $0.key < $1.key }) {
             guard let texture = state.acquire(device: device, width: region.width, height: region.height,
@@ -843,7 +856,7 @@ public final class Renderer {
             }
             targets[index] = texture
         }
-        let drawList = scene.drawList
+        let drawList = runs
         let backdropRuns = drawList.indices.filter { drawList[$0].kind == .backdrop }
         var viewport = MUISize(width: Float(view.viewport.width), height: Float(view.viewport.height))
         var projection = view.projection

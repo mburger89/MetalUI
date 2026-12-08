@@ -630,6 +630,10 @@ final class AppKitWindow: NSObject, PlatformWindow, NSWindowDelegate {
     /// The container of the hosted views' wrappers: `nil` until the first view is attached, so a window that hosts none has
     /// no view, layer or hit-test hook for it.
     var hostedViews: HostedViewsContainer?
+    /// The overlay layer above the hosted views (`NV-D`): `nil` until the first frame that needs a split, and again after the
+    /// renderer's idle release.
+    var overlayView: OverlayMetalView?
+    var overlaySurface: MetalLayerSurface?
     var nativeHitTest: (@MainActor (Point<Pixels>) -> NativeViewToken?)?
     var onNativeFocus: (@MainActor (NativeFocusEvent) -> Void)?
     var onNativeIntrinsicSizeChange: (@MainActor () -> Void)?
@@ -1425,6 +1429,7 @@ final class AppKitWindow: NSObject, PlatformWindow, NSWindowDelegate {
         let pixelSize = CGSize(width: max(bounds.width * scale, 1),
                                height: max(bounds.height * scale, 1))
         metalSurface.resize(pixelSize: pixelSize, scaleFactor: scale)
+        overlaySurface?.resize(pixelSize: pixelSize, scaleFactor: scale)   // `NV-D`
         onResize?(contentSize, Float(scale))
     }
 

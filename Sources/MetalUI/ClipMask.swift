@@ -119,6 +119,8 @@ extension Frame {
     @discardableResult
     func closeMaskScope(_ scope: PaintScope, ordinal: Int, maskDepth: Int, emittedAt depth: Int? = nil) -> (captured: Int, emitted: Int) {
         paintScopes.removeLast()
+        // A hosted view painted inside waits for this close for its overlay cut (`NV-D`): one optional-chained call.
+        defer { surfaceRegistry.native?.resolvePendingCuts(closedIndex: paintScopes.count, emission: scene.emissionCount) }
         let captured = scope.captures.count
         noteCaptured(captured, ordinal: ordinal)
         guard !scope.captures.isEmpty, let primitive = scope.mask else {

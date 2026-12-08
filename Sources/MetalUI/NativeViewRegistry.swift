@@ -1,6 +1,7 @@
 import Foundation
 import MetalUICore
 import MetalUIPlatform
+import MetalUIScene
 
 /// A window's hosted native views, by `(GlobalElementID, occurrence)` (`NV-B`, record 488): **window-owned, one per window,
 /// created lazily** as ``SurfaceRegistry/native`` — a window that never hosts a view allocates nothing and checks one optional
@@ -68,6 +69,21 @@ final class NativeViewRegistry {
     /// read by ``finishFrame(host:)``: no build runs between the two.
     private var pendingList: [NativeViewPlacement] = []
 
+    // The overlay cut (`NV-D`): where the lowest hosted view painted, as a position in the scene's draw order. A view painted
+    // inside a scope that collects its leaves has its cut **pending** until the outermost such scope closes, so the cut falls
+    // after the group's quad. Per build, like the placements.
+    private var buildCut: SceneCut?
+    private var pendingCuts: [(scopeIndex: Int, layer: Int)] = []
+    private var lastCut: SceneCut?
+    /// What the platform was last told about the overlay: the cut it holds now (`nil`: not split), for the toggle to be a synced
+    /// frame and for a surface-only frame, which re-sends it.
+    private var sentCut: SceneCut?
+    private var pendingCut: SceneCut?
+    /// The hosted views' visible device rects the suffix scan tests (capacity kept: a frame allocates none).
+    private var scanRects: [MUIBounds] = []
+    /// How many times the overlap scan ran over a scene — test observability (`NV-D`: a window with no hosted view never scans).
+    private(set) var overlapScans = 0
+
     /// Whether the window's platform can show a view now; prepaint reads it (`NV-G`).
     var canHost: () -> Bool = { true }
     /// A resize the window drew a synchronous frame for last: the size and scale, so the several `setFrameSize` calls of one
@@ -117,18 +133,50 @@ final class NativeViewRegistry {
         buildPainted.append((key, placement))
     }
 
+    /// A hosted view painted outside every collecting scope: the overlay cut falls where the scene stands now (`NV-D`).
+    func noteCut(_ cut: SceneCut) {
+        if let current = buildCut, !cut.precedes(current) { return }
+        buildCut = cut
+    }
+
+    /// A hosted view painted inside collecting scopes whose outermost has the index `scopeIndex` in the frame's scope stack:
+    /// its cut waits for that scope to close (`NV-D`).
+    func notePendingCut(scopeIndex: Int, layer: Int) {
+        pendingCuts.append((scopeIndex, layer))
+    }
+
+    /// The collecting scope at `closedIndex` closed and inserted its leaves: the cuts waiting for it fall at `emission`, after
+    /// the group's quad. One call per scope close, optional-chained (`NV-D`).
+    func resolvePendingCuts(closedIndex: Int, emission: Int) {
+        guard !pendingCuts.isEmpty else { return }
+        var i = 0
+        while i < pendingCuts.count {
+            if pendingCuts[i].scopeIndex == closedIndex {
+                noteCut(SceneCut(layer: pendingCuts[i].layer, sequence: emission))
+                pendingCuts.remove(at: i)
+            } else {
+                i += 1
+            }
+        }
+    }
+
     /// Forgets the build in progress (`RK-M`): the occurrence counts a redo would count twice, what the attempt built and
     /// painted. Entries stay.
     func rollbackBuild() {
         occurrences.removeAll(keepingCapacity: true)
         building.removeAll(keepingCapacity: true)
         buildPainted.removeAll(keepingCapacity: true)
+        buildCut = nil
+        pendingCuts.removeAll(keepingCapacity: true)
     }
 
     /// A build ended: it becomes the one `reconcile` reads.
     func endBuild() {
         lastAlive = building
         lastPainted = buildPainted
+        lastCut = buildCut
+        buildCut = nil
+        pendingCuts.removeAll(keepingCapacity: true)
         occurrences.removeAll(keepingCapacity: true)
         building.removeAll(keepingCapacity: true)
         buildPainted.removeAll(keepingCapacity: true)
@@ -171,15 +219,51 @@ final class NativeViewRegistry {
     /// whether this frame presents with the Core Animation transaction (`NV-E`): when the list of placements differs from
     /// the one sent (a view attached, a frame, clip, radii, opacity, visibility or order changed, or a view is about to leave),
     /// or the frame is drawn from a resize. An unchanged frame presents async.
-    func attachNewViews(host: (any NativeViewHosting)?) {
+    func attachNewViews(host: (any NativeViewHosting)?, scene: Scene, scale: Float) {
         guard let host else { return }
         for entry in entries.values.sorted(by: { $0.token.rawValue < $1.token.rawValue }) where !entry.isAttached {
             host.attachNativeView(entry.view, token: entry.token)
             entry.isAttached = true
         }
         pendingList = makeList()
-        host.prepareNativeFrame(overlayFromSequence: nil,
-                                synced: drawingFromResize || pendingList != sentPlacements)
+        pendingCut = overlayCut(in: scene, scale: scale)
+        // A frame that toggles the overlay on or off is synced too: the layer is shown or hidden in the transaction the pixels
+        // arrive in, so a stale overlay is never seen (`NV-D`).
+        host.prepareNativeFrame(overlay: pendingCut,
+                                synced: drawingFromResize || pendingList != sentPlacements || (pendingCut != nil) != (sentCut != nil))
+    }
+
+    /// The cut of this frame's overlay, or `nil` when nothing painted after a hosted view overlaps a visible one (`NV-D`): the
+    /// suffix of the finalized `scene` from the lowest hosted view's cut is tested against the views' visible device rects
+    /// (placed rect cut by its clip, scaled), allocation-free. A window whose views are all hidden or culled has no cut, and
+    /// is not scanned.
+    private func overlayCut(in scene: Scene, scale: Float) -> SceneCut? {
+        guard let cut = lastCut else { return nil }
+        scanRects.removeAll(keepingCapacity: true)
+        var i = 0
+        while i < pendingList.count {
+            let placement = pendingList[i]
+            i += 1
+            guard placement.isVisible else { continue }
+            let x0 = max(placement.frame.origin.x.value, placement.clip.origin.x.value)
+            let y0 = max(placement.frame.origin.y.value, placement.clip.origin.y.value)
+            let x1 = min(placement.frame.origin.x.value + placement.frame.size.width.value,
+                         placement.clip.origin.x.value + placement.clip.size.width.value)
+            let y1 = min(placement.frame.origin.y.value + placement.frame.size.height.value,
+                         placement.clip.origin.y.value + placement.clip.size.height.value)
+            guard x1 > x0, y1 > y0 else { continue }
+            scanRects.append(MUIBounds(origin: MUIPoint(x: x0 * scale, y: y0 * scale),
+                                       size: MUISize(width: (x1 - x0) * scale, height: (y1 - y0) * scale)))
+        }
+        guard !scanRects.isEmpty else { return nil }
+        overlapScans += 1
+        return scene.paints(over: scanRects, fromSequence: cut.sequence, layer: cut.layer) ? cut : nil
+    }
+
+    /// A surface-only frame draws the last scene again: it keeps the split the last full frame made (`NV-D`).
+    func resendOverlay(host: (any NativeViewHosting)?) {
+        guard let host, let sentCut else { return }
+        host.prepareNativeFrame(overlay: sentCut, synced: false)
     }
 
     /// After a successful `finishFrame`: sends the placements when they changed, then dismantles and detaches the views the
@@ -190,7 +274,10 @@ final class NativeViewRegistry {
                 sentPlacements = pendingList
                 host.applyNativePlacements(pendingList)
             }
+            if (pendingCut != nil) != (sentCut != nil) { host.applyNativeOverlay(visible: pendingCut != nil) }
+            sentCut = pendingCut
             pendingList = []
+            pendingCut = nil
         } else if !entries.isEmpty {
             nonHostingFrames += 1
         }
@@ -206,6 +293,7 @@ final class NativeViewRegistry {
     func dismantleAll(host: (any NativeViewHosting)?) {
         for entry in entries.values.sorted(by: { $0.token.rawValue < $1.token.rawValue }) { remove(entry, host: host) }
         sentPlacements = []
+        sentCut = nil
     }
 
     /// `dismantleNSView` first, with the view still in its window (probe R3: SwiftUI dismantles before the view leaves its
