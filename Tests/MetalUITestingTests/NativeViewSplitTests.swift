@@ -219,7 +219,7 @@ private func total(_ runs: [DrawRun]) -> Int { runs.reduce(0) { $0 + $1.count } 
 }
 
 /// Two hosted views: the cut is the lowest one's, so what paints between them is in the overlay and paints above both
-/// (divergence 1143). Mutation: the highest view's cut (the between-content stays in the base).
+/// (divergence 1142). Mutation: the highest view's cut (the between-content stays in the base).
 @Test @MainActor func theCutIsTheLowestHostedViewsAndBetweenContentPaintsAboveBoth() throws {
     let log = NVLog()
     let w = try splitWindow {

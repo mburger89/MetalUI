@@ -65,7 +65,7 @@ final class NativeViewRegistry {
 
     /// The placements last sent to the host: the next list is sent only when it differs.
     private var sentPlacements: [NativeViewPlacement] = []
-    /// The list this frame will send, made once by ``attachNewViews(host:)`` (which needs it to decide the frame's sync) and
+    /// The list this frame will send, made once by ``attachNewViews(host:scene:scale:)`` (which needs it to decide the frame's sync) and
     /// read by ``finishFrame(host:)``: no build runs between the two.
     private var pendingList: [NativeViewPlacement] = []
 

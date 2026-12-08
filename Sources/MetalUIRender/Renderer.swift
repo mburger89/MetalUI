@@ -442,7 +442,7 @@ public final class Renderer {
         // with a per-instance kind tag) with its own design, not a comment's
         // worth of change.
         // A backdrop run in `runs` draws its flat tint here (`encodeRun`): the single pass is also what the overlay half of a
-        // split frame takes (`NV-D`, divergence 1142).
+        // split frame takes (`NV-D`, divergence 1143).
         for run in runs ?? scene.drawList {
             try encodeRun(run, of: scene, into: encoder, imageTextures: imageTextures, surfaces: surfaces,
                           groupTextures: groupTextures,
