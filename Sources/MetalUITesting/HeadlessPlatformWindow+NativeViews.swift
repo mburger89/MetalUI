@@ -1,0 +1,34 @@
+import MetalUI
+import MetalUIPlatform
+
+/// One call a window made to its platform's native-view host (`NV-K`).
+package enum NativeViewEvent: Equatable {
+    case attached(NativeViewToken)
+    case detached(NativeViewToken)
+    case placements([NativeViewPlacement])
+}
+
+// The headless window as a recorder of native-view hosting (`NV-J`, `NV-K`, record 488): it implements the seam honestly,
+// attaches nothing for real and records every call in order, so a test reads what a platform would have been asked.
+extension HeadlessPlatformWindow: NativeViewHosting {
+    package func attachNativeView(_ view: AnyObject, token: NativeViewToken) {
+        attachedNativeViews[token] = view
+        nativeViewEvents.append(.attached(token))
+    }
+
+    package func detachNativeView(token: NativeViewToken) {
+        attachedNativeViews[token] = nil
+        nativeViewEvents.append(.detached(token))
+    }
+
+    package func prepareNativeFrame(overlayFromSequence: Int?, synced: Bool) {}
+
+    package func applyNativePlacements(_ placements: [NativeViewPlacement]) {
+        nativeViewPlacementLists.append(placements)
+        nativeViewEvents.append(.placements(placements))
+    }
+
+    package func focusNativeView(token: NativeViewToken, direction: NativeFocusDirection) {}
+
+    package func resignNativeFocus() {}
+}
