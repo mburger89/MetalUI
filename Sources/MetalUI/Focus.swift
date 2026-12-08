@@ -257,6 +257,40 @@ struct FocusRegistry {
         return found
     }
 
+    /// The first text input in tab order at or inside `container`, or `nil` (`SV-AU`: where a sheet's focus starts).
+    func firstTextInput(within container: GlobalElementID) -> GlobalElementID? {
+        for id in tabOrder where textTargets[id] != nil && Self.id(id, isWithin: container) { return id }
+        return nil
+    }
+
+    /// Whether `id` is `container` or inside it.
+    static func id(_ id: GlobalElementID, isWithin container: GlobalElementID) -> Bool {
+        var cursor: GlobalElementID? = id
+        while let node = cursor {
+            if node == container { return true }
+            cursor = node.parent
+        }
+        return false
+    }
+
+    /// Drops everything the keyboard side registered outside `container` (`SV-AU`): while a sheet is the topmost presentation
+    /// its content is the whole of what takes focus, Tab, shortcuts, key handlers, text input and the clipboard — the window
+    /// behind it, as a sheet's parent window, takes no key. Run on the registry a window keeps for dispatch
+    /// (`Window.lastFocusRegistry`), never on a frame's own, so the next frame's focus decision still sees every element.
+    mutating func restrict(toDescendantsOf container: GlobalElementID) {
+        func inside(_ id: GlobalElementID) -> Bool { Self.id(id, isWithin: container) }
+        focusable = focusable.filter(inside)
+        keyHandlers = keyHandlers.filter { inside($0.key) }
+        actionHandlers = actionHandlers.filter { inside($0.key) }
+        contexts = contexts.filter { inside($0.key) }
+        textTargets = textTargets.filter { inside($0.key) }
+        tabOrder = tabOrder.filter(inside)
+        shortcuts = shortcuts.filter { inside($0.id) }
+        keyPressHandlers = keyPressHandlers.filter { inside($0.key) }
+        keyCaptures = keyCaptures.filter { inside($0.key) }
+        clipboardHandlers = clipboardHandlers.filter { inside($0.key) }
+    }
+
     /// The first element in tab order that is `container` or inside it (`FW-B`), or `nil`.
     func firstFocusable(within container: GlobalElementID) -> GlobalElementID? {
         for id in tabOrder {
