@@ -320,3 +320,6 @@ flattenings (`multiplyAlpha`, `RenderEffect.apply`).
 - A `.menu` Picker option's title is its `Text` read through its modifier wrappers (`optionText(of:)`, tag description only with no `Text`), and its `.help` is the menu item's tooltip, native and drawn (`SE-D`, `Picker.swift`, `PickerMenu.swift`).
 
 **Focused values** (`FCV-A`..`FCV-H`, record 476): `focusedValue(_:_:)` publishes while its element or one inside it is focused, `focusedSceneValue(_:_:)` while its window is key, and `@FocusedValue` reads the first window whose `controlActiveState` is `.key` as of its last frame, only inside `commands(content:)`'s evaluation (`nil` elsewhere, divergence 258). The writes ride on `FocusBindingTarget` (`Handlers` stays at 480 bytes); a window that writes none costs master's counts.
+
+**Native views and focus (`NV-H`, record 493).** A hosted view is a Tab stop when its view subtree has a key view or while it holds the first responder, entered with Tab's direction through `selectKeyView`; the platform's first-responder report (`entered`, `left` with the key loop's direction) moves MetalUI focus, and while a hosted view is first responder a key equivalent goes to the window's shortcut stage (Button shortcuts, commands, `onKeyPress`) before the view (probe `R9`; divergence 1145).
+

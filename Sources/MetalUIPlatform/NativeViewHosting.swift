@@ -38,15 +38,18 @@ package struct NativeViewPlacement: Equatable {
     }
 }
 
-/// How a focus move reached or left a hosted view (stage 4).
+/// How a focus move reached or left a hosted view (`NV-H`): `forward` and `backward` are Tab and Shift-Tab through the key
+/// loop (AppKit's `selectingNext` and `selectingPrevious`), `direct` a click or a `makeFirstResponder`.
 package enum NativeFocusDirection: Sendable { case direct, forward, backward }
 
-/// A native focus change a platform reports (stage 4).
+/// A native focus change a platform reports (`NV-H`): the first responder came into a hosted view (or a descendant), or went to
+/// something that is not hosted, with the direction the key loop moved it.
 package enum NativeFocusEvent: Sendable { case entered(NativeViewToken), left(NativeViewToken, NativeFocusDirection) }
 
 /// A platform window that can host native views. **Stage 2 uses attach, detach, `prepareNativeFrame`'s `synced` flag,
 /// `applyNativePlacements`, `nativeHitTest` and `onNativeIntrinsicSizeChange`, stage 3 the overlay cut and
-/// `applyNativeOverlay`**; focus is stage 4 (records 490, 492).
+/// `applyNativeOverlay`, stage 4 focus: `onNativeFocus`, `focusNativeView`, `resignNativeFocus` and `onNativeKeyEquivalent`**
+/// (records 490, 492, 493).
 @MainActor
 package protocol NativeViewHosting: AnyObject {
     /// Whether this window can show native views at all. A window that conforms and answers `false` is treated as one that
@@ -69,10 +72,17 @@ package protocol NativeViewHosting: AnyObject {
     func applyNativePlacements(_ placements: [NativeViewPlacement])
     /// Which hosted view, if any, the point (window points) belongs to (stage 2).
     var nativeHitTest: (@MainActor (Point<Pixels>) -> NativeViewToken?)? { get set }
-    /// The platform's report of a native focus change (stage 4).
+    /// The platform's report of a native focus change (`NV-H`). A platform installs whatever observes the first responder only
+    /// when the first view is attached, so a window that hosts none pays nothing.
     var onNativeFocus: (@MainActor (NativeFocusEvent) -> Void)? { get set }
-    func focusNativeView(token: NativeViewToken, direction: NativeFocusDirection)
+    /// Makes the hosted view (or a descendant) the first responder, entering it the way `direction` says (`NV-H`: `forward` is
+    /// Tab, `backward` Shift-Tab, `direct` a plain focus). `false` when no view of it took focus (hidden, nothing accepts).
+    func focusNativeView(token: NativeViewToken, direction: NativeFocusDirection) -> Bool
+    /// Takes first responder from a hosted view back to the window's own host view (`NV-H`).
     func resignNativeFocus()
+    /// Installed by `Window`: a key equivalent offered while a hosted view is first responder, **before** the hosted responder
+    /// sees it (`NV-H`, probe R9): the window's Button shortcuts and commands, and `onKeyPress` for a plain key. `true` claims it.
+    var onNativeKeyEquivalent: (@MainActor (KeyEvent) -> Bool)? { get set }
     /// Installed by `Window`: the platform calls it when a hosted view says its intrinsic content size changed
     /// (`invalidateIntrinsicContentSize`), so the window builds again and measures it (`NV-C`, stage 2).
     var onNativeIntrinsicSizeChange: (@MainActor () -> Void)? { get set }

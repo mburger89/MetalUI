@@ -2162,6 +2162,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             return
         }
         finishNativeViews()   // `NV-B`: placements, then dismantle what this frame dropped
+        reconcileNativeFocus()   // `NV-H`: the platform's first responder follows the focused element; one optional check without a hosted view
         adoptSurfaceRedraw(of: frame, scale: drawScaleFactor)
         timing?.commitFrame()   // `FP-B`: stamped the moment `finishFrame` returned
         framesDrawn += 1
@@ -4263,14 +4264,23 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         case "\u{19}": backward = true
         default: return false
         }
+        return moveFocusInTabOrder(backward: backward, from: focusedElement)
+    }
+
+    /// Focus moves to the next (or previous) element of the tab order after `current`, wrapping; with none focused, the first
+    /// or the last (`TI-J`). The one move both Tab and a native view's report of Tab leaving it make (`NV-H`): the direction is
+    /// kept for the post-frame reconcile, which hands it to a hosted view the move lands on, so a web page is entered at its
+    /// first element by Tab and its last by Shift-Tab.
+    func moveFocusInTabOrder(backward: Bool, from current: GlobalElementID?) -> Bool {
         let order = lastFocusRegistry.tabOrder
         guard let first = order.first, let last = order.last else { return false }
         let next: GlobalElementID
-        if let current = focusedElement, let index = order.firstIndex(of: current) {
+        if let current, let index = order.firstIndex(of: current) {
             next = order[(index + (backward ? order.count - 1 : 1)) % order.count]
         } else {
             next = backward ? last : first
         }
+        surfaceRegistry.native?.pendingDirection = backward ? .backward : .forward   // `NV-H`: nil for a window with no hosted view
         focus(next)
         // A code view is entered with its caret where it was, never with everything selected (`CV-W`).
         if let target = lastFocusRegistry.textTarget(for: next), target.codeSession == nil, target.external == nil {
@@ -4289,7 +4299,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// `keyDown` is `.repeat` when `isRepeat`, else `.down`; a `keyUp` is
     /// `.up`. The key is the first character of `charactersIgnoringModifiers`
     /// (an event with none is not offered). Walks `chain` outermost first.
-    private func dispatchKeyPress(_ event: InputEvent, along chain: [GlobalElementID]) -> Bool {
+    func dispatchKeyPress(_ event: InputEvent, along chain: [GlobalElementID]) -> Bool {
         let key: KeyEvent
         let phase: KeyPress.Phases
         switch event {

@@ -467,3 +467,241 @@ private struct ProbeRep: NSViewRepresentable, @MainActor Equatable {
     plain.draw(4)
     #expect(plain.window.nativeOverlapScans == 0 && plain.appKit.overlayView == nil)
 }
+
+// MARK: - Focus and the keyboard (stage 4, `NV-H`, record 493)
+
+/// A hosted view that is a key view and records what AppKit tells it: the key loop's direction when it becomes and stops being
+/// the first responder, and the key equivalents it is offered.
+@MainActor private final class FocusProbe: NSView {
+    var log: [String] = []
+    override var acceptsFirstResponder: Bool { true }
+    override var isFlipped: Bool { true }
+    private func dir() -> String {
+        switch window?.keyViewSelectionDirection {
+        case .selectingNext: return "next"
+        case .selectingPrevious: return "previous"
+        default: return "direct"
+        }
+    }
+    override func becomeFirstResponder() -> Bool { log.append("become \(dir())"); return true }
+    override func resignFirstResponder() -> Bool { log.append("resign \(dir())"); return true }
+    override func performKeyEquivalent(with event: NSEvent) -> Bool { log.append("equivalent"); return false }
+}
+
+private struct FocusRep: NSViewRepresentable, @MainActor Equatable {
+    let view: FocusProbe
+    nonisolated static func == (a: FocusRep, b: FocusRep) -> Bool { a.view === b.view }
+    func makeNSView(context: Context) -> FocusProbe { view }
+    func updateNSView(_ nsView: FocusProbe, context: Context) {}
+}
+
+@MainActor private func keyEvent(_ characters: String, code: UInt16, flags: NSEvent.ModifierFlags, in window: NSWindow) throws -> NSEvent {
+    try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                                  windowNumber: window.windowNumber, context: nil, characters: characters,
+                                  charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
+}
+
+/// **NVA-13** (`NV-H`, cost). A window that hosts no view observes nothing and has no key-equivalent hook; the first hosted view
+/// installs both. Mutation: the observation installed at window creation (first arm).
+@MainActor
+@Test func theFocusBridgeIsInstalledByTheFirstHostedViewOnly() throws {
+    let probe = FocusProbe()
+    var showing = false
+    let r = try rig {
+        ZStack(alignment: .topLeading) {
+            if showing { FocusRep(view: probe).frame(width: px(100), height: px(50)) }
+        }.frame(width: px(400), height: px(300), alignment: .topLeading)
+    }
+    defer { r.nsWindow.close() }
+    r.draw(2)
+    let content = try #require(r.content as? HostContainerView)
+    #expect(r.appKit.firstResponderObservation == nil && content.nativeKeyEquivalent == nil)
+    showing = true
+    r.window.setNeedsRedraw()
+    r.draw(2)
+    #expect(r.appKit.firstResponderObservation != nil && content.nativeKeyEquivalent != nil)
+}
+
+/// **NVA-14** (`NV-H`, R8). A recording view reads `keyViewSelectionDirection` in `becomeFirstResponder`: `focusNativeView`
+/// forward enters with `selectingNext`, backward with `selectingPrevious`, direct with a direct selection. Leaving through the
+/// key loop reports `left` with the loop's direction (forward from `selectKeyView(following:)`, backward from
+/// `selectKeyView(preceding:)`), a `makeFirstResponder` direct, and entering reports `entered`. Mutations: the direction taken
+/// from the wrong enum case (the swapped arms), the host view not set as `nextKeyView` (the leave arms fail), the key views not
+/// re-pointed on entry.
+@MainActor
+@Test func theKeyLoopDirectionIsSeenOnEntryAndReportedOnLeaving() throws {
+    let probe = FocusProbe()
+    let r = try rig {
+        ZStack(alignment: .topLeading) { FocusRep(view: probe).frame(width: px(100), height: px(50)) }
+            .frame(width: px(400), height: px(300), alignment: .topLeading)
+    }
+    defer { r.nsWindow.close() }
+    r.draw(2)
+    let token = try #require(r.container?.clips.keys.first)
+    var events: [NativeFocusEvent] = []
+    r.appKit.onNativeFocus = { events.append($0) }
+    func kind(_ e: NativeFocusEvent) -> String {
+        switch e {
+        case .entered: return "entered"
+        case .left(_, let d): return "left \(d)"
+        }
+    }
+
+    #expect(r.appKit.focusNativeView(token: token, direction: .forward))
+    #expect(probe.log == ["become next"], "\(probe.log)")
+    #expect(events.map(kind) == ["entered"] && r.nsWindow.firstResponder === probe)
+    #expect(probe.nextKeyView === r.appKit.hostView && r.appKit.hostView.nextKeyView === probe, "re-pointed on entry")
+    // Tab out at the page's last element: the next key view is the host view.
+    probe.log = []; events = []
+    r.nsWindow.selectKeyView(following: probe)
+    #expect(r.nsWindow.firstResponder === r.appKit.hostView && probe.log == ["resign next"], "\(probe.log)")
+    #expect(events.map(kind) == ["left forward"], "\(events.map(kind))")
+    // Shift-Tab out at the first element.
+    #expect(r.appKit.focusNativeView(token: token, direction: .backward))
+    #expect(probe.log.last == "become previous", "\(probe.log)")
+    probe.log = []; events = []
+    r.nsWindow.selectKeyView(preceding: probe)
+    #expect(r.nsWindow.firstResponder === r.appKit.hostView && events.map(kind) == ["left backward"], "\(events.map(kind))")
+    // Direct entry and a direct resign.
+    probe.log = []; events = []
+    #expect(r.appKit.focusNativeView(token: token, direction: .direct))
+    #expect(probe.log == ["become direct"] && events.map(kind) == ["entered"], "\(probe.log) \(events.map(kind))")
+    events = []
+    r.appKit.resignNativeFocus()
+    #expect(r.nsWindow.firstResponder === r.appKit.hostView && events.map(kind) == ["left direct"], "\(events.map(kind))")
+    // A request while it already holds focus changes nothing.
+    _ = r.nsWindow.makeFirstResponder(probe)
+    events = []
+    #expect(r.appKit.focusNativeView(token: token, direction: .forward) && events.isEmpty)
+}
+
+/// **NVA-15** (`NV-H`). KVO reports `makeFirstResponder` into a hosted view, out of it, and from one hosted view to another as a
+/// single `entered` (never a `left` between them, though AppKit passes through the window itself), including a text field's
+/// field editor; it reports a hosted view that is not a key view not at all. Mutations: the transient window state reported as
+/// `left` (the third arm), the field editor not mapped to its hosted ancestor.
+@MainActor
+@Test func firstResponderObservationReportsEntryExitAndHandOverOnce() async throws {
+    let a = FocusProbe(), b = FocusProbe()
+    let field = NSTextField(string: "field")
+    let fieldProbe = HostedFieldRep.make(field)
+    let r = try rig {
+        ZStack(alignment: .topLeading) {
+            FocusRep(view: a).frame(width: px(100), height: px(50))
+            FocusRep(view: b).frame(width: px(100), height: px(50)).offset(x: px(150), y: px(0))
+            fieldProbe.frame(width: px(100), height: px(24)).offset(x: px(0), y: px(100))
+        }.frame(width: px(400), height: px(300), alignment: .topLeading)
+    }
+    defer { r.nsWindow.close() }
+    r.draw(2)
+    var events: [String] = []
+    let tokens = r.container?.clips.keys.sorted { $0.rawValue < $1.rawValue } ?? []
+    #expect(tokens.count == 3)
+    r.appKit.onNativeFocus = { event in
+        switch event {
+        case .entered(let t): events.append("entered \(t.rawValue)")
+        case .left(let t, let d): events.append("left \(t.rawValue) \(d)")
+        }
+    }
+    let ta = try #require(r.container?.clips.first { $0.value.hosted === a }?.key)
+    let tb = try #require(r.container?.clips.first { $0.value.hosted === b }?.key)
+    let tf = try #require(r.container?.clips.first { $0.value.hosted === field }?.key)
+    _ = r.nsWindow.makeFirstResponder(a)
+    #expect(events == ["entered \(ta.rawValue)"], "\(events)")
+    events = []
+    _ = r.nsWindow.makeFirstResponder(b)
+    #expect(events == ["entered \(tb.rawValue)"], "a hand-over is one entry: \(events)")
+    events = []
+    _ = r.nsWindow.makeFirstResponder(field)
+    #expect(events == ["entered \(tf.rawValue)"] && r.appKit.hostedToken(for: r.nsWindow.firstResponder) == tf,
+            "the field editor belongs to its field: \(events)")
+    events = []
+    _ = r.nsWindow.makeFirstResponder(a)   // the field editor resigns through the window itself on the way
+    drain()
+    #expect(events == ["entered \(ta.rawValue)"], "the window passed through is not a stop: \(events)")
+    _ = r.nsWindow.makeFirstResponder(field)
+    events = []
+    _ = r.nsWindow.makeFirstResponder(r.appKit.hostView)
+    drain()
+    #expect(events == ["left \(tf.rawValue) direct"], "\(events)")
+    events = []
+    _ = r.nsWindow.makeFirstResponder(r.appKit.hostView)
+    drain()
+    #expect(events.isEmpty, "no change, no report")
+}
+
+private enum HostedFieldRep {
+    @MainActor static func make(_ field: NSTextField) -> some Element { FieldRep(view: field) }
+}
+private struct FieldRep: NSViewRepresentable, @MainActor Equatable {
+    let view: NSTextField
+    nonisolated static func == (a: FieldRep, b: FieldRep) -> Bool { a.view === b.view }
+    func makeNSView(context: Context) -> NSTextField { view }
+    func updateNSView(_ nsView: NSTextField, context: Context) {}
+}
+
+/// **NVA-16** (`NV-H`, R9). A ⌘-key offered to the window while a hosted view is first responder reaches the window's shortcut
+/// stage **before** the hosted responder: a claimed key never reaches the view (`performKeyEquivalent` not called), a declined
+/// one does, in that order. While the host view is first responder, or while the input method is composing, nothing is offered
+/// to the hosted-view hook. Mutations: the hook removed (the first arm), the view offered first (the order arm).
+@MainActor
+@Test func aKeyEquivalentIsOfferedToTheShortcutStageBeforeTheHostedResponder() throws {
+    let probe = FocusProbe()
+    let r = try rig {
+        ZStack(alignment: .topLeading) { FocusRep(view: probe).frame(width: px(100), height: px(50)) }
+            .frame(width: px(400), height: px(300), alignment: .topLeading)
+    }
+    defer { r.nsWindow.close() }
+    r.draw(2)
+    var order: [String] = []
+    var claim = true
+    r.appKit.onNativeKeyEquivalent = { key in order.append("window \(key.charactersIgnoringModifiers)"); return claim }
+    let command = try keyEvent("k", code: 40, flags: .command, in: r.nsWindow)
+    // The host view is first responder: the hosted-view hook is not consulted.
+    #expect(r.nsWindow.firstResponder === r.appKit.hostView)
+    _ = r.nsWindow.performKeyEquivalent(with: command)
+    #expect(order.isEmpty, "\(order)")
+    _ = r.nsWindow.makeFirstResponder(probe)
+    probe.log = []
+    #expect(r.nsWindow.performKeyEquivalent(with: command), "claimed")
+    #expect(order == ["window k"] && !probe.log.contains("equivalent"), "a claimed key never reaches the view: \(order) \(probe.log)")
+    claim = false
+    order = []
+    let second = try keyEvent("j", code: 38, flags: .command, in: r.nsWindow)
+    _ = r.nsWindow.performKeyEquivalent(with: second)
+    #expect(order == ["window j"] && probe.log.contains("equivalent"), "declined, then the view: \(order) \(probe.log)")
+    // The same event offered twice runs the stage once.
+    order = []
+    _ = r.nsWindow.performKeyEquivalent(with: second)
+    #expect(order.isEmpty, "\(order)")
+}
+
+/// **NVA-17** (`NV-H`). A click on MetalUI content resigns the hosted view **before** the press reaches the window: the report
+/// (`left`, direct) comes before the mouse-down, as AppKit's `acceptsFirstResponder` on the host view orders it. Mutation: the
+/// host view refusing first responder (`acceptsFirstResponder` false) reddens it.
+@MainActor
+@Test func aClickOnMetalUIResignsTheHostedViewBeforeThePressArrives() throws {
+    let probe = FocusProbe()
+    let r = try rig {
+        ZStack(alignment: .topLeading) { FocusRep(view: probe).frame(width: px(100), height: px(50)) }
+            .frame(width: px(400), height: px(300), alignment: .topLeading)
+    }
+    defer { r.nsWindow.close() }
+    r.draw(2)
+    var order: [String] = []
+    r.appKit.onNativeFocus = { event in if case .left(_, let d) = event { order.append("left \(d)") } }
+    r.appKit.onInput = { event in
+        if case .mouseDown = event { order.append("mouseDown") }
+        return false
+    }
+    _ = r.nsWindow.makeFirstResponder(probe)
+    // A press well away from the view, on the host view: AppKit makes the host view first responder first.
+    let press = try #require(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 300, y: 100), modifierFlags: [],
+                                                timestamp: 0, windowNumber: r.nsWindow.windowNumber, context: nil,
+                                                eventNumber: 1, clickCount: 1, pressure: 1))
+    // An off-screen window drops `sendEvent` for a mouse press, so the two steps AppKit takes are made one after the other: the
+    // host view is offered first responder (`acceptsFirstResponder`), then it gets `mouseDown`. The real order is human check `NVH`.
+    if r.appKit.hostView.acceptsFirstResponder { _ = r.nsWindow.makeFirstResponder(r.appKit.hostView) }
+    r.appKit.hostView.mouseDown(with: press)
+    drain()
+    #expect(order == ["left direct", "mouseDown"], "\(order)")
+}

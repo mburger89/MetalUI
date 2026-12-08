@@ -270,6 +270,7 @@ extension AppKitWindow: NativeViewHosting {
         // Above the host view, which the effect view (a backdrop) sits below: effect, host, container (`WB-I`).
         content.addSubview(container, positioned: .above, relativeTo: hostView)
         hostedViews = container
+        installFocusBridge(on: content)
         return container
     }
 
@@ -323,9 +324,130 @@ extension AppKitWindow: NativeViewHosting {
         hostedViews?.apply(placements, scale: window.backingScaleFactor)
     }
 
-    func focusNativeView(token: NativeViewToken, direction: NativeFocusDirection) {}
+    // MARK: Focus (`NV-H`, record 493)
 
-    func resignNativeFocus() {}
+    /// Installed with the first hosted view, never before (`NV-H` cost): the key equivalent offer on the content view and the
+    /// observation of `NSWindow.firstResponder`.
+    private func installFocusBridge(on content: NSView) {
+        (content as? HostContainerView)?.nativeKeyEquivalent = { [weak self] event in self?.offerNativeKeyEquivalent(event) ?? false }
+        firstResponderObservation = window.observe(\.firstResponder, options: []) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.firstResponderChanged() }
+        }
+    }
+
+    /// The hosted view whose subtree holds `responder` (a view, or the field editor a text field edits with, which is its
+    /// subview), or `nil`.
+    func hostedToken(for responder: NSResponder?) -> NativeViewToken? {
+        guard let container = hostedViews, let responder = responder as? NSView else { return nil }
+        var view: NSView? = responder
+        while let current = view, current !== container {
+            if let clip = current as? HostedViewClip { return clip.token }
+            view = current.superview
+        }
+        return nil
+    }
+
+    /// `NSWindow.firstResponder` changed: a transition into a hosted view is `entered`, one out of it to anything else is `left`
+    /// with the key loop's direction (`selectingNext` and `selectingPrevious` are Tab and Shift-Tab, a click or a
+    /// `makeFirstResponder` is direct). AppKit passes through the window itself while a field editor resigns; that is not a
+    /// stop, and a responder that really ends there is read once more after the run-loop turn. Idempotent: a repeated
+    /// notification for the same state reports nothing.
+    private func firstResponderChanged() {
+        let responder = window.firstResponder
+        if responder === window {
+            guard hostedFocusToken != nil, !firstResponderRecheckScheduled else { return }
+            firstResponderRecheckScheduled = true
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.firstResponderRecheckScheduled = false
+                    self.reportFirstResponder()
+                }
+            }
+            return
+        }
+        reportFirstResponder()
+    }
+
+    private func reportFirstResponder() {
+        let now = hostedToken(for: window.firstResponder)
+        guard now != hostedFocusToken else { return }
+        let old = hostedFocusToken
+        hostedFocusToken = now
+        if let now {
+            repointKeyViews(for: now)
+            onNativeFocus?(.entered(now))
+        } else if let old {
+            let direction: NativeFocusDirection
+            switch window.keyViewSelectionDirection {
+            case .selectingNext: direction = .forward
+            case .selectingPrevious: direction = .backward
+            default: direction = .direct
+            }
+            onNativeFocus?(.left(old, direction))
+        }
+    }
+
+    /// While a hosted view holds focus it and the host view are each other's neighbours in the key loop (design §4.6): a page
+    /// whose last element asks for the next key view lands on the host view with `selectingNext`, and a Shift-Tab from its first
+    /// element with `selectingPrevious`. Only one hosted view holds focus at a time, so one host view can be both.
+    private func repointKeyViews(for token: NativeViewToken) {
+        guard let clip = hostedViews?.clips[token] else { return }
+        clip.hosted.nextKeyView = hostView
+        hostView.nextKeyView = clip.hosted
+    }
+
+    /// The first (or last) descendant of `view`, itself included, that can become the first responder.
+    private func keyViewDescendant(of view: NSView, last: Bool) -> NSView? {
+        if view.acceptsFirstResponder, view.canBecomeKeyView { return view }
+        for sub in (last ? view.subviews.reversed() : view.subviews) {
+            if let found = keyViewDescendant(of: sub, last: last) { return found }
+        }
+        return nil
+    }
+
+    /// Makes the hosted view's subtree first responder the way `direction` says. `forward` and `backward` run the key loop from
+    /// the host view, so a view that reads `window.keyViewSelectionDirection` in `becomeFirstResponder` (a `WKWebView`) enters its
+    /// first or its last element; `direct` is a `makeFirstResponder`. A view that is not itself a key view but holds one is
+    /// entered through its first (or last) key descendant.
+    func focusNativeView(token: NativeViewToken, direction: NativeFocusDirection) -> Bool {
+        guard let clip = hostedViews?.clips[token], !clip.isHidden, clip.window != nil else { return false }
+        let view = clip.hosted
+        func landed() -> Bool { hostedToken(for: window.firstResponder) == token }
+        if hostedToken(for: window.firstResponder) == token { return true }
+        switch direction {
+        case .forward:
+            hostView.nextKeyView = view
+            window.selectKeyView(following: hostView)
+        case .backward:
+            view.nextKeyView = hostView
+            window.selectKeyView(preceding: hostView)
+        case .direct:
+            _ = window.makeFirstResponder(view)
+        }
+        if landed() { return true }
+        guard let inner = keyViewDescendant(of: view, last: direction == .backward) else { return false }
+        _ = window.makeFirstResponder(inner)
+        return landed()
+    }
+
+    /// Takes the first responder back to the host view (`NV-H`): `makeFirstResponder` is direct, so the report that follows is
+    /// `left(.direct)` for an element that no longer holds focus, which changes nothing.
+    func resignNativeFocus() {
+        guard hostedToken(for: window.firstResponder) != nil else { return }
+        _ = window.makeFirstResponder(hostView)
+    }
+
+    /// A key equivalent while a hosted view holds the first responder (`NV-H`, probe R9): the window's shortcut stage first,
+    /// the hosted responder only if it declines, because SwiftUI's `Button` shortcut won over a native text view's own select-all
+    /// and copy, and an ancestor's `onKeyPress` saw a plain key before the view. A key an input method is composing, and one the
+    /// window already declined, are not offered.
+    private func offerNativeKeyEquivalent(_ event: NSEvent) -> Bool {
+        guard hostedToken(for: window.firstResponder) != nil, event !== lastNativeOffered else { return false }
+        if (window.firstResponder as? NSTextInputClient)?.hasMarkedText() == true { return false }
+        lastNativeOffered = event
+        return onNativeKeyEquivalent?(hostView.keyEvent(event)) ?? false
+    }
 
     /// Whether the pointer is over a hosted view MetalUI does not outrank: its cursor stands, MetalUI's is not set (`NV-G`).
     var pointerIsOverNativeView: Bool {

@@ -40,6 +40,12 @@ final class NativeViewRegistry {
         var lastValue: Any?
         var lastEnvironment: NativeViewEnvironmentKey?
         var isAttached = false
+        /// Whether the view subtree has a key view, computed on make and on each update (`NV-H`): the element then registers as
+        /// focusable, so Tab and `@FocusState` reach it.
+        var acceptsKeyFocus = false
+        /// Whether the view (or a descendant) is the window's first responder now: set by the platform's report and by a
+        /// `focusNativeView` that succeeded (`NV-H`). A view that holds focus registers as focusable whatever it accepts.
+        var holdsFocus = false
 
         init(key: Key, token: NativeViewToken, view: AnyObject, coordinator: Any,
              dismantle: @escaping @MainActor (AnyObject, Any) -> Void) {
@@ -102,6 +108,31 @@ final class NativeViewRegistry {
 
     /// The number of live views.
     var count: Int { entries.count }
+
+    // MARK: Focus (`NV-H`)
+
+    /// The direction of the focus move `dispatchFocusTraversal` made last, until the post-frame reconcile hands it to the
+    /// platform (`nil`: a direct focus).
+    var pendingDirection: NativeFocusDirection?
+
+    func entry(forToken token: NativeViewToken) -> Entry? { entries.values.first { $0.token == token } }
+
+    /// The attached view whose element is `id`: with two siblings sharing an id the earliest made.
+    func attachedEntry(forElement id: GlobalElementID) -> Entry? {
+        var best: Entry?
+        for entry in entries.values where entry.key.element == id && entry.isAttached {
+            if let current = best, current.token.rawValue < entry.token.rawValue { continue }
+            best = entry
+        }
+        return best
+    }
+
+    /// Whether any view holds the window's first responder.
+    var holdsFocus: Bool { entries.values.contains { $0.holdsFocus } }
+
+    func clearHeldFocus(except token: NativeViewToken? = nil) {
+        for entry in entries.values where entry.holdsFocus && entry.token != token { entry.holdsFocus = false }
+    }
 
     // MARK: Build
 

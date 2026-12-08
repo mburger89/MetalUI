@@ -1,7 +1,7 @@
 # MetalUI and SwiftUI — where they differ
 
 MetalUI's public vocabulary follows SwiftUI on macOS. This page lists every
-place it knowingly does not: **259 live divergences**, each measured (a probe
+place it knowingly does not: **260 live divergences**, each measured (a probe
 arm in `docs/probes/`, run against real SwiftUI) or ruled as MetalUI's own
 choice, each with the test that pins MetalUI's answer. A divergence is not a
 bug report: it is expected, measured behaviour. If a test named here starts
@@ -287,6 +287,7 @@ scheduled).
 | 1142 | MetalUI content painted between two overlapping hosted views | each native view is stacked where its SwiftUI siblings put it, so content between two views is between them (expected; probe `R6` unrun, human check `NVH2`) | one overlay layer sits above every hosted view, and the draw list is cut at the lowest view: content painted between two overlapping views draws above both (`NV-D`) | `NV-D` | `theCutIsTheLowestHostedViewsAndBetweenContentPaintsAboveBoth` | none |
 | 1143 | a material or glass painted over a hosted view | a material over a native view blurs what is beneath it (expected; probe `R6` unrun, human check `NVH2`) | in the overlay layer a material and glass draw their flat tint (`BB-I`): the native pixels cannot be sampled, and the overlay is composited above them premultiplied, so a plain wash or shadow is exact and a blur is not (`NV-D`) | `NV-D` | `aMaterialInTheOverlayDrawsItsFlatTint` | none |
 | 1144 | content in the same compositing or opacity group as a hosted view, painted after it | an overlapping sibling inside the group is above the view (expected; probe `R6` unrun, human check `NVH2`) | the group's leaves reach the scene when the group closes, so the cut falls after the group's quad: what the group paints after the view stays beneath it, and only what is painted after the group is above (`NV-D`) | `NV-D` | `aHostedViewInsideAGroupCutsAfterTheGroupsQuad` | none |
+| 1145 | the keys a window offers while a native view is first responder | the first responder alone takes keys, after the `Button` shortcuts and the ancestor `onKeyPress` (probe `R9`: a Button `.keyboardShortcut` won over a native text view's select-all and copy, and `onKeyPress` saw a plain key first and kept it with `.handled`) | the same two stages run first (⌘ and ⌃ keys: `Button` shortcuts then commands; a plain key: `onKeyPress` along the focus chain); the keymap, a focused field's editing keys and the raw `onKey` bubble are MetalUI's own stages and are **not** offered, and a key a native input method is composing is never offered | `NV-H` | `aKeyEquivalentGoesToTheWindowsShortcutStageBeforeTheHostedView`, `aKeyEquivalentIsOfferedToTheShortcutStageBeforeTheHostedResponder` | none |
 
 ## Retired
 

@@ -11,6 +11,16 @@ import MetalUIRender
 @MainActor
 final class HostContainerView: NSView {
     override func isAccessibilityElement() -> Bool { false }
+
+    /// Set by the first hosted view (`NV-H`): offered every key equivalent **ahead of the window's view walk**, so while a hosted
+    /// view is the first responder the window's Button shortcuts, commands and `onKeyPress` see the key before the hosted
+    /// responder does (probe R9). `nil` for a window that hosts no view.
+    var nativeKeyEquivalent: ((NSEvent) -> Bool)?
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let nativeKeyEquivalent, event.type == .keyDown, nativeKeyEquivalent(event) { return true }
+        return super.performKeyEquivalent(with: event)
+    }
 }
 
 /// Hosts the CAMetalLayer and funnels AppKit events into InputEvent.
@@ -396,7 +406,7 @@ final class MetalHostView: NSView {
     /// The virtual key codes of the numeric keypad's digits, operators, `=`, Clear and Enter (`TRM-BC`).
     private static let keypadKeyCodes: Set<UInt16> = [65, 67, 69, 71, 75, 76, 78, 81, 82, 83, 84, 85, 86, 87, 88, 89, 91, 92]
 
-    private func keyEvent(_ event: NSEvent) -> KeyEvent {
+    func keyEvent(_ event: NSEvent) -> KeyEvent {
         var key = KeyEvent(charactersIgnoringModifiers: event.charactersIgnoringModifiers ?? "",
                            characters: event.characters ?? "",
                            modifiers: modifiers(event),
@@ -636,6 +646,14 @@ final class AppKitWindow: NSObject, PlatformWindow, NSWindowDelegate {
     var overlaySurface: MetalLayerSurface?
     var nativeHitTest: (@MainActor (Point<Pixels>) -> NativeViewToken?)?
     var onNativeFocus: (@MainActor (NativeFocusEvent) -> Void)?
+    var onNativeKeyEquivalent: (@MainActor (KeyEvent) -> Bool)?
+    /// Observes `NSWindow.firstResponder` (`NV-H`): made by the first attached view, `nil` before, so a window that hosts none
+    /// observes nothing. `hostedFocusToken` is the hosted view that contains the first responder, as last reported.
+    var firstResponderObservation: NSKeyValueObservation?
+    var hostedFocusToken: NativeViewToken?
+    var firstResponderRecheckScheduled = false
+    /// The last key equivalent offered to the window's shortcut stage, by identity: AppKit may offer one event twice.
+    var lastNativeOffered: NSEvent?
     var onNativeIntrinsicSizeChange: (@MainActor () -> Void)?
     /// The pointer's window location (AppKit's bottom-left origin) for the cursor decision; `nil` reads the window's own.
     /// A test sets it: nothing can move the real pointer.

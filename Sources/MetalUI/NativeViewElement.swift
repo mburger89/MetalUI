@@ -16,8 +16,10 @@ package struct NativeViewDriver {
     package var value: Any
     package var makeCoordinator: @MainActor () -> Any
     package var make: @MainActor (_ coordinator: Any, _ environment: EnvironmentValues, _ transaction: Transaction) -> AnyObject
+    /// Updates the view and answers whether its subtree has a key view afterwards (`NV-H`): asked here, on the one hook that
+    /// runs on make and on each real update, so no closure of its own is built per frame.
     package var update: @MainActor (_ view: AnyObject, _ coordinator: Any, _ environment: EnvironmentValues,
-                                    _ transaction: Transaction) -> Void
+                                    _ transaction: Transaction) -> Bool
     package var dismantle: @MainActor (_ view: AnyObject, _ coordinator: Any) -> Void
     /// A representable's own answer for a proposal, or `nil` for the intrinsic-size rules (`NV-C`).
     package var sizeThatFits: @MainActor (_ proposal: ProposedSize, _ view: AnyObject, _ coordinator: Any,
@@ -30,7 +32,7 @@ package struct NativeViewDriver {
     package init(value: Any,
                  makeCoordinator: @escaping @MainActor () -> Any,
                  make: @escaping @MainActor (Any, EnvironmentValues, Transaction) -> AnyObject,
-                 update: @escaping @MainActor (AnyObject, Any, EnvironmentValues, Transaction) -> Void,
+                 update: @escaping @MainActor (AnyObject, Any, EnvironmentValues, Transaction) -> Bool,
                  dismantle: @escaping @MainActor (AnyObject, Any) -> Void,
                  sizeThatFits: @escaping @MainActor (ProposedSize, AnyObject, Any, EnvironmentValues, Transaction) -> SizeD?,
                  intrinsics: @escaping @MainActor (AnyObject) -> NativeViewIntrinsics,
@@ -141,7 +143,7 @@ package enum NativeViewCore {
             current = false
         }
         if !current {
-            driver.update(entry.view, entry.coordinator, environment, transaction)
+            entry.acceptsKeyFocus = driver.update(entry.view, entry.coordinator, environment, transaction)
             entry.lastValue = driver.value
             entry.lastEnvironment = environmentKey
         }
@@ -163,10 +165,24 @@ package enum NativeViewCore {
     /// hitbox** (`NV-G`): MetalUI's own hitbox order then decides whether a popover, a scrim or a ZStack sibling over the view
     /// or the view itself gets a click and the wheel, and nothing beneath the view hovers or scrolls. A window that cannot host
     /// a view (`NV-J`) registers none.
-    package static func prepaint(_ id: GlobalElementID, bounds: Bounds<Pixels>, pass: inout PrepaintPass) {
+    ///
+    /// **Focus** (`NV-H`): the element registers as focusable — through the one gate every element passes, so `.disabled` and
+    /// a hidden ancestor keep it out — when its view subtree has a key view, or while it holds the first responder. It takes
+    /// its place in the tab order with no `FocusRegistry` change, and `.focused($state, equals:)` finds it as it finds a control.
+    package static func prepaint(_ id: GlobalElementID, occurrence: Int, bounds: Bounds<Pixels>, pass: inout PrepaintPass) {
         pass.frame.prepaintLog?.taint("nativeView")
-        guard pass.frame.surfaceRegistry.native?.canHost() ?? true else { return }
+        guard let registry = pass.frame.surfaceRegistry.native else {
+            pass.insertHitbox(bounds, id: id, opaque: true)
+            return
+        }
+        guard registry.canHost() else { return }
         pass.insertHitbox(bounds, id: id, opaque: true)
+        if let entry = registry.entry(for: NativeViewRegistry.Key(element: id, occurrence: occurrence)),
+           entry.acceptsKeyFocus || entry.holdsFocus {
+            var handlers = Handlers()
+            handlers.isFocusable = true
+            pass.registerHandlers(handlers, at: bounds, id: id)
+        }
     }
 
     /// Records the placement (`NV-F`, `Frame.noteNativeViewPaint`). No primitive is emitted: the view is the pixels.
@@ -279,6 +295,7 @@ package protocol PlatformViewRepresentable: ProposalElement {
     func platformSizeThatFits(_ proposal: ProposedSize, view: PlatformView,
                               context: NativeViewContext<PlatformCoordinator>) -> SizeD?
     func platformIntrinsics(of view: PlatformView) -> NativeViewIntrinsics
+    func platformAcceptsKeyFocus(_ view: PlatformView) -> Bool
 }
 
 extension PlatformViewRepresentable {
@@ -286,6 +303,8 @@ extension PlatformViewRepresentable {
     package func platformSizeThatFits(_ proposal: ProposedSize, view: PlatformView,
                                       context: NativeViewContext<PlatformCoordinator>) -> SizeD? { nil }
     package func platformIntrinsics(of view: PlatformView) -> NativeViewIntrinsics { .none }
+    /// Whether the view subtree has a key view (`NV-H`): `false` unless a platform conformer says so.
+    package func platformAcceptsKeyFocus(_ view: PlatformView) -> Bool { false }
 
     package var nativeViewDriver: NativeViewDriver {
         let element = self
@@ -299,7 +318,9 @@ extension PlatformViewRepresentable {
                 element.platformMake(context: context(coordinator, environment, transaction))
             },
             update: { view, coordinator, environment, transaction in
-                element.platformUpdate(nativeViewCast(view, as: PlatformView.self), context: context(coordinator, environment, transaction))
+                let view = nativeViewCast(view, as: PlatformView.self)
+                element.platformUpdate(view, context: context(coordinator, environment, transaction))
+                return element.platformAcceptsKeyFocus(view)
             },
             dismantle: { view, coordinator in
                 Self.platformDismantle(nativeViewCast(view, as: PlatformView.self), coordinator: nativeViewCast(coordinator, as: PlatformCoordinator.self))
@@ -319,7 +340,7 @@ extension PlatformViewRepresentable {
 
     package mutating func prepaint(_ id: GlobalElementID, bounds: Bounds<Pixels>,
                                    layout: inout Int, pass: inout PrepaintPass) {
-        NativeViewCore.prepaint(id, bounds: bounds, pass: &pass)
+        NativeViewCore.prepaint(id, occurrence: layout, bounds: bounds, pass: &pass)
     }
 
     package mutating func paint(_ id: GlobalElementID, bounds: Bounds<Pixels>, layout: inout Int,

@@ -89,7 +89,9 @@ extension NSViewRepresentable {
                 element.makeNSView(context: context(coordinator, environment, transaction))
             },
             update: { view, coordinator, environment, transaction in
-                element.updateNSView(nativeViewCast(view, as: NSViewType.self), context: context(coordinator, environment, transaction))
+                let view = nativeViewCast(view, as: NSViewType.self)
+                element.updateNSView(view, context: context(coordinator, environment, transaction))
+                return nsViewHasKeyView(view)
             },
             dismantle: { view, coordinator in
                 Self.dismantleNSView(nativeViewCast(view, as: NSViewType.self), coordinator: nativeViewCast(coordinator, as: Coordinator.self))
@@ -121,7 +123,7 @@ extension NSViewRepresentable {
     /// Registers the opaque native hitbox, so MetalUI's hitbox order decides who gets a click (`NV-G`).
     public mutating func prepaint(_ id: GlobalElementID, bounds: Bounds<Pixels>,
                                   layout: inout Int, pass: inout PrepaintPass) {
-        NativeViewCore.prepaint(id, bounds: bounds, pass: &pass)
+        NativeViewCore.prepaint(id, occurrence: layout, bounds: bounds, pass: &pass)
     }
 
     /// Notes the view's placement; no primitive is emitted (`NV-F`).
@@ -129,5 +131,14 @@ extension NSViewRepresentable {
                                prepaint: inout Void, pass: inout PaintPass) {
         NativeViewCore.paint(id, occurrence: layout, bounds: bounds, pass: &pass)
     }
+}
+
+/// Whether `view` or a descendant can become a key view (`NV-H`): what makes a hosted element a Tab stop. `canBecomeKeyView` is
+/// false for a view with a hidden ancestor, so while the view is not in a shown wrapper `acceptsFirstResponder` stands in for
+/// it. Asked on make and on each update only.
+@MainActor
+func nsViewHasKeyView(_ view: NSView) -> Bool {
+    if view.canBecomeKeyView || (view.isHiddenOrHasHiddenAncestor && view.acceptsFirstResponder) { return true }
+    return view.subviews.contains { nsViewHasKeyView($0) }
 }
 #endif
