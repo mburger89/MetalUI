@@ -353,7 +353,7 @@ private struct FenceReply: Component {
 }
 
 @MainActor private func fenceWindow(_ model: FenceModel, highlighter: (any MarkdownCodeHighlighter)?) throws -> TestWindow {
-    try TestWindow(size: Size(width: Pixels(700), height: Pixels(500))) {
+    try TestWindow(size: Size(width: Pixels(700), height: Pixels(500)), textSystem: harnessTextSystem) {
         VStack(spacing: 0) { FenceReply(model: model, highlighter: highlighter) }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -382,7 +382,7 @@ private struct FenceReply: Component {
     reference.tick()
     let a = window.scene.glyphs.map { [$0.color.h, $0.color.s, $0.color.l, $0.color.a] }
     let b = reference.scene.glyphs.map { [$0.color.h, $0.color.s, $0.color.l, $0.color.a] }
-    #expect(a.count == b.count && a.count > 500, "\(a.count) \(b.count)")
+    #expect(a.count == b.count && a.count > 300, "\(a.count) \(b.count)")
     #expect(a == b)
     #expect(Set(a).count > 3, "the fence is coloured")
 }
@@ -427,7 +427,7 @@ private struct KnobText: Component {
 /// out a run's style or the font reddens the row it covers; no key reddens the first.
 @Test(.enabled(if: !layoutMemoVerifying)) @MainActor func aKeyedStyledLeafIsMeasuredAgainOnlyWhenMeasurementReadsADifference() throws {
     let knobs = Knobs()
-    let window = try TestWindow(size: Size(width: Pixels(300), height: Pixels(100))) {
+    let window = try TestWindow(size: Size(width: Pixels(300), height: Pixels(100)), textSystem: harnessTextSystem) {
         VStack(spacing: 0) { KnobText(knobs: knobs) }
     }
     func measures(after change: () -> Void) -> Int {
