@@ -177,6 +177,13 @@ package enum NativeViewCore {
         }
         guard registry.canHost() else { return }
         pass.insertHitbox(bounds, id: id, opaque: true)
+        // **Accessibility** (`NV-I`): an ordinary group record at the element's own id while a client collects, so a modifier's
+        // label, hint and identifier distribute onto it and `.accessibilityHidden(true)` drops it (probe R10.4, R10.5). The
+        // window maps its node to the view's token when it builds the tree (`NativeViewRegistry.tokens(for:)`), and the AppKit
+        // bridge vends the view in place of the node. One `Bool` read for a frame that does not collect.
+        if pass.collectsAccessibility {
+            pass.frame.recordAccessibility(text: nil, declared: AXNode(), at: bounds, id: id)
+        }
         if let entry = registry.entry(for: NativeViewRegistry.Key(element: id, occurrence: occurrence)),
            entry.acceptsKeyFocus || entry.holdsFocus {
             var handlers = Handlers()
