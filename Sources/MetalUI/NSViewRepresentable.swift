@@ -118,10 +118,10 @@ extension NSViewRepresentable {
         NativeViewCore.requestLayout(nativeViewDriver, id, pass: &pass)
     }
 
-    /// Nothing is registered in stage 1 (hit testing is `NV-G`).
+    /// Registers the opaque native hitbox, so MetalUI's hitbox order decides who gets a click (`NV-G`).
     public mutating func prepaint(_ id: GlobalElementID, bounds: Bounds<Pixels>,
                                   layout: inout Int, pass: inout PrepaintPass) {
-        NativeViewCore.prepaint(bounds: bounds, pass: &pass)
+        NativeViewCore.prepaint(id, bounds: bounds, pass: &pass)
     }
 
     /// Notes the view's placement; no primitive is emitted (`NV-F`).

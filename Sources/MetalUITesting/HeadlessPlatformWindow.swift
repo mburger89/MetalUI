@@ -202,6 +202,9 @@ public final class HeadlessPlatformWindow: PlatformWindow {
     /// Stage 2 and later: installed by `Window`, never called by stage 1.
     package var nativeHitTest: (@MainActor (Point<Pixels>) -> NativeViewToken?)?
     package var onNativeFocus: (@MainActor (NativeFocusEvent) -> Void)?
+    package var onNativeIntrinsicSizeChange: (@MainActor () -> Void)?
+    /// The `synced` flag of every `prepareNativeFrame` call, in order (`NV-E`).
+    package internal(set) var nativeFrameSyncFlags: [Bool] = []
     /// Installed by `Window`; ``simulateAccessibilityRequest(_:)`` calls it.
     /// With ``Options/accessibilityClientActive`` the first handler installed
     /// is sent `.activate` at once (`HT-D` item 4).

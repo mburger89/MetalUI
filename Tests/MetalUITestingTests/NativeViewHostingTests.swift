@@ -602,3 +602,96 @@ enum NVHosted {
     static let requests = 36
     static let allocations = 3878
 }
+
+// MARK: Stage 2 — frame sync, hit testing and the intrinsic-size callback (`NV-E`, `NV-G`, `NV-C`; record 490)
+
+/// The platform is told whether each frame presents with the transaction (`NV-E`): the first frame (the view is attached), a
+/// moved view and a dropped view say yes, an unchanged frame says no, and a frame drawn from a resize says yes even when no
+/// placement moved — **once per size** (the several `setFrameSize` calls of one step draw one frame). A window that hosts no
+/// view, or cannot, is never told anything. Mutations: the compare against the sent list removed (the unchanged arm reads
+/// true), the list compare dropped from the decision (the first arm reads false), the resize flag dropped, the size not remembered
+/// (the repeat draws twice), the call made for a registry-less window.
+@Test @MainActor func theSyncedFlagFollowsTheFrameThatMovedAHostedView() throws {
+    let log = NVLog()
+    let model = NVModel()
+    let w = try harnessWindow(size: sz(400, 300)) {
+        ZStack(alignment: .topLeading) {
+            if model.show { EqFakeRep(name: "s", log: log, fits: box100x50).offset(x: Pixels(Float(model.n * 10)), y: Pixels(0)) }
+        }.frame(width: Pixels(400), height: Pixels(300), alignment: .topLeading)
+    }
+    redraw(w, 2)
+    #expect(w.nativeFrameSyncFlags.first == true && w.nativeFrameSyncFlags.dropFirst().allSatisfy { !$0 },
+            "the first frame attaches, the later ones change nothing: \(w.nativeFrameSyncFlags)")
+    let drawnFlags = w.nativeFrameSyncFlags.count
+    model.n = 1; redraw(w)
+    #expect(w.nativeFrameSyncFlags.last == true && w.nativeFrameSyncFlags.count == drawnFlags + 1, "a moved view")
+    redraw(w, 2)
+    #expect(Array(w.nativeFrameSyncFlags.suffix(2)) == [false, false])
+    let before = w.nativeFrameSyncFlags.count, frames = w.framesDrawn
+    w.window.setNeedsRedraw()
+    w.platformWindow.simulateResize(to: sz(420, 300))
+    #expect(w.framesDrawn == frames + 1 && w.nativeFrameSyncFlags.count == before + 1 && w.nativeFrameSyncFlags.last == true,
+            "the resize drew its frame inside the callback, synced although no placement moved")
+    w.platformWindow.simulateResize(to: sz(420, 300))
+    #expect(w.framesDrawn == frames + 1, "the same size again draws nothing more")
+    w.platformWindow.simulateResize(to: sz(430, 300))
+    #expect(w.framesDrawn == frames + 2)
+    redraw(w)
+    #expect(w.nativeFrameSyncFlags.last == false, "the frame after a resize, with nothing moved, is async again")
+    model.show = false; redraw(w)
+    #expect(w.nativeFrameSyncFlags.last == true && w.attachedNativeViews.isEmpty, "a dropped view")
+
+    let plain = try harnessWindow(size: sz(200, 100)) { Box().frame(width: Pixels(50), height: Pixels(50)) }
+    redraw(plain, 3)
+    plain.platformWindow.simulateResize(to: sz(210, 100))
+    #expect(plain.nativeFrameSyncFlags.isEmpty && plain.window.surfaceRegistry.native == nil,
+            "a window that hosts nothing is told nothing, and a resize draws on the tick as before")
+}
+
+/// `nativeViewToken(at:)` answers by MetalUI's hitbox order (`NV-G`): the token over the view, `nil` beside it, `nil` under an
+/// opaque hitbox painted above it, the token again under an overlay with `allowsHitTesting(false)`; a window that cannot host
+/// registers no hitbox for the element. Mutations: the hitbox not registered or not opaque (the first and second arms), the
+/// element's hitbox registered on a window that cannot host (the last arm).
+@Test @MainActor func theHitTestIsAnsweredFromMetalUIsHitboxOrder() throws {
+    let log = NVLog()
+    let model = NVModel()
+    let w = try harnessWindow(size: sz(400, 300)) {
+        ZStack(alignment: .topLeading) {
+            EqFakeRep(name: "h", log: log, fits: SizeD(width: 200, height: 100))
+            Box().frame(width: Pixels(40), height: Pixels(40)).onTapGesture {}.offset(x: Pixels(10), y: Pixels(10))
+            if model.show {
+                Box().frame(width: Pixels(40), height: Pixels(40)).onTapGesture {}.allowsHitTesting(false)
+                    .offset(x: Pixels(100), y: Pixels(10))
+            }
+        }.frame(width: Pixels(400), height: Pixels(300), alignment: .topLeading)
+    }
+    redraw(w, 2)
+    let token = try #require(w.nativeViewPlacements.first?.token)
+    func at(_ x: Float, _ y: Float) -> NativeViewToken? { w.nativeViewToken(at: Point(x: Pixels(x), y: Pixels(y))) }
+    #expect(at(150, 80) == token, "over the view")
+    #expect(at(300, 200) == nil, "beside it")
+    #expect(at(20, 20) == nil, "an opaque hitbox above it outranks it")
+    #expect(at(110, 20) == token, "an overlay that does not take hits leaves the view its clicks")
+
+    let fallback = try harnessWindow(size: sz(400, 300)) {
+        ZStack(alignment: .topLeading) { EqFakeRep(name: "f", log: NVLog(), fits: box100x50) }
+            .frame(width: Pixels(400), height: Pixels(300), alignment: .topLeading)
+    }
+    fallback.platformWindow.hostsNativeViews = false
+    redraw(fallback, 2)
+    #expect(fallback.window.lastHitboxes.isEmpty, "a window that cannot host registers no hitbox for the view")
+}
+
+/// A hosted view's `invalidateIntrinsicContentSize` reaches the window through the platform's callback (`NV-C`): it dirties an
+/// idle window, which then measures the element again. Mutation: the callback not installed.
+@Test @MainActor func aPlatformsIntrinsicSizeNotificationDirtiesTheWindow() throws {
+    let log = NVLog()
+    let w = try harnessWindow(size: sz(400, 300)) {
+        ZStack(alignment: .topLeading) { EqFakeRep(name: "i", log: log, fits: box100x50) }
+            .frame(width: Pixels(400), height: Pixels(300), alignment: .topLeading)
+    }
+    redraw(w, 2)
+    #expect(!w.window.needsRedraw)
+    w.simulateNativeIntrinsicSizeChange()
+    #expect(w.window.needsRedraw)
+}

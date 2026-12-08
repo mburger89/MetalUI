@@ -21,7 +21,9 @@ extension HeadlessPlatformWindow: NativeViewHosting {
         nativeViewEvents.append(.detached(token))
     }
 
-    package func prepareNativeFrame(overlayFromSequence: Int?, synced: Bool) {}
+    package func prepareNativeFrame(overlayFromSequence: Int?, synced: Bool) {
+        nativeFrameSyncFlags.append(synced)
+    }
 
     package func applyNativePlacements(_ placements: [NativeViewPlacement]) {
         nativeViewPlacementLists.append(placements)

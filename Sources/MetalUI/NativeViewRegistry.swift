@@ -64,6 +64,17 @@ final class NativeViewRegistry {
 
     /// The placements last sent to the host: the next list is sent only when it differs.
     private var sentPlacements: [NativeViewPlacement] = []
+    /// The list this frame will send, made once by ``attachNewViews(host:)`` (which needs it to decide the frame's sync) and
+    /// read by ``finishFrame(host:)``: no build runs between the two.
+    private var pendingList: [NativeViewPlacement] = []
+
+    /// Whether the window's platform can show a view now; prepaint reads it (`NV-G`).
+    var canHost: () -> Bool = { true }
+    /// A resize the window drew a synchronous frame for last: the size and scale, so the several `setFrameSize` calls of one
+    /// resize step draw once (`NV-E`).
+    var lastResizeDrawn: (width: Float, height: Float, scale: Float)?
+    /// Set while the window draws a frame from inside a resize: that frame is synced (`NV-E`).
+    var drawingFromResize = false
 
     /// How many views were made and dismantled over the window's life — test observability (`NV-K`).
     private(set) var madeCount = 0
@@ -125,40 +136,67 @@ final class NativeViewRegistry {
 
     // MARK: Reconcile (`WindowNativeViews`)
 
-    /// Before `finishFrame`: attaches the views made since the last frame (hidden until placed).
+    /// Whether any view is attached to the platform now: the window draws a synchronous frame inside a resize only then.
+    var hasAttachedViews: Bool { entries.values.contains { $0.isAttached } }
+
+    /// The token of the hosted view whose element owns the topmost opaque hitbox: `owner` is that hitbox's element id. With
+    /// two hosted siblings sharing one id (divergence 72) the one whose sent frame holds `point` answers (`NV-G`).
+    func token(ownedBy owner: GlobalElementID, at point: Point<Pixels>) -> NativeViewToken? {
+        let owned = entries.values.filter { $0.key.element == owner && $0.isAttached }.map(\.token)
+        for token in owned {
+            if let placement = sentPlacements.first(where: { $0.token == token }), placement.isVisible,
+               placement.frame.contains(point) { return token }
+        }
+        return owned.min { $0.rawValue < $1.rawValue }
+    }
+
+    /// The placement list the last build produced, in paint order, unpainted views last and invisible.
+    private func makeList() -> [NativeViewPlacement] {
+        let alive = Set(lastAlive)
+        var list: [NativeViewPlacement] = []
+        var seen: Set<Key> = []
+        for (key, placement) in lastPainted where alive.contains(key) && seen.insert(key).inserted {
+            list.append(placement)
+        }
+        let none = Bounds(origin: Point(x: Pixels(0), y: Pixels(0)), size: Size(width: Pixels(0), height: Pixels(0)))
+        for key in lastAlive where !seen.contains(key) {
+            guard let entry = entries[key], seen.insert(key).inserted else { continue }
+            list.append(NativeViewPlacement(token: entry.token, frame: none, clip: none, clipRadii: Corners(all: Pixels(0)),
+                                            opacity: 1, isVisible: false))
+        }
+        return list
+    }
+
+    /// **Before `finishFrame`:** attaches the views made since the last frame (hidden until placed) and tells the platform
+    /// whether this frame presents with the Core Animation transaction (`NV-E`): when the list of placements differs from
+    /// the one sent (a view attached, a frame, clip, radii, opacity, visibility or order changed, or a view is about to leave),
+    /// or the frame is drawn from a resize. An unchanged frame presents async.
     func attachNewViews(host: (any NativeViewHosting)?) {
         guard let host else { return }
         for entry in entries.values.sorted(by: { $0.token.rawValue < $1.token.rawValue }) where !entry.isAttached {
             host.attachNativeView(entry.view, token: entry.token)
             entry.isAttached = true
         }
+        pendingList = makeList()
+        host.prepareNativeFrame(overlayFromSequence: nil,
+                                synced: drawingFromResize || pendingList != sentPlacements)
     }
 
     /// After a successful `finishFrame`: sends the placements when they changed, then dismantles and detaches the views the
     /// last build did not reach — the frame without them is presented (`NV-B`, `LC-E`'s place).
     func finishFrame(host: (any NativeViewHosting)?) {
-        let alive = Set(lastAlive)
         if let host {
-            var list: [NativeViewPlacement] = []
-            var seen: Set<Key> = []
-            for (key, placement) in lastPainted where alive.contains(key) && seen.insert(key).inserted {
-                list.append(placement)
+            if pendingList != sentPlacements {
+                sentPlacements = pendingList
+                host.applyNativePlacements(pendingList)
             }
-            for key in lastAlive where !seen.contains(key) {
-                guard let entry = entries[key], seen.insert(key).inserted else { continue }
-                list.append(NativeViewPlacement(token: entry.token, frame: Bounds(origin: Point(x: Pixels(0), y: Pixels(0)),
-                                                                                  size: Size(width: Pixels(0), height: Pixels(0))),
-                                                clip: Bounds(origin: Point(x: Pixels(0), y: Pixels(0)),
-                                                             size: Size(width: Pixels(0), height: Pixels(0))),
-                                                clipRadii: Corners(all: Pixels(0)), opacity: 1, isVisible: false))
-            }
-            if list != sentPlacements {
-                sentPlacements = list
-                host.applyNativePlacements(list)
-            }
+            pendingList = []
         } else if !entries.isEmpty {
             nonHostingFrames += 1
         }
+        // Every built key has an entry, so the counts differ only when an entry was not built this time.
+        guard entries.count != lastAlive.count else { return }
+        let alive = Set(lastAlive)
         for entry in entries.values.sorted(by: { $0.token.rawValue < $1.token.rawValue }) where !alive.contains(entry.key) {
             remove(entry, host: host)
         }
