@@ -75,3 +75,5 @@ Rulings: `docs/superpowers/2026-11-16-terminal-decisions.md`; frozen and draft s
 **Fallback fonts** (`TRM-BS`, record 464). A cluster the terminal's font and the cascade lack (CoreText's `LastResort`, glyph 0) is drawn by the first `TerminalPalette.fallbackFonts` font that has it, read and registered lazily once, on the primary baseline; no font is bundled, and with none supplied the lookups and allocations are unchanged.
 
 **Remount** (`TRM-BT`, record 491). `TerminalViewModel.bind()` calls `TerminalSnapshotSource.requestFullFrame()`, so a view mounted over a source an earlier view drew from paints every row on its first frame; once per mount, nothing per frame.
+
+**Background change** (`TRM-BU`, record 495). `TerminalViewModel.draw` clears to the scheme background on a new target and when the background differs from the last draw's; a palette change that keeps the background only repaints the rows.
