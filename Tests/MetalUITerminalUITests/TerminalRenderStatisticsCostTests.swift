@@ -1,4 +1,4 @@
-import MetalUI
+@testable import MetalUI
 import MetalUITesting
 import MetalUIPlatform
 import Testing
@@ -26,6 +26,23 @@ import Testing
     rig.window.window.setNeedsRedraw()
     await rig.frame(); await rig.pump()
     #expect(TerminalRenderStatisticsRegistry.count == held, "\(held) then \(TerminalRenderStatisticsRegistry.count)")
+}
+
+/// A new target drawn to before the model has a glyph cache or colours is still cleared by the first draw that can
+/// (`TRM-BV`): one clear, counted once, and not again on the next draw. Mutation: `isNewTarget` read directly at the
+/// clear (the pending flag removed).
+@MainActor @Test func aNewTargetsClearIsOwedUntilTheFirstDrawThatCanMakeIt() throws {
+    let model = TerminalViewModel()
+    var cleared = 0
+    model.draw(into: nil, time: 0, isNewTarget: true) { _, _, _, _ in cleared += 1 }
+    #expect(cleared == 0 && model.statistics.clears == 0, "no cache yet")
+    model.prepare(system: portableSystem(), font: Font?.none.terminalDescriptor, scale: 1)
+    model.colors = ResolvedTerminalColors(scheme: .xterm, cursor: TerminalRGB(255, 255, 255), cursorText: TerminalRGB(0, 0, 0),
+                                          selection: TerminalRGB(0, 0, 255), selectionAlpha: 0.5)
+    model.draw(into: nil, time: 0, isNewTarget: false) { _, _, _, _ in cleared += 1 }
+    #expect(cleared == 1 && model.statistics.clears == 1, "the owed clear")
+    model.draw(into: nil, time: 0, isNewTarget: false) { _, _, _, _ in cleared += 1 }
+    #expect(cleared == 1 && model.statistics.clears == 1, "once")
 }
 
 #if canImport(Darwin)   // countAllocations is Darwin's malloc_logger (PA-J)

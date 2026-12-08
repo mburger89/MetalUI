@@ -51,7 +51,8 @@ extension TerminalView {
     ///
     /// The node exists while an accessibility client is present, so a test window is made with
     /// `accessibilityClientActive: true`; find the node with `TestWindow.element(label:)` (a terminal's label is its
-    /// `accessibilityLabel`, "Terminal" by default) and pass its `id`. Counters only grow; compare before and after:
+    /// `accessibilityLabel`, "Terminal" by default) and pass its `id`. Counters only grow; compare before and after (a `TestWindow` whose `runsSurfaceDraws` is turned on after its
+    /// first frame has already spent its first target, so that first draw does not clear):
     ///
     /// ```swift
     /// let node = try window.element(label: "Terminal").id

@@ -119,6 +119,8 @@ final class TerminalViewModel {
     private var drawnReflow = -1
     private var drawnFocus = false
     private var needsFull = true
+    /// A new target was drawn to before this model could draw; its clear is still owed (`TRM-BV`).
+    private var pendingClear = false
     private var drawnCursor: DrawnCursor?
     private var drawnSelection: (selection: TerminalSelection?, top: Int)?
     private var drawnLink: TerminalLinkHit?
@@ -312,6 +314,9 @@ final class TerminalViewModel {
               clear: (Float, Float, Float, Float) -> Void) {
         if statistics.draws == 0 { TerminalRenderStatisticsRegistry.register(self) }   // once per mount (`TRM-BV`)
         statistics.draws += 1
+        // A new target is owed its clear even when this draw cannot run yet (no glyph cache or colours): the next draw
+        // that can makes it (`TRM-BV`).
+        if isNewTarget { pendingClear = true }
         guard let cache, let colors else { return }
         let scheme = colors.scheme
         if painter == nil || painter?.scheme != scheme {
@@ -323,7 +328,8 @@ final class TerminalViewModel {
         let background = scheme.background
         // A new target, or a background that changed since the last draw: the strips past the last column and row are
         // no row's, so only a clear repaints them (`TRM-BU`). The clear comes first; the rows then paint over it.
-        if isNewTarget || (drawnColors.map { $0.scheme.background != background } ?? false) {
+        if pendingClear || (drawnColors.map { $0.scheme.background != background } ?? false) {
+            pendingClear = false
             needsFull = true
             statistics.clears += 1
             clear(Float(background.r) / 255, Float(background.g) / 255, Float(background.b) / 255, 1)
