@@ -187,6 +187,21 @@ public final class HeadlessPlatformWindow: PlatformWindow {
     public var onClose: (() -> Void)?
     /// Installed by `Window`; asked by ``simulateCloseRequest()``.
     public var onCloseRequest: (() -> Bool)?
+
+    // MARK: Native views (`NV-J`, record 488)
+
+    /// Whether this window answers as a host of native views (`true`, AppKit's answer) or as one that cannot (`false`, SDL's:
+    /// `Window` lays a hosted element out and shows nothing). `package`: a test's switch, not an `Options` field.
+    package var hostsNativeViews = true
+    /// The views attached now, by token.
+    package internal(set) var attachedNativeViews: [NativeViewToken: AnyObject] = [:]
+    /// Every attach, detach and placement call, in order (`NV-K`).
+    package internal(set) var nativeViewEvents: [NativeViewEvent] = []
+    /// Every placement list the window sent, in order; a list is sent only when it changed.
+    package internal(set) var nativeViewPlacementLists: [[NativeViewPlacement]] = []
+    /// Stage 2 and later: installed by `Window`, never called by stage 1.
+    package var nativeHitTest: (@MainActor (Point<Pixels>) -> NativeViewToken?)?
+    package var onNativeFocus: (@MainActor (NativeFocusEvent) -> Void)?
     /// Installed by `Window`; ``simulateAccessibilityRequest(_:)`` calls it.
     /// With ``Options/accessibilityClientActive`` the first handler installed
     /// is sent `.activate` at once (`HT-D` item 4).
