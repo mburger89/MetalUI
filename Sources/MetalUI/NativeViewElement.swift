@@ -159,9 +159,14 @@ package enum NativeViewCore {
         return (node, occurrence)
     }
 
-    /// Taints the prepaint recorders (a hosted element has no replayable prepaint record): stage 1 registers nothing else.
-    package static func prepaint(bounds: Bounds<Pixels>, pass: inout PrepaintPass) {
+    /// Taints the prepaint recorders (a hosted element has no replayable prepaint record) and registers the **opaque native
+    /// hitbox** (`NV-G`): MetalUI's own hitbox order then decides whether a popover, a scrim or a ZStack sibling over the view
+    /// or the view itself gets a click and the wheel, and nothing beneath the view hovers or scrolls. A window that cannot host
+    /// a view (`NV-J`) registers none.
+    package static func prepaint(_ id: GlobalElementID, bounds: Bounds<Pixels>, pass: inout PrepaintPass) {
         pass.frame.prepaintLog?.taint("nativeView")
+        guard pass.frame.surfaceRegistry.native?.canHost() ?? true else { return }
+        pass.insertHitbox(bounds, id: id, opaque: true)
     }
 
     /// Records the placement (`NV-F`, `Frame.noteNativeViewPaint`). No primitive is emitted: the view is the pixels.
@@ -290,7 +295,7 @@ extension PlatformViewRepresentable {
 
     package mutating func prepaint(_ id: GlobalElementID, bounds: Bounds<Pixels>,
                                    layout: inout Int, pass: inout PrepaintPass) {
-        NativeViewCore.prepaint(bounds: bounds, pass: &pass)
+        NativeViewCore.prepaint(id, bounds: bounds, pass: &pass)
     }
 
     package mutating func paint(_ id: GlobalElementID, bounds: Bounds<Pixels>, layout: inout Int,

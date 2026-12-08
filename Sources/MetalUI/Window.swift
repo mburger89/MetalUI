@@ -489,7 +489,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// When the last frame was committed, by `immediateInputClock`; stamped only while ``drawsImmediatelyOnInput``.
     private var lastCommitForPacing: UInt64?
     /// Inside `drawFrameIfNeeded` past its guard: an immediate draw never nests in a frame (`FP-L`).
-    private var isDrawingFrame = false
+    private(set) var isDrawingFrame = false
 
     /// How many times the loop has found nothing to do and paused the display
     /// link. Test and debug observability, not API.
@@ -1137,11 +1137,13 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // `displayScale` is the drawable's scale that `beginFrame()` returns.
         // Pinned by `aBackingScaleChangeReachesTheDisplayScaleOnTheNextFrame`.
         installSurfaceRedraw()
-        platformWindow.onResize = { [weak self] _, _ in
+        platformWindow.onResize = { [weak self] size, scale in
             self?.resizeCount &+= 1   // `SV-AG` item 3
             self?.dismissInWindowMenu()   // `MN-F` item 3
             self?.setNeedsRedraw()
+            self?.drawNativeResizeFrame(size, scale)   // `NV-E`: nothing unless a native view is attached
         }
+        installNativeViewHost()   // `NV-G`: the hit test and the intrinsic-size callback, nothing unless the platform hosts
         platformWindow.onAccessibilityRequest = { [weak self] request in
             self?.handleAccessibilityRequest(request) ?? false
         }

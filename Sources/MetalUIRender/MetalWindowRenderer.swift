@@ -55,10 +55,19 @@ public final class MetalWindowRenderer: WindowRenderer {
         self.surface = surface
     }
 
+    /// Set by the platform before `finishFrame` (`NV-E`, `prepareNativeFrame`): this frame moves hosted native views, or is
+    /// drawn inside a resize, so it presents with the Core Animation transaction. Consumed (cleared) by `finishFrame`.
+    package var pendingSynced = false
+    /// Whether the surface was last told to present with the transaction: a window that never syncs never casts its surface.
+    private var transactionLeftOn = false
+    /// Frames presented with the transaction since this renderer was made — test observability (`NV-E`).
+    package private(set) var syncedFrames = 0
+
     /// Acquires this frame's drawable and returns its scale factor, or `nil`
     /// when no drawable is available (the window stays dirty and retries).
     public func beginFrame() -> Float? {
         pending = nil
+        pendingSynced = false
         // No drawable is an ordinary condition: the window retries.
         guard let frame = try? surface.nextFrame(),
               let view = frame.views.first,
@@ -189,7 +198,19 @@ public final class MetalWindowRenderer: WindowRenderer {
                 Task { @MainActor in observer(token, at) }
             }
         }
-        surface.present(pending.frame, in: commandBuffer, onPresented: onPresented)
+        // `NV-E`: a frame that moves hosted views presents inside the Core Animation transaction (commit, wait until
+        // scheduled, present), every other frame as before. A window with no hosted view never reaches the cast.
+        let synced = pendingSynced
+        pendingSynced = false
+        var transactional: (any TransactionPresentingSurface)?
+        if synced || transactionLeftOn {
+            transactional = surface as? any TransactionPresentingSurface
+            transactional?.presentsWithTransaction = synced
+            transactionLeftOn = synced && transactional != nil
+        }
+        if !(synced && transactional != nil) {
+            surface.present(pending.frame, in: commandBuffer, onPresented: onPresented)
+        }
         if let observer = gpuTimeObserver {   // `FP-P`
             let token = gpuObservedFrames
             gpuObservedFrames += 1
@@ -201,6 +222,11 @@ public final class MetalWindowRenderer: WindowRenderer {
             }
         }
         commandBuffer.commit()
+        if synced, let transactional {
+            commandBuffer.waitUntilScheduled()
+            transactional.presentScheduled(pending.frame, onPresented: onPresented)
+            syncedFrames += 1
+        }
         observedFrames += 1
         // Recorded only once the frame is committed: a failed encode drops
         // the buffer and the draws in it, so an `.onDemand` surface must draw
