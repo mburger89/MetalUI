@@ -726,9 +726,18 @@ public protocol WindowRenderer: AnyObject {
     /// SDL_GPU and a third-party conformer keep `FrameTimingSample/gpuNanos` `nil` and compile unchanged.
     @discardableResult
     func setGPUTimeObserver(_ observer: (@MainActor @Sendable (_ frameToken: UInt64, _ gpuNanos: UInt64?) -> Void)?) -> Bool
+
+    /// How many times ``beginFrame()`` answered `nil` **because the GPU had too many frames in flight** (`FP-X`), ever: it
+    /// declined to wait for a drawable rather than block the main thread in `nextDrawable()`, and the window stays dirty and
+    /// retries on the next tick. ``FrameTimingSample/drawableSkips`` is this counter's change between recorded frames.
+    /// **Defaulted to 0** (`FP-X`): SDL and a third-party conformer never skip for backpressure and compile unchanged.
+    var drawableSkips: UInt64 { get }
 }
 
 extension WindowRenderer {
+    /// Never skips for backpressure (`FP-X`).
+    public var drawableSkips: UInt64 { 0 }
+
     /// Reports no GPU times (`FP-P`).
     @discardableResult
     public func setGPUTimeObserver(

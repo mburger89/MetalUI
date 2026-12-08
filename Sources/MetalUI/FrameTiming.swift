@@ -146,6 +146,10 @@ public struct FrameTimingSample: Sendable, Equatable {
     /// What the frame did (`FP-W`): the counters `MetalUITesting`'s `FrameWork` reports, summed over every build of the
     /// frame. All 0 for a frame that built nothing (a surface-only frame).
     public var work = FrameTimingWork()
+    /// How many frame attempts were skipped because the GPU was too far behind (`FP-X`) since the previous recorded frame:
+    /// the renderer declined to block the main thread in `nextDrawable()`. 0 when none were; a skipped attempt records no
+    /// sample of its own, so its count lands on the frame that finally drew.
+    public var drawableSkips = 0
 
     /// A sample whose phases all read `start`; the window stamps the rest.
     package init(frameIndex: UInt64, start: UInt64) {
@@ -235,6 +239,9 @@ public final class FrameTiming {
     private var dirtyFirstOwner: DirtyOwner?
     private var dirtyTotal = 0
     private var pendingWhy: String?
+    /// The renderer's skip total when last read, and the skips since the last sample began (`FP-X`).
+    var skipTotal: UInt64 = 0
+    private var pendingSkips = 0
     private var candidateWhy: String?
     private var inFlight: (kind: FrameInputKind, received: UInt64, stamp: UInt64, count: Int)?
     #if canImport(os)
@@ -404,6 +411,7 @@ public final class FrameTiming {
         var trailer = ""
         if let why = s.declineReason { trailer += " why=\(why)" }
         if let source = s.dirtySource { trailer += " dirty=\(source.rawValue)\(s.dirtySite.map { "@" + $0.text } ?? s.dirtyOwner.map { "@" + $0.text } ?? "")/\(s.dirtyCount)" }
+        if s.drawableSkips > 0 { trailer += " skips=\(s.drawableSkips)" }   // `FP-X`
         trailer += s.work.traceFields   // `FP-W`: the frame's nonzero work counters, appended last
         return "metalui-latency \(s.frameIndex) \(kind) \(s.inputCount) | "
             + [ms(gap(s.inputTimestamp, s.inputReceived)), ms(s.inputToTick),
@@ -595,6 +603,7 @@ public final class FrameTiming {
         pendingTick = nil
         sample.dirtySource = dirtyFirst; sample.dirtySite = dirtyFirstSite; sample.dirtyOwner = dirtyFirstOwner
         sample.dirtyCount = dirtyTotal; sample.declineReason = pendingWhy
+        sample.drawableSkips = pendingSkips; pendingSkips = 0   // `FP-X`
         dirtyFirst = nil; dirtyFirstSite = nil; dirtyFirstOwner = nil; dirtyTotal = 0; pendingWhy = nil
         if let input = pending {
             sample.inputKind = input.kind; sample.inputReceived = input.received
@@ -611,11 +620,13 @@ public final class FrameTiming {
     }
 
     /// The frame did not commit (no drawable, `finishFrame` refused): its input stays pending for the retry.
-    func abandonFrame() {
+    func abandonFrame(skipTotal total: UInt64? = nil) {
+        if let total { pendingSkips += Int(total &- skipTotal); skipTotal = total }   // `FP-X`
         if let inFlight, pending == nil { pending = inFlight }
         if let c = current {   // `FP-Q`: the attribution waits for the retry
             if dirtyFirst == nil { dirtyFirst = c.dirtySource; dirtyFirstSite = c.dirtySite; dirtyFirstOwner = c.dirtyOwner }
             dirtyTotal += c.dirtyCount
+            pendingSkips += c.drawableSkips   // `FP-X`: the sample taken at this attempt's start is dropped, its count waits
             if pendingWhy == nil { pendingWhy = c.declineReason }
         }
         inFlight = nil
