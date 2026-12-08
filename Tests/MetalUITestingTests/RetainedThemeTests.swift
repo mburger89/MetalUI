@@ -137,7 +137,7 @@ struct THResult {
     }
     thApply(change, off, offBox)
     result.reasons = Set(lines.compactMap(traceReasons).flatMap { $0 })
-    result.paintReasons = Set(lines.filter { $0.hasPrefix("retained paint miss") }.compactMap(traceReasons).flatMap { $0 })
+    result.paintReasons = Set(lines.filter { $0.contains(" retained paint miss") }.compactMap(traceReasons).flatMap { $0 })
     result.diffs = try RPSnapshot(on).differences(from: RPSnapshot(off))
     var after: [String] = []
     for _ in 0..<3 {

@@ -31,6 +31,8 @@ final class TerminalViewModel {
         var draws = 0
         /// Draws that redrew every row.
         var fullRedraws = 0
+        /// Draws that cleared the surface to the scheme background (a new target or a changed background, `TRM-BU`).
+        var clears = 0
         /// Rows recorded over all draws.
         var rowsDrawn = 0
         /// The rows the last draw recorded, in order.
@@ -294,8 +296,9 @@ final class TerminalViewModel {
         guard let source else { return }
         let trigger = self.trigger
         source.onWake = { trigger.requestRedraw() }
-        // A source that already holds a snapshot has woken before this view existed: ask for one wake.
-        source.perform { _ in }
+        // A source an earlier view drew from has no damage left for this one: ask for a full frame, which also wakes
+        // (`TRM-BT`). A fresh source is full already, so the flag changes nothing there.
+        source.requestFullFrame()
     }
 
     // MARK: Draw time
@@ -314,8 +317,11 @@ final class TerminalViewModel {
         painter?.selectionAlpha = colors.selectionAlpha
         stepAutoscroll(time: time)
         let background = scheme.background
-        if isNewTarget {
+        // A new target, or a background that changed since the last draw: the strips past the last column and row are
+        // no row's, so only a clear repaints them (`TRM-BU`). The clear comes first; the rows then paint over it.
+        if isNewTarget || (drawnColors.map { $0.scheme.background != background } ?? false) {
             needsFull = true
+            statistics.clears += 1
             clear(Float(background.r) / 255, Float(background.g) / 255, Float(background.b) / 255, 1)
         }
         if drawnColors != colors { needsFull = true }

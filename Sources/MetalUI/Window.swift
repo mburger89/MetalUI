@@ -2008,7 +2008,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         if timing !== observedFrameTiming || (timing != nil && !frameTimingObserverInstalled) {
             bindFrameTimingObserver(timing)
         }
-        timing?.beginFrame()
+        if let timing { timing.beginFrame() } else if RetainedTrace.frameIndex != nil { RetainedTrace.frameIndex = nil }   // `FP-W`
 
         // No drawable is an ordinary condition: stay dirty and retry (the
         // window's `WindowRenderer` says so with `nil`, ruling RS-A).
@@ -2095,6 +2095,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // make schedule the next frame.
         dirtyContext = .presentation
         reconcilePresentations()
+        reconcileSheets()   // `SV-AW`: a closed sheet's `onDismiss`, a new one's focus
         dirtyContext = nil
         updateHover(at: lastMousePosition, reportsMoves: false)
         dirtyContext = .animation
@@ -2207,7 +2208,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         if timing !== observedFrameTiming || (timing != nil && !frameTimingObserverInstalled) {
             bindFrameTimingObserver(timing)
         }
-        timing?.beginFrame()
+        if let timing { timing.beginFrame() } else if RetainedTrace.frameIndex != nil { RetainedTrace.frameIndex = nil }   // `FP-W`
         guard platformWindow.renderer.beginFrame() != nil else {
             timing?.abandonFrame()   // no drawable: the surfaces stay pending and the link keeps ticking
             return true
@@ -2237,6 +2238,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     private func bindFrameTimingObserver(_ timing: FrameTiming?) {
         observedFrameTiming = timing
         guard let timing else {
+            RetainedTrace.frameIndex = nil   // `FP-W`
             if frameTimingObserverInstalled {
                 platformWindow.renderer.setPresentationObserver(nil)
                 platformWindow.renderer.setGPUTimeObserver(nil)   // `FP-P`: no completion handler once off
@@ -2610,6 +2612,10 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         lastPresentationSpaces = frame.presentationSpaces
         let popoversBefore = lastOpenPopovers
         lastOpenPopovers = frame.openPopovers
+        // A sheet is modal (`SV-AU`): the keyboard side this window dispatches to is the topmost sheet's content alone.
+        if let sheetRoot = topSheetContentRoot {
+            lastFocusRegistry.restrict(toDescendantsOf: sheetRoot)
+        }
         if lastOpenPopovers.count > 1 { supersedeChainedPopovers(before: popoversBefore) }   // `MN-AX`
         lastDragCapturedPrimitives = frame.dragCapturedPrimitives
         lastEffectScopesPushed = frame.effectScopesPushed
@@ -2701,6 +2707,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         reconcileContentSizeLimits()
         publishChromeRegions()   // the platform's drag regions, after the build (CW-E)
         onFrameAdopted?(frame)
+        if let timing = frameTiming { timing.noteBuild(buildWork(of: frame)) }   // `FP-W`: the frame's work counters, only while timed
         return (frame, scene)
     }
 
@@ -3363,6 +3370,8 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// dismissal stage's table. A dismissed one leaves it at once, so a second
     /// event before the next frame does not dismiss it again.
     var lastOpenPopovers: [OpenPopover] = []
+    /// The sheets open as of the last frame (`SV-AW`): empty, and never touched, for a window with none.
+    var openSheets: [OpenSheet] = []
 
     /// The release a popover's consumed anchor press owes a claim (`MN-Y`
     /// item 2): `true` for the secondary button, `false` for the primary.

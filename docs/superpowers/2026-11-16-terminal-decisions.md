@@ -591,4 +591,26 @@ Pinned by `PseudoTerminalWriteCompletionTests` (`Tests/MetalUITerminalTests`, re
 
 Pinned by `FallbackFontTests` (`Tests/MetalUITerminalUITests`, record 464's mutation list).
 
-Next unused: `TRM-BT` (`TRM-BN` was skipped and is unused).
+## TRM-BT — a remounted terminal asks its source for a full frame (record 491; amends `TRM-BA`)
+
+A `TerminalView` mounted over a `TerminalSnapshotSource` that an earlier view already drew from painted blank until new output arrived (Alloy: hide and re-show the pane). `TerminalViewModel.bind()` resets its own rows and snapshot, but the emulator had already published and cleared `needsFullFrame` and its dirty rows, so the first publish carried no damage and `draw()` filled nothing.
+
+1. **Rule:** `bind()` calls `TerminalSnapshotSource.requestFullFrame()` (`package`), which runs `emulator.needsFullFrame = true` through `perform`, so the one wake it always made now carries every row.
+2. **Cost:** one queued closure per mount, nothing per frame. A fresh source is full already, so its first bind is unchanged.
+3. Class M, no probe (no SwiftUI counterpart), no divergence.
+
+Pinned by `SnapshotSourceTests` (`aFullFrameRequestAfterATakeRepublishesEveryRow`, `aFullFrameRequestOnAFreshSourceIsTheFirstFrame`), `aRemountedTerminalPaintsItsRowsWithNoNewOutput` and `TerminalFallbackCostTests` (unchanged numbers).
+
+## TRM-BU — a changed background clears the surface (record 495; amends `TRM-BA` item 2)
+
+Switching a terminal's palette to one with another background left the strip right of the last column and below the last row in the old colour (Alloy: Dracula to Alloy Light; it had put the background in the view's `.id`). `draw` cleared only on a new target, and a palette change only set `needsFull`, which repaints rows, not the margin no row covers.
+
+1. **Rule:** `TerminalViewModel.draw` clears to the scheme background when the target is new or when the background differs from the last draw's (`drawnColors`). The first draw has no `drawnColors`, so only `isNewTarget` clears it as before.
+2. **Which changes:** a background change only, not any palette change. A change of foreground, cursor, selection or ANSI colours is fully covered by the full repaint of every row, so a clear would be a wasted pass.
+3. **Order and surface:** the clear runs before the row repaint in the same draw (a clear is a load-clear pass, the rows are recorded into the sink and drawn after it), and the surface keeps its prior contents between draws, so the rows painted after the clear cover everything else.
+4. **Cost:** nothing on a steady or output frame (one `Bool` compare of two stored colours on a frame that already compares the palette); `Statistics.clears` counts the clears.
+5. Class M, no probe, no divergence.
+
+Pinned by `TerminalPaletteClearTests` (record 495's mutation list) and `TerminalFallbackCostTests` (unchanged numbers).
+
+Next unused: `TRM-BV` (`TRM-BN` was skipped and is unused).

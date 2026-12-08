@@ -46,24 +46,91 @@ package enum CodeLanguage: Sendable {
     }
 }
 
+/// Where the lexer stands at a line start inside a construct that crosses lines (or at a shell line that continues
+/// the one before): enough to resume a scan there and get the tokens a scan from the start would give (`BM-R`).
+/// Values are only meaningful to the language that made them.
+package struct CodeLexState: Hashable, Sendable {
+    package enum Kind: UInt8, Sendable {
+        /// Between tokens.
+        case normal
+        /// Inside a block comment; `a` is the nesting depth.
+        case blockComment
+        /// Inside a multi-line Swift string; `a` is the `#` count, `b` the depth of an open `\(` interpolation.
+        case swiftString
+        /// Inside a Python triple-quoted string; `a` is the quote byte.
+        case pythonTriple
+        /// Inside a quoted string a backslash or the language lets run over the line end; `a` is the quote byte, `b` is 1
+        /// when a bare newline does not end it (shell).
+        case quoted
+        /// Inside a JavaScript template literal; `a` is the `${` depth.
+        case template
+        /// Inside a shell single-quoted string.
+        case shellSingle
+        /// Between tokens on a shell line that a trailing backslash joined to the one before: not at a command position.
+        case shellContinued
+        /// Inside a Markdown fenced block; `a` is the fence byte, `b` the length of the opening run.
+        case markdownFence
+    }
+
+    package var kind: Kind
+    package var a: Int32
+    package var b: Int32
+
+    package init(_ kind: Kind, _ a: Int = 0, _ b: Int = 0) {
+        self.kind = kind
+        self.a = Int32(truncatingIfNeeded: a)
+        self.b = Int32(truncatingIfNeeded: b)
+    }
+
+    /// The state at the start of a text.
+    package static let normal = CodeLexState(.normal)
+}
+
+/// The state at a line start the caller asked about.
+package struct CodeCheckpoint: Hashable, Sendable {
+    package var offset: Int
+    package var state: CodeLexState
+}
+
+/// What a resumable lex answers.
+package struct CodeLexResult: Sendable {
+    /// The tokens from the start offset on, ascending, non-overlapping, on scalar boundaries. A token that crosses a
+    /// checkpoint offset is cut there into two.
+    package var tokens: [CodeToken]
+    /// The state at each requested offset the scan reached, ascending.
+    package var checkpoints: [CodeCheckpoint]
+    /// The offset before which no token depends on where the text ends: appending text leaves every token that ends
+    /// before it as it is. The end of the text unless a token looked ahead for more (a JSON string reading on to a `:`).
+    package var settledThrough: Int
+}
+
 /// The lexer's entry point.
 package enum CodeLexer {
+    /// The tokens of `code` from the line start `start` on, given the `state` a scan stood in there, with the state
+    /// at each of `splits` (ascending line starts after `start`, at most the length of the code) and the tokens cut
+    /// there. From 0 with `.normal` it is ``tokens(in:language:punctuation:)`` plus checkpoints.
+    package static func lex(_ code: String, language: CodeLanguage, punctuation: Bool = false, from start: Int = 0,
+                            state: CodeLexState = .normal, checkpointsAt splits: [Int] = []) -> CodeLexResult {
+        var code = code
+        return code.withUTF8 { buffer in
+            var scanner = CodeScanner(buffer, punctuation: punctuation, start: start, splits: splits)
+            let unfinished: CodeLexState? = state.kind == .normal || state.kind == .shellContinued ? nil : state
+            switch language {
+            case .swift: scanner.scanSwift(from: start, unfinished: unfinished)
+            case .python: scanner.scanPython(from: start, unfinished: unfinished)
+            case .javascript: scanner.scanJavaScript(from: start, unfinished: unfinished)
+            case .json: scanner.scanJSON(from: start, unfinished: unfinished)
+            case .shell: scanner.scanShell(from: start, unfinished: unfinished, expectsCommand: state.kind != .shellContinued)
+            case .markdown: scanner.scanMarkdown(from: start, unfinished: unfinished)
+            }
+            return CodeLexResult(tokens: scanner.out, checkpoints: scanner.checkpoints, settledThrough: scanner.settled)
+        }
+    }
+
     /// The tokens of `code` in `language`, ascending, non-overlapping, on scalar boundaries. `punctuation` asks for
     /// operator and bracket tokens too (they are many; leave it off when the colours would not show them).
     package static func tokens(in code: String, language: CodeLanguage, punctuation: Bool = false) -> [CodeToken] {
-        var code = code
-        return code.withUTF8 { buffer in
-            var scanner = CodeScanner(buffer, punctuation: punctuation)
-            switch language {
-            case .swift: scanner.scanSwift()
-            case .python: scanner.scanPython()
-            case .javascript: scanner.scanJavaScript()
-            case .json: scanner.scanJSON()
-            case .shell: scanner.scanShell()
-            case .markdown: scanner.scanMarkdown()
-            }
-            return scanner.out
-        }
+        lex(code, language: language, punctuation: punctuation).tokens
     }
 }
 
@@ -120,11 +187,38 @@ private struct CodeScanner {
     let n: Int
     let punctuation: Bool
     var out: [CodeToken] = []
+    /// The line starts to answer the state at, ascending, after the scan's start and within the text.
+    let splits: [Int]
+    var splitIndex = 0
+    /// The next split, or the end of the text: no construct runs on past it (it pauses there and the scan records the
+    /// state), so every scan loop below stops at `limit`, not `n`.
+    var limit: Int
+    var checkpoints: [CodeCheckpoint] = []
+    var settled: Int
 
-    init(_ buffer: UnsafeBufferPointer<UInt8>, punctuation: Bool) {
+    init(_ buffer: UnsafeBufferPointer<UInt8>, punctuation: Bool, start: Int = 0, splits requested: [Int] = []) {
         p = buffer
         n = buffer.count
         self.punctuation = punctuation
+        let first = requested.firstIndex { $0 > start } ?? requested.count
+        let last = requested.lastIndex { $0 <= buffer.count }.map { $0 + 1 } ?? first
+        splits = first < last ? Array(requested[first..<last]) : []
+        limit = splits.first ?? buffer.count
+        settled = buffer.count
+    }
+
+    /// Records the state at `i` when it is a requested line start, and moves `limit` on.
+    @inline(__always) mutating func noteSplit(_ i: Int, _ state: @autoclosure () -> CodeLexState) {
+        guard splitIndex < splits.count, i >= splits[splitIndex] else { return }
+        recordSplits(i, state())
+    }
+
+    mutating func recordSplits(_ i: Int, _ state: CodeLexState) {
+        while splitIndex < splits.count, splits[splitIndex] <= i {
+            if splits[splitIndex] == i { checkpoints.append(CodeCheckpoint(offset: i, state: state)) }
+            splitIndex += 1
+        }
+        limit = splitIndex < splits.count ? splits[splitIndex] : n
     }
 
     // MARK: Bytes
@@ -221,14 +315,15 @@ private struct CodeScanner {
         return j
     }
 
-    /// The end of a block comment whose body starts at `i`; `nested` counts inner `/*`.
-    func blockCommentEnd(_ i: Int, nested: Bool) -> Int {
-        var j = i, depth = 1
-        while j < n {
+    /// The end of a block comment whose body starts at `i` at nesting `depth`; `nested` counts inner `/*`. The state is
+    /// nil when it closed, else where it stopped (`limit` or the end of the text).
+    func blockCommentEnd(_ i: Int, depth depthIn: Int = 1, nested: Bool) -> (end: Int, unfinished: CodeLexState?) {
+        var j = i, depth = depthIn
+        while j < limit {
             if p[j] == 42, at(j + 1) == 47 {
                 depth -= 1
                 j += 2
-                if depth == 0 { return j }
+                if depth == 0 { return (j, nil) }
             } else if nested, p[j] == 47, at(j + 1) == 42 {
                 depth += 1
                 j += 2
@@ -236,63 +331,99 @@ private struct CodeScanner {
                 j += 1
             }
         }
-        return n
+        return (min(j, n), CodeLexState(.blockComment, depth))
     }
 
     /// The end of a string whose body starts at `i`, closed by `quote`. A backslash skips the next byte; a newline
     /// ends an unterminated single-line string (`continuation`: not when a backslash is just before it).
-    func quotedEnd(_ i: Int, quote: UInt8, multiline: Bool, continuation: Bool) -> Int {
+    func quotedEnd(_ i: Int, quote: UInt8, multiline: Bool, continuation: Bool) -> (end: Int, unfinished: CodeLexState?) {
         var j = i
-        while j < n {
+        while j < limit {
             let c = p[j]
             if c == 92 {
-                if j + 1 < n, p[j + 1] == 10, !continuation, !multiline { return j + 1 }
+                if j + 1 < n, p[j + 1] == 10, !continuation, !multiline { return (j + 1, nil) }
                 j += 2
             } else if c == quote {
-                return j + 1
+                return (j + 1, nil)
             } else if c == 10, !multiline {
-                return j
+                return (j, nil)
             } else {
                 j += 1
             }
         }
-        return n
+        return (min(j, n), multiline || continuation ? CodeLexState(.quoted, Int(quote), multiline ? 1 : 0) : nil)
     }
 
     /// The end of a triple-quoted string whose body starts at `i`.
-    func tripleEnd(_ i: Int, quote: UInt8, escapes: Bool = true) -> Int {
+    func tripleEnd(_ i: Int, quote: UInt8, escapes: Bool = true) -> (end: Int, unfinished: CodeLexState?) {
         var j = i
-        while j < n {
-            if escapes, p[j] == 92 { j += 2 } else if p[j] == quote, at(j + 1) == quote, at(j + 2) == quote { return j + 3 } else { j += 1 }
+        while j < limit {
+            if escapes, p[j] == 92 { j += 2 } else if p[j] == quote, at(j + 1) == quote, at(j + 2) == quote { return (j + 3, nil) } else { j += 1 }
         }
-        return n
+        return (min(j, n), CodeLexState(.pythonTriple, Int(quote)))
+    }
+
+    /// Continues the construct `state` was recorded inside, from the line start `i`: emits its token (the part from `i`) and
+    /// answers where it ended and whether it is still open (a shell string, a fence and the rest are the callers').
+    mutating func resume(_ state: CodeLexState, at i: Int, nestedComments: Bool) -> (end: Int, unfinished: CodeLexState?) {
+        let r: (end: Int, unfinished: CodeLexState?)
+        let kind: CodeTokenKind
+        switch state.kind {
+        case .blockComment:
+            r = blockCommentEnd(i, depth: Int(state.a), nested: nestedComments)
+            kind = .comment
+        case .swiftString:
+            r = swiftStringBody(i, hashes: Int(state.a), multiline: true, interpolation: Int(state.b))
+            kind = .string
+        case .pythonTriple:
+            r = tripleEnd(i, quote: UInt8(truncatingIfNeeded: state.a))
+            kind = .string
+        case .quoted:
+            r = quotedEnd(i, quote: UInt8(truncatingIfNeeded: state.a), multiline: state.b == 1, continuation: true)
+            kind = .string
+        case .template:
+            r = templateEnd(i, depth: Int(state.a))
+            kind = .string
+        case .shellSingle:
+            r = shellSingleEnd(i)
+            kind = .string
+        case .normal, .shellContinued, .markdownFence:
+            return (i, nil)
+        }
+        emit(kind, i, r.end)
+        return r
     }
 
     // MARK: Swift
 
     /// The end of a Swift string literal starting at `i` (`"`, `"""`, or either behind `#`s), nil when `i` is not one.
-    func swiftStringEnd(_ i: Int) -> Int? {
+    func swiftString(at i: Int) -> (end: Int, unfinished: CodeLexState?)? {
         var j = i, hashes = 0
         while at(j) == 35 { hashes += 1; j += 1 }
         guard at(j) == 34 else { return nil }
         let multiline = at(j + 1) == 34 && at(j + 2) == 34
         j += multiline ? 3 : 1
-        while j < n {
+        return swiftStringBody(j, hashes: hashes, multiline: multiline, interpolation: 0)
+    }
+
+    /// The end of a Swift string whose body (or, at `interpolation` above 0, an interpolation's parentheses) starts at `j`.
+    /// Only a multi-line string is open at a line end.
+    func swiftStringBody(_ from: Int, hashes: Int, multiline: Bool, interpolation depthIn: Int) -> (end: Int, unfinished: CodeLexState?) {
+        var j = from, interpolation = depthIn
+        while j < limit {
             let c = p[j]
-            if c == 92 {
+            if interpolation > 0 {   // inside `\(`: skip to its closing parenthesis
+                if c == 40 { interpolation += 1 } else if c == 41 { interpolation -= 1 } else if c == 10, !multiline { return (j, nil) }
+                j += 1
+            } else if c == 92 {
                 var k = j + 1, h = 0
                 while h < hashes, at(k) == 35 { h += 1; k += 1 }
                 if h < hashes { j += 1; continue }
-                if at(k) == 40 {   // an interpolation: skip to its closing parenthesis
-                    var depth = 0
-                    while k < n {
-                        if p[k] == 40 { depth += 1 } else if p[k] == 41 { depth -= 1 } else if p[k] == 10, !multiline { return k }
-                        k += 1
-                        if depth == 0 { break }
-                    }
-                    j = k
+                if at(k) == 40 {
+                    interpolation = 1
+                    j = k + 1
                 } else if at(k) == 10, !multiline {
-                    return k
+                    return (k, nil)
                 } else {
                     j = k + 1
                 }
@@ -300,30 +431,37 @@ private struct CodeScanner {
                 let closing = multiline ? at(j + 1) == 34 && at(j + 2) == 34 : true
                 var k = j + (multiline ? 3 : 1), h = 0
                 while closing, h < hashes, at(k) == 35 { h += 1; k += 1 }
-                if closing, h == hashes { return k }
+                if closing, h == hashes { return (k, nil) }
                 j += 1
             } else if c == 10, !multiline {
-                return j
+                return (j, nil)
             } else {
                 j += 1
             }
         }
-        return n
+        return (min(j, n), multiline ? CodeLexState(.swiftString, hashes, interpolation) : nil)
     }
 
-    mutating func scanSwift() {
+    mutating func scanSwift(from first: Int, unfinished openIn: CodeLexState?) {
         let keywords = CodeKeywords.swift
-        var i = 0
-        while i < n {
+        var i = first
+        var unfinished = openIn
+        while true {
+            noteSplit(i, unfinished ?? .normal)
+            if i >= n { break }
+            if let state = unfinished {
+                (i, unfinished) = resume(state, at: i, nestedComments: true)
+                continue
+            }
             let start = i, c = p[i]
             if c == 47, at(i + 1) == 47 {
                 i = lineEnd(i)
                 emit(.comment, start, i)
             } else if c == 47, at(i + 1) == 42 {
-                i = blockCommentEnd(i + 2, nested: true)
+                (i, unfinished) = blockCommentEnd(i + 2, nested: true)
                 emit(.comment, start, i)
-            } else if c == 34 || c == 35, let end = swiftStringEnd(i) {
-                i = end
+            } else if c == 34 || c == 35, let r = swiftString(at: i) {
+                (i, unfinished) = r
                 emit(.string, start, i)
             } else if c == 35 || c == 64, Self.isLetter(at(i + 1)) {   // #if, @available
                 i = identEnd(i + 1)
@@ -353,16 +491,23 @@ private struct CodeScanner {
 
     // MARK: Python
 
-    mutating func scanPython() {
+    mutating func scanPython(from first: Int, unfinished openIn: CodeLexState?) {
         let keywords = CodeKeywords.python
-        var i = 0
-        while i < n {
+        var i = first
+        var unfinished = openIn
+        while true {
+            noteSplit(i, unfinished ?? .normal)
+            if i >= n { break }
+            if let state = unfinished {
+                (i, unfinished) = resume(state, at: i, nestedComments: false)
+                continue
+            }
             let start = i, c = p[i]
             if c == 35 {
                 i = lineEnd(i)
                 emit(.comment, start, i)
             } else if c == 34 || c == 39 {
-                i = pythonStringEnd(quoteAt: i)
+                (i, unfinished) = pythonStringEnd(quoteAt: i)
                 emit(.string, start, i)
             } else if Self.isDigit(c) || (c == 46 && Self.isDigit(at(i + 1))) {
                 i = numberEnd(i)
@@ -376,7 +521,7 @@ private struct CodeScanner {
                 i = identEnd(i)
                 let q = at(i)
                 if q == 34 || q == 39, i - start <= 2, isStringPrefix(start, i) {
-                    i = pythonStringEnd(quoteAt: i)
+                    (i, unfinished) = pythonStringEnd(quoteAt: i)
                     emit(.string, start, i)
                 } else if let kind = lookUp(start, i, keywords) {
                     emit(kind, start, i)
@@ -404,7 +549,7 @@ private struct CodeScanner {
         return true
     }
 
-    func pythonStringEnd(quoteAt q: Int) -> Int {
+    func pythonStringEnd(quoteAt q: Int) -> (end: Int, unfinished: CodeLexState?) {
         let quote = p[q]
         if at(q + 1) == quote, at(q + 2) == quote { return tripleEnd(q + 3, quote: quote) }
         return quotedEnd(q + 1, quote: quote, multiline: false, continuation: true)
@@ -412,22 +557,29 @@ private struct CodeScanner {
 
     // MARK: JavaScript and TypeScript
 
-    mutating func scanJavaScript() {
+    mutating func scanJavaScript(from first: Int, unfinished openIn: CodeLexState?) {
         let keywords = CodeKeywords.javascript
-        var i = 0
-        while i < n {
+        var i = first
+        var unfinished = openIn
+        while true {
+            noteSplit(i, unfinished ?? .normal)
+            if i >= n { break }
+            if let state = unfinished {
+                (i, unfinished) = resume(state, at: i, nestedComments: false)
+                continue
+            }
             let start = i, c = p[i]
             if c == 47, at(i + 1) == 47 {
                 i = lineEnd(i)
                 emit(.comment, start, i)
             } else if c == 47, at(i + 1) == 42 {
-                i = blockCommentEnd(i + 2, nested: false)
+                (i, unfinished) = blockCommentEnd(i + 2, nested: false)
                 emit(.comment, start, i)
             } else if c == 34 || c == 39 {
-                i = quotedEnd(i + 1, quote: c, multiline: false, continuation: true)
+                (i, unfinished) = quotedEnd(i + 1, quote: c, multiline: false, continuation: true)
                 emit(.string, start, i)
             } else if c == 96 {
-                i = templateEnd(i + 1)
+                (i, unfinished) = templateEnd(i + 1)
                 emit(.string, start, i)
             } else if Self.isDigit(c) || (c == 46 && Self.isDigit(at(i + 1))) {
                 i = numberEnd(i, bigIntSuffix: true)
@@ -449,14 +601,14 @@ private struct CodeScanner {
     }
 
     /// The end of a template literal whose body starts at `i`: a `${` interior is skipped by brace depth, not lexed.
-    func templateEnd(_ i: Int) -> Int {
-        var j = i, depth = 0
-        while j < n {
+    func templateEnd(_ i: Int, depth depthIn: Int = 0) -> (end: Int, unfinished: CodeLexState?) {
+        var j = i, depth = depthIn
+        while j < limit {
             let c = p[j]
             if c == 92 {
                 j += 2
             } else if depth == 0, c == 96 {
-                return j + 1
+                return (j + 1, nil)
             } else if depth == 0, c == 36, at(j + 1) == 123 {
                 depth = 1
                 j += 2
@@ -470,26 +622,34 @@ private struct CodeScanner {
                 j += 1
             }
         }
-        return n
+        return (min(j, n), CodeLexState(.template, depth))
     }
 
     // MARK: JSON
 
-    mutating func scanJSON() {
+    mutating func scanJSON(from first: Int, unfinished openIn: CodeLexState?) {
         let keywords = CodeKeywords.json
-        var i = 0
-        while i < n {
+        var i = first
+        var unfinished = openIn
+        while true {
+            noteSplit(i, unfinished ?? .normal)
+            if i >= n { break }
+            if let state = unfinished {
+                (i, unfinished) = resume(state, at: i, nestedComments: false)
+                continue
+            }
             let start = i, c = p[i]
             if c == 47, at(i + 1) == 47 {
                 i = lineEnd(i)
                 emit(.comment, start, i)
             } else if c == 47, at(i + 1) == 42 {
-                i = blockCommentEnd(i + 2, nested: false)
+                (i, unfinished) = blockCommentEnd(i + 2, nested: false)
                 emit(.comment, start, i)
             } else if c == 34 {
-                i = quotedEnd(i + 1, quote: 34, multiline: false, continuation: false)
+                i = quotedEnd(i + 1, quote: 34, multiline: false, continuation: false).end
                 var k = i
                 while k < n, Self.isSpace(p[k]) || p[k] == 10 { k += 1 }
+                if k >= n { settled = min(settled, start) }   // a `:` appended later would make this a key
                 emit(at(k) == 58 && at(i - 1) == 34 ? .property : .string, start, i)
             } else if Self.isDigit(c) || (c == 45 && Self.isDigit(at(i + 1))) {
                 i = numberEnd(c == 45 ? i + 1 : i)
@@ -517,11 +677,19 @@ private struct CodeScanner {
         }
     }
 
-    mutating func scanShell() {
+    mutating func scanShell(from first: Int, unfinished openIn: CodeLexState?, expectsCommand expectsIn: Bool) {
         let keywords = CodeKeywords.shell
-        var i = 0
-        var expectsCommand = true
-        while i < n {
+        var i = first
+        var unfinished = openIn
+        var expectsCommand = expectsIn
+        while true {
+            noteSplit(i, unfinished ?? (expectsCommand ? .normal : CodeLexState(.shellContinued)))
+            if i >= n { break }
+            if let state = unfinished {
+                (i, unfinished) = resume(state, at: i, nestedComments: false)
+                if unfinished == nil { expectsCommand = false }
+                continue
+            }
             let start = i, c = p[i]
             switch c {
             case 10:
@@ -531,15 +699,13 @@ private struct CodeScanner {
                 i = lineEnd(i)
                 emit(.comment, start, i)
             case 39:
-                i += 1
-                while i < n, p[i] != 39 { i += 1 }
-                i = min(i + 1, n)
+                (i, unfinished) = shellSingleEnd(i + 1)
                 emit(.string, start, i)
-                expectsCommand = false
+                if unfinished == nil { expectsCommand = false }
             case 34:
-                i = quotedEnd(i + 1, quote: 34, multiline: true, continuation: true)
+                (i, unfinished) = quotedEnd(i + 1, quote: 34, multiline: true, continuation: true)
                 emit(.string, start, i)
-                expectsCommand = false
+                if unfinished == nil { expectsCommand = false }
             case 36:
                 if start == 0 || p[start - 1] == 10, Self.isSpace(at(i + 1)) {   // a console prompt
                     i += 1
@@ -579,6 +745,14 @@ private struct CodeScanner {
             }
             if i == start { i += 1 }
         }
+    }
+
+    /// The end of a single-quoted shell string whose body starts at `i`.
+    func shellSingleEnd(_ i: Int) -> (end: Int, unfinished: CodeLexState?) {
+        var j = i
+        while j < limit, p[j] != 39 { j += 1 }
+        if j < limit { return (j + 1, nil) }
+        return (min(j, n), CodeLexState(.shellSingle))
     }
 
     /// `$x`, `${x}`, `$1`, `$@`; `$(` is left to the caller (it returns just the `$`).
@@ -639,9 +813,25 @@ private struct CodeScanner {
 
     // MARK: Markdown
 
-    mutating func scanMarkdown() {
-        var i = 0
-        while i < n {
+    /// A fenced block's token from `from` to `end`. At the end of the text it leaves out the line break the text ends in; at a
+    /// checkpoint it does not, so the pieces are the whole token cut at the checkpoint.
+    mutating func emitFence(_ from: Int, _ end: Int) {
+        emit(.code, from, end == n && end > 0 && p[end - 1] == 10 ? end - 1 : end)
+    }
+
+    mutating func scanMarkdown(from first: Int, unfinished openIn: CodeLexState?) {
+        var i = first
+        var unfinished = openIn
+        while true {
+            noteSplit(i, unfinished ?? .normal)
+            if i >= n { break }
+            if let state = unfinished {   // inside a fenced block: the rest of it, to its closing line or the next checkpoint
+                let r = fenceEnd(from: i, opener: UInt8(truncatingIfNeeded: state.a), count: Int(state.b))
+                emitFence(i, r.end)
+                unfinished = r.unfinished
+                i = max(r.end, i + 1)
+                continue
+            }
             let start = i, end = lineEnd(i)
             var s = i
             while s < end, s - start < 3, p[s] == 32 { s += 1 }
@@ -649,8 +839,10 @@ private struct CodeScanner {
             var next = min(end + 1, n)
             if end >= n { next = n }
             if c == 96 || c == 126, runLength(s, c) >= 3 {
-                next = fenceEnd(from: next, opener: c, count: runLength(s, c))
-                emit(.code, s, next > 0 && next <= n && p[next - 1] == 10 ? next - 1 : next)
+                let r = fenceEnd(from: next, opener: c, count: runLength(s, c))
+                next = r.end
+                unfinished = r.unfinished
+                emitFence(s, next)
             } else if c == 35, let level = headingLevel(s), level > 0 {
                 emit(.heading, s, end)
             } else if isThematicBreak(s, end) {
@@ -702,22 +894,22 @@ private struct CodeScanner {
         return nil
     }
 
-    /// The offset after the fence that closes one opened with `count` of `opener` (the end of the input if none).
-    func fenceEnd(from lineStart: Int, opener: UInt8, count: Int) -> Int {
+    /// The offset after the fence that closes one opened with `count` of `opener` (the end of the input if none), and the
+    /// fence's state when it has not closed by the next checkpoint or the end of the input.
+    func fenceEnd(from lineStart: Int, opener: UInt8, count: Int) -> (end: Int, unfinished: CodeLexState?) {
         var i = lineStart
-        while i < n {
+        while i < limit {
             let end = lineEnd(i)
             var s = i
             while s < end, s - i < 3, p[s] == 32 { s += 1 }
             if at(s) == opener, runLength(s, opener) >= count {
                 var k = s + runLength(s, opener)
                 while k < end, Self.isSpace(p[k]) { k += 1 }
-                if k == end { return end }
+                if k == end { return (end, nil) }
             }
             i = min(end + 1, n)
-            if end >= n { return n }
         }
-        return n
+        return (min(i, n), CodeLexState(.markdownFence, Int(opener), count))
     }
 
     static let inlineReach = 400
