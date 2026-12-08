@@ -2604,7 +2604,9 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         settleTextSelection()   // `TXS-F`: a `Text` that was not produced, or whose string changed, ends the session
         lastPresentationAnchors = frame.presentationAnchors
         lastPresentationSpaces = frame.presentationSpaces
+        let popoversBefore = lastOpenPopovers
         lastOpenPopovers = frame.openPopovers
+        if lastOpenPopovers.count > 1 { supersedeChainedPopovers(before: popoversBefore) }   // `MN-AX`
         lastDragCapturedPrimitives = frame.dragCapturedPrimitives
         lastEffectScopesPushed = frame.effectScopesPushed
         if let captured = frame.dragSnapshot, dragSession != nil {
