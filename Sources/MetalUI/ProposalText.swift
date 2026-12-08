@@ -45,6 +45,9 @@ public struct ProposalText: ProposalElement {
     var fontRequest: TextFontRequest = .inherit
     var fontWeight: Font.Weight?
     var isItalic = false
+    /// Whether a styled (rich) text registers a keyed layout leaf, so the layout memo reuses its measurement across frames
+    /// and its ancestors stay matchable (`BM-R`). Off by default: a key costs a hash of the whole text per registration.
+    var keysRichLayout = false
 
     /// The explicit font's family; computed over the request (TE-B item 5).
     public var fontFamily: String? {
@@ -74,6 +77,15 @@ public struct ProposalText: ProposalElement {
     init(content: TextContent) {
         self.content = content
         foregroundStorage = nil
+    }
+
+    /// This text with its styled layout keyed (`BM-R`): a text with runs is measured once for the same runs, font, line limit
+    /// and system, whatever frame asks, and does not make its ancestors unmatchable by the layout memo. For long texts
+    /// that are rebuilt rarely and laid out every frame.
+    func keyingRichLayout() -> ProposalText {
+        var copy = self
+        copy.keysRichLayout = true
+        return copy
     }
 
     /// An explicit font: `.custom(family, size:)`, or `.system(size:)` for a
@@ -112,11 +124,14 @@ public struct ProposalText: ProposalElement {
             // The styled path, as `Text`'s (RT-F item 3).
             let resolved = resolveRichText(content, own: styleRequest, rich: rich, in: pass.environment,
                                            system: system)
-            let node = pass.requestNativeLeaf { proposal in
+            let measure: ProposalMeasureFunction = { proposal in
                 MainActor.assumeIsolated {
                     richTextMeasurement(resolved, system: system, proposal: proposal)
                 }
             }
+            let node = keysRichLayout
+                ? pass.requestNativeLeaf(key: RichTextLeafKey(resolved, system: system), measure: measure)
+                : pass.requestNativeLeaf(measure: measure)
             pass.frame.markTextSpacing(node.layoutNodeID, richTextSpacingEdge(resolved, system: system))   // DS-E
             return (node, Layout(node: node.layoutNodeID))
         }

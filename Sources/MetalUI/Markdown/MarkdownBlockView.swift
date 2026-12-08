@@ -66,7 +66,7 @@ public struct MarkdownBlockView: Component, ProposalElementGroup, @MainActor Equ
                              highlighter: highlighter, depth: depth, codeBase: codeBase).equatable()
             case .codeBlock(let language, let code, let isClosed):
                 MarkdownCodeFence(language: language, code: code, isClosed: isClosed, theme: theme,
-                                  highlighter: highlighter, codeIndex: codeBase).equatable()
+                                  highlighter: highlighter, codeIndex: codeBase, blockID: block.id).equatable()
             case .table(let alignments, let header, let rows):
                 MarkdownTable(alignments: alignments, header: header, rows: rows, theme: theme).equatable()
             }

@@ -35,6 +35,28 @@ struct TextLeafKey: Hashable {
     }
 }
 
+/// A styled text leaf that opted in (`ProposalText.keyingRichLayout()`, `BM-R`): what `richTextMeasurement` reads — the text with
+/// its runs' fonts, kerning, tracking and baseline offsets, the line limit, truncation and alignment of the resolved style,
+/// and the text system. **Not** the paints (colours, backgrounds, underlines, links), which measurement ignores.
+struct RichTextLeafKey: Hashable {
+    let text: StyledText
+    let minLines: Int?
+    let maxLines: Int?
+    let truncation: TextTruncation
+    let alignment: TextLineAlignment
+    let system: ObjectIdentifier
+
+    @MainActor
+    init(_ resolved: ResolvedRichText, system: any TextSystem) {
+        text = resolved.text
+        minLines = resolved.style.lineLimit.min
+        maxLines = resolved.style.lineLimit.max
+        truncation = resolved.style.truncation
+        alignment = resolved.style.alignment
+        self.system = ObjectIdentifier(system)
+    }
+}
+
 /// A `Divider`: its axis (`Divider.measurement(for:vertical:)`).
 struct DividerLeafKey: Hashable { let vertical: Bool }
 

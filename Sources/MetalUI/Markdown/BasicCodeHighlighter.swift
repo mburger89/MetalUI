@@ -11,12 +11,14 @@ import MetalUIMarkdown
 /// keyword table per language: not a parser, so it colours what a reader would, not what a compiler would (a
 /// regular-expression literal is not told from a division, a Swift string interpolation is coloured as part of its
 /// string). It is linear in the code and ends at the end of the text or line on an unterminated string or comment,
-/// so the same call is as cheap while a fence streams in (`isClosed` false) as after.
+/// so the same call is as cheap while a fence streams in (`isClosed` false) as after. It is a
+/// ``MarkdownIncrementalCodeHighlighter``: the view resumes the lexer at the last line start it saw, so a streamed token
+/// lexes the last chunk, not the fence (`BM-R`).
 ///
 /// Colours come from ``Palette``, whose defaults carry a light and a dark value and so follow the window's
 /// appearance. Like every highlighter it is compared by identity: keep one instance, and give the view another to
 /// change the palette. MetalUI-only (SwiftUI has no block Markdown).
-public final class BasicCodeHighlighter: MarkdownCodeHighlighter, Sendable {
+public final class BasicCodeHighlighter: MarkdownIncrementalCodeHighlighter, Sendable {
     /// The style of each kind of token; `nil` leaves that kind in the code block's own colour.
     public struct Palette: Hashable, Sendable {
         /// `func`, `if`, `return`, shell keywords, Swift and Python decorators and attributes.
@@ -109,7 +111,31 @@ public final class BasicCodeHighlighter: MarkdownCodeHighlighter, Sendable {
     /// The runs that colour `code` in the language `language` names, in UTF-8 byte ranges; none for another language.
     public func highlight(code: String, language: String?, isClosed: Bool) -> [MarkdownCodeRun] {
         guard let lexed = CodeLanguage(infoString: language) else { return [] }
-        let tokens = CodeLexer.tokens(in: code, language: lexed, punctuation: palette.punctuation != nil)
+        return runs(CodeLexer.lex(code, language: lexed, punctuation: palette.punctuation != nil).tokens)
+    }
+
+    /// The runs for `code` from the line start `start` on, resumed from the lexer state a call returned for it; the state at
+    /// each of `offsets` comes with them. The lexer reads no further than the end of the text, so the runs are final
+    /// except where a JSON string waits on a `:` (`settledThrough`).
+    public func highlight(code: String, language: String?, isClosed: Bool, from start: Int, state: MarkdownCodeResumeState?,
+                          checkpointsAt offsets: [Int]) -> MarkdownIncrementalRuns {
+        guard let lexed = CodeLanguage(infoString: language) else {
+            return MarkdownIncrementalRuns(runs: [], checkpoints: [], settledThrough: code.utf8.count)
+        }
+        var resumeAt = start
+        var lexState = CodeLexState.normal
+        if let state {
+            if let known = state.value as? CodeLexState { lexState = known } else { resumeAt = 0 }   // not ours: from the top
+        }
+        let result = CodeLexer.lex(code, language: lexed, punctuation: palette.punctuation != nil, from: resumeAt,
+                                   state: lexState, checkpointsAt: offsets)
+        return MarkdownIncrementalRuns(
+            runs: runs(result.tokens),
+            checkpoints: result.checkpoints.map { MarkdownCodeCheckpoint(offset: $0.offset, state: MarkdownCodeResumeState($0.state)) },
+            settledThrough: result.settledThrough)
+    }
+
+    private func runs(_ tokens: [CodeToken]) -> [MarkdownCodeRun] {
         var runs: [MarkdownCodeRun] = []
         runs.reserveCapacity(tokens.count)
         for token in tokens {
