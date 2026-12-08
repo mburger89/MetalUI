@@ -411,6 +411,8 @@ enum AXRoleHint: Equatable, Sendable {
     /// A split view's divider (`HS-K`): published as `.splitter` where the node would otherwise be a group, its value, range,
     /// orientation and enabled state read from its `SplitterAccessibility` handler at build time.
     case splitter
+    /// A sheet's panel (`SV-BA`): published as `.sheet` where the node would otherwise be a group.
+    case sheet
 }
 
 /// An outline list's accessibility hint (`OG-F`): packed into three bytes (`AXNode.outlineHint`).
