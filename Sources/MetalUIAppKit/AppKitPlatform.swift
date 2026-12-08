@@ -6,8 +6,8 @@ import MetalUICore
 import MetalUIPlatform
 import MetalUIRender
 
-/// The window's content view (`WB-I`): transparent to accessibility and to hit testing, it holds the host
-/// view filling it, with room for a backdrop's effect view below.
+/// The window's content view (`WB-I`): transparent to accessibility, it holds the host view filling it, with room for a
+/// backdrop's effect view below and, once a native view is hosted, the `HostedViewsContainer` above (`NV-G`, record 490).
 @MainActor
 final class HostContainerView: NSView {
     override func isAccessibilityElement() -> Bool { false }
@@ -154,8 +154,13 @@ final class MetalHostView: NSView {
     /// `appKitSetPointerStyleSetsTheCursorAndCursorUpdateKeepsIt` and
     /// `theHostViewsTrackingAreaRequestsCursorUpdates`.
     override func cursorUpdate(with event: NSEvent) {
+        if isPointerOverNativeView() { return }   // a hosted view's own cursor stands (`NV-G`)
         pointerCursor.set()
     }
+
+    /// Whether the pointer is over a hosted native view MetalUI does not outrank (`NV-G`): set by `AppKitWindow`, `false`
+    /// for a window that hosts none.
+    var isPointerOverNativeView: () -> Bool = { false }
 
     /// Whether the pointer is inside this view now — the window's own reading,
     /// so a style chosen between events shows at once.
@@ -619,6 +624,19 @@ final class AppKitWindow: NSObject, PlatformWindow, NSWindowDelegate {
 
     var onInput: ((InputEvent) -> Bool)?
     var onResize: ((Size<Pixels>, Float) -> Void)?
+
+    // MARK: Native views (`NV-E`..`NV-G`, record 490; the conformance is in `AppKitNativeViews.swift`)
+
+    /// The container of the hosted views' wrappers: `nil` until the first view is attached, so a window that hosts none has
+    /// no view, layer or hit-test hook for it.
+    var hostedViews: HostedViewsContainer?
+    var nativeHitTest: (@MainActor (Point<Pixels>) -> NativeViewToken?)?
+    var onNativeFocus: (@MainActor (NativeFocusEvent) -> Void)?
+    var onNativeIntrinsicSizeChange: (@MainActor () -> Void)?
+    /// The pointer's window location (AppKit's bottom-left origin) for the cursor decision; `nil` reads the window's own.
+    /// A test sets it: nothing can move the real pointer.
+    var pointerLocationOverride: (@MainActor () -> NSPoint)?
+
     var onAppearanceChange: ((Appearance) -> Void)?
     var onClose: (() -> Void)?
 
@@ -1283,6 +1301,7 @@ final class AppKitWindow: NSObject, PlatformWindow, NSWindowDelegate {
             return self?.onInput?(event) ?? false
         }
         hostView.onGeometryChange = { [weak self] in self?.syncSurfaceGeometry() }
+        hostView.isPointerOverNativeView = { [weak self] in self?.pointerIsOverNativeView ?? false }
         hostView.onAppearanceChange = { [weak self] in
             guard let self else { return }
             self.reportAppearance()
@@ -1365,7 +1384,7 @@ final class AppKitWindow: NSObject, PlatformWindow, NSWindowDelegate {
             cursor = AppKitCursor.cursor(for: style)
         }
         hostView.pointerCursor = cursor
-        if hostView.pointerIsInside { cursor.set() }
+        if hostView.pointerIsInside, !pointerIsOverNativeView { cursor.set() }   // `NV-G`: a hosted view keeps its own
     }
 
     /// Opens `url` with `NSWorkspace` (ruling `LI-D`): any URL that parses with a scheme, `mailto:` and custom

@@ -36,7 +36,23 @@ final class SurfaceRegistry {
     private var painted: Set<Key> = []
     private var nextID: UInt64 = 1
 
+    /// The window's hosted native views (`NV-B`, record 488), created by the first hosted element: one optional per window,
+    /// `nil` and unread by anything but a frame's end for a window that never hosts one.
+    var native: NativeViewRegistry?
+    /// Whether the window's platform can show a native view now (`NV-J`): answered by `Window`, read by a hosted element's
+    /// prepaint so a window that cannot host registers no hitbox for a view nothing shows (`NV-G`).
+    var nativeHostAvailable: () -> Bool = { true }
+
     init() {}
+
+    /// The hosted-view registry, made on first use.
+    func nativeViews() -> NativeViewRegistry {
+        if let native { return native }
+        let made = NativeViewRegistry()
+        made.canHost = nativeHostAvailable
+        native = made
+        return made
+    }
 
     /// How many surfaces hold an id — test observability.
     var count: Int { ids.count }
@@ -90,6 +106,7 @@ final class SurfaceRegistry {
     func rollbackBuild() {
         painted.removeAll(keepingCapacity: true)
         occurrences.removeAll(keepingCapacity: true)
+        native?.rollbackBuild()
     }
 
     /// Drops every id, as a frame that painted no surface would: a test's way to make a surface come back as a new one.
@@ -101,5 +118,6 @@ final class SurfaceRegistry {
         ids = ids.filter { painted.contains($0.key) }
         painted.removeAll(keepingCapacity: true)
         occurrences.removeAll(keepingCapacity: true)
+        native?.endBuild()
     }
 }

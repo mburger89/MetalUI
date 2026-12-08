@@ -7,7 +7,7 @@ import MetalUIPlatform
 
 /// Flat single-view surface backed by a CAMetalLayer.
 @MainActor
-final class MetalLayerSurface: RenderSurface {
+final class MetalLayerSurface: TransactionPresentingSurface {
     private let layer: CAMetalLayer
     private var currentDrawable: (any CAMetalDrawable)?
 
@@ -24,6 +24,25 @@ final class MetalLayerSurface: RenderSurface {
     }
 
     var backingLayer: CAMetalLayer { layer }
+
+    /// `NV-E`: on for a frame that moves hosted views, off otherwise.
+    var presentsWithTransaction: Bool {
+        get { layer.presentsWithTransaction }
+        set { layer.presentsWithTransaction = newValue }
+    }
+
+    /// How many drawables were presented inside the transaction — test observability (`NV-E`).
+    private(set) var transactionPresents = 0
+
+    func presentScheduled(_ frame: SurfaceFrame, onPresented: (@Sendable (Double) -> Void)?) {
+        guard let drawable = currentDrawable else { return }
+        if let onPresented {
+            drawable.addPresentedHandler { onPresented($0.presentedTime) }
+        }
+        drawable.present()
+        currentDrawable = nil
+        transactionPresents += 1
+    }
 
     func resize(pixelSize: CGSize, scaleFactor: CGFloat) {
         layer.drawableSize = pixelSize

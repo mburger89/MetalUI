@@ -1,0 +1,136 @@
+# Native view hosting (`NSViewRepresentable`) — decisions
+
+Rulings for hosting an arbitrary `NSView` (a `WKWebView` is the first customer: Bismuth's browser pane) inside a MetalUI
+window. Prefix `NV-`. Design (approved): `specs/2026-12-07-native-view-hosting-design.md`. Probe:
+`docs/probes/swiftui-nsviewrepresentable-app.swift` (arms `R0`..`R4`, `R11`; two identical runs; the other arms
+`R5`..`R10`, `R12`..`R14` need a key window or real input and wait for their stages and for human check `NVH`). Record:
+`../record/488-native-view-hosting.md`. Branch `feat/native-view-hosting` from `3b718d02`. Divergence block 1135–1144
+(`docs/rules/divergence-labels.md`).
+
+**Stage 1 (record 488) is the probe, the portable core and the public API; stage 2 (record 490, `NV-E`, `NV-F`, `NV-G`) is the
+AppKit host: the container and wrappers, clip, hit testing, the cursor, frame sync and the intrinsic-size hook.** Stage 3 (the
+z-order split, `NV-D`), stage 4 (focus, `NV-H`) and stage 5 (accessibility, `NV-I`) are the design's §8 and own the ids their
+letters were reserved for. Record 490: `../record/490-native-view-hosting-appkit.md`, branch `feat/native-view-hosting-2`.
+
+**Next unused id: `NV-L`.** (`NV-D`, `NV-H` and `NV-I` are reserved for stages 3–5.)
+
+## NV-A — the public API is `NSViewRepresentable` and `NSViewRepresentableContext`, macOS only (class A)
+
+SwiftUI's protocol with its hooks: `makeNSView(context:)`, `updateNSView(_:context:)`, `static dismantleNSView(_:coordinator:)`,
+`makeCoordinator()` (`Coordinator` defaults to `Void`) and `sizeThatFits(_:nsView:context:)` (macOS 13). The context carries
+`coordinator`, `environment` and `transaction`. The protocol refines `ProposalElement`, so a representable is placed by
+MetalUI layout like any element, with `LayoutState == Int` (its occurrence) and `PrepaintState == Void`. It is declared under
+`#if canImport(MetalUIAppKit)` and does not exist on Linux and Windows (`NV-J`).
+
+Probe `R0`: SwiftUI's order is `makeCoordinator`, `makeNSView` (no superview, no window; the environment is there), **one**
+`updateNSView` (superview set, window not yet), then `sizeThatFits` with the proposal, `0x0`, `infxinf` and `nilxnil`.
+MetalUI makes and updates in layout, before measurement, in that order.
+
+`R11`: the context's environment carries `colorScheme`, `isEnabled`, `layoutDirection` and `font` in make and update;
+`transaction.animation` is set in an update made inside `withAnimation` and `nil` under a plain change; a frame change under
+`withAnimation` animates the `NSView`'s frame (MetalUI animates the layout that places it).
+
+Differences, each a divergence: `sizeThatFits` takes MetalUI's `ProposedSize` where SwiftUI's takes `ProposedViewSize`, and
+`NSViewControllerRepresentable` is not offered (1139). Public declarations owe inventory rows (`docs/probes/closeout-inventory-map.tsv`).
+
+## NV-B — identity, lifetime and update frequency
+
+**Key.** `(GlobalElementID, occurrence)`, the occurrence counting the hosted elements with that id reached by layout this
+build (`SurfaceRegistry`'s rule), so siblings sharing one `.id` (divergence 72) are separate views. **Home.** One
+`NativeViewRegistry` per window, created lazily as `SurfaceRegistry.native`: no stored property on `Frame`, `Hitbox`,
+`FocusRegistry`, `Scene` or a retained record (the size pins hold), one optional per window, one check per frame for a window
+that never hosts a view.
+
+**Update frequency** (probe `R1`, six representables). `updateNSView` runs once after the make, then **only when the value
+changed** — SwiftUI compares the fields it can, so a parent's re-render, a sibling's state change and a window resize ran
+none — or when an `@Environment` the representable **declares** changed. A representable whose fields SwiftUI cannot compare
+(an enum holding a `CGSize`) updated on every parent re-render. MetalUI: an `Equatable` representable is skipped while it
+equals the last updated value; a value that is not `Equatable` counts as changed; and since the declaration of an
+`@Environment` is not visible to the registry, the environment re-runs the update when `isEnabled`, `colorScheme`,
+`layoutDirection`, `locale`, `dynamicTypeSize`, `displayScale` or `controlSize` changed (never for a resize). Divergence 1135
+(the design guessed "every build unless `Equatable`"; the probe shows SwiftUI skips for comparable values).
+
+**Dismantle** (probe `R3`). `dismantleNSView` runs **with the view still in its superview and window**, then the view leaves:
+MetalUI dismantles, then detaches (the design said the reverse; follow SwiftUI). Order on an `if` removal: the parent's
+update, `dismantleNSView`, `onDisappear`. On a changed `.id` the new view is made and updated **before** the old one is
+dismantled. Removal is decided from the **last** build of a presented frame (several builds make one: the scheme settle, the
+lifecycle build, a redo) and carried out after `finishFrame` returned true, inside `StateDispatch.dispatching(to:)` so a write
+it makes is its element's. Closing the window dismantles every view (SwiftUI does when the hosting view is released: a close
+alone dismantled nothing, `R0`). A `LazyVStack` row scrolled out kept its view and fired `onDisappear` (`R3`); MetalUI
+dismantles a row its lazy container stops building (divergence 1136).
+
+**Hidden** (probe `R4`). `.hidden()` makes and updates the view and never puts it in a window, no dismantle;
+`.opacity(0)` and `.opacity(0.5)` keep it in the window with the alpha on a wrapper superview (the view's own alpha stays 1);
+`.frame(width: 0)` keeps it in the window at 0 wide. MetalUI: built and **not painted** (`.hidden()`) is kept with
+`isVisible == false`; painted and **culled** (opacity 0, clipped out, scrolled out, zero size) is kept with
+`isVisible == false` and its frame; not built in the last build is dismantled.
+
+**Abandoned builds** (`RK-M`). `rollbackBuild()` clears the per-build scratch (occurrences, alive set, painted placements)
+and keeps the entries: a redo finds the view the attempt made and makes, updates and dismantles nothing again.
+
+**Retained subtrees.** A hosted element taints the paint and prepaint recorders and the content-memo journal with
+`"nativeView"` (`Frame.taintRetention`, `PrepaintLog.taint`), so no ancestor replays it away (a replayed subtree would make the
+view look removed); siblings keep their retention. No `RetainedRecord` or `RetainLog` field is added.
+
+## NV-C — sizing
+
+Layout is one unkeyed native leaf (its ancestors re-measure each build). Its measure: a non-`nil` `sizeThatFits` answer is the
+size whatever the proposal (probe `R2`); otherwise per axis, a view with no intrinsic size (`NSView.noIntrinsicMetric`, a
+`WKWebView`) takes the proposal and **0 on a `nil` proposal** (`.fixedSize()` gave `0x0`, a `ScrollView` a 0 height — not
+`GPUSurface`'s 10); a view with an intrinsic size takes it on a `nil` proposal, **stretches to a larger proposal unless
+content-hugging is high** (default 250 stretches; 260 stretches, 265 keeps) and **keeps its intrinsic size under a smaller one
+unless compression resistance is low** (default 750 keeps; 740 shrinks, 745 keeps). The two bands left (261–264, 741–744) are
+unmeasured: MetalUI splits them at 263 and 743. `invalidateIntrinsicContentSize` re-measures in SwiftUI (frame `120x40` →
+`200x60`, `sizeThatFits` asked once more); MetalUI re-measures on the next build, and **stage 2 dirties the window for it** (`NV-G`).
+
+## NV-J — one portable seam, a public API on macOS only, a fallback elsewhere
+
+`package protocol NativeViewHosting: AnyObject` in `MetalUIPlatform` is the whole seam, with `AnyObject` views: attach,
+detach, `prepareNativeFrame`, `applyNativePlacements` (every attached view in paint order, unpainted ones last with
+`isVisible == false`, **sent only when the list changed**), `nativeHitTest`, `onNativeFocus`, `focusNativeView`,
+`resignNativeFocus`. Stage 1 uses attach, detach and the placements; the rest is declared so the seam is whole.
+`PlatformViewRepresentable` is the same five hooks over `AnyObject`, `package`, so the registry, the lifecycle and the
+placement run and are tested on every platform. **`HeadlessPlatformWindow` conforms as a recorder.** `AppKitWindow` conforms
+from stage 2 (`NV-E`..`NV-G`), so the AppKit fallback of stage 1 is gone.
+
+SDL's window does not conform. A window that conforms and answers `hostsNativeViews == false` (a test's switch) is the same.
+A hosted element there lays out by its sizing rules, registers nothing and shows nothing; its view is made and dismantled as
+usual and never attached (divergence 1138). `NSViewRepresentable` itself is not public off macOS: Bismuth wraps its browser pane
+in the same `#if`. No public `PlatformViewRepresentable`: there is no native view system on SDL to host.
+
+## NV-K — tests
+
+Headless, on every platform, over a fake `AnyObject` view and `HeadlessPlatformWindow`'s recorder (`TestWindow`'s `package`
+queries: placements, attach and detach events, counts): lifecycle order; the `Equatable` skip and the environment re-run;
+`withAnimation` in the context; dismantle on `if`, on `.id` and on close, with the attached count at dismantle time; a redo
+frame; duplicate ids; hidden, culled and removed; placements with a laid-out rect, a rounded clip, an `.offset` and a scroller;
+paint order; a retained ancestor; the non-hosting fallback; the sizing table and its layout. On macOS a real `NSView` through
+the public protocol. **Cost:** `aWindowWithoutNativeViewsCostsWhatItDid` pins element requests exactly and allocations at most
+master's, measured on a detached worktree of `3b718d02`; `aStaticNativeViewIdlesWithNoFrame`;
+`aFrameWithAHostedViewCostsItsPinnedAllocations` pins this branch's measured numbers under `SWIFT_DETERMINISTIC_HASHING=1`
+(a hosted element has no master). The existing size pins hold: `theRedoneWorkFieldsAddNothingToAnIdleFrame`, the `Hitbox`
+stride 736, `RetainedRecord` 248.
+
+## NV-E — frame sync: a transactional present only for a frame that moved a hosted view, and a synchronous draw inside a resize (class M)
+
+A window with a hosted view tells its platform, before `finishFrame`, whether the frame is **synced** (`NativeViewHosting.prepareNativeFrame(overlayFromSequence:synced:)`; the overlay cut is stage 3's and is always `nil` here). Synced is exactly: the placement list this build produced differs from the one last sent (a view attached, moved, resized, re-clipped, re-rounded, faded, shown, hidden, reordered or about to leave) **or** the frame is drawn from inside a resize. Nothing else: a static web view beside streaming chat content presents async, so typing and streaming keep record 268's latency. `NativeViewRegistry.attachNewViews` makes the list once and `finishFrame` sends that same list, so the decision costs no second allocation.
+
+AppKit side: `MetalWindowRenderer.pendingSynced` (set by `AppKitWindow.prepareNativeFrame`, consumed and cleared by `finishFrame`) switches the frame's present to commit, `waitUntilScheduled()`, `drawable.present()` (the `package` `TransactionPresentingSurface`, `MetalLayerSurface`), with `CAMetalLayer.presentsWithTransaction` **on for that frame and off again at the next one** (read back in `aFrameIsPresentedWithTheTransactionOnlyWhenItMovedAHostedView`); the `FP-F` presented handler is attached to the same drawable. `AppKitWindow.applyNativePlacements` then runs in the same main-thread turn inside `CATransaction.begin(); setDisableActions(true) … commit()`, which is nested in the implicit transaction the present joins: the drawable and the `NSView` frames land in one Core Animation commit. A window that never hosts a view never casts its surface (`transactionLeftOn` is `false`) and never sets the flag.
+
+**Resize.** `Window.drawNativeResizeFrame` (called from `platformWindow.onResize`) draws the frame **inside the callback**, which is inside AppKit's `setFrameSize`, when a view is attached and the content size or scale differs from the last one drawn this way (`setFrameSize` runs several times per step); the frame is synced. So in `setFrame(_:display:)` steps the hosted view's frame is the layout's before any run-loop turn (`liveResizeStepsPlaceTheHostedFrameBeforeAnyRunLoopTurn`, 30 steps, 0 off). Windows without hosted views keep the tick. **Not yet measured:** whether the toggle ever shows an older frame and how `waitUntilScheduled` behaves on the main thread through a long live resize (human checks `NVH`, design §10). A split-pane drag is ordinary input and needs nothing more: one build gives the view's frame and MetalUI's pixels.
+
+## NV-F — clipping: one wrapper per hosted view, the clip's rect and radii, the opacity on the wrapper (class M; divergence 1141)
+
+`HostedViewClip` (`AppKitNativeViews.swift`), a flipped, layer-backed `NSView` per hosted view inside `HostedViewsContainer`: its frame is the clip in force where the view paints (`Frame.activeClip`, the intersection of every ancestor clip and scroll viewport, after the flattening effects) **intersected with the view's own frame when no corner is rounded** (a window-sized masking layer per view is for nothing); `layer.masksToBounds`; equal radii are `cornerRadius`, unequal radii a `CAShapeLayer` mask built in the layer's own geometry and rebuilt only when radii or size change; `alphaValue` is the painted opacity (**on the wrapper, as SwiftUI puts it: probe `R4`**, the view's own alpha stays 1); the user's view is its only child at its laid-out frame relative to the wrapper. Everything is rounded to the backing pixel grid (a web view's text blurs off it). Wrapping leaves the app's view unmutated (`masksToBounds` on the view would clip to the view, not to the ancestor clip). `apply` is skipped for a placement equal to the last one. The wrapper's `hitTest` returns the hosted view or `nil` (its own area is MetalUI's). Paint order is z order: `HostedViewsContainer.apply` sorts the wrappers by their rank in the list (`sortSubviews`, in place, so no view leaves its window) only when they are out of order.
+
+Probe `R5` (the superview chain SwiftUI builds under a clip, an offset, a scale) is still unrun and stays human check `NVH1`; this ruling takes the flattening-effect rule stage 1 shipped (`Frame.windowRect(of:)`).
+
+## NV-G — input: MetalUI's hitbox order decides, the cursor stands over a view MetalUI does not outrank (class M; amends `WB-I`)
+
+The hosted element's prepaint registers an **opaque** hitbox over its bounds (`NativeViewCore.prepaint`; not on a window that cannot host, `NV-J`), so the one ranking `(layer, registration order)` (`topmostHitbox`) places the view against every popover, scrim, ZStack sibling and tooltip, and nothing beneath the view hovers or scrolls. `Window` installs `nativeHitTest`: the token of the hosted view whose element owns `topmostHitboxOwner(at:)` (two siblings sharing an id: the one whose sent frame holds the point). `HostedViewsContainer.hitTest` answers `nil` fast outside every shown wrapper, otherwise asks `nativeHitTest`, then returns the wrapper's hit (the view or a descendant) or `nil`, which lets AppKit fall through to `MetalHostView`. An overlay with `allowsHitTesting(false)` has no hitbox, so the view keeps its clicks and its wheel (momentum included: AppKit routes scroll by `hitTest`). Hidden and culled views are hidden wrappers, which `NSView.hitTest` skips. Drag and drop destinations follow `hitTest`.
+
+**Cursor.** `MetalHostView.cursorUpdate` and `AppKitWindow.setPointerStyle` do not set MetalUI's cursor while the pointer is over a hosted view MetalUI does not outrank (`AppKitWindow.pointerIsOverNativeView`, from the same hit test), so the view's own tracking areas decide. Pinned with an injectable pointer location (`pointerLocationOverride`); the real arbitration against WebKit is human check `NVH13`.
+
+**`WB-I` amended** (`2026-11-13-window-backdrop-decisions.md`): the content view's subviews are `[effect?, host, container?]`; the container is made by the first hosted view, is AX-ignored and answers `accessibilityChildren() == []`, so the native subtree appears at window level nowhere (stage 5 vends it in place). The design's extra `HostContainerView.accessibilityChildren` filter was dropped: AppKit already lists only the host view there, the container's own empty answer is the guard (mutation: the container answering `super` reddens `theContainerIsMadeByTheFirstHostedViewAboveTheHostView`).
+
+**Carried from stage 1 (`NV-C`): `invalidateIntrinsicContentSize`.** Measured on AppKit: an `NSView` with `translatesAutoresizingMaskIntoConstraints == true` (the default) reports nothing to its superview or window when it invalidates, and pinning it with constraints so the engine reports stops reporting as soon as the pins' priority beats the view's hugging and compression ones (they must, or the frame is not MetalUI's). So the one hook is the method itself: `IntrinsicSizeInvalidation` wraps `NSView.invalidateIntrinsicContentSize`'s implementation **once per process, when the first view is hosted**; the wrapper calls the original, then a handler only for a view in its table (identity, removed when the view leaves). `Window` marks itself dirty from it (not while a frame is being built: that build measures it anyway), and the unkeyed leaf re-measures every build, so the view's new size lands on the next frame (`invalidatingAHostedViewsIntrinsicSizeMeasuresItAgain`). Cost: nothing for an app that hosts no view (the method is untouched); one dictionary lookup per invalidation of any view for an app that does. Divergence 1140: a subclass that overrides the method without calling `super` is not heard.
