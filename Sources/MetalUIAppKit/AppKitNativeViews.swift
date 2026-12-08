@@ -4,6 +4,7 @@ import ObjectiveC
 import QuartzCore
 import MetalUICore
 import MetalUIPlatform
+import MetalUIScene
 
 // Native `NSView` hosting on AppKit, stage 2 of record 490's design (`NV-E`, `NV-F`, `NV-G`; design
 // `docs/superpowers/specs/2026-12-07-native-view-hosting-design.md` §4.2, §4.3, §4.5): the hosted views live in a lazily made
@@ -234,6 +235,32 @@ final class HostedViewsContainer: NSView {
     }
 }
 
+/// The transparent layer above the hosted views, the last subview of the content view (`NV-D`): MetalUI content painted over
+/// a hosted view (a popover, a sheet and its wash, a tooltip, a ZStack sibling) draws here. **Made on the first split frame**
+/// and released by the renderer after a second with none. Its layer is the overlay `CAMetalLayer`, transparent and
+/// premultiplied, so the sheet's wash dims the native view under it. It answers no hit test (every click goes where MetalUI's
+/// hitboxes and the container's `nativeHitTest` send it) and is not an accessibility element.
+@MainActor
+final class OverlayMetalView: NSView {
+    init(surface: MetalLayerSurface, frame: NSRect) {
+        super.init(frame: frame)
+        // As `MetalHostView`: the layer first, then `wantsLayer`, or AppKit makes its own and drops the Metal layer.
+        layer = surface.backingLayer
+        wantsLayer = true
+        layerContentsRedrawPolicy = .duringViewResize
+        autoresizingMask = [.width, .height]
+        isHidden = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not supported") }
+
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func isAccessibilityElement() -> Bool { false }
+    override func accessibilityChildren() -> [Any]? { [] }
+}
+
 extension AppKitWindow: NativeViewHosting {
     private func makeHostedViewsContainer() -> HostedViewsContainer? {
         guard let content = window.contentView else { return nil }
@@ -255,9 +282,41 @@ extension AppKitWindow: NativeViewHosting {
         hostedViews?.detach(token: token)
     }
 
-    /// `synced` reaches the renderer, which presents this frame inside the transaction (`NV-E`).
-    func prepareNativeFrame(overlayFromSequence: Int?, synced: Bool) {
+    /// `synced` reaches the renderer, which presents this frame inside the transaction (`NV-E`); a cut makes the renderer
+    /// draw it into two layers, the overlay made here on the first one (`NV-D`).
+    func prepareNativeFrame(overlay: SceneCut?, synced: Bool) {
         windowRenderer.pendingSynced = synced
+        if overlay != nil { ensureOverlay() }
+        windowRenderer.pendingSplit = overlay
+    }
+
+    /// Shows or hides the overlay layer in the transaction the frame's pixels land in (`NV-D`).
+    func applyNativeOverlay(visible: Bool) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        overlayView?.isHidden = !visible
+    }
+
+    /// Makes the overlay view and its surface on the first split frame: the last subview of the content view, sized as the
+    /// host view, handed to the renderer as its second surface. The renderer's idle release removes both again.
+    private func ensureOverlay() {
+        guard overlayView == nil, let content = window.contentView else { return }
+        let surface = MetalLayerSurface(device: windowRenderer.renderer.device)
+        let scale = window.backingScaleFactor
+        let bounds = hostView.bounds.size
+        surface.resize(pixelSize: CGSize(width: max(bounds.width * scale, 1), height: max(bounds.height * scale, 1)),
+                       scaleFactor: scale)
+        let view = OverlayMetalView(surface: surface, frame: content.bounds)
+        content.addSubview(view, positioned: .above, relativeTo: nil)
+        overlayView = view
+        overlaySurface = surface
+        windowRenderer.overlaySurface = surface
+        windowRenderer.onOverlayReleased = { [weak self] in
+            self?.overlayView?.removeFromSuperview()
+            self?.overlayView = nil
+            self?.overlaySurface = nil
+        }
     }
 
     func applyNativePlacements(_ placements: [NativeViewPlacement]) {
