@@ -244,6 +244,8 @@ flattenings (`multiplyAlpha`, `RenderEffect.apply`).
 
 **An identifier over a scroller (`DA-D`, record 477).** A plain container's identifier names a built-in scroller below it (`AccessibilityTreeBuilder` stand-in) and leaves the scroller's content its own, as `ScrollView.accessibilityIdentifier` does; and a clickable element with `.accessibilityElement(children: .combine)` keeps its button role (`DA-E`).
 
+**A titled Picker's identifier (`DA-F`, record 498).** It names the control (a menu's pop-up button, a segmented or radio group) and never the title text beside it, as SwiftUI's does (probe `swiftui-picker-identifier.swift`); a container's identifier still overwrites its children.
+
 **Hit testing under a projective effect (`PJ-E`, record §193).** `Hitbox.contains` maps the window point through the inverse homography; a point with `w <= 0` hits nothing. Geometry and accessibility frames are the bounding box of the projected quad.
 
 **Suggestion overlay (`SOC-`, record 234).** `.suggestionOverlay(isPresented:edge:alignment:spacing:)` is a `PopoverModifier` that is **not** registered in `Frame.openPopovers`: it takes no key, no focus and is never dismissed by input (the app writes the binding from `onKeyPress` on its field); a press on it keeps the focused field focused (the press-time focus stage only clears for a key region on the cover's own layer) and never reaches what lies beneath; a new presentation that must not capture keys likewise skips `registerOpenPopover`.
