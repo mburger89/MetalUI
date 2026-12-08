@@ -1,7 +1,7 @@
 # Retained build skip — decisions
 
 Rulings for item C14b-2 of the gpui-gap priority list (user request 2026-10-02; **not a plan task**), the continuation of
-C14b (record §109, `SB-A`…`SB-AE`). Prefix `RK-`. **Next unused: `RK-AV`.**
+C14b (record §109, `SB-A`…`SB-AE`). Prefix `RK-`. **Next unused: `RK-AW`.**
 Spec: [`specs/2026-10-13-retained-build-skip-design.md`](specs/2026-10-13-retained-build-skip-design.md). Record:
 `../record/110-retained-build-skip.md`. Branch `perf/retained-build-skip` from `fb9a7e42`. Divergence labels reserved 405–414:
 **none taken** (no public API, no SwiftUI-visible behaviour). Probe: `../probes/retained-build-skip/`.
@@ -678,3 +678,17 @@ Per grafted outermost occurrence: **60.5 µs of build stood for, 10.7 µs of gra
 **Cost if wrong.** A state change dropped as equal: `theFocusedBoundFieldStillRepaintsWhenItsEditStateChanges` (typing, a backspace) and the text-field suites.
 
 **Carried.** None known; a new writing accessor over an unchanged value is the shape to look for (`withState` with `{ $0 = x }` outside an `unchanged:` form).
+
+## RK-AV — The trace's fire cause is cached on the stack's return addresses (record 496; amends `AM-G`'s capture, not its rule)
+
+**Question.** With `METALUI_TRACE_RETAINED=1` a streamed reply's frames took 43 to 82 ms against 2.8 ms with the trace off (Bismuth's report): `RetainedTrace.writerCause()` called `Thread.callStackSymbols`, which symbolicates every frame through dyld and demangles it, on every observation fire.
+
+**Ruling.** (1) `writerCause()` captures `Thread.callStackReturnAddresses` (no symbolication) and looks the array up in a cache; only a miss symbolicates (`Thread.callStackSymbols`, all frames, demangled as before) and applies the unchanged pure rule `writerCause(from:)`. The same call path has the same addresses, so the cause strings are identical. (2) The cache holds at most 256 stacks (`causeCacheBound`); a store at the bound clears it whole (cheaper than an eviction order, and a program has few writer sites). (3) Thread-safe (an `NSLock`: fires may come from any thread). (4) `package` `symbolications` counts misses and `causeCacheCount`/`resetCauseCache()` serve tests. (5) The trace off is untouched: both callers sit behind `RetainedTrace.active`. (6) The documentation says the first fire from each writer site symbolicates the stack and that timings taken with the trace on include it.
+
+Class M (a diagnostic; no SwiftUI counterpart), **no probe was run and none is owed**.
+
+**Evidence.** Record 496: 1,000 fires from one site, measured before and after in release.
+
+**Cost if wrong.** A key that does not separate stacks answers one writer's cause for another: `twoWritersKeepTheirOwnCauses`.
+
+**Carried.** A site reached through many different outer stacks symbolicates once per distinct stack; a stack deeper than the capture limit is keyed on what the capture holds.
