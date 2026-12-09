@@ -54,6 +54,7 @@ struct PickerMenuButton<Content: ElementGroup>: Element {
         composed.axNode.popUpButtonHint = true   // SV-S: AXPopUpButton (P0–P3)
         composed.axNode.label = title
         composed.axNode.value = scope.selectedTitle
+        if let identifier = scope.identifier { composed.axNode.declarations.identifier = identifier }   // `DA-F`
         button.handlers = composed
         return button.prepaint(id, bounds: bounds, layout: &layout, pass: &pass)
     }
