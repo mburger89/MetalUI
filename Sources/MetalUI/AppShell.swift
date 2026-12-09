@@ -19,6 +19,10 @@ enum PendingTermination {
 struct AppShellState {
     var onTerminateRequest: (@MainActor () -> CloseRequestReply)?
     var onOpenURL: (@MainActor (URL) -> Void)?
+    /// `App.activationPolicy` (`AS-W`).
+    var activationPolicy = AppActivationPolicy.regular
+    /// `App.onReopen` (`AS-W`).
+    var onReopen: (@MainActor (Bool) -> Void)?
     /// Set once the app's end is approved: later requests answer `.now`, and
     /// a closing window applies no last-window rule.
     var endingApproved = false
@@ -74,6 +78,40 @@ extension App {
     /// application the user is in. Call it from a response to the user (a notification click), never unprompted.
     public func activate() {
         platform.activate()
+    }
+
+    /// How the application takes part in the desktop (ruling `AS-W`,
+    /// MetalUI-only: SwiftUI has `NSApp.setActivationPolicy` and
+    /// `LSUIElement` only). The default ``AppActivationPolicy/regular`` is
+    /// what ``run()`` always did. Set it before ``run()`` and the app launches
+    /// with it — a non-regular launch **does not activate**, so an app started
+    /// headless (a CLI's `--headless`) takes no focus from the user's current
+    /// app; set it later and it applies at once. Switching to `.regular` gives
+    /// the app its Dock icon and menu bar and does not activate it either
+    /// (measured: an activate from the app, unprompted, is refused by macOS,
+    /// and one made as the answer to a Dock click or `open -a` is not
+    /// needed — the system has activated the app); call ``activate()`` to
+    /// raise it when answering the user. SDL stores it and ignores it.
+    public var activationPolicy: AppActivationPolicy {
+        get { shell.activationPolicy }
+        set {
+            shell.activationPolicy = newValue
+            platform.setActivationPolicy(newValue)
+        }
+    }
+
+    /// Called when the system asks the running app to reopen (ruling
+    /// `AS-W`, MetalUI-only: a SwiftUI app answers it in an
+    /// `NSApplicationDelegateAdaptor`'s `applicationShouldHandleReopen`): a
+    /// Dock-icon click, a Finder open or `open -a` of the running app, with
+    /// whether a window is visible (a minimised one counts). The place to
+    /// open or show a window and switch ``activationPolicy`` to `.regular`.
+    /// It does not decide the system's own reopen handling: AppKit's default
+    /// follows (a minimised window comes back; an app with no window gets
+    /// none). Never called on SDL. `nil` by default.
+    public var onReopen: (@MainActor (_ hasVisibleWindows: Bool) -> Void)? {
+        get { shell.onReopen }
+        set { shell.onReopen = newValue }
     }
 
     /// Asks to end the application exactly as ⌘Q does (``onTerminateRequest``,
@@ -234,6 +272,9 @@ extension App {
     func installShellHandlers() {
         platform.onTerminateRequest = { [weak self] in
             self?.answerTerminateRequest(fromPlatform: true) ?? .now
+        }
+        platform.onReopen = { [weak self] hasVisibleWindows in
+            self?.shell.onReopen?(hasVisibleWindows)
         }
         platform.onOpenURLs = { [weak self] strings in
             self?.open(strings.compactMap(URL.init(string:)))

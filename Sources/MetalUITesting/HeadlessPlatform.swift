@@ -96,6 +96,19 @@ public final class HeadlessPlatform: Platform {
         }
     }
 
+    /// Every ``setActivationPolicy(_:)`` argument, in order (`AS-W`).
+    public private(set) var activationPolicies: [AppActivationPolicy] = []
+
+    /// Records the policy; a headless platform has no desktop to apply it to.
+    public func setActivationPolicy(_ policy: AppActivationPolicy) { activationPolicies.append(policy) }
+
+    /// Installed by the app; called by ``simulateReopen(hasVisibleWindows:)``.
+    public var onReopen: ((_ hasVisibleWindows: Bool) -> Void)?
+
+    /// The system asking the running app to reopen (a Dock click), as AppKit
+    /// reports it.
+    public func simulateReopen(hasVisibleWindows: Bool) { onReopen?(hasVisibleWindows) }
+
     /// A termination request the way ⌘Q or `SDL_EVENT_QUIT` makes one: the
     /// app's answer, `.now` with no handler.
     public func simulateTerminateRequest() -> CloseRequestReply {

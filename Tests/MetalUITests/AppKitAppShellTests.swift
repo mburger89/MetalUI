@@ -803,3 +803,84 @@ func windowOpenStyleBench() throws {
     _ = try median(false)   // warm-up
     print("WINDOW-OPEN-BENCH built-in \(try median(false)) ms, post-open change \(try median(true)) ms")
 }
+
+// MARK: - AS-W — activation policy and reopen (record 500)
+
+/// A launch applies the policy `App` set, `.regular` by default, and activates only a regular one. The two
+/// AppKit calls are injected (`AI-K`: no test enters `run()`, and none changes the test process's own policy).
+@MainActor
+private func launchRecording(_ configure: (AppKitPlatform) -> Void)
+    throws -> (applied: [NSApplication.ActivationPolicy], activations: Int) {
+    let device = try #require(MTLCreateSystemDefaultDevice(), "no Metal device; run on macOS hardware")
+    installAppKitEventSignal()
+    let platform = AppKitPlatform(device: device, accessibilitySignal: { ConstantSignal() })
+    var applied: [NSApplication.ActivationPolicy] = []
+    var activations = 0
+    platform.policyApplier = { applied.append($0) }
+    platform.launchActivator = { activations += 1 }
+    configure(platform)
+    let previous = NSApplication.shared.delegate
+    defer { NSApplication.shared.delegate = previous }
+    platform.prepareToRun()
+    return (applied, activations)
+}
+
+/// **AS-W 1**. The default launch is today's: `.regular`, applied once, then an activate.
+/// Mutation: hard-code `.accessory` at launch, or skip the activate -> red.
+@MainActor
+@Test func aDefaultLaunchAppliesRegularAndActivates() throws {
+    let result = try launchRecording { _ in }
+    #expect(result.applied == [.regular])
+    #expect(result.activations == 1)
+}
+
+/// **AS-W 2**. A non-regular launch applies its policy and never activates: a headless start takes no focus.
+/// Mutation: activate regardless of the policy -> red.
+@MainActor
+@Test(arguments: [AppActivationPolicy.accessory, .prohibited])
+func aNonRegularLaunchAppliesItsPolicyAndDoesNotActivate(policy: AppActivationPolicy) throws {
+    let result = try launchRecording { $0.setActivationPolicy(policy) }
+    #expect(result.applied == [AppKitPlatform.appKitPolicy(policy)])
+    #expect(result.activations == 0)
+}
+
+/// **AS-W 3**. Before the launch a policy is only stored; after it each change applies at once and activates
+/// nothing (measured, record 500: an unprompted activate is refused, and after a Dock click the system activated).
+/// Mutation: apply before launch, never after, or activate on `.regular` -> red.
+@MainActor
+@Test func aRuntimePolicyChangeAppliesAtOnceWithoutActivating() throws {
+    let device = try #require(MTLCreateSystemDefaultDevice(), "no Metal device; run on macOS hardware")
+    installAppKitEventSignal()
+    let platform = AppKitPlatform(device: device, accessibilitySignal: { ConstantSignal() })
+    var applied: [NSApplication.ActivationPolicy] = []
+    var activations = 0
+    platform.policyApplier = { applied.append($0) }
+    platform.launchActivator = { activations += 1 }
+    platform.setActivationPolicy(.accessory)
+    #expect(applied.isEmpty, "stored until the launch applies it")
+    let previous = NSApplication.shared.delegate
+    defer { NSApplication.shared.delegate = previous }
+    platform.prepareToRun()
+    #expect(applied == [.accessory] && activations == 0)
+    platform.setActivationPolicy(.regular)
+    platform.setActivationPolicy(.prohibited)
+    #expect(applied == [.accessory, .regular, .prohibited])
+    #expect(activations == 0)
+}
+
+/// **AS-W 4**. The delegate hands the reopen's flag to `onReopen` and answers `true` — AppKit's own answer with
+/// the method absent, so today's behaviour — with or without a hook.
+/// Mutation: answer `false`, drop the flag or skip the hook -> red.
+@MainActor
+@Test func appKitReopenReachesOnReopenAndAnswersTrue() throws {
+    let device = try #require(MTLCreateSystemDefaultDevice(), "no Metal device; run on macOS hardware")
+    installAppKitEventSignal()
+    let platform = AppKitPlatform(device: device, accessibilitySignal: { ConstantSignal() })
+    let delegate = platform.applicationDelegate
+    #expect(delegate.applicationShouldHandleReopen(NSApplication.shared, hasVisibleWindows: false) == true)
+    var seen: [Bool] = []
+    platform.onReopen = { seen.append($0) }
+    #expect(delegate.applicationShouldHandleReopen(NSApplication.shared, hasVisibleWindows: false) == true)
+    #expect(delegate.applicationShouldHandleReopen(NSApplication.shared, hasVisibleWindows: true) == true)
+    #expect(seen == [false, true])
+}
