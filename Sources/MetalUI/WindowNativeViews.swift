@@ -46,7 +46,10 @@ extension Window {
         if let last = registry.lastResizeDrawn, last == key { return }
         registry.lastResizeDrawn = key
         registry.drawingFromResize = true
-        defer { registry.drawingFromResize = false }
+        // `FP-X`: this draw cannot wait for the GPU, a skipped one would leave the view's frame and the pixels apart.
+        let host = nativeViewHost
+        host?.setBypassesBackpressure(true)
+        defer { registry.drawingFromResize = false; host?.setBypassesBackpressure(false) }
         drawFrameIfNeeded()
     }
 

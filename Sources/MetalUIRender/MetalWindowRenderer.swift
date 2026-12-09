@@ -1,3 +1,4 @@
+import Foundation
 import Metal
 import MetalUICore
 import MetalUIPlatform
@@ -124,10 +125,19 @@ public final class MetalWindowRenderer: WindowRenderer {
     /// How many committed buffers the ring holds (test observability).
     package var recordedBufferCount: Int { inFlightRing.reduce(0) { $0 + ($1 == nil ? 0 : 1) } }
 
+    /// A draw that must happen now bypasses the gate (`FP-X`): the synchronous frame inside a live resize that moves hosted views
+    /// (`NV-E`, `Window.drawNativeResizeFrame`, set through `NativeViewHosting.setBypassesBackpressure`). Set for that call only.
+    package var bypassesBackpressure = false
+    /// Test and measurement knob: treat every recorded buffer as still in flight, as a slow virtual GPU does (CI's), so a
+    /// surface that must never gate can be shown not to.
+    /// `METALUI_FORCE_IN_FLIGHT=1` sets it for every renderer of the process, read once: how a suite is run against a slow GPU.
+    package var treatsEveryBufferAsInFlight = getenv("METALUI_FORCE_IN_FLIGHT") != nil
+
     /// Whether the buffer committed `maxFramesInFlight` frames ago is still running, so a drawable would not be free.
     package var isBackpressured: Bool {
-        guard maxFramesInFlight > 0,
+        guard maxFramesInFlight > 0, surface.limitsFramesInFlight, !bypassesBackpressure,
               let oldest = inFlightRing[(ringHead + Self.ringCapacity - maxFramesInFlight) % Self.ringCapacity] else { return false }
+        if treatsEveryBufferAsInFlight { return true }
         let status = oldest.status
         if status == .error { return false }
         return status.rawValue < inFlightEndsAt.rawValue

@@ -44,6 +44,9 @@ import MetalUIRender
     let (b, _, bNS, bRenderer) = try appKitWindow("BP control")
     defer { aNS.close(); bNS.close() }
     aRenderer.maxFramesInFlight = 2
+    aRenderer.treatsEveryBufferAsInFlight = false   // unloaded, even under METALUI_FORCE_IN_FLIGHT
+    (aRenderer.surface as? MetalLayerSurface)?.gatesFrames = true   // so the gate really runs: a test platform's windows never gate
+    #expect((bRenderer.surface as? MetalLayerSurface)?.limitsFramesInFlight == false, "a test platform's window never gates (FP-X)")
     bRenderer.maxFramesInFlight = 0
     let ac = Counted(), bc = Counted()
     a.testingOnFrameAdopted { ac.requests = $0.elementRequests }
@@ -115,8 +118,10 @@ func theMainThreadDoesNotBlockInNextDrawableUnderGPULoad() throws {
     // Only a window the compositor shows holds its drawables until they are displayed, which is what a busy GPU stalls: this
     // one test orders its window on screen (the default tests never do), for about a minute, without activating the app.
     ns.orderFront(nil)
+    (renderer.surface as? MetalLayerSurface)?.gatesFrames = true   // what `AppKitPlatform(device:)` (an app's platform) turns on
     for _ in 0..<5 { w.setNeedsRedraw(); w.drawFrameIfNeeded(); RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
     var report: [String] = []
+    report.append("ordered window gates: \((renderer.surface as? MetalLayerSurface)?.limitsFramesInFlight ?? false), window visible: \(ns.isVisible)")
     renderer.maxFramesInFlight = 0
     report.append(runArm("unloaded, gate off", window: w, renderer: renderer, seconds: 2))
     let load = Process()

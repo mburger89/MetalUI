@@ -25,6 +25,13 @@ final class MetalLayerSurface: TransactionPresentingSurface {
 
     var backingLayer: CAMetalLayer { layer }
 
+    /// Whether the renderer may skip a frame for this surface (`FP-X`). On for the windows of a shipped app (`AppKitPlatform`'s
+    /// public initializers), off for a test platform's: a slow GPU (CI's virtual one) must not skip the frames a test asks for.
+    var gatesFrames = false
+
+    /// `nextDrawable()` blocks while the layer's three drawables are in flight, so the renderer skips a frame instead (`FP-X`).
+    var limitsFramesInFlight: Bool { gatesFrames }
+
     /// `NV-E`: on for a frame that moves hosted views, off otherwise.
     var presentsWithTransaction: Bool {
         get { layer.presentsWithTransaction }

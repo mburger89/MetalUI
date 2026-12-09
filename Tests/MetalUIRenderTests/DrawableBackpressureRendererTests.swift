@@ -12,6 +12,9 @@ import MetalUIScene
 @MainActor private final class CountingSurface: RenderSurface {
     let texture: any MTLTexture
     private(set) var asked = 0
+    /// `true` like a layer surface; a test sets it `false` for an offscreen one.
+    var gates = true
+    var limitsFramesInFlight: Bool { gates }
     init(device: any MTLDevice) throws {
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.pixelFormat, width: 64, height: 64, mipmapped: false)
         d.usage = [.renderTarget, .shaderRead]; d.storageMode = .shared
@@ -33,6 +36,7 @@ import MetalUIScene
         renderer = try Renderer(device: try #require(MTLCreateSystemDefaultDevice(), "no Metal device; run on macOS hardware"))
         surface = try CountingSurface(device: renderer.device)
         window = MetalWindowRenderer(renderer: renderer, surface: surface)
+        window.treatsEveryBufferAsInFlight = false   // these tests set the buffers' states themselves, even under METALUI_FORCE_IN_FLIGHT
     }
     /// A buffer that is in flight until `finish()`: made, never committed (`.notEnqueued`).
     func unfinished() throws -> any MTLCommandBuffer { try #require(renderer.commandQueue.makeCommandBuffer()) }
@@ -85,4 +89,23 @@ import MetalUIScene
     #expect(!g.window.isBackpressured, "the frame finished")
     g.window.inFlightEndsAt = .scheduled
     #expect(g.window.beginFrame() != nil)
+}
+
+/// **BP-7.** Only a surface that says it limits frames in flight gates: an offscreen surface whose earlier buffers are all
+/// incomplete (the knob forces every buffer in flight, as CI's slow virtual GPU did) still draws, every time, and counts no skip;
+/// the same renderer over a gating surface skips. A draw that bypasses the gate (the live-resize frame) draws over the gating
+/// surface too. Mutations: the surface check removed from the gate (the offscreen arm skips); the bypass ignored (the last arm).
+@Test @MainActor func anOffscreenSurfaceNeverGatesAndTheResizeDrawBypassesIt() throws {
+    let g = try Gate()
+    g.window.treatsEveryBufferAsInFlight = true
+    let a = try g.unfinished(), b = try g.unfinished(), c = try g.unfinished()
+    g.window.recordCommitted(a); g.window.recordCommitted(b); g.window.recordCommitted(c)
+    g.surface.gates = false
+    for _ in 0..<3 { #expect(g.window.beginFrame() != nil, "an offscreen surface is never skipped") }
+    #expect(g.window.drawableSkips == 0 && g.surface.asked == 3)
+    g.surface.gates = true
+    #expect(g.window.beginFrame() == nil && g.window.drawableSkips == 1, "a gating surface over incomplete buffers skips")
+    g.window.bypassesBackpressure = true
+    #expect(g.window.beginFrame() != nil, "a draw that must happen now bypasses the gate")
+    #expect(g.window.drawableSkips == 1)
 }
