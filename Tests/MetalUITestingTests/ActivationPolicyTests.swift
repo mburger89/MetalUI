@@ -11,7 +11,7 @@ import Testing
 /// assigns one behaves as it did. Mutation: forward `.regular` at init, or default to `.accessory` -> red.
 @MainActor
 @Test func theDefaultPolicyIsRegularAndNothingIsSentUntilAssigned() throws {
-    let test = try TestApp()
+    let test = try TestApp(textSystem: harnessTextSystem)
     #expect(test.app.activationPolicy == .regular)
     #expect(test.platform.activationPolicies.isEmpty)
 }
@@ -20,7 +20,7 @@ import Testing
 /// Mutation: drop the forward in the setter -> red.
 @MainActor
 @Test func aPolicyAssignmentReachesThePlatformAtOnce() throws {
-    let test = try TestApp()
+    let test = try TestApp(textSystem: harnessTextSystem)
     test.app.activationPolicy = .accessory
     #expect(test.app.activationPolicy == .accessory)
     test.app.activationPolicy = .regular
@@ -33,7 +33,7 @@ import Testing
 /// happens. Mutation: pass `true` always, or never install the platform's handler -> red.
 @MainActor
 @Test func aReopenCallsOnReopenWithTheFlag() throws {
-    let test = try TestApp()
+    let test = try TestApp(textSystem: harnessTextSystem)
     test.platform.simulateReopen(hasVisibleWindows: true)   // no hook: harmless
     var seen: [Bool] = []
     test.app.onReopen = { seen.append($0) }
