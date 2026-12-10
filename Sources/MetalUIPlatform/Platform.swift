@@ -661,6 +661,51 @@ public protocol Platform: AnyObject {
     /// Cocoa backend's `openFile:` and URL events). URLs that arrive before a
     /// handler is set are **parked** and delivered, once, on assignment.
     var onOpenURLs: (([String]) -> Void)? { get set }
+
+    /// Sets how the application takes part in the desktop (ruling `AS-W`):
+    /// ``AppActivationPolicy/regular`` a Dock icon and a menu bar,
+    /// ``AppActivationPolicy/accessory`` neither but windows allowed,
+    /// ``AppActivationPolicy/prohibited`` no windows at all. Called by
+    /// `App.activationPolicy` on every assignment, before or after
+    /// ``run()``; a platform applies it at once once running and otherwise
+    /// at launch. AppKit calls `NSApplication.setActivationPolicy(_:)`; it
+    /// calls `activate` for no policy. **Default**: nothing (SDL has no such
+    /// notion), so a conformer outside this repository compiles unchanged.
+    func setActivationPolicy(_ policy: AppActivationPolicy)
+
+    /// Called when the system asks a running application to reopen (ruling
+    /// `AS-W`): a Dock-icon click, a Finder open or `open -a` of the running
+    /// app — AppKit's `applicationShouldHandleReopen(_:hasVisibleWindows:)`,
+    /// with its flag. **Default**: never called and assigning stores nothing
+    /// (SDL reports no such event), so a conformer outside this repository
+    /// compiles unchanged.
+    var onReopen: ((_ hasVisibleWindows: Bool) -> Void)? { get set }
+}
+
+/// How an application takes part in the desktop (ruling `AS-W`), mirroring
+/// AppKit's `NSApplication.ActivationPolicy`. Used by `App.activationPolicy`.
+/// **MetalUI-only**: SwiftUI has no such API (an app calls
+/// `NSApp.setActivationPolicy` or declares `LSUIElement`).
+public enum AppActivationPolicy: Sendable, Equatable {
+    /// An ordinary application: a Dock icon, a menu bar, windows. The default.
+    case regular
+    /// No Dock icon and no menu bar, but windows may open and take focus: an
+    /// agent or a background service with a window on demand.
+    case accessory
+    /// No Dock icon, no menu bar and no windows: an application that cannot
+    /// be activated.
+    case prohibited
+}
+
+extension Platform {
+    /// The default: nothing to apply (`AS-W`).
+    public func setActivationPolicy(_ policy: AppActivationPolicy) {}
+
+    /// The default: no reopen event exists, so a handler is dropped (`AS-W`).
+    public var onReopen: ((_ hasVisibleWindows: Bool) -> Void)? {
+        get { nil }
+        set { _ = newValue }
+    }
 }
 
 /// Why a platform could not open a window.

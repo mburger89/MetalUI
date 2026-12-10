@@ -1763,20 +1763,80 @@ public final class AppKitPlatform: Platform {
         NSApplication.shared.delegate = applicationDelegate
     }
 
-    /// Runs `NSApplication`'s event loop; returns when the application stops.
-    /// The platform's application delegate is installed first
-    /// (``installApplicationDelegate()``).
-    public func run() {
-        let app = NSApplication.shared
+    /// The policy `App.activationPolicy` last set (`AS-W`): applied by
+    /// ``prepareToRun()`` at launch, and at once by ``setActivationPolicy(_:)``
+    /// once the application runs.
+    private(set) var activationPolicy: AppActivationPolicy = .regular
+
+    /// Whether ``prepareToRun()`` has launched the application, so a policy set
+    /// now is applied now.
+    private(set) var hasLaunched = false
+
+    /// Applies an `NSApplication.ActivationPolicy` — `NSApp.setActivationPolicy`
+    /// in production; a test injects a recorder so the test process keeps its
+    /// own policy (`AI-K`: no headless test calls `run()`).
+    var policyApplier: @MainActor (NSApplication.ActivationPolicy) -> Void = {
+        NSApplication.shared.setActivationPolicy($0)
+    }
+
+    /// The launch activation — `NSApp.activate(ignoringOtherApps: true)` in
+    /// production; injectable for the same reason. Called only for `.regular`.
+    var launchActivator: @MainActor () -> Void = {
+        NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+
+    /// `AppActivationPolicy` as AppKit spells it (`AS-W`).
+    static func appKitPolicy(_ policy: AppActivationPolicy) -> NSApplication.ActivationPolicy {
+        switch policy {
+        case .regular: .regular
+        case .accessory: .accessory
+        case .prohibited: .prohibited
+        }
+    }
+
+    /// Stores the policy and, once the application runs, applies it at once
+    /// (ruling `AS-W`). It never activates: a switch to `.regular` gives the
+    /// Dock icon and, when the user next activates the app, the menu bar
+    /// (probe `appkit-activation-policy-reopen.swift`: an unprompted activate
+    /// is refused, and the system has already activated an app a Dock click or
+    /// `open -a` reopens).
+    public func setActivationPolicy(_ policy: AppActivationPolicy) {
+        activationPolicy = policy
+        if hasLaunched { policyApplier(Self.appKitPolicy(policy)) }
+    }
+
+    /// `applicationShouldHandleReopen(_:hasVisibleWindows:)`'s flag (`AS-W`).
+    public var onReopen: ((_ hasVisibleWindows: Bool) -> Void)? {
+        get { applicationDelegate.onReopen }
+        set { applicationDelegate.onReopen = newValue }
+    }
+
+    /// What ``run()`` does before `NSApplication.run()`: installs the
+    /// delegate, applies the launch policy (`AS-W`, `.regular` unless
+    /// `App.activationPolicy` was set), assigns the icon again and, for
+    /// `.regular` only, activates — a headless `.accessory` launch takes no
+    /// focus from the user's current app. Split out so a test drives it
+    /// through ``policyApplier`` and ``launchActivator``.
+    func prepareToRun() {
         installApplicationDelegate()
-        app.setActivationPolicy(.regular)
+        policyApplier(Self.appKitPolicy(activationPolicy))
+        hasLaunched = true
         // `AI-E` item 4: an icon set before `run()` is assigned again once the
         // process is a regular application with a Dock tile. Defensive and
         // **pinned by no test** (`AI-K`: no headless test can call `run()`);
         // human check O1 is its only check.
-        if let iconImage { app.applicationIconImage = iconImage }
-        app.activate(ignoringOtherApps: true)
-        app.run()
+        if let iconImage { NSApplication.shared.applicationIconImage = iconImage }
+        if activationPolicy == .regular { launchActivator() }
+    }
+
+    /// Runs `NSApplication`'s event loop; returns when the application stops.
+    /// The platform's application delegate is installed first
+    /// (``installApplicationDelegate()``). It returns only when the app ends:
+    /// no window open does not end it, only a close of the last one does
+    /// (`AS-C` item 5).
+    public func run() {
+        prepareToRun()
+        NSApplication.shared.run()
     }
 }
 #endif

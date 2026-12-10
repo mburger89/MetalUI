@@ -68,6 +68,22 @@ final class AppKitApplicationDelegate: NSObject, NSApplicationDelegate {
         if let onOpenURLs { onOpenURLs(strings) } else { parkedURLs.append(strings) }
     }
 
+    /// The platform's ``Platform/onReopen`` (`AS-W`).
+    var onReopen: ((Bool) -> Void)?
+
+    /// A Dock-icon click, a Finder open or `open -a` of the running app:
+    /// hands the flag to ``onReopen`` and answers `true`, AppKit's own answer
+    /// when the method is absent — measured (probe
+    /// `appkit-activation-policy-reopen.swift`): with no visible window
+    /// `true` and `false` do the same for a non-document app (nothing), and
+    /// with a minimised window (a visible one: the flag is `true`) `true`
+    /// brings it back and `false` leaves it, so `true` keeps today's
+    /// behaviour. Pinned by `appKitReopenReachesOnReopenAndAnswersTrue`.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        onReopen?(flag)
+        return true
+    }
+
     /// Whether a `.terminateLater` awaits its reply.
     private(set) var terminateLaterPending = false
 
