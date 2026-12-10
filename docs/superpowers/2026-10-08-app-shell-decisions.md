@@ -9,7 +9,51 @@ Branch `feat/app-shell` from `c62d6ba`. Spec:
 [`specs/2026-10-08-app-shell-design.md`](specs/2026-10-08-app-shell-design.md).
 Record: `../record/87-app-shell.md` (written in the Record phase).
 
-**Next unused id: `AS-W`.**
+## AS-W — `App.activationPolicy` and `App.onReopen`: an app that starts headless and shows itself later (Bismuth; record 500)
+
+**Finding.** Bismuth (a local-LLM chat app) ships a `bismuth` CLI usable over SSH that starts the app with `--headless`:
+no window, no Dock icon, no focus taken. A later Dock click, Finder open or `open -a` should show its window and make it
+a regular app. `AppKitPlatform.run()` hard-coded `setActivationPolicy(.regular)` and `activate(ignoringOtherApps:)`, and
+nothing heard the system's reopen. Probe `docs/probes/appkit-activation-policy-reopen.swift` (arms A, A2, B, C, two
+identical runs, recorded in its header). SwiftUI has no policy API (an app calls `NSApp.setActivationPolicy` or sets
+`LSUIElement`) and no reopen hook (an app adopts `NSApplicationDelegateAdaptor`'s `applicationShouldHandleReopen`), so this
+is class M, no divergence.
+
+**Ruling.**
+
+1. **`App.activationPolicy: AppActivationPolicy`** (`.regular` default, `.accessory`, `.prohibited`, mirroring
+   `NSApplication.ActivationPolicy`), a stored value on `AppShellState` forwarded to `Platform.setActivationPolicy(_:)` on
+   every assignment, which has a default (nothing) so other conformers compile; SDL stores it in `App` and ignores it.
+   `AppKitPlatform` stores the policy and applies it at launch (`prepareToRun()`, which `run()` calls) instead of the
+   hard-coded `.regular`; assigned after launch it applies at once. The default is today's behaviour exactly.
+2. **A non-regular launch does not activate.** `run()` activates (the same `activate(ignoringOtherApps: true)`) for
+   `.regular` only, so a headless launch takes no focus from the user's app.
+3. **A switch to `.regular` does not activate** (measured, arms A and A2): a programmatic activate with no user event is
+   refused by macOS whether it follows the switch or not (isActive stays false, the menu bar owner stays the user's app),
+   and for a Dock click or `open -a` LaunchServices has already made the app regular **and** active before the reopen
+   handler runs (policy 0, isActive true, menu bar owner the app). So the switch alone is what is needed: the Dock icon
+   appears at once, the menu bar with the next activation the user causes. An app answering a user action can call
+   `App.activate()` (`WA-A`).
+4. **`App.onReopen: (@MainActor (_ hasVisibleWindows: Bool) -> Void)?`**, fed by `Platform.onReopen` (default: never
+   called, assignment dropped; SDL has no such event) from `AppKitApplicationDelegate.applicationShouldHandleReopen`. The
+   flag is AppKit's (a minimised window counts as visible).
+5. **The delegate answers `true`** whether or not a hook is set: AppKit's answer when the method is absent, so no
+   behaviour changes. Measured (arm B): with no visible window (none, or ordered out) `true` and `false` do the same for a
+   non-document app, nothing; with a minimised window `true` deminiaturizes it and `false` leaves it. `false` would only
+   remove the Dock-click restore, so the hook cannot veto.
+6. **Why a hook, not an auto-opened window.** A SwiftUI `WindowGroup` app with the default `true` opens a new window on
+   reopen with none visible (arm C), because the scene declares one. MetalUI's `App` has no declared scenes (windows are
+   opened imperatively, `openWindow`), so the framework does not know which window to make; the app's `onReopen` opens it
+   and switches the policy.
+7. **No empty-loop change.** `run()` with no window open keeps running on AppKit: the end is requested only from a window's
+   close (`windowDidClose`, `AS-C` item 5) and the delegate does not terminate after the last window, so no change was
+   needed there. **SDL's loop still ends when it has no window** (`SDLPlatform.run`: `while running && !windows.isEmpty`),
+   carried: a headless start is a macOS request and SDL has no policy to go with it.
+
+Mutations (record 500): see the record. Cost: nothing touches a frame path (the reopen delegate method and a stored enum),
+so no steady-frame test is owed.
+
+**Next unused id: `AS-X`.**
 
 ## Final spellings (MetalCreator swaps its stopgaps by these names)
 
@@ -1069,4 +1113,48 @@ interface, two identical runs): SwiftUI has no edited-marker modifier outside `D
 
 Mutations (record 475): see the record.
 
-**Next unused id: `AS-W`.**
+## AS-W — `App.activationPolicy` and `App.onReopen`: an app that starts headless and shows itself later (Bismuth; record 500)
+
+**Finding.** Bismuth (a local-LLM chat app) ships a `bismuth` CLI usable over SSH that starts the app with `--headless`:
+no window, no Dock icon, no focus taken. A later Dock click, Finder open or `open -a` should show its window and make it
+a regular app. `AppKitPlatform.run()` hard-coded `setActivationPolicy(.regular)` and `activate(ignoringOtherApps:)`, and
+nothing heard the system's reopen. Probe `docs/probes/appkit-activation-policy-reopen.swift` (arms A, A2, B, C, two
+identical runs, recorded in its header). SwiftUI has no policy API (an app calls `NSApp.setActivationPolicy` or sets
+`LSUIElement`) and no reopen hook (an app adopts `NSApplicationDelegateAdaptor`'s `applicationShouldHandleReopen`), so this
+is class M, no divergence.
+
+**Ruling.**
+
+1. **`App.activationPolicy: AppActivationPolicy`** (`.regular` default, `.accessory`, `.prohibited`, mirroring
+   `NSApplication.ActivationPolicy`), a stored value on `AppShellState` forwarded to `Platform.setActivationPolicy(_:)` on
+   every assignment, which has a default (nothing) so other conformers compile; SDL stores it in `App` and ignores it.
+   `AppKitPlatform` stores the policy and applies it at launch (`prepareToRun()`, which `run()` calls) instead of the
+   hard-coded `.regular`; assigned after launch it applies at once. The default is today's behaviour exactly.
+2. **A non-regular launch does not activate.** `run()` activates (the same `activate(ignoringOtherApps: true)`) for
+   `.regular` only, so a headless launch takes no focus from the user's app.
+3. **A switch to `.regular` does not activate** (measured, arms A and A2): a programmatic activate with no user event is
+   refused by macOS whether it follows the switch or not (isActive stays false, the menu bar owner stays the user's app),
+   and for a Dock click or `open -a` LaunchServices has already made the app regular **and** active before the reopen
+   handler runs (policy 0, isActive true, menu bar owner the app). So the switch alone is what is needed: the Dock icon
+   appears at once, the menu bar with the next activation the user causes. An app answering a user action can call
+   `App.activate()` (`WA-A`).
+4. **`App.onReopen: (@MainActor (_ hasVisibleWindows: Bool) -> Void)?`**, fed by `Platform.onReopen` (default: never
+   called, assignment dropped; SDL has no such event) from `AppKitApplicationDelegate.applicationShouldHandleReopen`. The
+   flag is AppKit's (a minimised window counts as visible).
+5. **The delegate answers `true`** whether or not a hook is set: AppKit's answer when the method is absent, so no
+   behaviour changes. Measured (arm B): with no visible window (none, or ordered out) `true` and `false` do the same for a
+   non-document app, nothing; with a minimised window `true` deminiaturizes it and `false` leaves it. `false` would only
+   remove the Dock-click restore, so the hook cannot veto.
+6. **Why a hook, not an auto-opened window.** A SwiftUI `WindowGroup` app with the default `true` opens a new window on
+   reopen with none visible (arm C), because the scene declares one. MetalUI's `App` has no declared scenes (windows are
+   opened imperatively, `openWindow`), so the framework does not know which window to make; the app's `onReopen` opens it
+   and switches the policy.
+7. **No empty-loop change.** `run()` with no window open keeps running on AppKit: the end is requested only from a window's
+   close (`windowDidClose`, `AS-C` item 5) and the delegate does not terminate after the last window, so no change was
+   needed there. **SDL's loop still ends when it has no window** (`SDLPlatform.run`: `while running && !windows.isEmpty`),
+   carried: a headless start is a macOS request and SDL has no policy to go with it.
+
+Mutations (record 500): see the record. Cost: nothing touches a frame path (the reopen delegate method and a stored enum),
+so no steady-frame test is owed.
+
+**Next unused id: `AS-X`.**
