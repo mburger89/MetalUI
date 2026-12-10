@@ -64,8 +64,10 @@ import MetalUIRender
     }
     #expect(ac.requests == bc.requests && ac.requests > 0, "\(ac.requests) against \(bc.requests)")
     #expect(least.gate <= least.control, "allocations: gate \(least.gate), control \(least.control)")
-    // Master's own measurement (the same window and frame at `973ecce1`, before this change): 168 allocations, 1 element request.
-    #expect(least.gate <= 168 && ac.requests == 1, "allocations \(least.gate) against master's 168, requests \(ac.requests) against 1")
+    // Master's own measurement (the same window and frame at `973ecce1`, before this change): 1 element request, pinned exactly.
+    // Its allocations (168 on the developer Mac, 180 for gate and control alike on CI's runner) depend on the machine's Metal
+    // driver, so the allocation pin is the same-process control above, which runs master's code path.
+    #expect(ac.requests == 1, "requests \(ac.requests) against master's 1")
     #expect(aRenderer.drawableSkips == 0, "an unloaded window never skips")
     let drawn = a.framesDrawn
     for _ in 0..<5 { a.drawFrameIfNeeded() }
