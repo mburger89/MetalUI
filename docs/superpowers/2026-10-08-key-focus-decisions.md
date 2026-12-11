@@ -8,7 +8,7 @@ Prefix `KF-`. Spec:
 Record: `../record/88-key-focus.md`. Branch
 `feat/key-focus` from `c62d6ba`.
 
-**Next unused id: `KF-AR`.**
+**Next unused id: `KF-AS`.**
 
 ## The final spellings (what an app writes)
 
@@ -1178,3 +1178,16 @@ Next unused id: `KF-AR`.
 **`KF-AQ` — carried.** No Tab stop for a `ScrollView` (`SK8` could not tell; `DD-T`: no system setting is read). No hover routing. No arrow-key line scroll (SwiftUI's takes none, `SK2b`). With Full Keyboard Access on a real `ScrollView().focusable()` may page (human check `SCRK3`; the probe could not turn the setting on): then `KF-AN`'s narrowing is only SwiftUI's with it off.
 
 Tests: `ScrollKeyTests` (16) and `ScrollKeyCostTests` (3); mutations are named on each and in record 456.
+
+
+## KF-AR — a focused field yields a chord an enabled command binds (Alloy's ⌥⌘↓ "Next Repo"; record 501; **probe pending, screen locked**)
+
+Next unused id: `KF-AS`.
+
+1. **The finding.** Alloy's "Next Repo" item sits on ⌥⌘↓ and "Previous Repo" on ⌥⌘↑. With the composer `TextField` focused neither ran: `MetalHostView.performKeyEquivalent` offers a ⌘ key to the window first (`MN-J` item 3) and `dispatchTextKey` (stage four, `TI-B`) took it before the command stage, because `TextEditing.key` reads any ⌘↓ as move-to-edge whatever else is held (`toEdge` tests `.command` only). AppKit's order is the other way: a main-menu item's key equivalent is offered before a focused text view's `keyDown`, so the item wins there.
+2. **The rule.** `dispatchTextKey` declines a keystroke an enabled command binds, by the lookup `dispatchKeyPress` makes for `KF-X` (`commandShortcuts`, exact modifiers), and only for a key with ⌘, ⌃ or ⌥ held: plain typing, plain arrows and ⇧ letters never evaluate the command table. A declined key falls through the later stages to the command stage as before. A disabled item is not in the table, so its chord stays the field's (AppKit does not let a disabled item take its key). With no item on the chord (⌘↓, ⌘←) the field edits as before. Every field kind goes through `dispatchTextKey`: single-line, vertical and `TextEditor`. A code view's session goes through the same stage and yields the same way.
+3. **Not changed.** A `Button`'s `.keyboardShortcut` still comes after field editing (`IX-F`, `B4i`); the probe decides whether it should move. The drawn menu bar (SDL, Linux, Windows) takes the rule too: one window path, one command table.
+4. **Pending.** The SwiftUI probe `docs/probes/swiftui-menu-chord-field.swift` (a focused `TextField` and `TextEditor`, a `CommandMenu` item on ⌥⌘↓, ⌘↓, ⌥⌘↑, plain ↓, ⌘←, a disabled one on ⌘→, and each chord with no item) was written and compiles but could not run: the screen was locked (`CGSSessionScreenIsLocked`), so no window appears. Its RECORDED block is empty. If it shows a different order for any arm (for instance a field keeping ⌘← over a menu item) this ruling is amended to match it. Class A once measured; until then the rule is AppKit's documented order.
+
+Tests: `FieldYieldsMenuChordTests` (6 functions, 11 cases); mutations named on each and in record 501.
+
