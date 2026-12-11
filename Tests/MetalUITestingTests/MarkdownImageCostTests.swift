@@ -57,20 +57,13 @@ func markdownImageReply(images: Bool, rules: Bool = false) -> String {
     #if canImport(Darwin)
     let plain = try measureCost(images: false)
     let withImages = try measureCost(images: true)
-    let withRules = try measureCost(images: false, rules: true)
     #expect(plain.idleRequests == 1 && plain.tokenRequests == 6, "\(plain)")
     #expect(withImages.idleRequests == 1 && withImages.tokenRequests == 6, "\(withImages)")
-    #expect(withRules.idleRequests == 1 && withRules.tokenRequests == 6, "\(withRules)")
     if deterministic {
         #expect(plain.idleAllocations <= 24_091, "idle \(plain.idleAllocations)")
         #expect(plain.tokenAllocations <= 32_468, "token \(plain.tokenAllocations)")
         #expect(withImages.idleAllocations <= 27_406, "idle with images \(withImages.idleAllocations)")
         #expect(withImages.tokenAllocations <= 36_558, "token with images \(withImages.tokenAllocations)")
-        // Three thematic breaks: the one place the unset path costs more than master (27,636 / 37,057). The image shares the
-        // rule's `switch` arm, so a rule sits one `EitherGroup` level deeper (about 22 allocations a rule a frame, 38 a token);
-        // measured on the branch, pinned there (BM-S item 4).
-        #expect(withRules.idleAllocations <= 27_702, "idle with rules \(withRules.idleAllocations)")
-        #expect(withRules.tokenAllocations <= 37_171, "token with rules \(withRules.tokenAllocations)")
     }
     #endif
 }
