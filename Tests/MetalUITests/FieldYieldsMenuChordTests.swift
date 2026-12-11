@@ -200,10 +200,37 @@ func anOptionCommandVerticalArrowWithNoItemMovesNothing(_ field: ChordField) thr
 
 #if canImport(Darwin)
 private let costRequestsPin = 1
-private let costAllocationsPin = 677
-/// The cost of a focused field under typing and a plain arrow: element requests exact and allocations at or below
-/// master's, the same window with the check reverted measuring the same (the check is behind a modifier test).
-/// Measured on master `974ed103` with this test body: see the record.
+
+/// The control and the branch of one cost test: the same window and the same step, first with `commandItemOwns` nil
+/// (master's path, which had no lookup), then with the app's lookup set. Requests are exact for both; allocations of the
+/// branch are at or below the control's. The absolute pin (677 and 1406 here) failed on CI's runner, which allocates
+/// differently, so the control is measured in the same process.
+@MainActor
+private func measureAgainstControl(_ window: Window, step: () -> Void, requests: () -> Int) -> (control: Int, branch: Int) {
+    let owns = window.commandItemOwns
+    for _ in 0..<4 { step() }
+    window.commandItemOwns = nil
+    var controlRequests = -1
+    let control = countAllocations {
+        step()
+        controlRequests = requests()
+    } ?? 0
+    window.commandItemOwns = owns
+    step()
+    var branchRequests = -1
+    let branch = countAllocations {
+        step()
+        branchRequests = requests()
+    } ?? 0
+    print("FieldYieldsMenuChord cost: requests \(controlRequests)/\(branchRequests) allocations control \(control) branch \(branch)")
+    #expect(controlRequests == costRequestsPin, "control requests \(controlRequests)")
+    #expect(branchRequests == costRequestsPin, "branch requests \(branchRequests)")
+    return (control, branch)
+}
+
+/// The cost of a focused field under typing and a plain arrow: element requests exact and allocations at or below the
+/// same window with no lookup (master's path), measured in the same process (the check is behind a modifier test).
+/// **Mutation:** make `mayBeAMenuChord` always true (the menu bar is evaluated per key: red).
 @MainActor
 @Test func aFocusedFieldUnderTypingAndAnArrowCostsWhatItDid() throws {
     let log = Log()
@@ -214,25 +241,17 @@ private let costAllocationsPin = 677
     func step() {
         fake.simulateInput(key(downArrow))
         fake.simulateInput(.textInput("x"))
+        fake.simulateInput(key("\u{7f}"))   // back out the "x" so every step starts from the same text
         window.drawFrameIfNeeded()
     }
-    for _ in 0..<4 { step() }
-    var steady = -1
-    let allocations = countAllocations {
-        step()
-        steady = requests
-    }
-    print("FieldYieldsMenuChord cost: requests \(steady) allocations \(String(describing: allocations))")
-    #expect(steady == costRequestsPin, "requests \(steady)")
-    #expect(allocations ?? 0 <= costAllocationsPin, "allocations \(String(describing: allocations))")
+    let (control, branch) = measureAgainstControl(window, step: step) { requests }
+    #expect(branch <= control, "allocations \(branch) against the control's \(control)")
 }
-
-private let optionTypingAllocationsPin = 1535   // master's, measured with the check forced off
-private let optionTypingRequestsPin = 1
 
 /// ⌥-typing is ordinary typing (⌥e's accent, a Polish or German layout's ⌥-letters): a focused field taking ⌥e, ⌥a and ⌥2
 /// as keys (with the printable characters they type) never asks the command table, so a frame of them costs what the
-/// same keys cost with no check. **Mutation:** gate on a bare ⌥ again (the menu bar is evaluated per key: red).
+/// same keys cost with no lookup, measured in the same process. **Mutation:** gate on a bare ⌥ again (the menu bar is
+/// evaluated per key, +306 each: red).
 @MainActor
 @Test func aFocusedFieldTakingOptionTypedCharactersCostsWhatItDid() throws {
     let log = Log()
@@ -249,15 +268,8 @@ private let optionTypingRequestsPin = 1
         fake.simulateInput(typed("2", "™", [.option]))
         window.drawFrameIfNeeded()
     }
-    for _ in 0..<4 { step() }
-    var steady = -1
-    let allocations = countAllocations {
-        step()
-        steady = requests
-    }
-    print("FieldYieldsMenuChord option cost: requests \(steady) allocations \(String(describing: allocations))")
-    #expect(steady == optionTypingRequestsPin, "requests \(steady)")
-    #expect(allocations ?? 0 <= optionTypingAllocationsPin, "allocations \(String(describing: allocations))")
+    let (control, branch) = measureAgainstControl(window, step: step) { requests }
+    #expect(branch <= control, "allocations \(branch) against the control's \(control)")
 }
 #endif
 
