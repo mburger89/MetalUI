@@ -1437,6 +1437,9 @@ final class AppKitWindow: NSObject, PlatformWindow, NSWindowDelegate {
         set { window.title = newValue }
     }
 
+    /// Turns the frame gate on or off for this window's surface (`FP-X`).
+    func setGatesFrames(_ on: Bool) { metalSurface.gatesFrames = on }
+
     func makeKeyAndVisible() {
         window.makeKeyAndOrderFront(nil)
     }
@@ -1621,17 +1624,22 @@ public final class AppKitPlatform: Platform {
     private var sharedRenderer: Renderer?
     private var windows: [AppKitWindow] = []
     private let makeAccessibilitySignal: @MainActor () -> any AccessibilityClientSignal
+    /// Whether this platform's windows skip a frame while the GPU is backed up (`FP-X`): on for the public initializers (what an
+    /// app uses), off for the test initializer, whose windows must draw every frame asked of them on a slow GPU.
+    var gatesFrames = false
 
     /// Windows opened by this platform observe `NSWorkspace.isVoiceOverEnabled`
     /// as their accessibility signal (AB-B).
     public convenience init(device: any MTLDevice) {
         self.init(device: device, accessibilitySignal: { VoiceOverSignal() })
+        gatesFrames = true   // `FP-X`: a shipped app's windows never block the main thread behind the GPU
     }
 
     /// A platform whose windows draw with `renderer` — the one the app made.
     public convenience init(renderer: Renderer) {
         self.init(device: renderer.device, accessibilitySignal: { VoiceOverSignal() })
         sharedRenderer = renderer
+        gatesFrames = true   // `FP-X`
     }
 
     /// The test path (AB-AC): `App.openWindow` cannot pass a signal, so a test
@@ -1659,6 +1667,7 @@ public final class AppKitPlatform: Platform {
                                       titleBarStyle: titleBarStyle,
                                       accessibilitySignal: makeAccessibilitySignal())
         windows.append(window)
+        window.setGatesFrames(gatesFrames)
         window.makeKeyAndVisible()
         return window
     }

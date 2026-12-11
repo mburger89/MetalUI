@@ -54,9 +54,16 @@ public protocol RenderSurface: AnyObject {
     /// an arbitrary thread. The default presents without reporting.
     func present(_ frame: SurfaceFrame, in commandBuffer: any MTLCommandBuffer,
                  onPresented: (@Sendable (_ presentedTime: Double) -> Void)?)
+    /// Whether a frame should wait, by being skipped, while the GPU holds too many earlier frames (`FP-X`): `true` only for a
+    /// surface whose drawables come from a bounded pool the main thread would block on (`CAMetalLayer.nextDrawable()`).
+    /// **Defaulted to `false`**: an offscreen or texture surface, a test's and SDL's, never gates.
+    var limitsFramesInFlight: Bool { get }
 }
 
 extension RenderSurface {
+    /// Never skips a frame for the GPU's backlog (`FP-X`).
+    public var limitsFramesInFlight: Bool { false }
+
     /// Presents without reporting (`FP-F`).
     public func present(_ frame: SurfaceFrame, in commandBuffer: any MTLCommandBuffer,
                         onPresented: (@Sendable (_ presentedTime: Double) -> Void)?) {

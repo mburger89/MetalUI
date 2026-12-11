@@ -304,6 +304,8 @@ extension AppKitWindow: NativeViewHosting {
 
     /// `synced` reaches the renderer, which presents this frame inside the transaction (`NV-E`); a cut makes the renderer
     /// draw it into two layers, the overlay made here on the first one (`NV-D`).
+    func setBypassesBackpressure(_ bypasses: Bool) { windowRenderer.bypassesBackpressure = bypasses }   // `FP-X`
+
     func prepareNativeFrame(overlay: SceneCut?, synced: Bool) {
         windowRenderer.pendingSynced = synced
         if overlay != nil { ensureOverlay() }

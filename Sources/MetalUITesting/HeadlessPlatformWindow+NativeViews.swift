@@ -22,6 +22,8 @@ extension HeadlessPlatformWindow: NativeViewHosting {
         nativeViewEvents.append(.detached(token))
     }
 
+    package func setBypassesBackpressure(_ bypasses: Bool) { backpressureBypassCalls.append(bypasses) }
+
     package func prepareNativeFrame(overlay: SceneCut?, synced: Bool) {
         nativeFrameSyncFlags.append(synced)
         nativeOverlayCuts.append(overlay)

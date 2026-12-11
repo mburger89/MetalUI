@@ -23,6 +23,12 @@ public final class HeadlessWindowRenderer: WindowRenderer {
     /// tick", the window stays dirty and retries — and the flag clears.
     public var failsNextFrame = false
 
+    /// When `true`, every ``beginFrame()`` answers `nil` as a Metal renderer does under GPU backpressure (`FP-X`) and
+    /// counts it in ``drawableSkips``, until the test clears it.
+    package var isBackpressured = false
+    /// Frames skipped for ``isBackpressured``.
+    public private(set) var drawableSkips: UInt64 = 0
+
     /// The scene of the last presented frame, in device pixels.
     public private(set) var lastScene = Scene()
 
@@ -163,6 +169,10 @@ public final class HeadlessWindowRenderer: WindowRenderer {
         if let setup = onFirstBeginFrame {
             onFirstBeginFrame = nil
             setup()
+        }
+        if isBackpressured {
+            drawableSkips += 1
+            return nil
         }
         if failsNextFrame {
             failsNextFrame = false
