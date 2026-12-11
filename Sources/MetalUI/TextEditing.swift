@@ -194,6 +194,11 @@ enum TextEditing {
 
         let byWord = mods.contains(wordModifier)
         let toEdge = platform == .mac && mods.contains(.command)
+        // ⌥⌘↑ and ⌥⌘↓ are not ⌘↑ and ⌘↓: AppKit's field does nothing with them (probe `swiftui-menu-chord-field.swift`,
+        // caret unmoved with no item), so they pass on to the window (`KF-AR` item 4).
+        if platform == .mac, mods.contains(.command), mods.contains(.option), keyName == upArrow || keyName == downArrow {
+            return unhandled
+        }
 
         func move(to target: Int) -> KeyOutcome {
             state.head = target
