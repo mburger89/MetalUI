@@ -40,8 +40,7 @@ zero: a `switch` of seven arms is a balanced `buildEither` tree in which only th
 at 3; an eighth arm moves the table down a level (the +90, four tables), and an `EitherGroup` level costs about 22 allocations
 a frame (a branch id, produced/absent notes, a transition note). Sharing an arm with a conditional moves a level onto that arm's
 kind instead, so the image shares the rarest kind, the rule; any other shape (an `if` at the top, per row or per container) costs
-every block or every container. A reply with no rule is master's exactly. This transcript is measured, not pinned: a pin above master's is not allowed, and one at
-master's fails. Merging two of master's seven arms to free one was looked at and has no branch-free form (heading adds an
+every block or every container. A reply with no rule is master's exactly. The user accepted this per-rule level on 2026-12-11, so the transcript is pinned at the branch's values (a pin above master's, by that decision). Merging two of master's seven arms to free one was looked at and has no branch-free form (heading adds an
 accessibility trait the paragraph lacks, every other pair is a different component); a custom element with an optional child
 would reimplement `EitherGroup`'s branch identity.
 
