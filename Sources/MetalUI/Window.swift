@@ -3348,6 +3348,10 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// command stage. `nil` for a window built without an `App`.
     var commandShortcuts: (@MainActor () -> [(KeyboardShortcut, @MainActor () -> Void)])?
 
+    /// Whether a command item of the app, enabled or disabled, binds a key (`KF-AR`): the focused field's yield test.
+    /// `nil` for a window built without an `App`.
+    var commandItemOwns: (@MainActor (KeyEvent) -> Bool)?
+
     /// Runs the first enabled command shortcut, in menu order, that `event`
     /// matches (`MN-J` item 1), from input — exact modifiers, as a `Button`'s
     /// (`IX-F` item 2). `false` for a window with no app or no match.
@@ -4349,9 +4353,25 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     }
 
     /// The focused field's editing keys (TI-D's table).
+    /// Whether `key` could be a command item's chord, so a focused field asks the command table (`KF-AR`): ⌘ or ⌃ held, or
+    /// ⌥ held on a key that types no text (an arrow, Home, End, Page, a function key, Delete). ⌥ on a printable key is
+    /// ordinary typing (⌥e's accent, a Polish or German layout's ⌥-letters), which stays the field's and costs no lookup
+    /// (divergence 261).
+    static func mayBeAMenuChord(_ key: KeyEvent) -> Bool {
+        let modifiers = key.modifiers
+        if modifiers.contains(.command) || modifiers.contains(.control) { return true }
+        guard modifiers.contains(.option), let scalar = key.charactersIgnoringModifiers.unicodeScalars.first else { return false }
+        return scalar.value < 0x20 || scalar.value == 0x7f || (0xF700...0xF8FF).contains(scalar.value)
+    }
+
     private func dispatchTextKey(_ event: InputEvent) -> Bool {
         guard case .keyDown(let key) = event, let id = focusedElement,
               let target = lastFocusRegistry.textTarget(for: id), target.external == nil else { return false }
+        // A chord a command item binds is the item's, not the field's (ruling `KF-AR`): AppKit offers a menu item's key
+        // equivalent before a focused text view's `keyDown`, so ⌥⌘↓ on a "Next" item never reaches ⌘↓'s move-to-end, and a
+        // disabled item takes its key too (probe `D1`: the caret stays). Only a key with ⌘ or ⌃ held, or ⌥ on a non-text key, looks
+        // (plain typing, ⇧-letters and ⌥-typing pay nothing). Pinned by `FieldYieldsMenuChordTests`.
+        if Self.mayBeAMenuChord(key), commandItemOwns?(key) == true { return false }
         // A paste destination on the chain is offered ⌘V first (`CB-T`): an image-only clipboard
         // would otherwise find the field's text paste and never reach it.
         if offerPasteToDestinationBeforeTheField(event) { return true }

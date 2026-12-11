@@ -176,6 +176,7 @@ public final class App {
         // A command's shortcut reaches this window's command stage (ruling
         // `MN-J`), evaluated afresh at each keystroke that gets that far.
         window.commandShortcuts = { [weak self] in self?.enabledCommandShortcuts() ?? [] }
+        window.commandItemOwns = { [weak self] key in self?.commandItemOwns(key) ?? false }
         // The drawn menu bar (ruling `SG-A` item 2): every window, open and
         // later, draws it where the platform declined it and commands exist.
         window.drawnMenuBarSource = drawnMenuBarSource()
