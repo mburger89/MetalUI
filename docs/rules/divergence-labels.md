@@ -1,6 +1,6 @@
 # Divergence labels: reservations and use
 
-`docs/divergences.md` labels are stable ids: a retired label is never reused. **265 live, next label 262**
+`docs/divergences.md` labels are stable ids: a retired label is never reused. **266 live, next label 263**
 (also in `CLAUDE.md`). A milestone that expects divergences reserves a block of ten; a new divergence takes the
 next sequential label or the next unused label of its milestone's block. Update this list and `CLAUDE.md`'s
 "next label" in the commit that adds the row.
@@ -8,6 +8,7 @@ next sequential label or the next unused label of its milestone's block. Update 
 Moved verbatim from `CLAUDE.md` on 2026-11-18, one entry per item:
 
 - 256 used by `MN-AV` (an image-only `Menu` with `menuIndicator(.hidden)` keeps its button chrome and height; no `menuStyle`)
+- 262 used by `KF-AS` (a command item's chord is held back while a focused field composes; SwiftUI's item runs); the next label is 263
 - 261 used by `KF-AR` (a command item on a plain key or an ⌥-printable chord does not win over a focused text field); the next label is 262
 - 259 used by `MN-AX` (two chained popovers opened in one turn: SwiftUI keeps both bindings true and shows the outer; MetalUI writes the inner false); the next label is 261 (260 is `feat/sheet`'s)
 - 260 used by `SV-AU` (a `.sheet` is drawn, centred in the content area, no `interactiveDismissDisabled`); the next label is 261

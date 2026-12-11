@@ -4364,6 +4364,11 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         return scalar.value < 0x20 || scalar.value == 0x7f || (0xF700...0xF8FF).contains(scalar.value)
     }
 
+    /// Whether the text target `id` holds marked text (an input method mid-composition).
+    private func isComposing(_ target: TextInputTarget, _ id: GlobalElementID) -> Bool {
+        !(target.codeSession.map({ !$0.isComposing }) ?? editState(id).composition.text.isEmpty)
+    }
+
     private func dispatchTextKey(_ event: InputEvent) -> Bool {
         guard case .keyDown(let key) = event, let id = focusedElement,
               let target = lastFocusRegistry.textTarget(for: id), target.external == nil else { return false }
@@ -4371,7 +4376,8 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // equivalent before a focused text view's `keyDown`, so ⌥⌘↓ on a "Next" item never reaches ⌘↓'s move-to-end, and a
         // disabled item takes its key too (probe `D1`: the caret stays). Only a key with ⌘ or ⌃ held, or ⌥ on a non-text key, looks
         // (plain typing, ⇧-letters and ⌥-typing pay nothing). Pinned by `FieldYieldsMenuChordTests`.
-        if Self.mayBeAMenuChord(key), commandItemOwns?(key) == true { return false }
+        // Not while an input method composes (`KF-AS`): the field owns every key then (`TextEditing.key`), so a command waits out the composition.
+        if Self.mayBeAMenuChord(key), !isComposing(target, id), commandItemOwns?(key) == true { return false }
         // A paste destination on the chain is offered ⌘V first (`CB-T`): an image-only clipboard
         // would otherwise find the field's text paste and never reach it.
         if offerPasteToDestinationBeforeTheField(event) { return true }

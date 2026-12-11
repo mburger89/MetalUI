@@ -1182,7 +1182,7 @@ Tests: `ScrollKeyTests` (16) and `ScrollKeyCostTests` (3); mutations are named o
 
 ## KF-AR — a focused field yields a chord a command item binds (Alloy's ⌥⌘↓ "Next Repo"; record 501)
 
-Next unused id: `KF-AS`.
+Next unused id: `KF-AT` (`KF-AS` amends item 3).
 
 1. **The finding.** Alloy's "Next Repo" item sits on ⌥⌘↓ and "Previous Repo" on ⌥⌘↑. With the composer `TextField` focused neither ran: `MetalHostView.performKeyEquivalent` offers a ⌘ key to the window first (`MN-J` item 3) and `dispatchTextKey` (stage four, `TI-B`) took it before the command stage, because `TextEditing.key` reads any ⌘↓ as move-to-edge whatever else is held (`toEdge` tests `.command` only).
 2. **The probe** (`docs/probes/swiftui-menu-chord-field.swift`, `MODE=items` and `MODE=none`, two identical runs each; a real `NSApp.sendEvent` into its own window). **A `CommandMenu` item wins in every arm**, in a `TextField` and a `TextEditor`: ⌥⌘↓, ⌘↓, ⌥⌘↑, a plain ↓ (an item with no modifier) and ⌘← each ran their item and moved no caret. **A disabled item still takes its key**: ⌘→ over a disabled item ran nothing and moved no caret. With no item: ⌘↓ goes to the end, ↓ down a line, ⌘← to the start, ⌘→ to the line end, and **⌥⌘↓ and ⌥⌘↑ do nothing** (they are not ⌘↓ and ⌘↑). Class A.
@@ -1191,4 +1191,14 @@ Next unused id: `KF-AS`.
 5. **Carried, divergence 261.** The probe's plain ↓ with an item on it ran the item; MetalUI's field keeps plain keys (arrows, Return, Delete), because asking the command table for them costs the menu bar's evaluation on every arrow press (the measured cost of the lookup is allocations a keystroke, and the brief's rule is none on the path of a key no item owns). An item on a bare key is rare. **⌥ on a printable key stays the field's too** (a smaller part of 261): ⌥e's accent and the ⌥-letters of Polish, German and other layouts are ordinary typing, and a lookup per such key measured +306 allocations a key (the menu bar's evaluation); in SwiftUI an item on an ⌥-printable chord would win. ⌃ keys do look (⌃A and ⌃E are editing keys a ⌃ item could own): +306 allocations per ⌃ keystroke in an app with commands, measured, not narrowed. An in-window `Button.keyboardShortcut` against a field was not probed (the probe's items are menu items): its order, after field editing (`IX-F`, `B4i`), is unchanged.
 
 Tests: `FieldYieldsMenuChordTests` (10 functions, 22 cases); mutations named on each and in record 501.
+
+## KF-AS — a command item waits out an input method's composition (Alloy regression of `KF-AR`; record 504)
+
+Next unused id: `KF-AT`.
+
+1. **The finding.** `KF-AR`'s yield ran before the field's editing even while the field held marked text. Before it the field kept every key during a composition: `TextEditing.key` returns `handled: true` at once when `state.composition.text` is non-empty ("an input method owns the keys while it composes"), and `CodeEditSession.key` is gated the same way (`isComposing`), so ⌘⇧P and ⌘P never reached the command stage and Alloy's palette and quick-open (`doesNotOpenDuringCompositionInATextField`, `globalKeysWaitOutIMEComposition`) waited. After `KF-AR` ⌘⇧P opened the palette over a half-composed word and `commitMarkedText()` found nothing marked.
+2. **The probe** (`docs/probes/swiftui-menu-chord-composition.swift`, two identical runs; marked text set on the field editor with `setMarkedText`, no real input method, `KF-AB`'s limit): SwiftUI's `CommandMenu` item runs while the field holds marked text, for shift+cmd+P and opt+cmd+Down, in a `TextField` and a `TextEditor`. The menu is offered the key first and the composition does not hold it back. Class D, divergence 262.
+3. **The rule.** `dispatchTextKey` does not yield while the focused field composes: the order is `mayBeAMenuChord(key)` (free), then `Window.isComposing(target, id)` (`codeSession.isComposing`, else `editState(id).composition.text`), then the command lookup, so plain typing still costs nothing. A composing field takes the key as it did before `KF-AR`; once the composition commits or cancels, `KF-AR` applies. Why diverge: a menu command acting on a half-composed field would commit or lose the composition (Alloy's two tests), and the old behaviour is what apps rely on.
+
+Tests: `aCommandItemWaitsOutAnInputMethodsComposition` (3 cases); mutation in record 504.
 
