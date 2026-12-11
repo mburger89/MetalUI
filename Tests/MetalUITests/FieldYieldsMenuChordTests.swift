@@ -47,6 +47,7 @@ private func key(_ c: String, _ mods: Modifiers = []) -> InputEvent {
                 .keyboardShortcut(.upArrow, modifiers: [.command, .option])
             Button("Word") { log.entries.append("word") }.keyboardShortcut(.leftArrow, modifiers: [.option])
             Button("Top") { log.entries.append("top") }.keyboardShortcut(.upArrow, modifiers: [.command])
+            Button("Palette") { log.entries.append("palette") }.keyboardShortcut("p", modifiers: [.command, .shift])
             Button("Off") { log.entries.append("off") }
                 .keyboardShortcut(.rightArrow, modifiers: [.command]).disabled(true)
         }
@@ -324,3 +325,29 @@ private func measureAgainstControl(_ window: Window, step: () -> Void, requests:
     withExtendedLifetime(app) {}
 }
 #endif
+
+/// An input method's composition keeps the field's keys (`KF-AS`; Alloy's `doesNotOpenDuringCompositionInATextField` and
+/// `globalKeysWaitOutIMEComposition`): with marked text in the field ⌘⇧P and ⌥⌘↓ run no item and the marked text
+/// stays; once it commits the same chords run their items (`KF-AR`). **Mutation:** drop the composition test in
+/// `dispatchTextKey`'s yield (the items run mid-composition: red).
+@MainActor
+@Test(arguments: ChordField.allCases)
+func aCommandItemWaitsOutAnInputMethodsComposition(_ field: ChordField) throws {
+    let log = Log()
+    let (window, fake) = try open(field, log)
+    defer { window.drawFrameIfNeeded() }
+    fake.simulateInput(.textComposition(TextComposition(text: "に", selection: 1..<1)))
+    window.drawFrameIfNeeded()
+    let id = try #require(window.focusedElement)
+    try #require(!window.editState(id).composition.text.isEmpty, "set up: marked text is present")
+    fake.simulateInput(key("p", [.command, .shift]))
+    fake.simulateInput(key(downArrow, [.command, .option]))
+    #expect(log.entries.isEmpty, "\(field): no item ran mid-composition: \(log.entries)")
+    #expect(window.editState(id).composition.text == "に", "\(field): the marked text is intact")
+    fake.simulateInput(.textInput("に"))
+    window.drawFrameIfNeeded()
+    try #require(window.editState(id).composition.text.isEmpty, "set up: committed")
+    fake.simulateInput(key("p", [.command, .shift]))
+    fake.simulateInput(key(downArrow, [.command, .option]))
+    #expect(log.entries == ["palette", "next"], "\(field): after the commit the items run: \(log.entries)")
+}
