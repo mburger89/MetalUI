@@ -8,7 +8,7 @@ next sequential label or the next unused label of its milestone's block. Update 
 Moved verbatim from `CLAUDE.md` on 2026-11-18, one entry per item:
 
 - 256 used by `MN-AV` (an image-only `Menu` with `menuIndicator(.hidden)` keeps its button chrome and height; no `menuStyle`)
-- 261 used by `KF-AR` (a command item on a key with no ⌘, ⌃ or ⌥ does not win over a focused text field); the next label is 262
+- 261 used by `KF-AR` (a command item on a plain key or an ⌥-printable chord does not win over a focused text field); the next label is 262
 - 259 used by `MN-AX` (two chained popovers opened in one turn: SwiftUI keeps both bindings true and shows the outer; MetalUI writes the inner false); the next label is 261 (260 is `feat/sheet`'s)
 - 260 used by `SV-AU` (a `.sheet` is drawn, centred in the content area, no `interactiveDismissDisabled`); the next label is 261
 - 258 used by `FCV-E` (`@FocusedValue` reads inside a menu-bar evaluation only; `nil` in a view body); the next label is 259

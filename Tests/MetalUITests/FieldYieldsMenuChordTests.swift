@@ -45,6 +45,7 @@ private func key(_ c: String, _ mods: Modifiers = []) -> InputEvent {
                 .keyboardShortcut(.downArrow, modifiers: [.command, .option])
             Button("Previous Repo") { log.entries.append("previous") }
                 .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+            Button("Word") { log.entries.append("word") }.keyboardShortcut(.leftArrow, modifiers: [.option])
             Button("Top") { log.entries.append("top") }.keyboardShortcut(.upArrow, modifiers: [.command])
             Button("Off") { log.entries.append("off") }
                 .keyboardShortcut(.rightArrow, modifiers: [.command]).disabled(true)
@@ -120,6 +121,19 @@ func anItemOnAChordTheFieldTakesWinsOverTheField(_ field: ChordField) throws {
     defer { window.drawFrameIfNeeded() }   // a pending build would leak into other tests' transaction checks
     #expect(fake.simulateInput(key(upArrow, [.command])))
     #expect(log.entries == ["top"], "\(field): \(log.entries)")
+    #expect(caret(window) == 2, "\(field): the caret did not move: \(caret(window))")
+}
+
+/// ⌥ on a non-text key still looks: an item on ⌥← (a word move in a field) wins over it, the caret unmoved; while ⌥ on a
+/// printable key stays the field's. **Mutation:** make `mayBeAMenuChord` false for ⌥ (the field takes ⌥←: red).
+@MainActor
+@Test(arguments: ChordField.allCases)
+func anItemOnAnOptionArrowWinsOverTheField(_ field: ChordField) throws {
+    let log = Log()
+    let (window, fake) = try open(field, log)
+    defer { window.drawFrameIfNeeded() }
+    fake.simulateInput(key(leftArrow, [.option]))
+    #expect(log.entries == ["word"], "\(field): \(log.entries)")
     #expect(caret(window) == 2, "\(field): the caret did not move: \(caret(window))")
 }
 
@@ -211,6 +225,39 @@ private let costAllocationsPin = 677
     print("FieldYieldsMenuChord cost: requests \(steady) allocations \(String(describing: allocations))")
     #expect(steady == costRequestsPin, "requests \(steady)")
     #expect(allocations ?? 0 <= costAllocationsPin, "allocations \(String(describing: allocations))")
+}
+
+private let optionTypingAllocationsPin = 1535   // master's, measured with the check forced off
+private let optionTypingRequestsPin = 1
+
+/// ⌥-typing is ordinary typing (⌥e's accent, a Polish or German layout's ⌥-letters): a focused field taking ⌥e, ⌥a and ⌥2
+/// as keys (with the printable characters they type) never asks the command table, so a frame of them costs what the
+/// same keys cost with no check. **Mutation:** gate on a bare ⌥ again (the menu bar is evaluated per key: red).
+@MainActor
+@Test func aFocusedFieldTakingOptionTypedCharactersCostsWhatItDid() throws {
+    let log = Log()
+    let (window, fake) = try open(.single, log)
+    defer { window.drawFrameIfNeeded() }
+    var requests = -1
+    window.testingOnFrameAdopted { requests = $0.elementRequests }
+    func typed(_ base: String, _ produced: String, _ mods: Modifiers) -> InputEvent {
+        .keyDown(KeyEvent(charactersIgnoringModifiers: base, characters: produced, modifiers: mods, timestamp: 0))
+    }
+    func step() {
+        fake.simulateInput(typed("e", "´", [.option]))
+        fake.simulateInput(typed("a", "å", [.option]))
+        fake.simulateInput(typed("2", "™", [.option]))
+        window.drawFrameIfNeeded()
+    }
+    for _ in 0..<4 { step() }
+    var steady = -1
+    let allocations = countAllocations {
+        step()
+        steady = requests
+    }
+    print("FieldYieldsMenuChord option cost: requests \(steady) allocations \(String(describing: allocations))")
+    #expect(steady == optionTypingRequestsPin, "requests \(steady)")
+    #expect(allocations ?? 0 <= optionTypingAllocationsPin, "allocations \(String(describing: allocations))")
 }
 #endif
 
