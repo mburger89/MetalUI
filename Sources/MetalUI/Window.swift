@@ -2013,7 +2013,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // No drawable is an ordinary condition: stay dirty and retry (the
         // window's `WindowRenderer` says so with `nil`, ruling RS-A).
         guard let drawScaleFactor = platformWindow.renderer.beginFrame() else {
-            timing?.abandonFrame()
+            timing?.abandonFrame(skipTotal: platformWindow.renderer.drawableSkips)   // `FP-X`
             setNeedsRedraw(from: .platform)
             return
         }
@@ -2212,7 +2212,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         }
         if let timing { timing.beginFrame() } else if RetainedTrace.frameIndex != nil { RetainedTrace.frameIndex = nil }   // `FP-W`
         guard platformWindow.renderer.beginFrame() != nil else {
-            timing?.abandonFrame()   // no drawable: the surfaces stay pending and the link keeps ticking
+            timing?.abandonFrame(skipTotal: platformWindow.renderer.drawableSkips)   // `FP-X`; no drawable: the surfaces stay pending and the link keeps ticking
             return true
         }
         timing?.stampDrawableAcquired()
@@ -2249,6 +2249,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             return
         }
         frameTimingObserverInstalled = true
+        timing.skipTotal = platformWindow.renderer.drawableSkips   // `FP-X`: skips before recording started are not its
         let base = timing.framesRecorded
         platformWindow.renderer.setPresentationObserver { [weak timing] token, presentedAt in
             timing?.notePresented(index: base + token, at: presentedAt)

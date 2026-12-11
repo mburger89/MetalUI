@@ -86,8 +86,13 @@ package protocol NativeViewHosting: AnyObject {
     /// Installed by `Window`: the platform calls it when a hosted view says its intrinsic content size changed
     /// (`invalidateIntrinsicContentSize`), so the window builds again and measures it (`NV-C`, stage 2).
     var onNativeIntrinsicSizeChange: (@MainActor () -> Void)? { get set }
+    /// While `true`, the platform's renderer draws every frame even when the GPU is backed up (`FP-X`): set around the draw made
+    /// inside a live resize, which must land in AppKit's own transaction and cannot be retried on the next tick. The default
+    /// does nothing.
+    func setBypassesBackpressure(_ bypasses: Bool)
 }
 
 extension NativeViewHosting {
+    package func setBypassesBackpressure(_ bypasses: Bool) {}
     package var hostsNativeViews: Bool { true }
 }

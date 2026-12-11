@@ -663,7 +663,10 @@ enum NVHosted {
     #expect(Array(w.nativeFrameSyncFlags.suffix(2)) == [false, false])
     let before = w.nativeFrameSyncFlags.count, frames = w.framesDrawn
     w.window.setNeedsRedraw()
+    let bypasses = w.platformWindow.backpressureBypassCalls
     w.platformWindow.simulateResize(to: sz(420, 300))
+    #expect(Array(w.platformWindow.backpressureBypassCalls.dropFirst(bypasses.count)) == [true, false],
+            "the resize draw bypasses the GPU backpressure gate for that draw only (FP-X): \(w.platformWindow.backpressureBypassCalls)")
     #expect(w.framesDrawn == frames + 1 && w.nativeFrameSyncFlags.count == before + 1 && w.nativeFrameSyncFlags.last == true,
             "the resize drew its frame inside the callback, synced although no placement moved")
     w.platformWindow.simulateResize(to: sz(420, 300))

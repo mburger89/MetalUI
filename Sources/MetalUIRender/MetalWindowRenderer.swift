@@ -1,3 +1,4 @@
+import Foundation
 import Metal
 import MetalUICore
 import MetalUIPlatform
@@ -103,12 +104,63 @@ public final class MetalWindowRenderer: WindowRenderer {
         onOverlayReleased?()
     }
 
+    // MARK: Backpressure (`FP-X`)
+
+    /// How many committed frames may be in flight before ``beginFrame()`` declines to acquire a drawable; 0 turns the gate
+    /// off. `nextDrawable()` blocks the main thread while the GPU holds every drawable (`CAMetalLayer` has at most 3), so a
+    /// busy GPU froze input, layout and timers for tens to hundreds of milliseconds; a frame that would wait is skipped
+    /// instead and built again, from the latest state, on the next tick.
+    package var maxFramesInFlight = 2 {
+        didSet { maxFramesInFlight = min(max(maxFramesInFlight, 0), Self.ringCapacity) }
+    }
+    /// The status a committed buffer must have reached to stop counting as in flight: `.scheduled` or `.completed`.
+    package var inFlightEndsAt = MTLCommandBufferStatus.completed
+    /// Frames ``beginFrame()`` declined for backpressure, ever.
+    public private(set) var drawableSkips: UInt64 = 0
+    private static let ringCapacity = 3
+    /// The last committed command buffers, newest overwriting the oldest: fixed storage, no allocation per frame.
+    private var inFlightRing = [(any MTLCommandBuffer)?](repeating: nil, count: MetalWindowRenderer.ringCapacity)
+    private var ringHead = 0
+
+    /// How many committed buffers the ring holds (test observability).
+    package var recordedBufferCount: Int { inFlightRing.reduce(0) { $0 + ($1 == nil ? 0 : 1) } }
+
+    /// A draw that must happen now bypasses the gate (`FP-X`): the synchronous frame inside a live resize that moves hosted views
+    /// (`NV-E`, `Window.drawNativeResizeFrame`, set through `NativeViewHosting.setBypassesBackpressure`). Set for that call only.
+    package var bypassesBackpressure = false
+    /// Test and measurement knob: treat every recorded buffer as still in flight, as a slow virtual GPU does (CI's), so a
+    /// surface that must never gate can be shown not to.
+    /// `METALUI_FORCE_IN_FLIGHT=1` sets it for every renderer of the process, read once: how a suite is run against a slow GPU.
+    package var treatsEveryBufferAsInFlight = getenv("METALUI_FORCE_IN_FLIGHT") != nil
+
+    /// Whether the buffer committed `maxFramesInFlight` frames ago is still running, so a drawable would not be free.
+    package var isBackpressured: Bool {
+        guard maxFramesInFlight > 0, surface.limitsFramesInFlight, !bypassesBackpressure,
+              let oldest = inFlightRing[(ringHead + Self.ringCapacity - maxFramesInFlight) % Self.ringCapacity] else { return false }
+        if treatsEveryBufferAsInFlight { return true }
+        let status = oldest.status
+        if status == .error { return false }
+        return status.rawValue < inFlightEndsAt.rawValue
+    }
+
+    /// Remembers a frame's command buffer for the gate; `finishFrame` calls it for every committed frame.
+    package func recordCommitted(_ buffer: any MTLCommandBuffer) {
+        inFlightRing[ringHead] = buffer
+        ringHead = (ringHead + 1) % Self.ringCapacity
+    }
+
     /// Acquires this frame's drawable and returns its scale factor, or `nil`
-    /// when no drawable is available (the window stays dirty and retries).
+    /// when no drawable is available (the window stays dirty and retries) or
+    /// the GPU is too far behind to wait for one (`FP-X`: `nextDrawable()` is
+    /// not called, so the main thread keeps handling input).
     public func beginFrame() -> Float? {
         pending = nil
         pendingSynced = false
         pendingSplit = nil
+        if isBackpressured {
+            drawableSkips += 1
+            return nil
+        }
         // No drawable is an ordinary condition: the window retries.
         guard let frame = try? surface.nextFrame(),
               let view = frame.views.first,
@@ -290,6 +342,7 @@ public final class MetalWindowRenderer: WindowRenderer {
             }
         }
         commandBuffer.commit()
+        recordCommitted(commandBuffer)   // `FP-X`
         if synced, transactional != nil || overlayTransactional != nil {
             commandBuffer.waitUntilScheduled()
             transactional?.presentScheduled(pending.frame, onPresented: onPresented)

@@ -45,6 +45,7 @@ All values are `UInt64` nanoseconds on `FrameTiming.now()`: the system's monoton
 | `buildStart` | Start of the frame function, before the drawable is acquired. |
 | `layoutEnd`, `prepaintEnd`, `paintEnd` | End of each phase. A frame that builds more than once keeps the last build's. |
 | `commit` | `finishFrame` returned: Metal's command buffer is committed, SDL's frame submitted. Not the time pixels changed. |
+| `drawableSkips` | Frame attempts skipped since the previous recorded sample because the GPU was too far behind (`FP-X`): Metal's `beginFrame()` declined to wait in `nextDrawable()`, the window stayed dirty and tried again on the next tick. 0 when none; a skipped attempt records no sample, so its count lands on the frame that finally drew. The trace line appends ` skips=<n>` when nonzero. SDL and headless: always 0. |
 | `gpuNanos` | Metal: the frame's command buffer GPU time, `gpuEndTime - gpuStartTime` (`FP-P`); one command buffer per window frame, so nothing is summed. Read on the completion handler's thread and delivered to the main actor into the same ring slot, so it is `nil` until then; `nil` for a GPU failure. SDL and headless: always `nil` (no cheap SDL_GPU timing; a test scripts it). Measured only while a `FrameTiming` is on: no completion handler is added otherwise. |
 | `presented` | Metal: the drawable's `presentedTime`, delivered later into the same ring slot, `nil` if the frame was dropped. SDL: always `nil` (SDL_GPU reports none). Headless: `nil` unless a test scripts it. |
 
@@ -114,3 +115,8 @@ The trace line appends the nonzero counters after `why=` and `dirty=`, ` name=va
 `METALUI_TRACE_RETAINED=1` lines start `frame=<index> `, the same number as the latency line's `idx` column (`FrameTimingSample.frameIndex`), so the two traces join on it; `frame=- ` means the window has no `FrameTiming` (set `METALUI_LATENCY_TRACE` or `METALUI_SIGNPOSTS=1`, or assign `Window.frameTiming`). A retained line printed between frames carries the last frame begun. The first fire from each writer site symbolicates the stack to name the writer (`cause:`), and later fires from the same stack read a bounded cache, so timings taken with the trace on include that first cost (`RK-AV`).
 
 `METALUI_LATENCY_TRACE_ALL=1` also writes the frames no input caused, kind `tick` (a display-link tick drove it) or `frame`, so the follow-up frames after a key (`dirty=observation` is the usual one) are visible. Read a paced key as `why=pacing(...)` after a `tick` line a few ms earlier: the follow-up frame set the pacing clock. Everything is off with the trace.
+
+## GPU backpressure (`FP-X`)
+
+Under a busy GPU `CAMetalLayer.nextDrawable()` blocks the main thread (the `drawable` column, `drawableWait`, grew to hundreds of milliseconds) until a drawable frees. The Metal renderer no longer waits: when the frame committed two frames ago has not completed it skips the attempt, the window stays dirty and the next display-link tick builds the latest state. `drawableSkips` counts them. A run with `skips=` on a line and a small `drawable` column is the gate working; a large `drawable` column with no skips means the stall is not GPU backpressure (the gate is off, `maxFramesInFlight == 0`, or the surface is not Metal).
+
