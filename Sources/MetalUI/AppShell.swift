@@ -23,6 +23,8 @@ struct AppShellState {
     var activationPolicy = AppActivationPolicy.regular
     /// `App.onReopen` (`AS-W`).
     var onReopen: (@MainActor (Bool) -> Void)?
+    /// `App.terminatesAfterLastWindowClosed` (`AS-X`).
+    var terminatesAfterLastWindowClosed = true
     /// Set once the app's end is approved: later requests answer `.now`, and
     /// a closing window applies no last-window rule.
     var endingApproved = false
@@ -97,6 +99,25 @@ extension App {
         set {
             shell.activationPolicy = newValue
             platform.setActivationPolicy(newValue)
+        }
+    }
+
+    /// Whether closing the last window ends the app (ruling `AS-X`,
+    /// MetalUI-only: AppKit's analogue is the delegate's
+    /// `applicationShouldTerminateAfterLastWindowClosed`; SwiftUI's `Window`
+    /// scene app ends with its window and a `WindowGroup` app stays, an app
+    /// there declares which). `true` by default, the rule of `AS-C` item 5.
+    /// With `false` the last window's close leaves the app running — on
+    /// AppKit with its Dock icon, on SDL with its event loop waiting — and
+    /// ``openWindow(title:size:minSize:maxSize:windowResizability:windowStyle:startsDisplayLink:content:)``
+    /// (from ``onReopen``, say) opens a new one. A windowless app draws
+    /// nothing and wakes for nothing. ``terminate()``, ⌘Q, a logout and
+    /// ``onTerminateRequest`` behave as before, window or no window.
+    public var terminatesAfterLastWindowClosed: Bool {
+        get { shell.terminatesAfterLastWindowClosed }
+        set {
+            shell.terminatesAfterLastWindowClosed = newValue
+            platform.keepsRunningWithoutWindows = !newValue
         }
     }
 
@@ -223,7 +244,8 @@ extension App {
         window.noteClosed()
         retire(window)
         window.resolvePendingCloseRequest()
-        if windows.isEmpty, !shell.endingApproved, !shell.terminationInProgress {
+        if windows.isEmpty, shell.terminatesAfterLastWindowClosed,
+           !shell.endingApproved, !shell.terminationInProgress {
             shell.endingApproved = true
             platform.terminate()
         }

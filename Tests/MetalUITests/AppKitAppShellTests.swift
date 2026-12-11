@@ -884,3 +884,18 @@ func aNonRegularLaunchAppliesItsPolicyAndDoesNotActivate(policy: AppActivationPo
     #expect(delegate.applicationShouldHandleReopen(NSApplication.shared, hasVisibleWindows: true) == true)
     #expect(seen == [false, true])
 }
+
+/// `AS-X` (probe `appkit-terminate-after-last-window.swift`): AppKit's delegate never ends the app after its last
+/// window on its own — the delegate does not implement `applicationShouldTerminateAfterLastWindowClosed`, so
+/// AppKit's `false` stands and the end is MetalUI's (`App.terminatesAfterLastWindowClosed`). A `true` answer
+/// measured ending the app at the close. Mutation: implement the method answering `true` -> red.
+@MainActor
+@Test func appKitDelegateLeavesTheLastWindowsEndToTheApp() throws {
+    let device = try #require(MTLCreateSystemDefaultDevice(), "no Metal device; run on macOS hardware")
+    installAppKitEventSignal()
+    let platform = AppKitPlatform(device: device, accessibilitySignal: { ConstantSignal() })
+    let delegate: NSApplicationDelegate = platform.applicationDelegate
+    #expect(!delegate.responds(to: #selector(NSApplicationDelegate.applicationShouldTerminateAfterLastWindowClosed(_:))))
+    platform.keepsRunningWithoutWindows = true   // AppKit's loop ignores the value; nothing changes
+    #expect(!delegate.responds(to: #selector(NSApplicationDelegate.applicationShouldTerminateAfterLastWindowClosed(_:))))
+}
