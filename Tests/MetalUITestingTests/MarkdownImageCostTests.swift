@@ -16,9 +16,11 @@ private let deterministic = ProcessInfo.processInfo.environment["SWIFT_DETERMINI
 
 /// A reply with `images` image-only paragraphs among its text, an inline image in a sentence, and a last paragraph a token
 /// can be appended to.
-func markdownImageReply(images: Bool) -> String {
+func markdownImageReply(images: Bool, rules: Bool = false) -> String {
     var out = markdownReply(1, blocks: 10)
-    if images {
+    if rules {
+        out += "\n\n---\n\nA paragraph between rules.\n\n***\n\nAnother one.\n\n___\n\nThe tail paragraph is still"
+    } else if images {
         out += "\n\n![A chart of requests](https://example.com/chart.png \"Requests\")\n\n"
         out += "Here is an inline ![icon](https://example.com/i.png) image in a sentence.\n\n"
         out += "![](https://example.com/plain.png)\n\nThe tail paragraph is still"
@@ -28,10 +30,10 @@ func markdownImageReply(images: Bool) -> String {
     return out
 }
 
-@MainActor private func measureCost(images: Bool) throws -> (idleRequests: Int, idleAllocations: Int, tokenRequests: Int, tokenAllocations: Int) {
+@MainActor private func measureCost(images: Bool, rules: Bool = false) throws -> (idleRequests: Int, idleAllocations: Int, tokenRequests: Int, tokenAllocations: Int) {
     #if canImport(Darwin)
     let model = MarkdownTranscriptModel(documents: [MarkdownDocument(parsing: markdownReply(0)),
-                                                    MarkdownDocument(parsing: markdownImageReply(images: images))])
+                                                    MarkdownDocument(parsing: markdownImageReply(images: images, rules: rules))])
     let window = try markdownTranscript(model)
     markdownSettle(window, frames: 10)
     window.window.setNeedsRedraw()
@@ -55,13 +57,20 @@ func markdownImageReply(images: Bool) -> String {
     #if canImport(Darwin)
     let plain = try measureCost(images: false)
     let withImages = try measureCost(images: true)
+    let withRules = try measureCost(images: false, rules: true)
     #expect(plain.idleRequests == 1 && plain.tokenRequests == 6, "\(plain)")
     #expect(withImages.idleRequests == 1 && withImages.tokenRequests == 6, "\(withImages)")
+    #expect(withRules.idleRequests == 1 && withRules.tokenRequests == 6, "\(withRules)")
     if deterministic {
         #expect(plain.idleAllocations <= 24_091, "idle \(plain.idleAllocations)")
         #expect(plain.tokenAllocations <= 32_468, "token \(plain.tokenAllocations)")
         #expect(withImages.idleAllocations <= 27_406, "idle with images \(withImages.idleAllocations)")
         #expect(withImages.tokenAllocations <= 36_558, "token with images \(withImages.tokenAllocations)")
+        // Three thematic breaks: the one place the unset path costs more than master (27,636 / 37,057). The image shares the
+        // rule's `switch` arm, so a rule sits one `EitherGroup` level deeper (about 22 allocations a rule a frame, 38 a token);
+        // measured on the branch, pinned there (BM-S item 4).
+        #expect(withRules.idleAllocations <= 27_702, "idle with rules \(withRules.idleAllocations)")
+        #expect(withRules.tokenAllocations <= 37_171, "token with rules \(withRules.tokenAllocations)")
     }
     #endif
 }

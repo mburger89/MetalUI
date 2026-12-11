@@ -34,6 +34,14 @@ Transcript of two replies, the second a 10-block reply plus (with images) three 
 | two 8-byte references in two fields (stride 432) | 24,093 / 32,467 | 27,408 / 36,560 |
 | **shipped**: seven arms, the image in the thematic-break arm, `hooks` one field | **24,091 / 32,465** | **27,406 / 36,558** |
 
+A third transcript of three thematic breaks (`---`, `***`, `___`) among paragraphs, no provider: master 27,636 / 37,057,
+shipped **27,702 / 37,171** (+66 / +114, requests exact): the one place the unset path costs more than master. Why it cannot be
+zero: a `switch` of seven arms is a balanced `buildEither` tree in which only the last arm (`table`) sits at depth 2 and the rest
+at 3; an eighth arm moves the table down a level (the +90, four tables), and an `EitherGroup` level costs about 22 allocations
+a frame (a branch id, produced/absent notes, a transition note). Sharing an arm with a conditional moves a level onto that arm's
+kind instead, so the image shares the rarest kind, the rule; any other shape (an `if` at the top, per row or per container) costs
+every block or every container. A reply with no rule is master's exactly.
+
 The result builder's `switch` is a balanced `buildEither` tree: an eighth arm puts the common blocks one level deeper (3
 allocations a block), and a field on `MarkdownView` costs per view whatever its size. `FenceStreamingCostTests`,
 `aMarkdownViewWithNoHighlighterCostsWhatItDid`, `aClosedFenceAndAnAppWithNoMarkdownCostWhatTheyDid` and the
