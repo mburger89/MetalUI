@@ -3348,6 +3348,10 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// command stage. `nil` for a window built without an `App`.
     var commandShortcuts: (@MainActor () -> [(KeyboardShortcut, @MainActor () -> Void)])?
 
+    /// Whether a command item of the app, enabled or disabled, binds a key (`KF-AR`): the focused field's yield test.
+    /// `nil` for a window built without an `App`.
+    var commandItemOwns: (@MainActor (KeyEvent) -> Bool)?
+
     /// Runs the first enabled command shortcut, in menu order, that `event`
     /// matches (`MN-J` item 1), from input — exact modifiers, as a `Button`'s
     /// (`IX-F` item 2). `false` for a window with no app or no match.
@@ -4352,12 +4356,12 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     private func dispatchTextKey(_ event: InputEvent) -> Bool {
         guard case .keyDown(let key) = event, let id = focusedElement,
               let target = lastFocusRegistry.textTarget(for: id), target.external == nil else { return false }
-        // A chord an enabled command binds is the command's, not the field's (ruling `KF-AR`): AppKit offers a menu
-        // item's key equivalent before a focused text view's `keyDown`, so ⌥⌘↓ on a "Next" item never reaches ⌘↓'s
-        // move-to-end. Only a key with ⌘, ⌃ or ⌥ held looks (plain typing and ⇧-letters pay nothing), and a disabled
-        // item is not in the table, so the field keeps its key. Pinned by `FieldYieldsMenuChordTests`.
+        // A chord a command item binds is the item's, not the field's (ruling `KF-AR`): AppKit offers a menu item's key
+        // equivalent before a focused text view's `keyDown`, so ⌥⌘↓ on a "Next" item never reaches ⌘↓'s move-to-end, and a
+        // disabled item takes its key too (probe `D1`: the caret stays). Only a key with ⌘, ⌃ or ⌥ held looks (plain
+        // typing and ⇧-letters pay nothing). Pinned by `FieldYieldsMenuChordTests`.
         if key.modifiers.contains(.command) || key.modifiers.contains(.control) || key.modifiers.contains(.option),
-           let shortcuts = commandShortcuts?(), shortcuts.contains(where: { $0.0.matches(key) }) { return false }
+           commandItemOwns?(key) == true { return false }
         // A paste destination on the chain is offered ⌘V first (`CB-T`): an image-only clipboard
         // would otherwise find the field's text paste and never reach it.
         if offerPasteToDestinationBeforeTheField(event) { return true }

@@ -4,8 +4,8 @@
 // HOW TO RUN (ruling SA-O; an `App` needs -parse-as-library; needs a window server and an unlocked screen):
 //
 //   xcrun swiftc -parse-as-library docs/probes/swiftui-menu-chord-field.swift -o /tmp/menu-chord-probe
-//   /tmp/menu-chord-probe items     # a CommandMenu item on each chord
-//   /tmp/menu-chord-probe none      # the same window with no item: what the field does alone
+//   MODE=items /tmp/menu-chord-probe     # a CommandMenu item on each chord
+//   MODE=none /tmp/menu-chord-probe      # the same window with no item: what the field does alone
 //
 // METHOD. A titled window with one `TextField` (arms F) and one `TextEditor` (arms E), the field focused by
 // `makeFirstResponder`, its text "abc def\nghi jkl" and the caret at offset 2 (the field editor's `selectedRange`).
@@ -14,13 +14,56 @@
 // `CommandMenu` holds `Button`s with `.keyboardShortcut` on each chord (and one disabled item on Command+Right). Per arm
 // the probe prints whether an item fired and the caret before and after.
 //
-// RECORDED: see the OUTPUT block below, filled by two identical runs per mode.
+// RECORDED 2026-12-10, macOS 27.2, Apple Swift 6.4.2, 1x 1920x1080 display, screen unlocked; two runs per mode, stdout
+// byte-identical (the mode is the MODE environment variable: a positional argument is taken by AppKit as a file to open and
+// no window appears). The caret starts at offset 2 of "abc def\nghi jkl".
+//
+// THE READING
+// 1. A MENU ITEM WINS IN EVERY ARM, in a TextField and a TextEditor alike: opt+cmd+Down, cmd+Down, opt+cmd+Up, a plain Down
+//    (an item with no modifier) and cmd+Left each ran their item and moved no caret.
+// 2. A DISABLED ITEM STILL TAKES ITS KEY: cmd+Right with a disabled item on it ran nothing and moved no caret (with no item it
+//    moves to the line end, 7).
+// 3. WITH NO ITEM: cmd+Down goes to the end (15), plain Down to 10, cmd+Left to 0, cmd+Right to 7, and opt+cmd+Down and
+//    opt+cmd+Up DO NOTHING (the caret stays at 2): they are not cmd+Down and cmd+Up.
+// 4. NOT MEASURED: an in-window `Button.keyboardShortcut` against a field (the items here are `CommandMenu` buttons).
+//
+// OUTPUT, `MODE=items`, verbatim:
+//
+//   mode=items key=true
+//   TextField opt+cmd+Down: fired=opt+cmd+Down caret 2+0 -> 2+0
+//   TextField cmd+Down: fired=cmd+Down caret 2+0 -> 2+0
+//   TextField opt+cmd+Up: fired=opt+cmd+Up caret 2+0 -> 2+0
+//   TextField Down: fired=Down caret 2+0 -> 2+0
+//   TextField cmd+Left: fired=cmd+Left caret 2+0 -> 2+0
+//   TextField cmd+Right (item disabled): fired=- caret 2+0 -> 2+0
+//   TextEditor opt+cmd+Down: fired=opt+cmd+Down caret 2+0 -> 2+0
+//   TextEditor cmd+Down: fired=cmd+Down caret 2+0 -> 2+0
+//   TextEditor opt+cmd+Up: fired=opt+cmd+Up caret 2+0 -> 2+0
+//   TextEditor Down: fired=Down caret 2+0 -> 2+0
+//   TextEditor cmd+Left: fired=cmd+Left caret 2+0 -> 2+0
+//   TextEditor cmd+Right (item disabled): fired=- caret 2+0 -> 2+0
+//
+// OUTPUT, `MODE=none`, verbatim:
+//
+//   mode=none key=true
+//   TextField opt+cmd+Down: fired=- caret 2+0 -> 2+0
+//   TextField cmd+Down: fired=- caret 2+0 -> 15+0
+//   TextField opt+cmd+Up: fired=- caret 2+0 -> 2+0
+//   TextField Down: fired=- caret 2+0 -> 10+0
+//   TextField cmd+Left: fired=- caret 2+0 -> 0+0
+//   TextField cmd+Right (item disabled): fired=- caret 2+0 -> 7+0
+//   TextEditor opt+cmd+Down: fired=- caret 2+0 -> 2+0
+//   TextEditor cmd+Down: fired=- caret 2+0 -> 15+0
+//   TextEditor opt+cmd+Up: fired=- caret 2+0 -> 2+0
+//   TextEditor Down: fired=- caret 2+0 -> 10+0
+//   TextEditor cmd+Left: fired=- caret 2+0 -> 0+0
+//   TextEditor cmd+Right (item disabled): fired=- caret 2+0 -> 7+0
 
 import SwiftUI
 import AppKit
 
 @MainActor var fired: [String] = []
-let items = CommandLine.arguments.dropFirst().first == "items"
+let items = ProcessInfo.processInfo.environment["MODE"] == "items"
 
 struct Chord { let name: String; let code: UInt16; let chars: String; let flags: NSEvent.ModifierFlags }
 let arrow: NSEvent.ModifierFlags = [.function, .numericPad]
@@ -60,10 +103,18 @@ struct Content: View {
     }
 }
 
+@MainActor final class Driver: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ n: Notification) {
+        NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { run() }
+    }
+}
+
 @main struct ProbeApp: App {
-    init() { setvbuf(stdout, nil, _IONBF, 0); NSApplication.shared.setActivationPolicy(.regular) }
+    @NSApplicationDelegateAdaptor(Driver.self) var driver
+    init() { setvbuf(stdout, nil, _IONBF, 0); }
     var body: some Scene {
-        WindowGroup { Content().onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Task { @MainActor in run() } } } }
+        Window("Probe", id: "p") { Content() }
             .commands { ProbeCommands() }
     }
 }
@@ -78,8 +129,7 @@ struct Content: View {
 }
 
 @MainActor func run() {
-    NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true)
-    guard let w = NSApp.windows.first(where: { $0.contentView != nil && $0.isVisible }) else { print("no window"); exit(1) }
+    guard let w = NSApp.windows.first(where: { $0.contentView != nil && $0.isVisible }) else { print("no window", NSApp.windows.map { "\($0.title) vis=\($0.isVisible) cv=\($0.contentView != nil)" }); exit(1) }
     w.makeKeyAndOrderFront(nil); spin(0.5)
     var all: [NSView] = []; views(w.contentView!, &all)
     print("mode=\(items ? "items" : "none") key=\(w.isKeyWindow)")

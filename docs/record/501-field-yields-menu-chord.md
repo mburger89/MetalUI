@@ -1,6 +1,6 @@
 # 501 — a focused field yields a chord an enabled command binds (`fix/field-yields-menu-chord`)
 
-Date 2026-12-10, master `974ed103`. Ruling `KF-AR`, class A once the probe runs (**probe pending: the screen was locked**), no divergence. Probe `docs/probes/swiftui-menu-chord-field.swift` (committed, RECORDED block empty).
+Date 2026-12-10, master `974ed103`. Ruling `KF-AR`, class A, divergence 261 (a plain key's item). Probe `docs/probes/swiftui-menu-chord-field.swift` (`MODE=items` / `MODE=none`, two identical runs each).
 
 ## Request
 Alloy: a menu item "Next Repo" on ⌥⌘↓ (and "Previous Repo" on ⌥⌘↑) does nothing while the composer `TextField` is focused; the same command from the palette works. Alloy's reading: `MetalHostView.performKeyEquivalent` offers every ⌘ key to the window first and `TextEditing` takes ⌘↓, ⌥ included, as move-to-end.
@@ -8,20 +8,24 @@ Alloy: a menu item "Next Repo" on ⌥⌘↓ (and "Previous Repo" on ⌥⌘↑) d
 ## Verification of the reading (source)
 Confirmed. `performKeyEquivalent` (`AppKitPlatform.swift`) hands any ⌘ keyDown to `onInput`; `Window`'s key stages run `dispatchTextKey` (field editing) before `dispatchShortcut` and `dispatchCommandShortcut`; `TextEditing.key`'s `toEdge` tests `.command` only, so ⌥⌘↓ is ⌘↓ and is handled even with the caret at the end. The command stage never saw the key.
 
+## Probe findings (macOS 27.2, full text in the probe header)
+A menu item wins in every arm, in a `TextField` and a `TextEditor`: ⌥⌘↓, ⌘↓, ⌥⌘↑, a plain ↓ and ⌘← each ran their item and moved no caret. A disabled item takes its key too (⌘→: nothing ran, no caret move). With no item: ⌘↓ to the end, ↓ down a line, ⌘← to the start, ⌘→ to the line end, and ⌥⌘↓/⌥⌘↑ do nothing. The probe first printed nothing: a positional `items` argument is taken by AppKit as a file to open and no window opens; the mode is an environment variable now.
+
 ## Design
-`dispatchTextKey` returns false for a keystroke with ⌘, ⌃ or ⌥ held that an enabled command binds (`commandShortcuts?()`, `KeyboardShortcut.matches`, the lookup `dispatchKeyPress` makes for `KF-X`). The key then reaches the command stage. Plain keys and ⇧ letters never evaluate the table (the first version tested the modifiers with an array literal and cost +8 allocations a keystroke; three `contains` calls cost none). Button shortcuts keep their order. One window path, so the drawn menu bar on SDL gets the rule too.
+`dispatchTextKey` returns false for a keystroke with ⌘, ⌃ or ⌥ held that any command item binds, enabled or disabled (`Window.commandItemOwns`, set by `App.openWindow`: `App.commandItemOwns` evaluates the menu bar once and checks `MenuBarModel.shortcuts` and the new `disabledShortcuts`). The key then reaches the command stage, which runs an enabled item; a disabled item's key stays unclaimed so AppKit's main menu swallows it. `TextEditing.key` treats ⌥⌘↑/↓ as unhandled on macOS (not move-to-edge). Plain keys never ask (a first version tested the modifiers with an array literal and cost +8 allocations a keystroke; three `contains` calls cost none). Button shortcuts keep their order (not probed). One window path, so the drawn menu bar on SDL takes the rule too.
 
-## Probe
-Written (`swiftui-menu-chord-field.swift`, `items` and `none` modes, a real `NSApp.sendEvent` into its own window), compiles, did not run: `CGSSessionScreenIsLocked = Yes`, no `onAppear`, no output. The rule is AppKit's documented order until it runs; the ruling and this record are marked pending.
+**Carried, divergence 261:** a plain key's item (↓) wins in SwiftUI but not here; the lookup costs the menu bar's evaluation per arrow press.
 
-## Tests (`FieldYieldsMenuChordTests`, 6 functions, 11 cases)
-Alloy's ⌥⌘↓ and ⌥⌘↑ over a single-line field, a vertical field and a `TextEditor`: the item runs, the caret stays; ⌘↓ and ⌘← with no item still move (to the end, to the line start); a disabled ⌘→ item leaves the key to the field; plain ↓ and ⇧← make no table lookup (lookup counter); a real `AppKitPlatform` window's `performKeyEquivalent` runs the item with the caret unmoved and still moves for ⌘↓; the cost test (focused field under a plain arrow, typed text and a frame: 1 element request, 677 allocations, equal to master's 677).
+## Tests (`FieldYieldsMenuChordTests`, 8 functions, 17 cases)
+Alloy's ⌥⌘↓/⌥⌘↑ items and a ⌘↑ item (a chord the field itself takes) over a single-line field, a vertical field and a `TextEditor`: the item runs, the caret stays; ⌘↓ and ⌘← with no item still move; a disabled ⌘→ item leaves the caret and runs nothing; ⌥⌘↓/↑ with no item move nothing; plain ↓ and ⇧← make no lookup (counter); a real `AppKitPlatform` window's `performKeyEquivalent` runs the item with the caret unmoved and still moves for ⌘↓; the cost test (a focused field under a plain arrow, typed text and a frame: 1 element request, 677 allocations, equal to master's 677).
 
 ## Mutations (each reddened the named tests)
-- Remove the command check: `anOptionCommandArrowItemWinsOverAFocusedField` (3 cases), `aRealHostViewOffersAnOwnedChordToTheCommandNotTheField`.
-- Decline every modified key: `aChordNoItemOwnsStillMovesTheCaret`, `aDisabledItemDoesNotTakeTheFieldsKey`, the cost test, the AppKit test.
-- List a disabled item's shortcut (`Commands.swift` `number`): `aDisabledItemDoesNotTakeTheFieldsKey`.
-- Look the table up for every key: `plainTypingAndArrowsNeverConsultTheCommandTable`, the cost test.
+- Never yield (`== false` form): `aChordNoItemOwnsStillMovesTheCaret`, `aDisabledItemTakesTheFieldsKeyAndRunsNothing`, the AppKit test.
+- Yield always: `aChordNoItemOwnsStillMovesTheCaret`, the AppKit test, `plainTypingAndArrowsNeverConsultTheCommandTable`.
+- Check disabled out (`&& false`): `anItemOnAChordTheFieldTakesWinsOverTheField` (3 cases), `aDisabledItemTakesTheFieldsKeyAndRunsNothing`.
+- Leave a disabled item's shortcut out of `MenuBarModel.number`: `aDisabledItemTakesTheFieldsKeyAndRunsNothing`.
+- Drop the modifier test: `plainTypingAndArrowsNeverConsultTheCommandTable`, the cost test.
+- Disable the ⌥⌘ guard in `TextEditing.key`: `anOptionCommandVerticalArrowWithNoItemMovesNothing`.
 
 ## Cost
 Master measures 1 element request and 677 allocations for the cost test's step; the branch 1 and 677. No pin or ceiling moved.

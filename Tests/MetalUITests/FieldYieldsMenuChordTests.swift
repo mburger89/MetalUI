@@ -14,8 +14,8 @@ import AppKit
 // A focused text field does not take a chord an enabled command binds (ruling `KF-AR`, record 501; Alloy's ⌥⌘↓ "Next
 // Repo" item). AppKit offers a main-menu item's key equivalent before a focused text view's `keyDown`, so the item wins;
 // MetalUI's field editing ran before the command stage and took ⌘↓ (move to the end) whatever else was held. SwiftUI's
-// probe (`docs/probes/swiftui-menu-chord-field.swift`) is **pending: the screen was locked when this was written**, so
-// the rule is AppKit's documented order, narrowed to chords with ⌘, ⌃ or ⌥ held.
+// probe (`docs/probes/swiftui-menu-chord-field.swift`, recorded 2026-12-10) found the menu item wins in every arm,
+// enabled or disabled; MetalUI applies it to chords with ⌘, ⌃ or ⌥ held (a plain key's item is carried, divergence 261).
 
 private func px(_ v: Float) -> Pixels { Pixels(v) }
 
@@ -37,7 +37,7 @@ private func key(_ c: String, _ mods: Modifiers = []) -> InputEvent {
     return (App(platform: platform), platform)
 }
 
-/// The commands of Alloy's menu: ⌥⌘↓ and ⌥⌘↑ enabled, ⌘→ disabled, and nothing on ⌘↓ or ⌘←.
+/// The commands of Alloy's menu: ⌥⌘↓ and ⌥⌘↑ enabled, ⌘↑ enabled (a chord the field itself takes), ⌘→ disabled, and nothing on ⌘↓ or ⌘←.
 @MainActor private func addCommands(_ app: App, _ log: Log) {
     app.commands {
         CommandMenu("Window") {
@@ -45,6 +45,7 @@ private func key(_ c: String, _ mods: Modifiers = []) -> InputEvent {
                 .keyboardShortcut(.downArrow, modifiers: [.command, .option])
             Button("Previous Repo") { log.entries.append("previous") }
                 .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+            Button("Top") { log.entries.append("top") }.keyboardShortcut(.upArrow, modifiers: [.command])
             Button("Off") { log.entries.append("off") }
                 .keyboardShortcut(.rightArrow, modifiers: [.command]).disabled(true)
         }
@@ -99,12 +100,27 @@ enum ChordField: CaseIterable { case single, vertical, editor }
 func anOptionCommandArrowItemWinsOverAFocusedField(_ field: ChordField) throws {
     let log = Log()
     let (window, fake) = try open(field, log)
+    defer { window.drawFrameIfNeeded() }   // a pending build would leak into other tests' transaction checks
     #expect(fake.simulateInput(key(downArrow, [.command, .option])), "claimed")
     #expect(log.entries == ["next"], "\(field): the item ran: \(log.entries)")
     #expect(caret(window) == 2, "\(field): the caret did not move: \(caret(window))")
     #expect(fake.simulateInput(key(upArrow, [.command, .option])))
     #expect(log.entries == ["next", "previous"], "\(field): \(log.entries)")
     #expect(caret(window) == 2, "\(field): the caret did not move up: \(caret(window))")
+}
+
+/// A chord the field itself would take (⌘↑, to the start) runs its item instead, the caret unmoved (probe: the item won
+/// in every arm). Unlike ⌥⌘↓ this does not pass on through `TextEditing`'s own ⌥⌘ guard, so it pins the yield alone.
+/// **Mutation:** delete the command check in `dispatchTextKey` (the caret goes to 0, the item never runs: red).
+@MainActor
+@Test(arguments: ChordField.allCases)
+func anItemOnAChordTheFieldTakesWinsOverTheField(_ field: ChordField) throws {
+    let log = Log()
+    let (window, fake) = try open(field, log)
+    defer { window.drawFrameIfNeeded() }   // a pending build would leak into other tests' transaction checks
+    #expect(fake.simulateInput(key(upArrow, [.command])))
+    #expect(log.entries == ["top"], "\(field): \(log.entries)")
+    #expect(caret(window) == 2, "\(field): the caret did not move: \(caret(window))")
 }
 
 /// With no item on ⌘↓ the field still moves to the end (and ⌘← to the start): the rule takes only chords an item owns.
@@ -114,6 +130,7 @@ func anOptionCommandArrowItemWinsOverAFocusedField(_ field: ChordField) throws {
 func aChordNoItemOwnsStillMovesTheCaret(_ field: ChordField) throws {
     let log = Log()
     let (window, fake) = try open(field, log)
+    defer { window.drawFrameIfNeeded() }   // a pending build would leak into other tests' transaction checks
     fake.simulateInput(key(downArrow, [.command]))
     #expect(caret(window) == log.text.count, "\(field): ⌘↓ moved to the end: \(caret(window))")
     fake.simulateInput(key(leftArrow, [.command]))
@@ -122,17 +139,32 @@ func aChordNoItemOwnsStillMovesTheCaret(_ field: ChordField) throws {
     #expect(log.entries.isEmpty, "no item ran: \(log.entries)")
 }
 
-/// A disabled item is not in the table, so its chord stays the field's, as AppKit does (a disabled item does not take its
-/// key). **Mutation:** list a disabled item's shortcut in `Commands.swift`'s `number` (the field yields and the caret
-/// stays: red).
+/// A disabled item still owns its chord (probe `D1`: ⌘→ over a disabled item moved nothing and ran nothing): the field
+/// yields the key and the item does not run. With no item, ⌘→ goes to the line end. **Mutation:** leave a disabled
+/// item's shortcut out of `MenuBarModel.number` (the field takes the key and the caret moves: red).
 @MainActor
 @Test(arguments: ChordField.allCases)
-func aDisabledItemDoesNotTakeTheFieldsKey(_ field: ChordField) throws {
+func aDisabledItemTakesTheFieldsKeyAndRunsNothing(_ field: ChordField) throws {
     let log = Log()
     let (window, fake) = try open(field, log)
+    defer { window.drawFrameIfNeeded() }   // a pending build would leak into other tests' transaction checks
     fake.simulateInput(key(rightArrow, [.command]))
-    #expect(caret(window) > 2, "\(field): ⌘→ moved to the line's or text's end: \(caret(window))")
+    #expect(caret(window) == 2, "\(field): the disabled item's chord left the caret: \(caret(window))")
     #expect(log.entries.isEmpty, "the disabled item did not run: \(log.entries)")
+}
+
+/// ⌥⌘↓ and ⌥⌘↑ with no item are not ⌘↓ and ⌘↑ (probe: the caret stayed at 2). **Mutation:** delete the guard in
+/// `TextEditing.key` (the caret goes to the end or the start: red).
+@MainActor
+@Test(arguments: ChordField.allCases)
+func anOptionCommandVerticalArrowWithNoItemMovesNothing(_ field: ChordField) throws {
+    let log = Log()
+    let (window, fake) = try open(field, log)
+    defer { window.drawFrameIfNeeded() }   // a pending build would leak into other tests' transaction checks
+    window.commandItemOwns = nil
+    fake.simulateInput(key(downArrow, [.command, .option]))
+    fake.simulateInput(key(upArrow, [.command, .option]))
+    #expect(caret(window) == 2, "\(field): ⌥⌘↓ and ⌥⌘↑ moved nothing: \(caret(window))")
 }
 
 /// A key with no ⌘, ⌃ or ⌥ never asks the command table: a plain arrow and a shifted letter reach the field with no
@@ -141,9 +173,10 @@ func aDisabledItemDoesNotTakeTheFieldsKey(_ field: ChordField) throws {
 @Test func plainTypingAndArrowsNeverConsultTheCommandTable() throws {
     let log = Log()
     let (window, fake) = try open(.single, log)
+    defer { window.drawFrameIfNeeded() }
     var lookups = 0
-    let inner = window.commandShortcuts
-    window.commandShortcuts = { lookups += 1; return inner?() ?? [] }
+    let inner = window.commandItemOwns
+    window.commandItemOwns = { lookups += 1; return inner?($0) ?? false }
     fake.simulateInput(key(downArrow))
     fake.simulateInput(key(leftArrow, [.shift]))
     #expect(lookups == 0, "no table lookup for plain keys: \(lookups)")
@@ -161,6 +194,7 @@ private let costAllocationsPin = 677
 @Test func aFocusedFieldUnderTypingAndAnArrowCostsWhatItDid() throws {
     let log = Log()
     let (window, fake) = try open(.single, log)
+    defer { window.drawFrameIfNeeded() }
     var requests = -1
     window.testingOnFrameAdopted { requests = $0.elementRequests }
     func step() {
@@ -204,6 +238,7 @@ private let costAllocationsPin = 677
     let appKit = try #require(window.platformWindow as? AppKitWindow)
     let nsWindow = try #require(appKit.hostView.window)
     try #require(nsWindow.makeFirstResponder(appKit.hostView), "the host view is first responder")
+    defer { window.drawFrameIfNeeded() }
     window.drawFrameIfNeeded()
     let view = appKit.hostView
     func chord(_ c: String, code: UInt16, _ flags: NSEvent.ModifierFlags) throws -> NSEvent {
