@@ -14,6 +14,7 @@ public struct MarkdownBlockView: Component, ProposalElementGroup, @MainActor Equ
     var block: MarkdownBlock
     var theme: MarkdownTheme
     var highlighter: (any MarkdownCodeHighlighter)?
+    var imageProvider: (any MarkdownImageProvider)?
     /// How many lists enclose this block: the bullet glyph and the extra indent follow it.
     var depth: Int
     /// How many code blocks precede this block in the document, in source order, nested ones included: the
@@ -22,14 +23,15 @@ public struct MarkdownBlockView: Component, ProposalElementGroup, @MainActor Equ
 
     /// A view of `block` in the default theme.
     public init(_ block: MarkdownBlock) {
-        self.init(block, theme: MarkdownTheme(), highlighter: nil, depth: 0)
+        self.init(block, theme: MarkdownTheme(), highlighter: nil, imageProvider: nil, depth: 0)
     }
 
-    init(_ block: MarkdownBlock, theme: MarkdownTheme, highlighter: (any MarkdownCodeHighlighter)?, depth: Int,
-         codeBase: Int = 0) {
+    init(_ block: MarkdownBlock, theme: MarkdownTheme, highlighter: (any MarkdownCodeHighlighter)?,
+         imageProvider: (any MarkdownImageProvider)?, depth: Int, codeBase: Int = 0) {
         self.block = block
         self.theme = theme
         self.highlighter = highlighter
+        self.imageProvider = imageProvider
         self.depth = depth
         self.codeBase = codeBase
     }
@@ -48,22 +50,37 @@ public struct MarkdownBlockView: Component, ProposalElementGroup, @MainActor Equ
         return copy
     }
 
+    /// This view with `provider` drawing the images that are paragraphs of their own; `nil` draws their alt text.
+    public func markdownImageProvider(_ provider: (any MarkdownImageProvider)?) -> MarkdownBlockView {
+        var copy = self
+        copy.imageProvider = provider
+        return copy
+    }
+
     /// The block's views.
     public var content: some ProposalElementGroup {
-        VStack(alignment: .leading, spacing: Pixels(0)) {
+        let provider = imageProvider
+        let image = markdownLoneImage(of: block, provider: provider)
+        return VStack(alignment: .leading, spacing: Pixels(0)) {
             switch block.kind {
-            case .paragraph(let text):
+            case .paragraph(let text) where image == nil:
                 MarkdownInlineLowering.text(text, theme: theme, font: theme.bodyFont)
             case .heading(let level, let text):
                 MarkdownInlineLowering.text(text, theme: theme, font: theme.headingFont(level))
                     .accessibilityAddTraits(.isHeader)
-            case .thematicBreak:
-                Divider()
+            case .thematicBreak, .paragraph:
+                // A paragraph reaches this arm only as an image the provider draws (the first arm takes every other),
+                // so the switch keeps its seven arms and the common blocks their depth (`BM-S`).
+                if image != nil {
+                    MarkdownImageBlock(provider: provider, image: image)
+                } else {
+                    Divider()
+                }
             case .blockQuote(let blocks):
-                MarkdownQuote(blocks: blocks, theme: theme, highlighter: highlighter, depth: depth, codeBase: codeBase).equatable()
+                MarkdownQuote(blocks: blocks, theme: theme, highlighter: highlighter, imageProvider: imageProvider, depth: depth, codeBase: codeBase).equatable()
             case .list(let ordered, let start, let tight, let items):
                 MarkdownList(ordered: ordered, start: start, tight: tight, items: items, theme: theme,
-                             highlighter: highlighter, depth: depth, codeBase: codeBase).equatable()
+                             highlighter: highlighter, imageProvider: imageProvider, depth: depth, codeBase: codeBase).equatable()
             case .codeBlock(let language, let code, let isClosed):
                 MarkdownCodeFence(language: language, code: code, isClosed: isClosed, theme: theme,
                                   highlighter: highlighter, codeIndex: codeBase, blockID: block.id).equatable()
@@ -77,6 +94,7 @@ public struct MarkdownBlockView: Component, ProposalElementGroup, @MainActor Equ
     public static func == (l: MarkdownBlockView, r: MarkdownBlockView) -> Bool {
         l.depth == r.depth && l.codeBase == r.codeBase && l.block == r.block && l.theme == r.theme
             && markdownHighlighterIdentity(l.highlighter) == markdownHighlighterIdentity(r.highlighter)
+            && markdownImageProviderIdentity(l.imageProvider) == markdownImageProviderIdentity(r.imageProvider)
     }
 }
 
@@ -86,15 +104,16 @@ struct MarkdownQuote: Component, ProposalElementGroup, @MainActor Equatable {
     let blocks: [MarkdownBlock]
     let theme: MarkdownTheme
     let highlighter: (any MarkdownCodeHighlighter)?
+    let imageProvider: (any MarkdownImageProvider)?
     let depth: Int
     let codeBase: Int
 
     var content: some ProposalElementGroup {
-        let theme = theme, highlighter = highlighter, depth = depth
+        let theme = theme, highlighter = highlighter, imageProvider = imageProvider, depth = depth
         let pairs = markdownCodeBases(blocks, start: codeBase, enabled: theme.codeCopyButtonIdentifierPrefix != nil)
         return VStack(alignment: .leading, spacing: theme.blockSpacing) {
             ForEach(pairs, id: \.block.id) { pair in
-                MarkdownBlockView(pair.block, theme: theme, highlighter: highlighter, depth: depth,
+                MarkdownBlockView(pair.block, theme: theme, highlighter: highlighter, imageProvider: imageProvider, depth: depth,
                                   codeBase: pair.base).equatable()
             }
         }
@@ -108,6 +127,7 @@ struct MarkdownQuote: Component, ProposalElementGroup, @MainActor Equatable {
     static func == (l: MarkdownQuote, r: MarkdownQuote) -> Bool {
         l.depth == r.depth && l.codeBase == r.codeBase && l.blocks == r.blocks && l.theme == r.theme
             && markdownHighlighterIdentity(l.highlighter) == markdownHighlighterIdentity(r.highlighter)
+            && markdownImageProviderIdentity(l.imageProvider) == markdownImageProviderIdentity(r.imageProvider)
     }
 }
 
@@ -119,6 +139,7 @@ struct MarkdownList: Component, ProposalElementGroup, @MainActor Equatable {
     let items: [[MarkdownBlock]]
     let theme: MarkdownTheme
     let highlighter: (any MarkdownCodeHighlighter)?
+    let imageProvider: (any MarkdownImageProvider)?
     let depth: Int
     let codeBase: Int
 
@@ -128,14 +149,14 @@ struct MarkdownList: Component, ProposalElementGroup, @MainActor Equatable {
     }
 
     var content: some ProposalElementGroup {
-        let theme = theme, highlighter = highlighter, depth = depth, tight = tight, ordered = ordered, start = start
+        let theme = theme, highlighter = highlighter, imageProvider = imageProvider, depth = depth, tight = tight, ordered = ordered, start = start
         let items = items
         let bases = markdownCodeItemBases(items, start: codeBase, enabled: theme.codeCopyButtonIdentifierPrefix != nil)
         return VStack(alignment: .leading, spacing: tight ? theme.listItemSpacing : theme.blockSpacing) {
             ForEach(Array(items.indices), id: \.self) { index in
                 MarkdownListItem(marker: ordered ? "\(start + index)." : Self.bullet(depth: depth),
                                  isBullet: !ordered, blocks: items[index], tight: tight, theme: theme,
-                                 highlighter: highlighter, depth: depth + 1, codeBase: bases[index]).equatable()
+                                 highlighter: highlighter, imageProvider: imageProvider, depth: depth + 1, codeBase: bases[index]).equatable()
             }
         }
         .padding(.leading, depth > 0 ? theme.listIndent : Pixels(0))
@@ -145,6 +166,7 @@ struct MarkdownList: Component, ProposalElementGroup, @MainActor Equatable {
         l.depth == r.depth && l.codeBase == r.codeBase && l.ordered == r.ordered && l.start == r.start && l.tight == r.tight
             && l.items == r.items && l.theme == r.theme
             && markdownHighlighterIdentity(l.highlighter) == markdownHighlighterIdentity(r.highlighter)
+            && markdownImageProviderIdentity(l.imageProvider) == markdownImageProviderIdentity(r.imageProvider)
     }
 }
 
@@ -156,12 +178,13 @@ struct MarkdownListItem: Component, ProposalElementGroup, @MainActor Equatable {
     let tight: Bool
     let theme: MarkdownTheme
     let highlighter: (any MarkdownCodeHighlighter)?
+    let imageProvider: (any MarkdownImageProvider)?
     /// The depth of the lists inside this item.
     let depth: Int
     let codeBase: Int
 
     var content: some ProposalElementGroup {
-        let theme = theme, highlighter = highlighter, depth = depth
+        let theme = theme, highlighter = highlighter, imageProvider = imageProvider, depth = depth
         let pairs = markdownCodeBases(blocks, start: codeBase, enabled: theme.codeCopyButtonIdentifierPrefix != nil)
         return HStack(alignment: .firstTextBaseline, spacing: theme.listMarkerSpacing) {
             ProposalText(verbatim: marker)
@@ -170,7 +193,7 @@ struct MarkdownListItem: Component, ProposalElementGroup, @MainActor Equatable {
                 .frame(width: theme.listMarkerWidth, alignment: .trailing)
             VStack(alignment: .leading, spacing: tight ? theme.listItemSpacing : theme.blockSpacing) {
                 ForEach(pairs, id: \.block.id) { pair in
-                    MarkdownBlockView(pair.block, theme: theme, highlighter: highlighter, depth: depth,
+                    MarkdownBlockView(pair.block, theme: theme, highlighter: highlighter, imageProvider: imageProvider, depth: depth,
                                       codeBase: pair.base).equatable()
                 }
             }
@@ -181,6 +204,7 @@ struct MarkdownListItem: Component, ProposalElementGroup, @MainActor Equatable {
         l.depth == r.depth && l.codeBase == r.codeBase && l.marker == r.marker && l.isBullet == r.isBullet && l.tight == r.tight
             && l.blocks == r.blocks && l.theme == r.theme
             && markdownHighlighterIdentity(l.highlighter) == markdownHighlighterIdentity(r.highlighter)
+            && markdownImageProviderIdentity(l.imageProvider) == markdownImageProviderIdentity(r.imageProvider)
     }
 }
 

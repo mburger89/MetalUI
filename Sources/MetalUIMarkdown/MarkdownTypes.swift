@@ -16,6 +16,27 @@ public enum MarkdownTableAlignment: Hashable, Sendable {
     case right
 }
 
+/// An image as Markdown wrote it, `![alt](url "title")`: what `MarkdownImageProvider` is asked to draw (`BM-S`).
+///
+/// The strings are as the inline parser reads them: the alt text with its markup flattened to plain text, the
+/// URL and title unescaped. The URL is not resolved or validated; it may be relative, empty or a scheme the app
+/// does not load. MetalUI-only: SwiftUI's Markdown `Text` has no image hook.
+public struct MarkdownImage: Hashable, Sendable {
+    /// The destination, as written (unescaped).
+    public var url: String
+    /// The alt text: the text between the brackets with its markup flattened (empty for `![](url)`).
+    public var alt: String
+    /// The optional title (`"title"`, `'title'` or `(title)`), `nil` when none was written.
+    public var title: String?
+
+    /// An image of `url`, `alt` and `title`.
+    public init(url: String, alt: String, title: String? = nil) {
+        self.url = url
+        self.alt = alt
+        self.title = title
+    }
+}
+
 /// One block of a Markdown document: a stable `id` and what the block is.
 ///
 /// Inline content (emphasis, code spans, links) stays raw Markdown text in a `String`; a view parses it with
