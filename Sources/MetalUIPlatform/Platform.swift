@@ -680,6 +680,17 @@ public protocol Platform: AnyObject {
     /// (SDL reports no such event), so a conformer outside this repository
     /// compiles unchanged.
     var onReopen: ((_ hasVisibleWindows: Bool) -> Void)? { get set }
+
+    /// Whether the platform's own event loop ends when its last window has
+    /// closed (ruling `AS-X`). Set by `App.terminatesAfterLastWindowClosed`
+    /// on every assignment. `true` is today's behaviour; `false` keeps the
+    /// loop waiting with no window, still ended by ``terminate()`` and the
+    /// termination request. AppKit's loop never ends by itself (the delegate
+    /// does not answer `applicationShouldTerminateAfterLastWindowClosed`, so
+    /// AppKit's `false` stands) and ignores the value; SDL's loop reads it.
+    /// **Default**: stores nothing and reads `false`, so a conformer outside
+    /// this repository compiles unchanged.
+    var keepsRunningWithoutWindows: Bool { get set }
 }
 
 /// How an application takes part in the desktop (ruling `AS-W`), mirroring
@@ -704,6 +715,12 @@ extension Platform {
     /// The default: no reopen event exists, so a handler is dropped (`AS-W`).
     public var onReopen: ((_ hasVisibleWindows: Bool) -> Void)? {
         get { nil }
+        set { _ = newValue }
+    }
+
+    /// The default: the loop's end is the platform's own (`AS-X`).
+    public var keepsRunningWithoutWindows: Bool {
+        get { false }
         set { _ = newValue }
     }
 }
