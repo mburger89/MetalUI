@@ -53,7 +53,7 @@ is class M, no divergence.
 Mutations (record 500): see the record. Cost: nothing touches a frame path (the reopen delegate method and a stored enum),
 so no steady-frame test is owed.
 
-**Next unused id: `AS-X`.**
+**Next unused id: `AS-Y`.**
 
 ## Final spellings (MetalCreator swaps its stopgaps by these names)
 
@@ -1157,4 +1157,43 @@ is class M, no divergence.
 Mutations (record 500): see the record. Cost: nothing touches a frame path (the reopen delegate method and a stored enum),
 so no steady-frame test is owed.
 
-**Next unused id: `AS-X`.**
+## AS-X — `App.terminatesAfterLastWindowClosed`: an app that stays running with no window (Bismuth; record 502; amends `AS-C` item 5)
+
+**Finding.** Bismuth serves its model to other apps over a local API; closing its main window must leave the app running
+with its Dock icon, and a Dock click (`App.onReopen`, `AS-W`) must open a fresh window. `windowDidClose` ended every app
+on the last close (`AS-C` item 5), so Bismuth hid its window with `orderOut`. Probe
+[`../probes/appkit-terminate-after-last-window.swift`](../probes/appkit-terminate-after-last-window.swift) (macOS 27.2,
+two runs, identical output; the screen was locked, which did not change the window arms), recorded in the record:
+
+- A delegate that answers `applicationShouldTerminateAfterLastWindowClosed` `false`, or does not implement it
+  (**absent equals `false`**): the app keeps running after its only window closes (`windows=0`), a reopen reaches
+  `applicationShouldHandleReopen` with `hasVisibleWindows=false`, and a window made in that handler shows
+  (`visibleWindows=1`). Answering `true` calls `applicationWillTerminate` at the close.
+- A SwiftUI `WindowGroup` app (arm C): stays running after its last window closes, and the reopen opens a new window.
+
+**Ruling** (class M, no probe-derived divergence).
+
+1. **`App.terminatesAfterLastWindowClosed: Bool`, default `true`.** The default is `AS-C` item 5 unchanged. With `false`,
+   `windowDidClose` does not call `platform.terminate()`; the closed window is retired as before.
+2. **Not a divergence.** SwiftUI's last-window behaviour depends on the scene kind (a `WindowGroup` app stays, measured;
+   a single `Window` scene app ends, not measured here), and MetalUI's `App` declares no scenes, so there is nothing to
+   match; no `docs/divergences.md` row exists on the last close and none is taken (label 261 stays unused). The flag is
+   the analogue of the delegate's `applicationShouldTerminateAfterLastWindowClosed`, an AppKit API.
+3. **AppKit: no delegate change.** `AppKitApplicationDelegate` does not implement the method, which the probe measured as
+   `false`, so AppKit never ends the app by itself and the check in `App.windowDidClose` is the whole of it. Pinned by
+   `appKitDelegateLeavesTheLastWindowsEndToTheApp` (an implementation answering `true` would end every app at the close).
+4. **Platform carry: `Platform.keepsRunningWithoutWindows`** (get/set, default reads `false` and stores nothing), set by
+   the `App` setter to `!terminatesAfterLastWindowClosed` on every assignment. AppKit ignores it. SDL's loop reads it:
+   `while running && (keepsRunningWithoutWindows || !windows.isEmpty)`, so a windowless loop waits in `mui_wait_event` (the
+   existing idle wait of at most 250 ms, which also drains cross-thread main-queue work) and ends on `stop()`/`terminate()`
+   or an approved `SDL_EVENT_QUIT`. `SDLPlatform` stores it directly. This also lets an SDL app that starts with no window
+   run (carried by `AS-W` item 7).
+5. **Explicit termination is unchanged**: ⌘Q, `App.terminate()`, a logout and `onTerminateRequest` work with no window
+   open (the walk simply has no window to ask) in either setting.
+6. **Cost.** The check is one `Bool` in a window's close; no frame path changes, so no steady-frame cost test is owed
+   (record 500's precedent). A windowless app has no display link and no timer: the closed `Window` is released on the
+   next main-queue turn (`retire`) and the platform window draws no more (`aWindowlessAppReleasesTheClosedWindowAndDrawsNothing`).
+
+Mutations (record 502): see the record.
+
+**Next unused id: `AS-Y`.**

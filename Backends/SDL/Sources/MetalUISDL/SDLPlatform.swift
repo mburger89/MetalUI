@@ -38,6 +38,9 @@ public final class SDLPlatform: Platform {
     /// swapchain (ruling `TF-C`, `TF-E`).
     private var offscreenRenderers: Bool { options.rendersOffscreen }
     private var running = false
+    /// `App.terminatesAfterLastWindowClosed == false` (`AS-X`): the loop waits for events with no window
+    /// (an idle wait of at most 250 ms, as with a window and no display link) and ends on `stop()` or a quit.
+    public var keepsRunningWithoutWindows = false
     /// The window of this platform with keyboard focus, if any (ruling EV-AB,
     /// amended by EV-AF). Tracked from SDL's focus events rather than read
     /// from `SDL_GetWindowFlags`, which a pushed event does not update; the
@@ -170,7 +173,7 @@ public final class SDLPlatform: Platform {
     func run(maxIterations: Int?) {
         running = true
         var iterations = 0
-        while running && !windows.isEmpty {
+        while running && (keepsRunningWithoutWindows || !windows.isEmpty) {
             iterations += 1
             if let maxIterations, iterations > maxIterations { break }
             if windows.values.contains(where: { $0.linkRunning }) {

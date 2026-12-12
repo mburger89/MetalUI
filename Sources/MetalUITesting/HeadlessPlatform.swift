@@ -102,6 +102,9 @@ public final class HeadlessPlatform: Platform {
     /// Records the policy; a headless platform has no desktop to apply it to.
     public func setActivationPolicy(_ policy: AppActivationPolicy) { activationPolicies.append(policy) }
 
+    /// What `App.terminatesAfterLastWindowClosed` last sent, negated (`AS-X`).
+    public var keepsRunningWithoutWindows = false
+
     /// Installed by the app; called by ``simulateReopen(hasVisibleWindows:)``.
     public var onReopen: ((_ hasVisibleWindows: Bool) -> Void)?
 

@@ -148,8 +148,9 @@ public final class App {
     /// changes it later.
     ///
     /// **Closing** (rulings `AS-B`, `AS-C`): a user's close asks
-    /// `Window.onCloseRequest`; the last window's close ends the app; closing
-    /// one of several does not.
+    /// `Window.onCloseRequest`; the last window's close ends the app unless
+    /// ``terminatesAfterLastWindowClosed`` is `false` (`AS-X`); closing one of
+    /// several does not.
     @discardableResult
     public func openWindow<Root: Element>(
         title: String,

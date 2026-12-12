@@ -2760,3 +2760,10 @@ Run MetalCreator (or any app with a `.help { location in ... }` surface under `.
 
 - [ ] **ASW1.** In a MetalUI app that sets `app.activationPolicy = .accessory` before `run()` and opens no window, launch it from Terminal with another app in front. **Observe:** no Dock icon, no menu bar change, the front app keeps focus.
 - [ ] **ASW2.** With `app.onReopen = { _ in app.activationPolicy = .regular; open a window }`, click the app in Finder or run `open -a` on it. **Observe:** the Dock icon appears, the window opens in front and the app's menu bar shows.
+
+## ASX. The app stays running after its last window closes (record 502; ruling `AS-X`; probe `docs/probes/appkit-terminate-after-last-window.swift`)
+
+*An agent cannot: `run()` is never entered by a test, and the probe cannot click the Dock icon.*
+
+- [ ] **ASX1.** In a MetalUI app that sets `app.terminatesAfterLastWindowClosed = false`, close its only window with the red button. **Observe:** the app keeps running, its Dock icon and menu bar stay, Activity Monitor shows about 0 % CPU.
+- [ ] **ASX2.** With `app.onReopen = { _ in open a window }`, click the Dock icon. **Observe:** a new window opens in front.

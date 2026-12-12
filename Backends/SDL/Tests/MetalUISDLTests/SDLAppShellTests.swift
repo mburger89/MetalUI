@@ -240,3 +240,30 @@ private func pushDrop(_ type: UInt32, _ window: UInt32, _ data: String? = nil,
     #expect(window.performWindowDrag() == false)
     #expect(window.windowDragRequests == 2)
 }
+
+/// `AS-X`. `keepsRunningWithoutWindows` (what `App.terminatesAfterLastWindowClosed == false` sends) keeps the loop
+/// waiting with no window: a quit pushed after the last close is still seen and asked (`.cancel` keeps the loop,
+/// `.now` ends it, `run()` returns); with the default the loop has ended before it could see anything.
+///
+/// Mutation: drop `keepsRunningWithoutWindows ||` from the loop condition -> red (asked stays 0).
+@MainActor
+@Test func sdlAWindowlessLoopWaitsForEventsWhenToldTo() throws {
+    let (platform, window) = try shellPlatform()
+    var asked = 0
+    var answer = CloseRequestReply.cancel
+    platform.onTerminateRequest = { asked += 1; return answer }
+    window.close()
+    try #require(platform.openWindowCount == 0)
+
+    push(Int32(MUI_EVENT_QUIT))
+    platform.run(maxIterations: 3)
+    #expect(asked == 0, "the default: a loop with no window has ended before any event")
+
+    platform.keepsRunningWithoutWindows = true
+    platform.run(maxIterations: 1)   // the quit still queued is asked: .cancel keeps the loop
+    #expect(asked == 1, "a windowless loop that is told to wait dispatches the quit: asked \(asked)")
+    answer = .now
+    push(Int32(MUI_EVENT_QUIT))
+    platform.run()   // returns only because the approved quit stops it
+    #expect(asked == 2)
+}
