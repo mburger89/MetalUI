@@ -48,19 +48,25 @@ import MetalUIRender
     (aRenderer.surface as? MetalLayerSurface)?.gatesFrames = true   // so the gate really runs: a test platform's windows never gate
     #expect((bRenderer.surface as? MetalLayerSurface)?.limitsFramesInFlight == false, "a test platform's window never gates (FP-X)")
     bRenderer.maxFramesInFlight = 0
+    // The control is the same window with the gate off, not a second window: two windows have their own drawable pools and
+    // their GPU work finishes at its own pace, which moved one sample by an allocation on CI's slow GPU (record 505). Every
+    // sample starts with every committed buffer completed, so each is measured in the same GPU state.
     let ac = Counted(), bc = Counted()
-    a.testingOnFrameAdopted { ac.requests = $0.elementRequests }
-    b.testingOnFrameAdopted { bc.requests = $0.elementRequests }
+    let phase = Counted()   // 1 while the gate is on
+    a.testingOnFrameAdopted { if phase.requests == 1 { ac.requests = $0.elementRequests } else { bc.requests = $0.elementRequests } }
+    func sample(gateOn: Bool) throws -> Int {
+        aRenderer.maxFramesInFlight = gateOn ? 2 : 0
+        phase.requests = gateOn ? 1 : 0
+        aRenderer.waitForRecordedBuffers()
+        return try #require(countAllocations { a.setNeedsRedraw(); a.drawFrameIfNeeded() })
+    }
     for _ in 0..<6 {
-        a.setNeedsRedraw(); a.drawFrameIfNeeded(); b.setNeedsRedraw(); b.drawFrameIfNeeded()
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))   // let the GPU finish: unloaded
+        _ = try sample(gateOn: true); _ = try sample(gateOn: false)
     }
     var least = (gate: Int.max, control: Int.max)
     for _ in 0..<8 {
-        least.gate = min(least.gate, try #require(countAllocations { a.setNeedsRedraw(); a.drawFrameIfNeeded() }))
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
-        least.control = min(least.control, try #require(countAllocations { b.setNeedsRedraw(); b.drawFrameIfNeeded() }))
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+        least.gate = min(least.gate, try sample(gateOn: true))
+        least.control = min(least.control, try sample(gateOn: false))
     }
     #expect(ac.requests == bc.requests && ac.requests > 0, "\(ac.requests) against \(bc.requests)")
     #expect(least.gate <= least.control, "allocations: gate \(least.gate), control \(least.control)")
