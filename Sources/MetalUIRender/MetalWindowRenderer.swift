@@ -149,6 +149,12 @@ public final class MetalWindowRenderer: WindowRenderer {
         ringHead = (ringHead + 1) % Self.ringCapacity
     }
 
+    /// Blocks until every buffer the ring holds has completed, so the next frame starts from a GPU with nothing in flight
+    /// (test observability: a measurement that must not depend on how fast the GPU is).
+    package func waitForRecordedBuffers() {
+        for buffer in inFlightRing { buffer?.waitUntilCompleted() }
+    }
+
     /// Acquires this frame's drawable and returns its scale factor, or `nil`
     /// when no drawable is available (the window stays dirty and retries) or
     /// the GPU is too far behind to wait for one (`FP-X`: `nextDrawable()` is
