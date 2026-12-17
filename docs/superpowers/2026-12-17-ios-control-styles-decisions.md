@@ -63,7 +63,28 @@ bordered control padding of spec §3.4 (mini and small 10 by 5 with the small la
 by 15), shared by buttons and toggles. Each colour is a `Color(light:dark:)` pair, so it follows the window's scheme and
 nothing else.
 
-## UC-C — text styles and the default font (spec §3.1)
+## UC-C — on touch the text styles take iOS's sizes and the default font is `.body` (class A; spec §3.1)
+
+`resolveTextStyle`, the one resolution every text element calls in layout and in paint, asks `environment.usesTouchStyles` once.
+On a desktop window it runs today's code (a missed custom-key lookup and one branch: no allocation, no element request). On a
+touch window **the default font is `.body`, whatever the `controlSize`** (`IOS-F3`: 17 at all five sizes, where macOS has 9, 11
+and 13), and the chosen font goes through `touchFont`: a `.textStyle` becomes the system face at `TouchTextStyles.pointSize` for the
+environment's `dynamicTypeSize`, keeping its design, weight override and italic; **a `.headline` with no weight of its own is
+semibold** (`IOS-F5`, macOS's is bold) and `caption2` is regular (macOS's is medium). The table is one flat array of 12 rows
+(`DynamicTypeSize`, `.xSmall` to `.accessibility5`) by 11 columns (`IOS-F1`), measured on iPad, iOS 27.3, two identical runs; a lookup
+allocates nothing. `.system(size:)` does not scale, as in SwiftUI (`IOS-F2`); `.custom(_:size:)` stays fixed, where SwiftUI scales it
+with body (divergence 1176). A symbol's size follows, since `SymbolImage` resolves through the same function. `dynamicTypeSize` is
+the window's system text size unless the app wrote one (`UC-A`), so no new retained-key field is needed: a trait change reaches an
+`.equatable()` occurrence through the stamp (`aTextSizeChangeRelaysOutRetainedText`).
+
+**Not changed, and native on iOS anyway:** text drawn with a bare `EnvironmentValues()` (`MenuPanel.swift:73`, `AlertPanel.swift:54`)
+keeps the desktop font; the drawn menu panel and alert are not shown on iOS (`UC-D`, `UK-I`). `Text.fontSize` and its siblings read
+back the macOS number, having no environment (divergence 1177).
+
+Cost: a desktop window's frame asks the requests and allocates what it did (`theDesktopTextCostsWhatItDid`: 6 element requests, 967
+allocations on `d4d9ee3f`, equal with `dynamicTypeSize` at `.accessibility3`).
+
+**Owes:** divergence 1162 retired (Dynamic Type), 1176 (a custom font does not scale), 1177 (the readbacks give the macOS number).
 
 ## UC-D — native menus (spec §3.2)
 
