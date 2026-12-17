@@ -13,6 +13,8 @@ final class UIKitWindow: NSObject, PlatformWindow {
     let hostView: UIKitHostView
     /// What the clipboard, file dialog and alert services keep (`UIKitServiceState`; ruling `UK-I`).
     let services = UIKitServiceState()
+    /// Activation, the published tree and the elements VoiceOver and the other clients read (`UV-A`).
+    private(set) lazy var accessibilityBridge = UIKitAccessibilityBridge(hostView: hostView)
     private var tick: ((Double) -> Void)?
     private var displayLink: CADisplayLink?
 
@@ -31,6 +33,7 @@ final class UIKitWindow: NSObject, PlatformWindow {
         syncSurfaceGeometry()
         observeTraits()
         observeAccessibility()
+        hostView.accessibilityBridge = accessibilityBridge   // makes the bridge, which reads the client signal (`UV-A`)
     }
 
     /// Removes the observers when the window goes away.
@@ -181,8 +184,11 @@ final class UIKitWindow: NSObject, PlatformWindow {
     }
     var onAccessibilityDisplaySettingsChange: ((AccessibilityDisplaySettings) -> Void)?
     var onClose: (() -> Void)?
-    var onAccessibilityRequest: ((MetalUIPlatform.AccessibilityRequest) -> Bool)?
-    func publishAccessibilityTree(_ tree: AccessibilityTree) {}
+    var onAccessibilityRequest: ((MetalUIPlatform.AccessibilityRequest) -> Bool)? {
+        get { accessibilityBridge.onRequest }
+        set { accessibilityBridge.onRequest = newValue }
+    }
+    func publishAccessibilityTree(_ tree: AccessibilityTree) { accessibilityBridge.publish(tree) }
     func setTextInputArea(_ caret: Bounds<Pixels>?) {}
 
     func startDisplayLink(_ tick: @escaping (Double) -> Void) {

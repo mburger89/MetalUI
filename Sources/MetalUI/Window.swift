@@ -1184,6 +1184,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         platformWindow.onAccessibilityRequest = { [weak self] request in
             self?.handleAccessibilityRequest(request) ?? false
         }
+        installAccessibilityScrolling()   // `UV-D`: only a platform window that scrolls for a client conforms
         platformWindow.setClipboardChangeHandler { [weak self] in self?.clipboardDidChange() }   // CP-G
         installShell()   // the opening title and the close question (AS-B item 5)
         platformWindow.onAppearanceChange = { [weak self] appearance in
@@ -2455,6 +2456,14 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         return frame
     }
 
+    /// The scene phase, safe-area insets and interface traits a frame's root environment carries (`UK-C`, `UK-H`, `UC-A`);
+    /// each is stamped only when it differs from a desktop window's, so a desktop frame writes nothing.
+    private func stampIOSState(into environment: inout EnvironmentValues) {
+        if scenePhase != .active { environment.scenePhase = ScenePhase(scenePhase) }
+        if safeAreaInsets != Edges(all: Pixels(0)) { environment.safeAreaWindowInsets = safeAreaInsets }
+        if interfaceTraits != .desktop { environment.stampInterfaceTraits(interfaceTraits) }
+    }
+
     /// The build-and-adopt half of `drawFrameIfNeeded` (ruling `CR-Q`): builds
     /// one frame at `scaleFactor` — taking the parked root transaction, so a
     /// second call in one `beginFrame()` gets none — and adopts it: the read-
@@ -2541,8 +2550,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             rootEnvironment.fileDialogs = fileDialogs  // SV-D item 4, the same stamp (holds self weakly)
             rootEnvironment.titleBarInsets = effectiveTitleBarInsets  // AS-E item 4, the same stamp
             rootEnvironment.windowSize = frame.contentSize  // OV-G, OV-O: the size the frame is built with
-            if scenePhase != .active { rootEnvironment.scenePhase = ScenePhase(scenePhase) }   // `UK-C`: nothing on a desktop frame
-            if safeAreaInsets != Edges(all: Pixels(0)) { rootEnvironment.safeAreaWindowInsets = safeAreaInsets }; if interfaceTraits != .desktop { rootEnvironment.stampInterfaceTraits(interfaceTraits) }   // `UK-H`, `UC-A`: nothing on a desktop frame
+            stampIOSState(into: &rootEnvironment)   // `UK-C`, `UK-H`, `UC-A`: nothing on a desktop frame
             frame.rootEnvironment = rootEnvironment
             frame.scrollRequestQueue = scrollRequests
             frame.menuPresenter = menuPresenter   // a pull-down's handle (spec §3.4)
