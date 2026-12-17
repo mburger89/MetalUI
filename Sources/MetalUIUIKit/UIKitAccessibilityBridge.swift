@@ -67,6 +67,8 @@ import MetalUIPlatform
     private var cachedMap: TouchAccessibilityMap?
     private var cachedTreeParents: [AccessibilityNodeID: AccessibilityNodeID]?
     private var elements: [TouchAccessibilityKey: UIKitAccessibilityElement] = [:]
+    /// Window rectangle to screen rectangle, asked at every read; a test replaces it, since a window outside a scene converts nothing.
+    var convertToScreen: (CGRect, UIView) -> CGRect = { UIAccessibility.convertToScreenCoordinates($0, in: $1) }
     private(set) var mapBuildCount = 0, createdElementCount = 0, publishCount = 0
 
     /// Built on the first read after a structural publish.
@@ -136,7 +138,7 @@ import MetalUIPlatform
     /// Makes and keeps the key's object (`UV-C`).
     func element(for key: TouchAccessibilityKey) -> UIKitAccessibilityElement {
         if let existing = elements[key] { return existing }
-        let made = UIKitAccessibilityElement(key: key, bridge: self)
+        let made = UIKitAccessibilityElement.make(key: key, bridge: self)
         elements[key] = made
         createdElementCount += 1
         return made
@@ -183,7 +185,7 @@ import MetalUIPlatform
     /// The node's unclipped frame in screen coordinates **now** (`AB-E`); zero without a window.
     func screenFrame(of key: TouchAccessibilityKey) -> CGRect {
         guard let hostView, hostView.window != nil, let geometry = tree.geometry[key.id] else { return .zero }
-        return UIAccessibility.convertToScreenCoordinates(Self.rect(geometry.frame), in: hostView)
+        return convertToScreen(Self.rect(geometry.frame), hostView)
     }
 
     /// The centre of the visible part, so a simulated touch lands on what shows; the frame's centre when nothing does.
@@ -192,7 +194,7 @@ import MetalUIPlatform
         let visible = Self.rect(geometry.visibleFrame)
         let chosen = visible.isEmpty ? Self.rect(geometry.frame) : visible
         let centre = CGRect(x: chosen.midX, y: chosen.midY, width: 0, height: 0)
-        return UIAccessibility.convertToScreenCoordinates(centre, in: hostView).origin
+        return convertToScreen(centre, hostView).origin
     }
 
     private static func rect(_ bounds: Bounds<Pixels>) -> CGRect {
