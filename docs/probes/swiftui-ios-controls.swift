@@ -203,6 +203,197 @@
 //   systemGray4 #D1D1D6 / #3A3A3C
 //   systemGray5 #E5E5EA / #2C2C2E
 //   placeholderText #3C3C43@0.3 / #EBEBF5@0.3
+//
+// ON THE IPHONE (added 2026-12-17, Task P): iOS Simulator 27.3, iPhone 18 Pro (881DBC81-850A-4260-BF62-3E4FAAC09FF5), Xcode 27.3,
+// two runs byte-identical, run with docs/probes/ios/run-probe.sh matching the UDID too (the device name repeats). Window 402x874
+// at 3x, hclass 1 (compact), same content size category (L). Differences from the iPad run above:
+// - Every control's width, and every height that is a whole number of points, is the same. Heights that were halves on the iPad's 2x
+//   display are thirds at 3x: label 20.33 (iPad 20.5), regular bordered 34.33 (34.5), large and extraLarge 50.33 (50.5), Picker automatic
+//   34.67 (34.5; its width 72 against 71.5), the menu Picker row 34.67, Disclosure group 28.33 (28.5), `Label` 20.33. Widths that
+//   carry a label follow: 41.33 against 41.5, 65.33 against 65.5, `Toggle` at an infinite proposal 110.33 against 110.5, `Stepper` 142.33
+//   against 142.5. Mini and small bordered stay 28 tall, 57.33 wide. These are the 1/scale rounding of the same layout (the probe
+//   cannot tell a layout difference from it).
+// - `Divider` 0.33 (iPad 0.5): one device pixel.
+// - `ColorPicker` is smaller on the phone: the well is 28 by 28 (iPad 36 by 36) and the swatch button 18 by 18 with radius 9
+//   (iPad 26 by 26, radius 13); with a label 36x28 at a zero proposal and 65.33x28 at an infinite one (iPad 44x36, 73.5x36). IOS-W2
+//   labelsHidden 28x28.
+// - Switch, segmented control, slider, stepper and text field parts are the same sizes and radii as the iPad's (switch 61x28 track and
+//   37x24 knob, segmented 31 tall with radius 16 and 13 pt labels, slider 6-point track, stepper 93x32, field 34 tall with radius 5).
+//   Text positions inside them differ by up to a third of a point (the field's text fragment at y 89 against 88.5).
+// - IOS-K colours: all equal to the iPad's except the hairlines, which are read at 2x from a 3x display: stepper divider #B4B4B7
+//   (iPad #B9B9BC) light and #59595C (iPad #535356) dark; the field edge #DEDEDE (iPad #CCCCCC) light and #212121 (iPad #333333)
+//   dark. The probe cannot say whether the difference is the device or the resampling of a hairline.
+//
+// OUTPUT ON THE IPHONE, verbatim:
+//
+//   device=iPhone screen=402x874 scale=3 os=27.3 hclass=1 category=UICTContentSizeCategoryL
+//   === sizes
+//   IOS-T1 Toggle on, automatic: at0=69x28 at400=400x28 inf=110.33x28
+//       _UIHostingView<AnyView> (0,0 400x200) bg=#FFFFFF
+//         UIKitPlatformViewHost<PlatformViewRepresentableAdaptor<Switc (339,86 61x28)
+//           UISwitch (339,86 63x28)
+//             UISwitchModernVisualElement (339,86 63x28)
+//               UIView (339,86 63x28) r=14 bg=#3C3C43@0.3
+//               UIView (339,86 63x28) r=14 bg=#34C759
+//                 UIImageView (339,86 630x31)
+//                 UIView (339,86 63x28)
+//                   UIImageView (387,100 0x0)
+//                   UIImageView (354,100 0x0)
+//               _UILiquidLensView (363,88 37x24)
+//                 UIView (363,88 37x24)
+//                   UIView (363,88 37x24) bg=#FFFFFF
+//   IOS-T2 Toggle labelsHidden: at0=61x28 at400=61x28 inf=61x28
+//   IOS-T3 Toggle .button on: at0=24x14 at400=65.33x34.33 inf=65.33x34.33
+//   IOS-T4 Toggle .button off: at0=24x14 at400=65.33x34.33 inf=65.33x34.33
+//   IOS-T5 Toggle 13pt label: at0=69x28 at400=400x28 inf=102x28
+//   IOS-T6 Toggle controlSize small: at0=69x28 at400=400x28 inf=110.33x28
+//   IOS-B1 Button automatic: at0=0x0 at400=41.33x20.33 inf=41.33x20.33
+//   IOS-B1t Text alone: at0=0x0 at400=41.33x20.33 inf=41.33x20.33
+//   IOS-B2 Button .bordered mini: at0=20x10 at400=57.33x28 inf=57.33x28
+//   IOS-B3 Button .bordered small: at0=20x10 at400=57.33x28 inf=57.33x28
+//   IOS-B4 Button .bordered regular: at0=24x14 at400=65.33x34.33 inf=65.33x34.33
+//   IOS-B5 Button .bordered large: at0=40x30 at400=81.33x50.33 inf=81.33x50.33
+//   IOS-B6 Button .bordered extraLarge: at0=40x30 at400=81.33x50.33 inf=81.33x50.33
+//   IOS-B7 Button .borderedProminent: at0=24x14 at400=65.33x34.33 inf=65.33x34.33
+//   IOS-B8 Button .plain: at0=0x0 at400=41.33x20.33 inf=41.33x20.33
+//   IOS-B9 Button .borderless: at0=0x0 at400=41.33x20.33 inf=41.33x20.33
+//   IOS-B10 Text alone controlSize mini: at0=0x0 at400=41.33x20.33 inf=41.33x20.33
+//   IOS-B11 Text alone controlSize large: at0=0x0 at400=41.33x20.33 inf=41.33x20.33
+//   IOS-P1 Picker automatic: at0=72x34.67 at400=72x34.67 inf=72x34.67
+//       _UIHostingView<AnyView> (0,0 400x200) bg=#FFFFFF
+//         UIKitPlatformViewHost<PlatformViewRepresentableAdaptor<UIKit (164,83 72x34.33)
+//           UIKitIconPreferringButton (164,83 72x34.33) r=17
+//             _UISystemBackgroundView (164,83 72x34.33)
+//               UIView (164,83 72x34.33)
+//                 UIImageView (211.67,92.67 12.33x14.67)
+//                 UILabel (176,90 31.67x20.33) text=One font=.SFUI-Regular 17 color=#0088FF
+//   IOS-P2 Picker segmented: at0=0x31 at400=400x31 inf=110x31
+//       _UIHostingView<AnyView> (0,0 400x200) bg=#FFFFFF
+//         UIKitPlatformViewHost<PlatformViewRepresentableAdaptor<Syste (0,84.67 400x31)
+//           UISegmentedControl (0,84.67 400x32) r=16
+//             UIView (0,84.67 400x32)
+//             UIImageView (0,84.67 200x32)
+//               UIImageView (200,84.67 0x32)
+//                 UIImageView (200,84.67 0x32)
+//             UIImageView (200,84.67 200x32)
+//               UIImageView (400,84.67 0x32)
+//                 UIImageView (400,84.67 0x32)
+//             UIView (0,84.67 400x32)
+//               _UILiquidLensView (2,86.67 196x28)
+//                 UIView (2,86.67 196x28)
+//                   UIView (2,86.67 196x28) bg=#FFFFFF
+//               UIView (0,84.67 400x32)
+//                 UISegment (200,84.67 200x32)
+//                   UISegmentLabel (282.33,93 35.33x15.67) text=Three font=.SFUI-RegularG3 13 color=#000000
+//                 UISegment (0,84.67 200x32)
+//                   UISegmentLabel (87.33,93 25.33x15.67) text=One font=.SFUI-MediumG3 13 color=#000000
+//               DestOutView (0,84.67 196x28) r=14 bg=#000000
+//   IOS-P3 Picker segmented small: at0=0x31 at400=400x31 inf=110x31
+//   IOS-P4 Picker segmented large: at0=0x48 at400=400x48 inf=110x48
+//   IOS-P5 Picker segmented fixedSize: at0=110x31 at400=110x31 inf=110x31
+//   IOS-P6 LabeledContent Picker menu: at0=80x34.67 at400=400x34.67 inf=123.33x34.67
+//   IOS-S1 Slider: at0=0x31 at400=400x31 inf=0x31
+//       _UIHostingView<AnyView> (0,0 400x200) bg=#FFFFFF
+//         UIKitPlatformViewHost<PlatformViewRepresentableAdaptor<Syste (0,84.67 400x31)
+//           UISlider (0,84.67 400x31)
+//             _UISliderGlassVisualElement (0,84.67 400x31)
+//               UIView (0,106.17 400x3)
+//               UIView (0,97.17 400x6) r=3
+//                 UIView (0,97.17 400x6) bg=#000000@0.1
+//                 UIView (0,97.17 200x6) r=3 bg=#0088FF
+//               _UILiquidLensView (182,88.67 37x24)
+//                 UIView (182,88.67 37x24)
+//                   UIView (182,88.67 37x24) bg=#FFFFFF
+//   IOS-S2 Stepper: at0=101x32 at400=400x32 inf=142.33x32
+//       _UIHostingView<AnyView> (0,0 400x200) bg=#FFFFFF
+//         UIKitPlatformViewHost<PlatformViewRepresentableAdaptor<UIKit (307,84 93x32)
+//           UIStepper (307,84 93x32)
+//             UIStepperDesignLibraryVisualElement (307,84 93x32)
+//               UICoreHostingView<DesignLibraryStepper> (307,84 93x32)
+//   IOS-S3 Stepper labelsHidden: at0=93x32 at400=93x32 inf=93x32
+//   IOS-F1 TextField automatic: at0=0x22 at400=400x22 inf=90x22
+//       _UIHostingView<AnyView> (0,0 400x200) bg=#FFFFFF
+//         UIKitPlatformViewHost<PlatformViewRepresentableAdaptor<Platf (0,89 400x22)
+//           UIKitTextField (0,89 400x22)
+//             _UITouchPassthroughView (0,89 0x0)
+//             _UITextLayoutCanvasView (0,89 400x22)
+//               _UITextLayoutFragmentView (-11,89 92x22.33)
+//   IOS-F2 TextField roundedBorder: at0=0x34 at400=400x34 inf=118x34
+//       _UIHostingView<AnyView> (0,0 400x200) bg=#FFFFFF
+//         UIKitPlatformViewHost<PlatformViewRepresentableAdaptor<Platf (0,83 400x34)
+//           UIKitTextField (0,83 400x34)
+//             _UITextFieldRoundedRectBackgroundViewNeue (0,83 400x34) r=5 bg=#FFFFFF
+//             _UITouchPassthroughView (0,83 0x0)
+//             _UITextLayoutCanvasView (7,85 386x30)
+//               _UITextLayoutFragmentView (-4,89 92x22.33)
+//   IOS-F3 SecureField roundedBorder: at0=0x34 at400=400x34 inf=118x34
+//   IOS-F4 TextField roundedBorder 12pt: at0=0x34 at400=400x34 inf=57x34
+//   IOS-F5 TextEditor: at0=0x100 at400=400x100 inf=0x100
+//       _UIHostingView<AnyView> (0,0 400x200) bg=#FFFFFF
+//         UIKitPlatformViewHost<PlatformViewRepresentableAdaptor<UIKit (0,50 400x100)
+//           TextEditorTextView (0,50 400x100) bg=#FFFFFF
+//             _UITextLayoutView (0,50 0x0)
+//             _UITextContainerView (0,50 400x38)
+//               _UITextLayoutCanvasView (0,50 400x38)
+//                 UIView (0,50 400x38)
+//                 _UITextLayoutFragmentView (-6,57 92x23)
+//             _UIScrollViewScrollIndicator (394,115 3x32)
+//               UIView (394,115 3x32) r=1.5 bg=#000000@0.35
+//   IOS-D1 DisclosureGroup collapsed: at0=18.33x22 at400=400x28.33 inf=59.67x28.33
+//       _UIHostingView<AnyView> (0,0 400x200) bg=#FFFFFF
+//   IOS-D2 DisclosureGroup expanded: at0=18.33x130.33 at400=400x48.67 inf=59.67x48.67
+//   IOS-M1 Menu automatic: at0=0x0 at400=41.33x20.33 inf=41.33x20.33
+//   IOS-M2 Menu bordered: at0=24x14 at400=65.33x34.33 inf=65.33x34.33
+//   IOS-W1 ColorPicker: at0=36x28 at400=400x28 inf=65.33x28
+//       _UIHostingView<AnyView> (0,0 400x200) bg=#FFFFFF
+//         UIKitPlatformViewHost<PlatformViewRepresentableAdaptor<Bridg (372,86 28x28)
+//           UIColorWell (372,86 28x28)
+//             _UIColorWelliOSVisualStyle (372,86 28x28)
+//               UIImageView (372,86 28x28)
+//               UIButton (377,91 18x18) r=9 bg=#FF383C
+//   IOS-W2 ColorPicker labelsHidden: at0=28x28 at400=28x28 inf=28x28
+//   IOS-X1 Divider: at0=0x0.33 at400=400x0.33 inf=10x0.33
+//   IOS-X2 Label: at0=31x19.67 at400=72.33x20.33 inf=72.33x20.33
+//   IOS-X3 VStack default spacing of two Buttons: at0=0x2 at400=11.33x42.67 inf=11.33x42.67
+//   IOS-X4 VStack default spacing of two Texts: at0=0x2 at400=11.33x42.67 inf=11.33x42.67
+//   IOS-X5 VStack default spacing of two Toggles: at0=69x64 at400=400x64 inf=80.33x64
+//   IOS-X6 HStack default spacing of two bordered Buttons: at0=56x14 at400=78.67x34.33 inf=78.67x34.33
+//   IOS-X7 one bordered Button A: at0=24x14 at400=35.33x34.33 inf=35.33x34.33
+//   IOS-X8 padding(): at0=32x32 at400=73.33x52.33 inf=73.33x52.33
+//   === IOS-K colours read from the drawn pixels (light / dark), 400x80 slot, the control centred
+//   IOS-K1 switch on: track=#34C759 knob=#FFFFFF / track=#30D158 knob=#FFFFFF
+//   IOS-K2 switch off: track=#C5C5C7 knob=#FFFFFF / track=#464649 knob=#FFFFFF
+//   IOS-K3 switch on disabled: track=#99E3AC / track=#18692C
+//   IOS-K4 bordered: fill=#E9E9EB / fill=#262629
+//   IOS-K5 bordered disabled: fill=#E9E9EB / fill=#262629
+//   IOS-K6 prominent: fill=#0088FF / fill=#0091FF
+//   IOS-K7 prominent disabled: fill=#E9E9EB / fill=#262629
+//   IOS-K8 toggle .button on: fill=#D1EAFF / fill=#001A2E
+//   IOS-K9 toggle .button off: fill=#FFFFFF / fill=#000000
+//   IOS-K10 segmented: thumb=#FFFFFF track=#EEEEEF / thumb=#5A5A5F track=#1C1C1F
+//   IOS-K11 slider: min=#0088FF max=#E6E6E6 thumb=#FFFFFF / min=#0091FF max=#191919 thumb=#FFFFFF
+//   IOS-K12 stepper: fill=#EEEEEF divider=#B4B4B7 / fill=#121213 divider=#59595C
+//   IOS-K13 field roundedBorder: edge=#DEDEDE fill=#FFFFFF / edge=#212121 fill=#000000
+//   IOS-K14 window: fill=#FFFFFF / fill=#000000
+//   === colours (light / dark)
+//   systemBlue #0088FF / #0091FF
+//   systemGreen #34C759 / #30D158
+//   systemRed #FF383C / #FF4245
+//   label #000000 / #FFFFFF
+//   secondaryLabel #3C3C43@0.6 / #EBEBF5@0.6
+//   tertiaryLabel #3C3C43@0.3 / #EBEBF5@0.3
+//   separator #3C3C43@0.12 / #545458@0.5
+//   systemBackground #FFFFFF / #000000
+//   secondarySystemBackground #F2F2F7 / #1C1C1E
+//   systemGroupedBackground #F2F2F7 / #000000
+//   secondarySystemGroupedBackground #FFFFFF / #1C1C1E
+//   systemFill #787880@0.2 / #787880@0.36
+//   secondarySystemFill #787880@0.16 / #787880@0.32
+//   tertiarySystemFill #767680@0.12 / #767680@0.24
+//   quaternarySystemFill #747480@0.08 / #767680@0.18
+//   systemGray4 #D1D1D6 / #3A3A3C
+//   systemGray5 #E5E5EA / #2C2C2E
+//   placeholderText #3C3C43@0.3 / #EBEBF5@0.3
 
 import SwiftUI
 import UIKit

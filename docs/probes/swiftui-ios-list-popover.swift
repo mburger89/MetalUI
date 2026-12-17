@@ -137,12 +137,102 @@
 //     down 45: 0.5..299.5   up 45: 0..300
 //     down 50: 0.5..299.5   up 50: 0..300
 //     down 60: 0..300   up 60: 0..300
+//
+// ON THE IPHONE (added 2026-12-17, Task P): iOS Simulator 27.3, iPhone 18 Pro (881DBC81-850A-4260-BF62-3E4FAAC09FF5), Xcode 27.3,
+// two runs byte-identical, run with a copy of run-probe.sh that also matches a UDID (the device name repeats). Window 402x874, 3x,
+// hclass 1. Two edits were needed for the phone and change nothing on the iPad: `n(_:)` prints a value that is not finite or is
+// above 1e9 as a Double (the first phone run trapped in `Int(...)` on the split view's column separator, whose frame is
+// 1.8e308 wide on the phone), and IOS-P6 is skipped when the presentation has no popover frame.
+// - IOS-L1 to L3. Rows are still 52 tall. The inset is 16, not 20: a `.sidebar` or `.insetGrouped` cell is (16, 370 wide) with its
+//   text at 36 (16 + 20) and its separator from 36 to 366; `.plain` cells are edge to edge (402) with the text at 16 and separators
+//   from 16. (iPad: 20 and 40; plain text 20.) Text sizes are the same.
+// - IOS-L4, L5. A `NavigationSplitView` collapses to a stack on the phone: the sidebar's list does not appear (the root shows the
+//   detail), so no row, header or disclosure chevron was measured; the only views left are the navigation bar's two images. These
+//   arms cannot be measured on the phone with this probe. The column separator's frame is infinite.
+// - IOS-P1 to P5. A `.popover` is not a popover on the phone: `arrowDirection` is the "unknown" value (max UInt), the popover frame
+//   0x0, margins zero, the presented controller still style 7 with the same preferred size (68x68, 120x68, 300x900). Content is
+//   centred in the window (the 120x60 at (141,421); the 40x20 text at (181.33,440.83); 300x900 at (51,1), not shortened). The
+//   sheet's own measurements are in swiftui-ios-popover-compact.swift.
+// - IOS-P6. Not run: there is no popover outline on the phone.
+//
+// OUTPUT ON THE IPHONE, verbatim:
+//
+//   device=iPhone os=27.3 window=402x874 hclass=1
+//   === IOS-L1 List(children:) .sidebar, no split view
+//     text Recipes (36,216.83 60.33x20.33)
+//     text Daily (36,164.83 37.33x20.33)
+//     text Projects (36,112.83 62.33x20.33)
+//       ListCollectionViewCell (16,97 370x52) r=0 bg=-
+//       _UISystemBackgroundView (16,97 370x52) r=0 bg=-
+//       ListCollectionViewCell (16,149 370x52) r=0 bg=-
+//       _UISystemBackgroundView (16,149 370x52) r=0 bg=-
+//       ListCollectionViewCell (16,201 370x52) r=0 bg=-
+//       _UISystemBackgroundView (16,201 370x52) r=0 bg=-
+//       _UICollectionViewListSeparatorView (36,148 330x1) r=0 bg=#3C3C43@0.12
+//   === IOS-L2 List(children:) .plain
+//     text Recipes (16,181.83 60.33x20.33)
+//     text Daily (16,129.83 37.33x20.33)
+//     text Projects (16,77.83 62.33x20.33)
+//       ListCollectionViewCell (0,62 402x52) r=0 bg=-
+//       _UISystemBackgroundView (0,62 402x52) r=0 bg=-
+//       ListCollectionViewCell (0,114 402x52) r=0 bg=-
+//       _UISystemBackgroundView (0,114 402x52) r=0 bg=-
+//       ListCollectionViewCell (0,166 402x52) r=0 bg=-
+//       _UISystemBackgroundView (0,166 402x52) r=0 bg=-
+//       _UICollectionViewListSeparatorView (16,113 370x1) r=0 bg=#3C3C43@0.12
+//       _UICollectionViewListSeparatorView (16,217 370x1) r=0 bg=#3C3C43@0.12
+//   === IOS-L3 List(children:) .insetGrouped
+//     text Recipes (36,216.83 60.33x20.33)
+//     text Daily (36,164.83 37.33x20.33)
+//     text Projects (36,112.83 62.33x20.33)
+//       ListCollectionViewCell (16,97 370x52) r=0 bg=-
+//       _UISystemBackgroundView (16,97 370x52) r=0 bg=-
+//       ListCollectionViewCell (16,149 370x52) r=0 bg=-
+//       _UISystemBackgroundView (16,149 370x52) r=0 bg=-
+//       ListCollectionViewCell (16,201 370x52) r=0 bg=-
+//       _UISystemBackgroundView (16,201 370x52) r=0 bg=-
+//       _UICollectionViewListSeparatorView (36,148 330x1) r=0 bg=#3C3C43@0.12
+//   === IOS-L4 List(children:) automatic in a NavigationSplitView sidebar
+//       UIImageView (16,70.33 19.67x28) image=17x22 tint=#FFFFFF
+//       UIImageView (29.67,72.67 16.33x23) image=12.67x17.33 tint=#0088FF
+//       _UISplitViewControllerAdaptiveColumnSeparatorVie (-8.988465674311579e+307,-8.988465674311579e+307 1.7976931348623157e+308x1.7976931348623157e+308) r=0 bg=#E7E7E8
+//   === IOS-L5 sections and nested groups in a NavigationSplitView sidebar
+//       UIImageView (16,70.33 19.67x28) image=17x22 tint=#FFFFFF
+//       UIImageView (29.67,72.67 16.33x23) image=12.67x17.33 tint=#0088FF
+//       _UISplitViewControllerAdaptiveColumnSeparatorVie (-8.988465674311579e+307,-8.988465674311579e+307 1.7976931348623157e+308x1.7976931348623157e+308) r=0 bg=#E7E7E8
+//   === IOS-P1 centred, arrowEdge default
+//     anchor (173.5,440.83 55x20.33)
+//     content (181.33,440.83 39.33x20.33)
+//     presented=PresentationHostingController<AnyView> style=7 preferred=68x68
+//     arrow=18446744073709551615 margins=UIEdgeInsets(top: 0.0, left: 0.0, bottom: 0.0, right: 0.0) frame=(0,0 0x0)
+//   === IOS-P2 top leading, arrowEdge .top
+//     anchor (60,122 55x20.33)
+//     content (141,421 120x60)
+//     presented=PresentationHostingController<AnyView> style=7 preferred=120x68
+//     arrow=18446744073709551615 margins=UIEdgeInsets(top: 0.0, left: 0.0, bottom: 0.0, right: 0.0) frame=(0,0 0x0)
+//   === IOS-P3 bottom trailing, arrowEdge .bottom
+//     anchor (287,759.67 55x20.33)
+//     content (141,421 120x60)
+//     presented=PresentationHostingController<AnyView> style=7 preferred=120x68
+//     arrow=18446744073709551615 margins=UIEdgeInsets(top: 0.0, left: 0.0, bottom: 0.0, right: 0.0) frame=(0,0 0x0)
+//   === IOS-P4 centred, arrowEdge .leading
+//     anchor (173.5,440.83 55x20.33)
+//     content (141,421 120x60)
+//     presented=PresentationHostingController<AnyView> style=7 preferred=120x68
+//     arrow=18446744073709551615 margins=UIEdgeInsets(top: 0.0, left: 0.0, bottom: 0.0, right: 0.0) frame=(0,0 0x0)
+//   === IOS-P5 centred, 300x900 content
+//     anchor (173.5,440.83 55x20.33)
+//     content (51,1 300x900)
+//     presented=PresentationHostingController<AnyView> style=7 preferred=300x900
+//     arrow=18446744073709551615 margins=UIEdgeInsets(top: 0.0, left: 0.0, bottom: 0.0, right: 0.0) frame=(0,0 0x0)
+//   === IOS-P6 outline of a 300x300 popover over yellow
+//     P6 not run: the presentation has no popover frame (a sheet in compact width)
 
 import SwiftUI
 import UIKit
 
 @MainActor func p(_ s: String) { print(s); fflush(stdout) }
-func n(_ v: CGFloat) -> String { let r = (v * 100).rounded() / 100; return r == r.rounded() ? String(Int(r)) : String(Double(r)) }
+func n(_ v: CGFloat) -> String { if !v.isFinite || abs(v) > 1e9 { return "\(Double(v))" }; let r = (v * 100).rounded() / 100; return r == r.rounded() ? String(Int(r)) : String(Double(r)) }
 func rr(_ c: CGRect) -> String { "(\(n(c.minX)),\(n(c.minY)) \(n(c.width))x\(n(c.height)))" }
 func hex(_ c: UIColor, _ t: UITraitCollection) -> String {
     var a: (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
@@ -211,7 +301,7 @@ struct PopNoEdge: View { @State var show = false
     struct Yellow: View { @State var show = false; let edge: Edge
         var body: some View { Color(red: 1, green: 1, blue: 0).ignoresSafeArea().overlay { Color.clear.frame(width: 40, height: 40).popover(isPresented: $show, arrowEdge: edge) { Color.white.frame(width: 300, height: 300) } }.onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { show = true } } } }
     await show("IOS-P6 outline of a 300x300 popover over yellow", Yellow(edge: .top))
-    if let pop = win.rootViewController?.presentedViewController?.popoverPresentationController {
+    if let pop = win.rootViewController?.presentedViewController?.popoverPresentationController, !pop.frameOfPresentedViewInContainerView.isEmpty {
         let b = pop.frameOfPresentedViewInContainerView
         let f = UIGraphicsImageRendererFormat(); f.scale = 2; f.opaque = true; f.preferredRange = .standard
         let img = UIGraphicsImageRenderer(bounds: win.bounds, format: f).image { _ in win.drawHierarchy(in: win.bounds, afterScreenUpdates: false) }
@@ -225,5 +315,6 @@ struct PopNoEdge: View { @State var show = false
         p("  frame=\(rr(b)) arrow=\(pop.arrowDirection.rawValue)")
         for k in [0, 1, 2, 4, 6, 8, 10, 12, 13, 14, 15, 17, 20, 25, 30, 35, 40, 45, 50, 60] as [CGFloat] { p("  down \(n(k)): \(run(b.minY + k))   up \(n(k)): \(run(b.maxY - k - 0.5))") }
     }
+    if win.rootViewController?.presentedViewController?.popoverPresentationController?.frameOfPresentedViewInContainerView.isEmpty ?? true { p("  P6 not run: the presentation has no popover frame (a sheet in compact width)") }
     exit(0)
 } } } } }

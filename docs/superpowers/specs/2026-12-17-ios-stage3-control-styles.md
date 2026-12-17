@@ -223,9 +223,16 @@ MetalUI's content `List` draws the sidebar look, and on iOS it draws SwiftUI's i
 | `.bordered` large, extraLarge | 20 by 15 | accent | same | capsule |
 | `.borderedProminent` | as bordered | white | accent | capsule |
 
-- `role: .destructive` colours the label red, except on `.plain`. `.buttonBorderShape` still decides the shape.
-- Disabled: the label takes `disabledLabel`; a bordered fill stays; a prominent fill becomes `controlFill` (`IOS-K5`, `K7`).
-  The 0.5 fade is not used.
+- **Label colour: the nearest writer wins** (`swiftui-ios-label-colours.swift`). The label's own `.foregroundStyle` beats the
+  button's, which beats a container's, for every look; on `.borderedProminent` it replaces the white. An explicit style beats
+  the role and the tint. With none, a tint colours the label (on prominent it colours the fill and the label stays white).
+- `role: .destructive` colours the label red on automatic and bordered; on `.borderedProminent` the **fill** is red and the label
+  stays white; `.plain` is unchanged. `.buttonBorderShape` still decides the shape.
+- Disabled with no explicit style: the label takes `disabledLabel`; a bordered fill stays; a prominent fill becomes
+  `controlFill` (`IOS-K5`, `K7`). Disabled with an explicit style: automatic keeps the full colour, bordered and prominent draw
+  it at 0.75 (computed from #FF383C becoming #F96468 in light and #C93B3E in dark). The 0.5 fade is not used.
+- The 15-point label of mini and small is a default only: a `.font` on a container, the button or the label wins, and the
+  padding does not change with it.
 - The padding is padding, not a fixed strut, so a button grows with Dynamic Type (`IOS-F2`).
 - A fill, border or radius that the caller wrote survives, as it does today.
 - **Pressed looks are not measured**: no program can hold SwiftUI's button down. MetalUI's own stay (60 % for a bare label, the
@@ -254,9 +261,14 @@ rejected: it would take part of the chevron cell of every row beside it.
   no built-in padding round the content, at least 68 tall, 20 points clear of the window's bottom (`IOS-P1` to `P6`). The fill
   is the surface colour, or `presentationBackground`; SwiftUI's is glass (divergence 1182).
 - A popover taller than the room beside its anchor is shortened to that room (`IOS-P5`).
-- **Compact width (iPhone, a folded Duo, Slide Over).** SwiftUI shows a popover as a sheet. MetalUI draws its existing sheet
-  chrome at the bottom of the window, full width, as tall as the content. The phone numbers are not measured yet; the
-  probe task takes them.
+- **Compact width (iPhone, a folded Duo, Slide Over).** SwiftUI shows a popover as a **page sheet, whatever the size of
+  the content** (`swiftui-ios-popover-compact.swift`, iPhone 18 Pro: 402 by 812, from the top safe inset to the bottom of the
+  window). MetalUI draws that: full width, from the top safe inset down, the two top corners of radius 38, black at 0.2 behind,
+  no grabber, the content at its own size and centred in the sheet's safe region, neither shortened nor clipped.
+- A compact sheet leaves only the status bar strip to tap outside, so a **downward drag** on it closes it too, as iOS's does: the
+  sheet follows the finger and closes when let go past a quarter of its height or while moving down fast, else it springs
+  back. A drag that a scroller or a gesture in the content takes is not the sheet's. The thresholds are MetalUI's, not
+  measured (human check).
 
 **Rejected: a `UIPopoverPresentationController`.** It would need a second Metal view in another controller, with its own input,
 focus and retained tree, for a better background.
@@ -274,7 +286,8 @@ focus and retained tree, for a better background.
 
 - Segmented: 31 tall in layout and 32 drawn (48 at `.large`), radius 16, the thumb inset 2 with radius 14, 13 pt labels with the selected one medium,
   equal widths, as wide as the offer (`IOS-P2` to `P5`). `segmentedPickerShape` still wins.
-- Menu: the selected title in the accent colour, a double chevron after it, 34.5 tall, no title row (`IOS-P1`). It opens the
+- Menu: the selected title in the accent colour (a `.tint` recolours it, a `.foregroundStyle` does not; under
+  `.buttonStyle(.bordered)` it is the plain label colour on `controlFill`), a double chevron after it, 34.5 tall, no title row (`IOS-P1`). It opens the
   native menu.
 
 ### 3.10 Slider, stepper, colour well (`UC-L`)
@@ -283,7 +296,7 @@ focus and retained tree, for a better background.
   not jump to the finger (`IOS-SL1`). A press on the track does nothing, so a list of sliders can be scrolled. That the thumb
   keeps its distance to the finger while dragged is inferred, not measured.
 - **Stepper**: 94 by 32, minus then plus, side by side, the label leading (`IOS-S2`).
-- **Colour well**: a 36-point ring with a 26-point swatch (`IOS-W1`). It still opens MetalUI's own panel (divergence 1183).
+- **Colour well**: a 36-point ring with a 26-point swatch (`IOS-W1`); 28 and 18 in compact width. It still opens MetalUI's own panel (divergence 1183).
 
 ## 4. Risks
 
@@ -292,8 +305,9 @@ focus and retained tree, for a better background.
 2. **The native menu and a held finger** (§3.2). The retry at the end of the touch covers it; only a person can confirm it.
 3. **iOS 18.** The numbers are from iOS 27. Its looks changed at iOS 26 (capsules, the wide switch knob). MetalUI draws the new
    look on every version, so on iOS 18 to 25 it looks newer than the system (divergence 1184).
-4. **iPhone numbers** are not taken yet. The probe task runs the same probes there; a difference becomes a second column, read
-   from `isHorizontallyCompact`.
+4. **iPhone numbers** were taken on iPhone 18 Pro (the probes' headers). Read from `isHorizontallyCompact`: the colour well (§3.10)
+   and the popover (§3.7). A phone's `.sidebar` row is inset 16 as in §3.3, with its label at 36 instead of 32; MetalUI keeps 32
+   on both. The other controls' sizes match within a third of a point.
 5. **Alloy's compact layouts** were tuned for 13-point text and 24-point controls. With iOS metrics some rows will be too
    narrow. That is work in Alloy, not here.
 
