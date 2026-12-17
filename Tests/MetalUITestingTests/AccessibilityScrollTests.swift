@@ -30,6 +30,7 @@ private let activeClient = HeadlessPlatformWindow.Options(accessibilityClientAct
 }
 
 private struct SlabItem: Identifiable { let id: Int }
+private struct OutlineSlab: Identifiable { let id: Int; var kids: [OutlineSlab]? { nil } }
 
 /// A labelled node that fills its frame, so its geometry is the frame and not a glyph box.
 @MainActor private func slab(_ label: String, _ width: Float, _ height: Float) -> some Element {
@@ -66,7 +67,7 @@ private struct SlabItem: Identifiable { let id: Int }
 }
 
 /// **A lazy list keeps going** (`UV-D`, V11): from row 0, revealing the next row again and again reaches every row of 200, in order, in a
-/// `LazyVStack` and in a `List`. Mutation: the published-parent walk skipped (the `List` arm stops at row 0).
+/// `LazyVStack`, a `List` and an outline `List`. Mutation: the published-parent walk skipped.
 @Test @MainActor func revealingTheLastRealisedRowRealisesMore() throws {
     let lazy = try harnessWindow(size: sz(200, 400), options: activeClient) {
         ScrollView { LazyVStack(spacing: Pixels(0)) { rows(count: 200) } }.frame(width: Pixels(200), height: Pixels(400))
@@ -75,7 +76,11 @@ private struct SlabItem: Identifiable { let id: Int }
         ProposalScrollView { List((0..<200).map { SlabItem(id: $0) }, rowHeight: Pixels(44)) { slab("row \($0.id)", 200, 44) } }
             .frame(width: Pixels(200), height: Pixels(400))
     }
-    for (name, w) in [("lazy", lazy), ("list", list)] {
+    let outline = try harnessWindow(size: sz(200, 400), options: activeClient) {
+        ProposalScrollView { List((0..<200).map { OutlineSlab(id: $0) }, children: \.kids) { slab("row \($0.id)", 200, 44) } }
+            .frame(width: Pixels(200), height: Pixels(400))
+    }
+    for (name, w) in [("lazy", lazy), ("list", list), ("outline", outline)] {
         settle(w, frames: 12)
         var last = -1.0
         for i in 1..<200 {
@@ -162,22 +167,23 @@ private struct SlabItem: Identifiable { let id: Int }
 /// **A popover's content does not scroll the page under it** (`UV-D`): its node lies on another layer. Mutation: the layer test dropped.
 @Test @MainActor func aPopoversContentDoesNotScrollThePageUnderIt() throws {
     var shown = true
-    let w = try harnessWindow(size: sz(300, 400), options: activeClient) {
+    let w = try harnessWindow(size: sz(300, 800), options: activeClient) {
         ScrollView {
             VStack(spacing: Pixels(0)) {
-                Color(red: 0.5, green: 0.5, blue: 0.5).frame(width: Pixels(300), height: Pixels(330))
+                Color(red: 0.5, green: 0.5, blue: 0.5).frame(width: Pixels(300), height: Pixels(20))
                 Text("anchor").frame(width: Pixels(100), height: Pixels(40))
                     .popover(isPresented: Binding(get: { shown }, set: { shown = $0 })) {
                         slab("inside", 120, 200)
                     }
                 Color(red: 0.5, green: 0.5, blue: 0.5).frame(width: Pixels(300), height: Pixels(800))
             }
-        }.frame(width: Pixels(300), height: Pixels(400))
+        }.frame(width: Pixels(300), height: Pixels(100)).frame(width: Pixels(300), height: Pixels(800), alignment: .top)
     }
     settle(w)
     let inside = try node(w, "inside")
     let geometry = try #require(w.window.accessibility.lastPublished.geometry[inside])
     #expect(geometry.layer > 0, "the popover is on its own layer")
+    #expect(geometry.frame.maxY.value > 100, "it reaches below the page's viewport, which would scroll the page: \(geometry.frame)")
     #expect(w.window.handleAccessibilityScroll(.reveal(inside)) == nil)
     settle(w)
     #expect(try offset(w) == 0)
@@ -216,6 +222,7 @@ private struct SlabItem: Identifiable { let id: Int }
     status = w.window.handleAccessibilityScroll(.page(nil, .below))
     settle(w)
     #expect(try offset(w) == 600, "clamped to the end")
+    #expect(status?.offset == 600, "the answer is the clamped offset")
     #expect(status?.page == 3 && status?.pageCount == 3)
     #expect(w.window.handleAccessibilityScroll(.page(nil, .below)) == nil)
     #expect(w.window.handleAccessibilityScroll(.page(try node(w, "row 20"), .below)) == nil)
