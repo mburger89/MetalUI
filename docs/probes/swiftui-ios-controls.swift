@@ -22,7 +22,7 @@
 // - IOS-S1. `Slider`: 31 tall, greedy; a 6-point track; a 37x24 thumb.
 // - IOS-S2, S3. `Stepper`: label leading, a 94x32 control trailing.
 // - IOS-F. `TextField` automatic is bare (22 tall at 17 pt), `.roundedBorder` is 34 tall whatever the font, text inset 7,
-//   radius 5. `TextEditor`: text 5 points in and 7 down (the fragment starts at x -6 + 11, y 57 - 50).
+//   radius 5. `TextEditor`: the text fragment starts 7 points down (y 57 in a view at 50); its horizontal inset is not read.
 // - IOS-D. `DisclosureGroup`: greedy, 28.5 tall collapsed (20.5 + 4 + 4), the content directly below.
 // - IOS-M. A `Menu` is its label, with no indicator; `.bordered` gives it the button's padding.
 // - IOS-W. `ColorPicker`: a 36-point well, trailing; a 26-point swatch inside it.
