@@ -294,7 +294,7 @@ extension AccessKitSnapshot {
         case .menuItem: .menuItem
         case .menuItemCheckBox: .menuItemCheckBox
         case .menuButton: .button
-        case .popover: .dialog
+        case .popover, .sheet: .dialog   // a sheet (`SV-BA`) a `DIALOG`; AccessKit's modal flag is carried, not set
         // Platform services (ruling `SV-S`): a pop-up button is a `COMBO_BOX`
         // with a menu popup (`hasPopupMenu`), a drawn alert an `ALERT_DIALOG`.
         case .popUpButton: .comboBox

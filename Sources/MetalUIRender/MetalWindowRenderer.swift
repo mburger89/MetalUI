@@ -1,6 +1,8 @@
+import Foundation
 import Metal
 import MetalUICore
 import MetalUIPlatform
+import MetalUIScene
 
 /// The Metal ``WindowRenderer`` (ruling RS-B): a shared ``Renderer`` drawing
 /// into one window's ``RenderSurface``. Exactly the sequence `Window` ran
@@ -55,10 +57,116 @@ public final class MetalWindowRenderer: WindowRenderer {
         self.surface = surface
     }
 
+    /// Set by the platform before `finishFrame` (`NV-E`, `prepareNativeFrame`): this frame moves hosted native views, or is
+    /// drawn inside a resize, so it presents with the Core Animation transaction. Consumed (cleared) by `finishFrame`.
+    package var pendingSynced = false
+    /// Whether the surface was last told to present with the transaction: a window that never syncs never casts its surface.
+    private var transactionLeftOn = false
+    /// Frames presented with the transaction since this renderer was made — test observability (`NV-E`).
+    package private(set) var syncedFrames = 0
+
+    // MARK: The overlay layer (`NV-D`)
+
+    /// The transparent surface above the hosted native views (an `OverlayMetalView`'s layer on AppKit): made by the platform on
+    /// the first split frame, released by this renderer after ``idleReleaseDelay`` with no split frame.
+    package var overlaySurface: (any RenderSurface)?
+    /// Set by the platform before `finishFrame` (`prepareNativeFrame`): the frame is drawn into two layers, everything at or
+    /// after this position in the draw order above the hosted views. Consumed by `finishFrame`; cleared by `beginFrame`.
+    package var pendingSplit: SceneCut?
+    /// Told when the idle release dropped the overlay surface, so the platform removes its view.
+    package var onOverlayReleased: (@MainActor () -> Void)?
+    /// Frames drawn into two layers, over this renderer's life — test observability.
+    package private(set) var splitFrames = 0
+    private var lastSplitInstant = ContinuousClock.now
+    private var overlayIdleWatch: Task<Void, Never>?
+
+    /// Releases the overlay surface when no split frame has been drawn for ``idleReleaseDelay`` (`BB-U`'s pattern, as
+    /// ``watchForIdle()``): one watcher at a time, started by the first frame that is not split while a surface exists.
+    private func watchOverlayForIdle() {
+        guard overlayIdleWatch == nil, overlaySurface != nil else { return }
+        overlayIdleWatch = Task { @MainActor [weak self] in
+            while let window = self {
+                let due = window.lastSplitInstant.advanced(by: window.idleReleaseDelay)
+                if ContinuousClock.now >= due {
+                    window.releaseOverlay()
+                    window.overlayIdleWatch = nil
+                    return
+                }
+                try? await Task.sleep(until: due, clock: .continuous)
+            }
+        }
+    }
+
+    /// Drops the overlay surface now (`NV-D`); the platform removes its view.
+    package func releaseOverlay() {
+        guard overlaySurface != nil else { return }
+        overlaySurface = nil
+        onOverlayReleased?()
+    }
+
+    // MARK: Backpressure (`FP-X`)
+
+    /// How many committed frames may be in flight before ``beginFrame()`` declines to acquire a drawable; 0 turns the gate
+    /// off. `nextDrawable()` blocks the main thread while the GPU holds every drawable (`CAMetalLayer` has at most 3), so a
+    /// busy GPU froze input, layout and timers for tens to hundreds of milliseconds; a frame that would wait is skipped
+    /// instead and built again, from the latest state, on the next tick.
+    package var maxFramesInFlight = 2 {
+        didSet { maxFramesInFlight = min(max(maxFramesInFlight, 0), Self.ringCapacity) }
+    }
+    /// The status a committed buffer must have reached to stop counting as in flight: `.scheduled` or `.completed`.
+    package var inFlightEndsAt = MTLCommandBufferStatus.completed
+    /// Frames ``beginFrame()`` declined for backpressure, ever.
+    public private(set) var drawableSkips: UInt64 = 0
+    private static let ringCapacity = 3
+    /// The last committed command buffers, newest overwriting the oldest: fixed storage, no allocation per frame.
+    private var inFlightRing = [(any MTLCommandBuffer)?](repeating: nil, count: MetalWindowRenderer.ringCapacity)
+    private var ringHead = 0
+
+    /// How many committed buffers the ring holds (test observability).
+    package var recordedBufferCount: Int { inFlightRing.reduce(0) { $0 + ($1 == nil ? 0 : 1) } }
+
+    /// A draw that must happen now bypasses the gate (`FP-X`): the synchronous frame inside a live resize that moves hosted views
+    /// (`NV-E`, `Window.drawNativeResizeFrame`, set through `NativeViewHosting.setBypassesBackpressure`). Set for that call only.
+    package var bypassesBackpressure = false
+    /// Test and measurement knob: treat every recorded buffer as still in flight, as a slow virtual GPU does (CI's), so a
+    /// surface that must never gate can be shown not to.
+    /// `METALUI_FORCE_IN_FLIGHT=1` sets it for every renderer of the process, read once: how a suite is run against a slow GPU.
+    package var treatsEveryBufferAsInFlight = getenv("METALUI_FORCE_IN_FLIGHT") != nil
+
+    /// Whether the buffer committed `maxFramesInFlight` frames ago is still running, so a drawable would not be free.
+    package var isBackpressured: Bool {
+        guard maxFramesInFlight > 0, surface.limitsFramesInFlight, !bypassesBackpressure,
+              let oldest = inFlightRing[(ringHead + Self.ringCapacity - maxFramesInFlight) % Self.ringCapacity] else { return false }
+        if treatsEveryBufferAsInFlight { return true }
+        let status = oldest.status
+        if status == .error { return false }
+        return status.rawValue < inFlightEndsAt.rawValue
+    }
+
+    /// Remembers a frame's command buffer for the gate; `finishFrame` calls it for every committed frame.
+    package func recordCommitted(_ buffer: any MTLCommandBuffer) {
+        inFlightRing[ringHead] = buffer
+        ringHead = (ringHead + 1) % Self.ringCapacity
+    }
+
+    /// Blocks until every buffer the ring holds has completed, so the next frame starts from a GPU with nothing in flight
+    /// (test observability: a measurement that must not depend on how fast the GPU is).
+    package func waitForRecordedBuffers() {
+        for buffer in inFlightRing { buffer?.waitUntilCompleted() }
+    }
+
     /// Acquires this frame's drawable and returns its scale factor, or `nil`
-    /// when no drawable is available (the window stays dirty and retries).
+    /// when no drawable is available (the window stays dirty and retries) or
+    /// the GPU is too far behind to wait for one (`FP-X`: `nextDrawable()` is
+    /// not called, so the main thread keeps handling input).
     public func beginFrame() -> Float? {
         pending = nil
+        pendingSynced = false
+        pendingSplit = nil
+        if isBackpressured {
+            drawableSkips += 1
+            return nil
+        }
         // No drawable is an ordinary condition: the window retries.
         guard let frame = try? surface.nextFrame(),
               let view = frame.views.first,
@@ -128,6 +236,19 @@ public final class MetalWindowRenderer: WindowRenderer {
     public func finishFrame(scene: Scene, atlas: GlyphAtlas, surfaces: [SurfaceDrawRequest]) -> Bool {
         guard let pending else { return false }
         self.pending = nil
+        // **A split frame takes its second drawable first, and fails without it** (`NV-D`): drawing it unsplit would put a
+        // popover under the hosted view, so the frame is dropped and the window stays dirty.
+        let cut = pendingSplit
+        pendingSplit = nil
+        var overlay: (surface: any RenderSurface, frame: SurfaceFrame, view: SurfaceView)?
+        var halves: (base: [DrawRun], overlay: [DrawRun])?
+        if let cut {
+            guard let surface = overlaySurface, let frame = try? surface.nextFrame(), let view = frame.views.first else {
+                return false
+            }
+            overlay = (surface, frame, view)
+            halves = scene.drawListSplit(atSequence: cut.sequence, layer: cut.layer)
+        }
         let device = renderer.device
         let commandBuffer = pending.commandBuffer
         let toDraw = surfaceTable.update(
@@ -174,7 +295,13 @@ public final class MetalWindowRenderer: WindowRenderer {
                          "MetalWindowRenderer: a surface text pass left the frame's command buffer "
                          + "\(commandBuffer.status) (MV-F item 5)")
             try renderer.encode(scene, view: pending.view, in: commandBuffer, surfaces: targets, backdropState: backdropState,
-                                atlasState: atlasState)
+                                atlasState: atlasState, runs: halves?.base)
+            // The overlay half, in the same command buffer: transparent clear, premultiplied over the hosted views, materials
+            // as their flat tint (`BB-I`).
+            if let overlay, let halves {
+                try renderer.encode(scene, view: overlay.view, in: commandBuffer, surfaces: targets, backdropState: backdropState,
+                                    atlasState: atlasState, runs: halves.overlay, degradesBackdrops: true)
+            }
         } catch {
             return false
         }
@@ -189,7 +316,27 @@ public final class MetalWindowRenderer: WindowRenderer {
                 Task { @MainActor in observer(token, at) }
             }
         }
-        surface.present(pending.frame, in: commandBuffer, onPresented: onPresented)
+        // `NV-E`: a frame that moves hosted views presents inside the Core Animation transaction (commit, wait until
+        // scheduled, present), every other frame as before. A window with no hosted view never reaches the cast.
+        let synced = pendingSynced
+        pendingSynced = false
+        var transactional: (any TransactionPresentingSurface)?
+        if synced || transactionLeftOn {
+            transactional = surface as? any TransactionPresentingSurface
+            transactional?.presentsWithTransaction = synced
+            transactionLeftOn = synced && transactional != nil
+        }
+        if !(synced && transactional != nil) {
+            surface.present(pending.frame, in: commandBuffer, onPresented: onPresented)
+        }
+        // The overlay presents with the base: in the transaction on a synced frame, else with the command buffer. Only a split
+        // frame touches its flag.
+        var overlayTransactional: (any TransactionPresentingSurface)?
+        if let overlay {
+            overlayTransactional = overlay.surface as? any TransactionPresentingSurface
+            overlayTransactional?.presentsWithTransaction = synced
+            if !(synced && overlayTransactional != nil) { overlay.surface.present(overlay.frame, in: commandBuffer) }
+        }
         if let observer = gpuTimeObserver {   // `FP-P`
             let token = gpuObservedFrames
             gpuObservedFrames += 1
@@ -201,6 +348,13 @@ public final class MetalWindowRenderer: WindowRenderer {
             }
         }
         commandBuffer.commit()
+        recordCommitted(commandBuffer)   // `FP-X`
+        if synced, transactional != nil || overlayTransactional != nil {
+            commandBuffer.waitUntilScheduled()
+            transactional?.presentScheduled(pending.frame, onPresented: onPresented)
+            if let overlay { overlayTransactional?.presentScheduled(overlay.frame, onPresented: nil) }
+            syncedFrames += 1
+        }
         observedFrames += 1
         // Recorded only once the frame is committed: a failed encode drops
         // the buffer and the draws in it, so an `.onDemand` surface must draw
@@ -209,6 +363,12 @@ public final class MetalWindowRenderer: WindowRenderer {
         for drawn in toDraw { surfaceTable.didDraw(drawn.request) }
         finishedFrames += 1
         watchForIdle()
+        if cut != nil {
+            splitFrames += 1
+            lastSplitInstant = .now
+        } else if overlaySurface != nil {
+            watchOverlayForIdle()
+        }
         return true
     }
 

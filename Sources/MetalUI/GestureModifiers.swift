@@ -173,3 +173,40 @@ extension ProposalElementGroup {
         GestureModifier(content: self, attachment: GestureAttachment(gesture, priority: .high))
     }
 }
+
+// MARK: - An equatable component (`DD-AL`)
+
+extension EquatableComponent {
+    /// SwiftUI's `onTapGesture(count:perform:)` on the view `equatable()` returns (`DD-AL`): one `GestureModifier` layer
+    /// around the component, with no stack between them. The action is not part of the component's value, so the
+    /// component's `content` is skipped while the value is unchanged, as without the gesture.
+    public func onTapGesture(count: Int = 1,
+                             perform action: @escaping @MainActor () -> Void)
+        -> GestureModifier<LegacyContent<Self>> {
+        gesture(TapGesture(count: count).onEnded(action))
+    }
+
+    /// `onTapGesture(count:coordinateSpace:perform:)` on an equatable component: the location is local to the
+    /// component's bounds.
+    public func onTapGesture(count: Int = 1, coordinateSpace: CoordinateSpace = .local,
+                             perform action: @escaping @MainActor (Point<Pixels>) -> Void)
+        -> GestureModifier<LegacyContent<Self>> {
+        gesture(SpatialTapGesture(count: count, coordinateSpace: coordinateSpace).onEnded { action($0.location) })
+    }
+
+    /// SwiftUI's `gesture(_:)` on an equatable component (`DD-AL`).
+    public func gesture<G: Gesture>(_ gesture: G) -> GestureModifier<LegacyContent<Self>> {
+        GestureModifier(content: LegacyContent(self), attachment: GestureAttachment(gesture, priority: .normal))
+    }
+
+    /// SwiftUI's `simultaneousGesture(_:)` on an equatable component (`DD-AL`): it runs beside the gestures inside
+    /// it, and on a `List` row's label beside the row's own click (`DD-AK`).
+    public func simultaneousGesture<G: Gesture>(_ gesture: G) -> GestureModifier<LegacyContent<Self>> {
+        GestureModifier(content: LegacyContent(self), attachment: GestureAttachment(gesture, priority: .simultaneous))
+    }
+
+    /// SwiftUI's `highPriorityGesture(_:)` on an equatable component (`DD-AL`).
+    public func highPriorityGesture<G: Gesture>(_ gesture: G) -> GestureModifier<LegacyContent<Self>> {
+        GestureModifier(content: LegacyContent(self), attachment: GestureAttachment(gesture, priority: .high))
+    }
+}

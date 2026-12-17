@@ -19,6 +19,12 @@ enum PendingTermination {
 struct AppShellState {
     var onTerminateRequest: (@MainActor () -> CloseRequestReply)?
     var onOpenURL: (@MainActor (URL) -> Void)?
+    /// `App.activationPolicy` (`AS-W`).
+    var activationPolicy = AppActivationPolicy.regular
+    /// `App.onReopen` (`AS-W`).
+    var onReopen: (@MainActor (Bool) -> Void)?
+    /// `App.terminatesAfterLastWindowClosed` (`AS-X`).
+    var terminatesAfterLastWindowClosed = true
     /// Set once the app's end is approved: later requests answer `.now`, and
     /// a closing window applies no last-window rule.
     var endingApproved = false
@@ -74,6 +80,59 @@ extension App {
     /// application the user is in. Call it from a response to the user (a notification click), never unprompted.
     public func activate() {
         platform.activate()
+    }
+
+    /// How the application takes part in the desktop (ruling `AS-W`,
+    /// MetalUI-only: SwiftUI has `NSApp.setActivationPolicy` and
+    /// `LSUIElement` only). The default ``AppActivationPolicy/regular`` is
+    /// what ``run()`` always did. Set it before ``run()`` and the app launches
+    /// with it — a non-regular launch **does not activate**, so an app started
+    /// headless (a CLI's `--headless`) takes no focus from the user's current
+    /// app; set it later and it applies at once. Switching to `.regular` gives
+    /// the app its Dock icon and menu bar and does not activate it either
+    /// (measured: an activate from the app, unprompted, is refused by macOS,
+    /// and one made as the answer to a Dock click or `open -a` is not
+    /// needed — the system has activated the app); call ``activate()`` to
+    /// raise it when answering the user. SDL stores it and ignores it.
+    public var activationPolicy: AppActivationPolicy {
+        get { shell.activationPolicy }
+        set {
+            shell.activationPolicy = newValue
+            platform.setActivationPolicy(newValue)
+        }
+    }
+
+    /// Whether closing the last window ends the app (ruling `AS-X`,
+    /// MetalUI-only: AppKit's analogue is the delegate's
+    /// `applicationShouldTerminateAfterLastWindowClosed`; SwiftUI's `Window`
+    /// scene app ends with its window and a `WindowGroup` app stays, an app
+    /// there declares which). `true` by default, the rule of `AS-C` item 5.
+    /// With `false` the last window's close leaves the app running — on
+    /// AppKit with its Dock icon, on SDL with its event loop waiting — and
+    /// ``openWindow(title:size:minSize:maxSize:windowResizability:windowStyle:startsDisplayLink:content:)``
+    /// (from ``onReopen``, say) opens a new one. A windowless app draws
+    /// nothing and wakes for nothing. ``terminate()``, ⌘Q, a logout and
+    /// ``onTerminateRequest`` behave as before, window or no window.
+    public var terminatesAfterLastWindowClosed: Bool {
+        get { shell.terminatesAfterLastWindowClosed }
+        set {
+            shell.terminatesAfterLastWindowClosed = newValue
+            platform.keepsRunningWithoutWindows = !newValue
+        }
+    }
+
+    /// Called when the system asks the running app to reopen (ruling
+    /// `AS-W`, MetalUI-only: a SwiftUI app answers it in an
+    /// `NSApplicationDelegateAdaptor`'s `applicationShouldHandleReopen`): a
+    /// Dock-icon click, a Finder open or `open -a` of the running app, with
+    /// whether a window is visible (a minimised one counts). The place to
+    /// open or show a window and switch ``activationPolicy`` to `.regular`.
+    /// It does not decide the system's own reopen handling: AppKit's default
+    /// follows (a minimised window comes back; an app with no window gets
+    /// none). Never called on SDL. `nil` by default.
+    public var onReopen: (@MainActor (_ hasVisibleWindows: Bool) -> Void)? {
+        get { shell.onReopen }
+        set { shell.onReopen = newValue }
     }
 
     /// Asks to end the application exactly as ⌘Q does (``onTerminateRequest``,
@@ -185,7 +244,8 @@ extension App {
         window.noteClosed()
         retire(window)
         window.resolvePendingCloseRequest()
-        if windows.isEmpty, !shell.endingApproved, !shell.terminationInProgress {
+        if windows.isEmpty, shell.terminatesAfterLastWindowClosed,
+           !shell.endingApproved, !shell.terminationInProgress {
             shell.endingApproved = true
             platform.terminate()
         }
@@ -234,6 +294,9 @@ extension App {
     func installShellHandlers() {
         platform.onTerminateRequest = { [weak self] in
             self?.answerTerminateRequest(fromPlatform: true) ?? .now
+        }
+        platform.onReopen = { [weak self] hasVisibleWindows in
+            self?.shell.onReopen?(hasVisibleWindows)
         }
         platform.onOpenURLs = { [weak self] strings in
             self?.open(strings.compactMap(URL.init(string:)))

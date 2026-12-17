@@ -11,6 +11,11 @@ package enum TextPlacementTap {
     /// Where each placed run goes: its string and its glyphs, in device pixels. `nil` outside a test's capture.
     nonisolated(unsafe) package static var sink: ((String, [TextGlyph]) -> Void)?
 
+    /// Where a point a run is placed at now lands in the window, in device pixels, after the translation and effects open
+    /// around the paint (`HT-AG`): the latest `Frame` sets it while ``sink`` is installed, and `nil` outside a capture. Answers
+    /// `nil` for a point that is not drawn (a degenerate map, behind the eye).
+    nonisolated(unsafe) package static var locate: ((Int, Int) -> (x: Float, y: Float)?)?
+
     /// Hands a plain run to the sink.
     @inline(__always)
     package static func note(_ string: String, _ glyphs: [TextGlyph]) {

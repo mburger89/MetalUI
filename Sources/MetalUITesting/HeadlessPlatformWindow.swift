@@ -187,6 +187,36 @@ public final class HeadlessPlatformWindow: PlatformWindow {
     public var onClose: (() -> Void)?
     /// Installed by `Window`; asked by ``simulateCloseRequest()``.
     public var onCloseRequest: (() -> Bool)?
+
+    // MARK: Native views (`NV-J`, record 488)
+
+    /// Whether this window answers as a host of native views (`true`, AppKit's answer) or as one that cannot (`false`, SDL's:
+    /// `Window` lays a hosted element out and shows nothing). `package`: a test's switch, not an `Options` field.
+    package var hostsNativeViews = true
+    /// The views attached now, by token.
+    package internal(set) var attachedNativeViews: [NativeViewToken: AnyObject] = [:]
+    /// Every attach, detach and placement call, in order (`NV-K`).
+    package internal(set) var nativeViewEvents: [NativeViewEvent] = []
+    /// Every placement list the window sent, in order; a list is sent only when it changed.
+    package internal(set) var nativeViewPlacementLists: [[NativeViewPlacement]] = []
+    /// Stage 2 and later: installed by `Window`, never called by stage 1.
+    package var nativeHitTest: (@MainActor (Point<Pixels>) -> NativeViewToken?)?
+    package var onNativeFocus: (@MainActor (NativeFocusEvent) -> Void)?
+    package var onNativeKeyEquivalent: (@MainActor (KeyEvent) -> Bool)?
+    /// Every `focusNativeView` call the window made, in order, and how many `resignNativeFocus` calls (`NV-H`); whether the
+    /// recorder answers a request with a view that took focus.
+    package internal(set) var nativeFocusRequests: [(token: NativeViewToken, direction: NativeFocusDirection)] = []
+    package internal(set) var nativeFocusResigns = 0
+    package var nativeFocusAccepts = true
+    package var onNativeIntrinsicSizeChange: (@MainActor () -> Void)?
+    /// The `synced` flag of every `prepareNativeFrame` call, in order (`NV-E`).
+    package internal(set) var nativeFrameSyncFlags: [Bool] = []
+    /// Every `setBypassesBackpressure` call, in order (`FP-X`).
+    package internal(set) var backpressureBypassCalls: [Bool] = []
+    /// The overlay cut of every `prepareNativeFrame` call (`nil`: not split), and every show or hide of the overlay layer the
+    /// window asked for (`NV-D`).
+    package internal(set) var nativeOverlayCuts: [SceneCut?] = []
+    package internal(set) var nativeOverlayVisibility: [Bool] = []
     /// Installed by `Window`; ``simulateAccessibilityRequest(_:)`` calls it.
     /// With ``Options/accessibilityClientActive`` the first handler installed
     /// is sent `.activate` at once (`HT-D` item 4).

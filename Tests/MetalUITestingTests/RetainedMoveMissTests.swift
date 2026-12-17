@@ -100,7 +100,7 @@ struct RetainedMoveMissTests {
             window.window.setNeedsRedraw(); window.tick()   // the change frame: every occurrence misses on key.ambient.environment
             window.window.setNeedsRedraw(); window.tick()   // the settle frame
         }
-        settleReasons = lines.filter { $0.hasPrefix("retained paint miss") }.compactMap(traceReasons)
+        settleReasons = lines.filter { $0.contains(" retained paint miss") }.compactMap(traceReasons)
         let named = settleReasons.filter { $0.contains("coverage.build") }
         #expect(!named.isEmpty, "an ambient miss's record still lacks the build half: \(settleReasons)")
         #expect(settleReasons.contains { $0.contains { $0.hasPrefix("key.ambient") } }, "\(settleReasons)")

@@ -30,8 +30,8 @@ func everyRedoNamesItsCauseAndItsQuarantine() async throws {
     let pair = try ctOuterScopePair()
     let (lines, frames) = try await raRun(pair, steps: 40)
     let redos = frames.map(\.retainedRedos).reduce(0, +)
-    let requested = lines.filter { $0.hasPrefix("retained redo requested") }
-    let quarantined = lines.filter { $0.hasPrefix("retained redo quarantine") }
+    let requested = lines.filter { $0.contains(" retained redo requested") }
+    let quarantined = lines.filter { $0.contains(" retained redo quarantine") }
     try #require(redos >= 1, "the fixture redoes")
     #expect(requested.count >= redos, "a line for each redo's cause: \(requested.count) for \(redos)")
     for line in requested {
@@ -39,7 +39,7 @@ func everyRedoNamesItsCauseAndItsQuarantine() async throws {
         #expect(!line.contains("prepaint [] paint [none]"), "no cause named: \(line)")
     }
     #expect(quarantined.count >= redos, "a quarantine line for each redo")
-    for line in lines where line.hasPrefix("retained prepaint miss") && line.contains("quarantine") {
+    for line in lines where line.contains(" retained prepaint miss") && line.contains("quarantine") {
         #expect(line.contains("quarantinedBy:") && !line.contains("quarantinedBy: none"), "\(line)")
     }
 }
@@ -63,7 +63,7 @@ func theRedoLinesAreBuiltOnlyWhileSomethingListens() async throws {
 func theChromeTranscriptRedoesOnlyForGeometry() async throws {
     let pair = try ctOuterScopePair()
     let (lines, _) = try await raRun(pair, steps: 40)
-    let requested = lines.filter { $0.hasPrefix("retained redo requested") }
+    let requested = lines.filter { $0.contains(" retained redo requested") }
     try #require(!requested.isEmpty)
     #expect(requested.allSatisfy { $0.contains("at graftedPrepaint") && !$0.contains("observed") && !$0.contains("quarantine") }, "\(requested.first ?? "")")
 }
@@ -81,7 +81,7 @@ func aRowThatAlwaysRefusesNamesItsCausesAndRedoesNoMoreOftenThanTheBackoffAllows
     #expect(redoFrames.count <= 3, "redo frames \(redoFrames)")
     #expect(!zip(redoFrames, redoFrames.dropFirst()).contains { $1 - $0 < 2 }, "a redo in two frames running: \(redoFrames)")
     #expect(frames.allSatisfy { $0.retainedRedoEscalations == 0 })
-    let causes = Set(lines.filter { $0.hasPrefix("retained redo requested") }.compactMap { $0.components(separatedBy: " because ").last })
+    let causes = Set(lines.filter { $0.contains(" retained redo requested") }.compactMap { $0.components(separatedBy: " because ").last })
     #expect(causes.contains { $0.contains("hitboxShape") }, "causes: \(causes)")
 }
 
@@ -92,7 +92,7 @@ func aRowThatAlwaysRefusesNamesItsCausesAndRedoesNoMoreOftenThanTheBackoffAllows
 func aRecordThatCannotMoveNamesItsRefusalAsTheCauseOfTheRedo() async throws {
     let pair = try ctOuterScopePair()
     let (lines, _) = try await raRun(pair, steps: 40)
-    let causes = Set(lines.filter { $0.hasPrefix("retained redo requested") }.compactMap { $0.components(separatedBy: " because ").last })
+    let causes = Set(lines.filter { $0.contains(" retained redo requested") }.compactMap { $0.components(separatedBy: " because ").last })
     try #require(!causes.isEmpty, "the fixture redoes")
     #expect(causes.contains { $0.contains("recordCannotMove") && ($0.contains("innerScope") || $0.contains("maskCrossingChanged")) }, "causes: \(causes)")
 }

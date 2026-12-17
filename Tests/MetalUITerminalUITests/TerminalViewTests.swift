@@ -339,3 +339,29 @@ import Testing
     #expect(with.builds == without.builds && with.requests == without.requests, "with \(with) without \(without)")
     #expect(with.requests == 2 && without.requests == 2 && with.builds == 1)
 }
+
+/// `TRM-BT` A `TerminalView` remounted over a source an earlier view drew from paints every row that has content on its
+/// first frame, with no new output. Mutation: `bind()` asks for a plain wake (`source.perform { _ in }`).
+@MainActor @Test func aRemountedTerminalPaintsItsRowsWithNoNewOutput() async throws {
+    let rig = try TermRig()
+    await rig.settle()
+    rig.feed("alpha\r\nbeta\r\ngamma")
+    for _ in 0..<3 { await rig.frame() }
+    let first = rig.model
+    #expect(first.statistics.snapshotsTaken >= 1)
+    rig.knobs.shown = false
+    rig.window.window.setNeedsRedraw()
+    await rig.frame()
+    await rig.settle()
+    rig.knobs.shown = true
+    rig.window.window.setNeedsRedraw()
+    await rig.frame()
+    await rig.settle()
+    let again = rig.model
+    #expect(again !== first)
+    let drawn = again.statistics
+    #expect(drawn.snapshotsTaken >= 1 && drawn.fullRedraws >= 1, "\(drawn)")
+    #expect(Set(drawn.lastRows).isSuperset(of: [0, 1, 2]), "rows with content are painted: \(drawn.lastRows)")
+    // `lastRows` lists nil rows too (a blank row is a drawn row), so the rows the model holds are the proof.
+    #expect(again.rows.count > 2 && again.rows[0..<3].allSatisfy { $0 != nil }, "the model holds the rows the source drew before")
+}

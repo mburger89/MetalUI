@@ -800,9 +800,9 @@ func aToggledLeadingBarMovesARetainedOccurrenceAndItIsRedone() async throws {
             "counted once: \(w.lastFrameWork.retainedTranslationRefusedReasons)")
 }
 
-// MARK: Pinned divergences (`UK-H`: divergence 267 and 269)
+// MARK: Pinned divergences (`UK-H`: divergence 1161 and 1163)
 
-/// **Divergence 267, `SafeAreaRegions.keyboard`.** Ignoring only the keyboard region is accepted and has no effect on a
+/// **Divergence 1161, `SafeAreaRegions.keyboard`.** Ignoring only the keyboard region is accepted and has no effect on a
 /// window with insets: the child lays out exactly as without the modifier (inside the container safe area), and the
 /// keyboard-only form differs from `.container`, which fills the window. Mutation: make `ignoresSafeArea` treat any
 /// non-empty region set as `.container` (the keyboard then grows the child to `[0, 0, 420, 912]`).
@@ -816,7 +816,7 @@ func aToggledLeadingBarMovesARetainedOccurrenceAndItIsRedone() async throws {
     #expect(painted(keyboard) == painted(plain), "the keyboard form paints what the plain one paints")
 }
 
-/// **Divergence 269, a presentation on a window with insets.** A drawn alert (the one presentation the harness draws)
+/// **Divergence 1163, a presentation on a window with insets.** A drawn alert (the one presentation the harness draws)
 /// is laid out against the whole window: its panel is the same rect with the iPhone Air insets as with none. Mutation:
 /// give `Window.drawnAlertPanel` a window narrowed by the leading inset (the centred panel then moves 15 points).
 @Test @MainActor func aDrawnPresentationIsNotInsetBySafeArea() throws {

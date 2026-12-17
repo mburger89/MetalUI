@@ -1,4 +1,6 @@
-# 480 — iOS and iPadOS stage 1: the UIKit backend (`UK-A`..`UK-I`, `PB-B`)
+# 506 — iOS and iPadOS stage 1: the UIKit backend (`UK-A`..`UK-I`, `PB-B`)
+
+**Renumbered from 480 to 506** when `mobile` merged master 2026-12-17 (master's own record 480 is `480-list-row-simultaneous-tap.md`); its divergence labels 259 to 264 and 267 to 270 became 1155 to 1164 in the same merge (master had published some of the same numbers). Records 507, 508 and 509 are reserved for iOS stages 2, 3 and 4.
 
 Branch `mobile` (tasks 1 to 10 merged from `ios/t1`..`ios/t10`), on master `fb64b793`. The user reversed `PB-A` for iOS and
 iPadOS (`PB-B`, 2026-12-05): MetalUI runs on them through a native UIKit backend. tvOS, watchOS and visionOS stay out.

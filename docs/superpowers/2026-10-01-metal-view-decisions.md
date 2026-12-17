@@ -330,7 +330,8 @@ on each return — the price of "offscreen does no GPU work".
    its own, sized from `pixelSize`); EDR / `rgba16Float` targets (§7.8's EDR
    bullet); a per-element error channel (spec §7.7 — an encoding error fails
    the frame's command buffer, which Metal's validation reports); device-loss
-   rebuild (spec §3.2); hosting an arbitrary `NSView` (`NSViewRepresentable`).
+   rebuild (spec §3.2); hosting an arbitrary `NSView` (`NSViewRepresentable`) — **amended by `NV-A`**
+   (record 488): `NSViewRepresentable` is built (macOS), so its row left `docs/divergences.md`'s "Not offered".
 
 **Rejected.** Running `draw` in paint (the spec's §4.4 tracked build): paint
 has no command buffer, and a `Scene` must stay data. Carrying the requests in
