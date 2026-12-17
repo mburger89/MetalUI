@@ -16,6 +16,8 @@ final class UIKitHostView: UIView {
     /// Whether the text-input view is first responder (`UT-F`): then a touch does not take the first responder back and an unclaimed
     /// key is UIKit's to type, not the host's `.textInput`.
     var textInputIsActive: () -> Bool = { false }
+    /// The window's accessibility bridge, answering the container calls (`UV-A`); weak, the window owns it.
+    weak var accessibilityBridge: UIKitAccessibilityBridge?
 
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()
