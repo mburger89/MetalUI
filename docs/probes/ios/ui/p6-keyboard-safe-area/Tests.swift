@@ -1,7 +1,5 @@
-// Test of probe IOS-P6: per CASE, launch, wait for the "before" frames, tap the field (keyboard up), wait, hide the keyboard
-// by the app's own request (a tap on the status-bar-free top margin does nothing, so the test types Return on the keyboard,
-// which a single-line field ends nothing: dismissal is `app.keyboards` swipe down on the keyboard's top, i.e. the iPhone's
-// "hide" is not available; the test relaunches instead and reads only before/up).
+// Test of probe P6: per CASE, launch, wait for the "before" frames, tap the field (keyboard up), wait 2 s, take a
+// screenshot and terminate. The keyboard-down moment is not measured (no way to hide it without a field Return).
 import XCTest
 
 @MainActor final class P6Tests: XCTestCase {
