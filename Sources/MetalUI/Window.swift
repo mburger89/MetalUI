@@ -268,6 +268,15 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         }
     }
 
+    /// The platform window's interface traits (ruling `UC-A`), read at construction and updated through
+    /// `onInterfaceTraitsChange`. Stamped into the root environment **only while not `.desktop`**. Guarded as `scenePhase` is.
+    private(set) var interfaceTraits: PlatformInterfaceTraits {
+        didSet {
+            guard interfaceTraits != oldValue else { return }
+            setNeedsRedraw()
+        }
+    }
+
     /// The platform window's safe-area insets (ruling `UK-H`), read at construction and updated through
     /// `onSafeAreaInsetsChange`; stamped into the root environment **only when not zero**, so a desktop frame does
     /// no new work. A change marks the window dirty.
@@ -1134,6 +1143,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         self.theme = platformWindow.appearance == .dark ? Theme.dark : Theme.light
         self.controlActiveState = platformWindow.controlActiveState
         self.scenePhase = platformWindow.scenePhase
+        self.interfaceTraits = platformWindow.interfaceTraits
         self.safeAreaInsets = platformWindow.safeAreaInsets
         self.accessibilityReduceMotion = platformWindow.accessibilityReduceMotion
         self.accessibilityReduceTransparency = platformWindow.accessibilityReduceTransparency
@@ -1205,6 +1215,9 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         platformWindow.onScenePhaseChange = { [weak self] phase in
             self?.scenePhase = phase   // `UK-C`: the guarded `didSet` marks the window dirty
             if phase == .background { self?.cancelTouchSession(); self?.endTouchScrollSession() }   // `UK-E`: no coast or overscroll is left running unseen
+        }
+        platformWindow.onInterfaceTraitsChange = { [weak self] traits in
+            self?.interfaceTraits = traits   // `UC-A`: the guarded `didSet` marks the window dirty
         }
         platformWindow.onSafeAreaInsetsChange = { [weak self] insets in
             self?.safeAreaInsets = insets   // `UK-H`: the guarded `didSet` marks the window dirty
@@ -2529,7 +2542,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             rootEnvironment.titleBarInsets = effectiveTitleBarInsets  // AS-E item 4, the same stamp
             rootEnvironment.windowSize = frame.contentSize  // OV-G, OV-O: the size the frame is built with
             if scenePhase != .active { rootEnvironment.scenePhase = ScenePhase(scenePhase) }   // `UK-C`: nothing on a desktop frame
-            if safeAreaInsets != Edges(all: Pixels(0)) { rootEnvironment.safeAreaWindowInsets = safeAreaInsets }   // `UK-H`: nothing on a desktop frame
+            if safeAreaInsets != Edges(all: Pixels(0)) { rootEnvironment.safeAreaWindowInsets = safeAreaInsets }; if interfaceTraits != .desktop { rootEnvironment.stampInterfaceTraits(interfaceTraits) }   // `UK-H`, `UC-A`: nothing on a desktop frame
             frame.rootEnvironment = rootEnvironment
             frame.scrollRequestQueue = scrollRequests
             frame.menuPresenter = menuPresenter   // a pull-down's handle (spec §3.4)

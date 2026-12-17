@@ -72,6 +72,12 @@ public protocol PlatformWindow: AnyObject {
     /// Fired with the new phase when the scene's phase changes; never on a desktop platform.
     var onScenePhaseChange: ((PlatformScenePhase) -> Void)? { get set }
 
+    /// What the window is shown on (ruling `UC-A`); `.desktop` by default. Read at window construction and re-read on
+    /// every ``onInterfaceTraitsChange``; `Window` stamps traits other than `.desktop` into the root environment.
+    var interfaceTraits: PlatformInterfaceTraits { get }
+    /// Fired with the new traits when they change; never on a desktop platform.
+    var onInterfaceTraitsChange: ((PlatformInterfaceTraits) -> Void)? { get set }
+
     /// The parts of the window's content the system covers (the status bar, the home indicator, a notch, a rounded
     /// corner), in logical points from each edge (ruling `UK-H`); zero by default, as a desktop window's always is.
     /// `Window` stamps non-zero insets into the root environment and lays the root out inside them.
@@ -885,6 +891,15 @@ extension PlatformWindow {
 
     /// The default: never reports, and ignores the handler (`UK-C`).
     public var onScenePhaseChange: ((PlatformScenePhase) -> Void)? {
+        get { nil }
+        set { _ = newValue }
+    }
+
+    /// The default: a desktop window (`UC-A`).
+    public var interfaceTraits: PlatformInterfaceTraits { .desktop }
+
+    /// The default: never reports, and ignores the handler (`UC-A`).
+    public var onInterfaceTraitsChange: ((PlatformInterfaceTraits) -> Void)? {
         get { nil }
         set { _ = newValue }
     }

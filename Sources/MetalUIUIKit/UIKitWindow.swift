@@ -42,8 +42,16 @@ final class UIKitWindow: NSObject, PlatformWindow {
 
     /// The user interface style and the display scale drive `onAppearanceChange` and a geometry report (`UK-C`).
     private func observeTraits() {
-        hostView.registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { [weak self] (_: UIKitHostView, previous: UITraitCollection) in
+        reportedInterfaceTraits = interfaceTraits
+        hostView.registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self,
+                                          UITraitHorizontalSizeClass.self,
+                                          UITraitPreferredContentSizeCategory.self]) { [weak self] (_: UIKitHostView, previous: UITraitCollection) in
             guard let self else { return }
+            let traits = self.interfaceTraits
+            if traits != self.reportedInterfaceTraits {   // `UC-A`: reported once per change, whichever trait moved
+                self.reportedInterfaceTraits = traits
+                self.onInterfaceTraitsChange?(traits)
+            }
             if previous.userInterfaceStyle != self.hostView.traitCollection.userInterfaceStyle {
                 self.onAppearanceChange?(self.appearance)
             }
@@ -82,6 +90,35 @@ final class UIKitWindow: NSObject, PlatformWindow {
         surface.isSuspended = phase == .background
         displayLink?.isPaused = linkPaused || phase == .background
         onScenePhaseChange?(phase)
+    }
+
+    /// A touch device (`UC-A`): the size class and the system text size come from the host view's traits.
+    var interfaceTraits: PlatformInterfaceTraits {
+        let traits = hostView.traitCollection
+        return PlatformInterfaceTraits(idiom: .touch, isHorizontallyCompact: traits.horizontalSizeClass == .compact,
+                                       textSize: Self.textSize(of: traits.preferredContentSizeCategory))
+    }
+    var onInterfaceTraitsChange: ((PlatformInterfaceTraits) -> Void)?
+    /// What a trait change last reported, so a trait the window does not read reports nothing.
+    private var reportedInterfaceTraits: PlatformInterfaceTraits?
+
+    /// The text size a content-size category names; an unspecified one is the default, `.large`.
+    static func textSize(of category: UIContentSizeCategory) -> PlatformInterfaceTraits.TextSize {
+        switch category {
+        case .extraSmall: return .xSmall
+        case .small: return .small
+        case .medium: return .medium
+        case .large: return .large
+        case .extraLarge: return .xLarge
+        case .extraExtraLarge: return .xxLarge
+        case .extraExtraExtraLarge: return .xxxLarge
+        case .accessibilityMedium: return .accessibility1
+        case .accessibilityLarge: return .accessibility2
+        case .accessibilityExtraLarge: return .accessibility3
+        case .accessibilityExtraExtraLarge: return .accessibility4
+        case .accessibilityExtraExtraExtraLarge: return .accessibility5
+        default: return .large
+        }
     }
 
     /// The host view's safe-area insets in points (`UK-H`), reported through `UIKitHostView.onSafeAreaInsetsChange`.

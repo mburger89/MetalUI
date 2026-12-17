@@ -1,0 +1,85 @@
+# iOS control styles (stage 3) — decisions
+
+Rulings for the iOS look of the controls Foil and Alloy use. Prefix `UC-`. Spec:
+`specs/2026-12-17-ios-stage3-control-styles.md`; plan: `plans/2026-12-17-ios-stage3-control-styles.md`. Branch
+`ios/control-styles` from `mobile` at `8826425a`. Each task fills in only its own section; the divergences, rules and human
+checks each section lists are placed by the closeout task, not by the task that rules.
+
+**Next unused id: `UC-M`.** (`UC-C` to `UC-L` are reserved by the spec's §3; a section below is empty until its task lands.)
+
+## UC-A — one `PlatformInterfaceTraits` crosses the platform seam, and controls ask `usesTouchStyles` (class M)
+
+`PlatformWindow.interfaceTraits` (`.desktop` by default) and `onInterfaceTraitsChange` (ignored by default) say what a window
+is shown on: an `Idiom` (`.desktop` or `.touch`), whether its width is compact, and the system's text size (twelve cases, one
+per `DynamicTypeSize`). `Window` copies it as it copies `scenePhase` (`UK-C`): a guarded `didSet` marks the window dirty, the
+platform's handler is installed with the others, and the root environment is stamped **only when the traits are not
+`.desktop`**, so a desktop frame does no new work. The stamp writes the internal custom key `InterfaceTraitsKey` (a
+`.value(traits)` reading, so a retained subtree's fingerprint sees a change; no field of the 38-field fingerprint or of `Frame`
+is added) and the public `dynamicTypeSize` when the app has left it at `.large`.
+
+A control asks `environment.usesTouchStyles` where it resolves its style, and nowhere else; on `false` it runs today's code. There
+is no `#if os(iOS)` in `Sources/MetalUI`: `HeadlessPlatformWindow.Options.interfaceTraits` and `TestWindow.setInterfaceTraits(_:)`
+show any look on macOS, and only `MetalUIUIKit` is compiled for iOS alone. `UIKitWindow` answers `.touch`, the size class from
+`traitCollection.horizontalSizeClass` and the text size from `preferredContentSizeCategory`, and reports a change of either
+through `registerForTraitChanges`.
+
+Rejected: `#if os(iOS)` in each control (untestable on macOS), a global theme switch (two windows in one process would share
+it), a public `.controlIdiom(_:)` modifier (nobody asks; it can come later over the same key), styles the app installs (the
+user decided the iOS look is the default), real UIKit controls hosted in the view (clipping, opacity and retained replay are
+left behind; used for menus alone, `UC-D`).
+
+Cost: no stored property on `Frame`, `Handlers` or a pinned element; a desktop window's idle frame asks and allocates what it did
+(`aDesktopFrameCostsWhatItDid`).
+
+A trait change rebuilds an `.equatable()` occurrence whatever reading the stamp writes (retained trace: a `serial` miss), so
+`theStampReachesARetainedSubtree` shows the stamp reaching a retained subtree but cannot tell a constant reading from the
+real one; the desktop stamp's condition is likewise not visible to a cost pin, since an environment write allocates nothing
+(`scenePhase`'s note, `UK-C`).
+
+**Owes:** divergence 1175 (the default accent is not systemBlue) with Task 3; a row for `PlatformInterfaceTraits` and the two
+`PlatformWindow` requirements in `docs/migration.md` (defaulted requirements, as `UK-C`'s); the prefix row in
+`docs/rules/decision-prefixes.md`; the three new public types' inventory rows (`PlatformInterfaceTraits` and its two nested
+enums, `HeadlessPlatformWindow.Options.interfaceTraits`, `TestWindow.setInterfaceTraits`).
+
+## UC-B — the accent stays `.tint` or the theme's; fills and greys are iOS's own translucent values (class M)
+
+The accent is `.tint`, else the theme's `.accent` token (`controlAccent`), so a themed app keeps its colour; SwiftUI's default is
+systemBlue and MetalUI's default theme is not (divergence 1175, owed with `UC-F`). Fills and greys are one internal
+`TouchPalette`, translucent so they work over any background, each half read from a probe arm:
+
+| `TouchPalette` | Light | Dark | Read from |
+|---|---|---|---|
+| `controlFill` (bordered button) | #787880 at 0.16 | #787880 at 0.32 | `IOS-K4` |
+| `trackFill` (segmented track, stepper) | #767680 at 0.12 | #767680 at 0.24 | `IOS-K10`, `K12` |
+| `sliderTrack` | black at 0.10 | white at 0.10 | `IOS-K11` |
+| `switchOff`, `disabledLabel` | #3C3C43 at 0.30 | #EBEBF5 at 0.30 | `IOS-K2` |
+| `switchOn` | #34C759 | #30D158 | `IOS-K1` |
+| `selectedSegment` | #FFFFFF | #5A5A5F | `IOS-K10` |
+| `destructive` | #FF383C | #FF4245 | the `IOS` colours |
+| `tintedFill` | tint at 0.18 | tint at 0.18 | `IOS-K8` |
+
+A switch that is on is the tint when one is written, else `switchOn`, as in SwiftUI. `TouchPalette.borderedMetrics(_:)` is the
+bordered control padding of spec §3.4 (mini and small 10 by 5 with the small label, regular 12 by 7, large and extra large 20
+by 15), shared by buttons and toggles. Each colour is a `Color(light:dark:)` pair, so it follows the window's scheme and
+nothing else.
+
+## UC-C — text styles and the default font (spec §3.1)
+
+## UC-D — native menus (spec §3.2)
+
+## UC-E — list rows and disclosure groups (spec §3.3)
+
+## UC-F — buttons (spec §3.4)
+
+## UC-G — text fields (spec §3.5)
+
+## UC-H — the split view divider (spec §3.6)
+
+## UC-I — popovers (spec §3.7)
+
+## UC-J — toggle (spec §3.8)
+
+## UC-K — picker (spec §3.9)
+
+## UC-L — slider, stepper, colour well (spec §3.10)
+
