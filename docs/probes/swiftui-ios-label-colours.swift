@@ -20,7 +20,8 @@
 // - `.tint` does not touch a label that was given a foreground style: `.tint(.green)` plus `.foregroundStyle(.red)` is red (A-*-TF).
 // - `.tint(.green)` alone, on the button or on a container (A-*-T, A-*-TC): automatic/borderless label = green #34C759 / #30D158;
 //   bordered label = green and the fill becomes the tint at about 0.18 (#DAF5E1 light, #0C3416 dark, against #E9E9EB / #262629);
-//   prominent fill = green (#34C759), label stays white (A-prom-T has no second colour, it is white).
+//   prominent fill = green (#34C759), label stays white (read in dark, #FFFFFF; in light a white label is the slot's own
+//   background colour, which the arm leaves out, so light shows no label colour there). Same for A-prom-0 and A-prom-D.
 // - `role: .destructive`: label #FF383C / #FF4245 in automatic and bordered; prominent: fill red, label white; `.plain`: NOT red,
 //   the label stays `label` (#000000 / #FFFFFF) (A-plain-D). A `.foregroundStyle` on a destructive button wins over the role
 //   (A-*-DF: green).
