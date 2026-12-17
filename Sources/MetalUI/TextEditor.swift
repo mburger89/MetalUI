@@ -317,8 +317,8 @@ public struct TextEditor: Element, StyledElement {
                 state = stored
             }
         }
-        let g = geometry(bounds: bounds, state: state, system: system,
-                                font: resolvedFont(in: pass.environment, system: system))
+        let font = resolvedFont(in: pass.environment, system: system)
+        let g = geometry(bounds: bounds, state: state, system: system, font: font)
         // The caret reveal and the clamp are written back in the phase, as
         // `TextField`'s scroll is: a function of the caret and the size, so
         // it converges in one frame and writes nothing after.
@@ -345,7 +345,9 @@ public struct TextEditor: Element, StyledElement {
         handlers.textInput = TextInputTarget(
             text: text, caretOffsets: [], originX: originX, caretRect: caretArea,
             onChange: onChange, onSubmit: nil, selectionSink: selectionWriter, lines: textLines, originY: originY,
-            lineHeight: g.lineHeight, maxScrollY: g.maxScrollY)
+            lineHeight: g.lineHeight, maxScrollY: g.maxScrollY,
+            hosted: pass.hostedTextExtras(content: Self.textBounds(bounds), bounds: bounds, font: font, system: system,
+                                          wrapWidth: Double(Self.textBounds(bounds).size.width.value), secure: false))
         // `DA-C`: fills what was not declared, so an identifier or hint written on the field
         // does not cost it its role and text.
         handlers.axNode.fillControl(role: .textArea, label: placeholder.isEmpty ? nil : placeholder, value: text)
@@ -379,6 +381,6 @@ public struct TextEditor: Element, StyledElement {
         MultilineText.paintLines(g, placeholder: placeholder, font: font, system: system, textColor: textColor,
                                  placeholderColor: MultilineText.placeholderColor(placeholderColor, in: pass.environment),
                                  wrapWidth: Double(Self.textBounds(bounds).size.width.value), clip: bounds, cull: bounds,
-                                 focused: focused, pass: &pass)
+                                 focused: focused && !pass.hostDrawsCaret(for: id), pass: &pass)   // the host draws its own caret (`UT-C`)
     }
 }

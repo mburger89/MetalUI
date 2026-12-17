@@ -13,6 +13,8 @@ final class UIKitWindow: NSObject, PlatformWindow {
     let hostView: UIKitHostView
     /// What the clipboard, file dialog and alert services keep (`UIKitServiceState`; ruling `UK-I`).
     let services = UIKitServiceState()
+    /// The text-input view and the keyboard tracker (`UT-A`, record 507).
+    let textInput = UIKitTextInputState()
     private var tick: ((Double) -> Void)?
     private var displayLink: CADisplayLink?
 
@@ -23,6 +25,7 @@ final class UIKitWindow: NSObject, PlatformWindow {
         self.title = title
         super.init()
         hostView.onInput = { [weak self] e in self?.onInput?(e) ?? false }
+        hostView.textInputIsActive = { [weak self] in self?.textInput.view?.isFirstResponder == true }   // `UT-F`
         hostView.onLayout = { [weak self] in self?.syncSurfaceGeometry() }
         hostView.onSafeAreaInsetsChange = { [weak self] in
             guard let self else { return }

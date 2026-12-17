@@ -311,6 +311,36 @@ false; `handleKeyDown` sends its trailing `.textInput` only when it is false.
 **Mutations:** drop H4 (no client); report while `isServingHost` (the silence test); remove the guard in a stub (the cost tests).
 **Depends on:** nothing. **Review before group B starts**: everything after it builds on these signatures.
 
+**Task 1 as landed (read this before the text above where they differ; the signatures above are unchanged unless named here):**
+
+- `PaintPass.hostDrawsCaret(for: id)` is a function of the field's id, not a property: only the field the host's client is for
+  loses its caret (`TextInputRuntime.clientField`). `MultilineText.paintLines` gets `focused && !pass.hostDrawsCaret(for: id)` from its
+  two callers; `TextField` single-line and the `CodeView` primary caret (in `CodeViewPlan.swift`, not `CodeView.swift`) carry the check.
+  The multi-selection branch skips the primary only; the other carets stay MetalUI's.
+- `PrepaintPass.hostedTextExtras(content:bounds:font:system:wrapWidth:secure:plain:)` returns `nil` unless `stateTable.textInput` or
+  `stateTable.joinedText` exists (two optional checks, no environment read on a desktop frame); only then does it read the
+  `joinedTextMemberID` environment key. `CodeView` passes its `plan.font` and `plain: true`; `TextInputTarget(code:caretRect:hosted:)`
+  takes `hosted:` too. `content` is passed untranslated by the call sites: Task 5 applies `activeOffset` when it records the metrics
+  (the helper does not yet).
+- `joinedMember(in:)`, the `JoinedMember` struct (`id: AnyHashable` only), `EnvironmentValues.joinedTextMemberID` and its key live in
+  `JoinedText.swift` (Task 11's file); `joinedTextField(_:)` writes that key. `TextTouchState`, `TextRevealRequest` and
+  `TextRevealReason` are declared in `TextTouch.swift` and `TextReveal.swift` for Tasks 7 and 10.
+- `TextTargetHooks` is non-final; `HostedTextTargetHooks` subclasses it; `TextInputTarget.metrics` and `.joined` read it by a class cast.
+- `TextInputSnapshot` hashes the whole text up to 4,096 UTF-16 units and, above that, a window of 256 units round the selection plus
+  the length, so a code view's document is never read whole per frame. An edit far from the selection of a long document that keeps
+  its length is therefore not seen by the snapshot: the client of such a document reports it through `textInputClientDidChange`
+  itself (Task 6).
+- A test substitutes the client factory with `TextInputRuntime.testingClientFactory` (internal, `nil` in production).
+- `HeadlessPlatformWindow.Options.hostsTextInput` is **public** (a test in another module sets it; inventory row
+  `text-input-host-headless`); the recorder is `textInputClients`, `textInputChanges`, `setKeyboardOverlap(_:)`.
+- `UIKitWindow` holds `textInput: UIKitTextInputState` (view, tracker, the overlap callback); its init wires
+  `hostView.textInputIsActive`. The empty classes are in the files their owners write (`UIKitTextInputView.swift`,
+  `UIKitTextKeyRouter.swift`, `UIKitKeyboardTracker.swift`); `UIKitWindow+TextInput.swift` holds the conformance, `hostsTextInput` false.
+- Classified: `StateTable.textInput` `.frameLocal`, `joinedText` `.prepaintOnly` (Task 11 may reclassify);
+  `TextInputSync.swift` is named in `everyReaderOfTheFocusedElementIsNamed`. No `withState`/`readState` site was added.
+- The cost numbers recorded first, in `TextInputDesktopCostTests.swift`: idle 0 requests, 1 prepaint, 0 paints, and typing 0, 1, 0, 1
+  build for each kind; allocations (idle, typing) field 273/368, vertical field 439/534, editor 472/1557, code 1186/1624.
+
 ---
 
 ### Task 2: iOS probes and the real-touch harness

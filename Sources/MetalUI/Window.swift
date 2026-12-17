@@ -643,6 +643,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// frame's decision is still about the current focus".
     public private(set) var focusedElement: GlobalElementID? {
         didSet {
+            noteTextReveal(.focusMoved)   // `UT-I`: nothing without a text host
             syncRawOptionKeys()   // `TRM-X`
             syncRawKeypadKeys()   // `TRM-BM`
             // Focus moving to an element ends a text selection (`TXS-F`, probes `C2`, `C3`, `C6`).
@@ -1171,6 +1172,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             self?.drawNativeResizeFrame(size, scale)   // `NV-E`: nothing unless a native view is attached
         }
         installNativeViewHost()   // `NV-G`: the hit test and the intrinsic-size callback, nothing unless the platform hosts
+        installTextInputHost()   // `UT-A`: the text-input runtime, only for a platform that hosts it
         platformWindow.onAccessibilityRequest = { [weak self] request in
             self?.handleAccessibilityRequest(request) ?? false
         }
@@ -1242,6 +1244,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 self?.advanceGestures(to: t)
                 self?.advanceTouch(to: t)   // a held-back touch press, a long press (`UK-D`)
                 self?.advanceTouchScroll(to: t)   // a coast and the spring back after a touch scroll (`UK-E`)
+                self?.advanceTextInput(to: t)   // the keyboard's height while it moves, a text scroll's coast, a reveal (`UT-A`)
                 self?.advanceScrollThumb(to: t)   // a held track press pages again (`XS-X`)
                 self?.advanceScrollPhases(to: t)   // a notch's wait runs out (`SP-R`)
                 self?.advanceTooltip(to: t)   // the tooltip's timer, on the same footing (MN-P item 2)
@@ -1466,6 +1469,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // the caret, a drag from it selects, and committed or marked text
         // goes to the focused one. Ahead of click dispatch — a field has
         // no `onClick` — and of the raw handler.
+        if self.dispatchJoinedPointer(event) { setNeedsRedraw(); return true }   // `UT-J`: nothing without a joined selection
         if self.dispatchTextInput(event) {
             self.setNeedsRedraw()
             return true
@@ -1545,6 +1549,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // A focused field's editing keys come after the keymap — an app's
         // binding wins, as a menu shortcut does — and before the raw
         // `onKey` bubble (ruling TI-B).
+        if self.dispatchJoinedKey(event) { setNeedsRedraw(); return true }   // `UT-J`: nothing without a joined selection
         if self.dispatchTextKey(event) {
             self.setNeedsRedraw()
             return true
@@ -2530,6 +2535,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             rootEnvironment.windowSize = frame.contentSize  // OV-G, OV-O: the size the frame is built with
             if scenePhase != .active { rootEnvironment.scenePhase = ScenePhase(scenePhase) }   // `UK-C`: nothing on a desktop frame
             if safeAreaInsets != Edges(all: Pixels(0)) { rootEnvironment.safeAreaWindowInsets = safeAreaInsets }   // `UK-H`: nothing on a desktop frame
+            stampKeyboardOverlap(into: &rootEnvironment)   // `UT-H`: nothing without a text host
             frame.rootEnvironment = rootEnvironment
             frame.scrollRequestQueue = scrollRequests
             frame.menuPresenter = menuPresenter   // a pull-down's handle (spec §3.4)
@@ -4114,21 +4120,23 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// method committing twice) must compose, not both start from the text
     /// the last frame saw. Measured: without it a cut then a paste read
     /// "pastedhello".
-    private var editedText: [GlobalElementID: String] = [:]
+    var editedText: [GlobalElementID: String] = [:]
 
-    private func currentText(_ id: GlobalElementID, _ target: TextInputTarget) -> String {
+    func currentText(_ id: GlobalElementID, _ target: TextInputTarget) -> String {
         editedText[id] ?? target.text
     }
 
-    private func applyEdit(_ id: GlobalElementID, _ target: TextInputTarget, _ text: String) {
+    func applyEdit(_ id: GlobalElementID, _ target: TextInputTarget, _ text: String) {
         guard text != currentText(id, target) else { return }
         editedText[id] = text
         StateDispatch.dispatching(to: id) { target.onChange(text) }   // ID-F: the edited field
+        noteTextReveal(.caretMoved)   // `UT-I`: nothing without a text host
     }
 
     /// After each frame: text input is on exactly while a field is focused,
     /// with that field's caret as the input method's area.
     func updateTextInputArea() {
+        settleJoinedFocus(); syncTextInputClient()   // `UT-A`, `UT-J`: nothing without a host or a joined selection
         syncSecureTextInput()
         let area = focusedElement.flatMap { id -> Bounds<Pixels>? in
             guard let target = lastFocusRegistry.textTarget(for: id) else { return nil }
@@ -4140,7 +4148,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     }
 
     /// The secure fields that have been edited since they last lost focus (`SCF-I`).
-    private var secureEdited: Set<GlobalElementID> = []
+    var secureEdited: Set<GlobalElementID> = []
 
     /// A secure field keeps its undo and redo snapshots only while it is focused: when it loses focus, is removed (the
     /// frame clears the focus it did not produce) or its window closes, its history and the text it last saw are
@@ -4182,15 +4190,17 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
 
     /// Stores the field's edit state. An input that left it as it was (a drag that stays on its boundary, a handled key that moves nothing) stores
     /// nothing: a new version would refuse every retained record that read the field (`RK-AU`, as `editState`'s `RK-AT`).
-    private func setEditState(_ id: GlobalElementID, _ state: TextEditState) {
+    func setEditState(_ id: GlobalElementID, _ state: TextEditState) {
         if stateTable.stored(id, as: TextEditState.self) == state { return }
         stateTable.withState(id, initial: TextEditState()) { $0 = state }
+        noteTextReveal(.caretMoved)   // `UT-I`: nothing without a text host
     }
 
     /// Writes the focused bound field's selection to its binding when an input
     /// changed it (`SL-B`): against the edited text, under `StateDispatch`, and
     /// remembering the value so the next frame does not apply it back.
     private func publishFocusedSelection() {
+        publishJoinedSelection()   // `UT-J`: nothing without a joined selection
         guard let id = focusedElement, let target = lastFocusRegistry.textTarget(for: id),
               let sink = target.selectionSink else { return }
         let text = currentText(id, target)
@@ -4272,6 +4282,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             let id = lastHitboxes[index].id
             let local = lastHitboxes[index].localPoint(mouse.position)   // `GX-P` item 3
             if target.external != nil { return false }   // a terminal's press is the view's own (`TRM-BC`)
+            if textHostOwnsPress(mouse, on: id, target: target) { return true }   // `UT-E`: a finger on hosted text is the host's
             focus(id)
             if let session = target.codeSession {
                 StateDispatch.dispatching(to: id) {   // ID-F: the pressed code view
@@ -4287,6 +4298,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                                               text: editingText(id, target), state: editState(id)))
             return true
         case .mouseDragged(let mouse):
+            if textHostOwnsDrag() { return true }   // `UT-E`
             guard let id = active, let region = lastHitboxes.first(where: { $0.id == id }),
                   let target = region.handlers.textInput, target.external == nil else { return false }
             let local = region.localPoint(mouse.position)   // `GX-P` item 3
@@ -4469,7 +4481,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         let outcome = TextEditing.key(key, text: currentText(id, target), state: editState(id),
                                       clipboard: { [platformWindow] in platformWindow.readClipboard() },
                                       lines: target.lines,
-                                      mode: target.lines == nil ? .singleLine : target.verticalField ? .verticalField : .editor,
+                                      mode: target.lines == nil ? .singleLine : target.verticalField && stateTable.textInput == nil ? .verticalField : .editor,   // `UT-D`: a hosted vertical field's Return is a line break (S3)
                                       secure: target.secure)
         guard outcome.handled else { return false }
         if target.secure { secureEdited.insert(id) }
@@ -4479,6 +4491,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         if outcome.submitted {
             guard let onSubmit = target.onSubmit else { return false }
             StateDispatch.dispatching(to: id) { onSubmit() }   // ID-F: the submitting field
+            endEditingAfterSubmit(focusBefore: id)   // `UT-I`: nothing without a text host
         }
         return true
     }

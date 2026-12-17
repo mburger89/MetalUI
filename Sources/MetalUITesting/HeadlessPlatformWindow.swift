@@ -1,4 +1,5 @@
 import MetalUI
+import MetalUIPlatform
 import MetalUIScene
 
 /// A `PlatformWindow` with no screen behind it (ruling `HT-D`): it implements
@@ -75,6 +76,10 @@ public final class HeadlessPlatformWindow: PlatformWindow {
         /// AppKit's answer) or at write time (`false`, SDL's); ``HeadlessPlatformWindow/clipboardExportCount``
         /// counts the exports (`CP-F`).
         public var clipboardExportsLazily: Bool
+        /// Whether the window answers as a host of text input, as the iOS backend does (`UT-A`, record 507): `Window` then keeps
+        /// a text-input runtime and gives this window a client for the focused text. `false`, AppKit's and SDL's answer, makes no
+        /// runtime.
+        public var hostsTextInput: Bool
 
         /// SDL's answers under `.hiddenTitleBar` (`CW-B`…`CW-F`): the style applies, drag regions are used,
         /// there are no native window buttons, and the insets are the band, 32, and the three-button
@@ -96,7 +101,8 @@ public final class HeadlessPlatformWindow: PlatformWindow {
                     usesWindowDragRegions: Bool = false, hasNativeWindowControls: Bool = true,
                     isZoomed: Bool = false, hiddenTitleBarInsets: Edges<Pixels>? = nil,
                     clipboardExportsLazily: Bool = true, appliesTitleBarMetrics: Bool = true,
-                    appliesWindowBackdrop: Bool = true) {
+                    appliesWindowBackdrop: Bool = true, hostsTextInput: Bool = false) {
+            self.hostsTextInput = hostsTextInput
             self.appliesTitleBarMetrics = appliesTitleBarMetrics
             self.appliesWindowBackdrop = appliesWindowBackdrop
             self.appearance = appearance
@@ -187,6 +193,17 @@ public final class HeadlessPlatformWindow: PlatformWindow {
     public var onClose: (() -> Void)?
     /// Installed by `Window`; asked by ``simulateCloseRequest()``.
     public var onCloseRequest: (() -> Bool)?
+
+    // MARK: Text input (`UT-A`, record 507)
+
+    /// Every client the window gave this window, in order (`nil`: none), recorded by `HeadlessPlatformWindow+TextInput.swift`.
+    package internal(set) var textInputClients: [(any TextInputClient)?] = []
+    /// Every change the window reported for its client other than through a call this host made, in order.
+    package internal(set) var textInputChanges: [TextInputChange] = []
+    /// The keyboard's overlap as a test sets it (`setKeyboardOverlap(_:)`).
+    package internal(set) var keyboardOverlapValue = KeyboardOverlap(height: Pixels(0), isMoving: false)
+    /// Installed by `Window`; `setKeyboardOverlap(_:)` calls it.
+    package var onKeyboardOverlapChangeHandler: (() -> Void)?
 
     // MARK: Native views (`NV-J`, record 488)
 

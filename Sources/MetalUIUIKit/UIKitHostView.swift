@@ -13,6 +13,9 @@ final class UIKitHostView: UIView {
     var onLayout: (() -> Void)?
     /// Called when the system's safe-area insets change (`UK-H`).
     var onSafeAreaInsetsChange: (() -> Void)?
+    /// Whether the text-input view is first responder (`UT-F`): then a touch does not take the first responder back and an unclaimed
+    /// key is UIKit's to type, not the host's `.textInput`.
+    var textInputIsActive: () -> Bool = { false }
 
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()
@@ -256,7 +259,7 @@ final class UIKitHostView: UIView {
                                              modifierFlags: modifierFlags, isRepeat: isRepeat, timestamp: timestamp)
         if onInput?(.keyDown(event)) == true { return true }
         guard !event.modifiers.contains(.command), !event.modifiers.contains(.control),
-              UIKitKeyMapping.isPrintable(event.characters) else { return false }
+              UIKitKeyMapping.isPrintable(event.characters), !textInputIsActive() else { return false }
         _ = onInput?(.textInput(event.characters))
         return true
     }
@@ -302,7 +305,7 @@ final class UIKitHostView: UIView {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        _ = becomeFirstResponder()
+        if !textInputIsActive() { _ = becomeFirstResponder() }
         cancelVanishedTouches(stillDown: event?.allTouches ?? touches)
         for touch in ordered(touches) {
             if isTouch(touch) { sendTouch(touch, .began) } else { pointerBegan(touch, event) }

@@ -509,7 +509,7 @@ func aVerifiedFocusedGraftThatDiffersTraps(arm: (channel: String, word: String))
     let named: Set<String> = [
         "TableBody.swift", "TerminalView.swift", "TextField.swift", "TextEditor.swift", "CodeViewPlan.swift", "Frame.swift", "RetainedPrepaint.swift",
         "RetainedSubtree.swift", "Window.swift", "AnimatedColor.swift", "Passes.swift", "HoverKeyRegion.swift", "MenuBarStrip.swift", "SelectableText.swift",
-        "KeyCapture.swift", "ScrollKeys.swift", "Sheet.swift", "WindowNativeViews.swift", "TestingHooks.swift", "TestElement.swift", "TestWindowQueries.swift", "AppKitAccessibility.swift"
+        "KeyCapture.swift", "ScrollKeys.swift", "Sheet.swift", "WindowNativeViews.swift", "TextInputSync.swift", "TestingHooks.swift", "TestElement.swift", "TestWindowQueries.swift", "AppKitAccessibility.swift"
     ]
     #expect(readers == named, "a new reader: \(readers.subtracting(named).sorted()); one gone: \(named.subtracting(readers).sorted())")
 }
