@@ -81,12 +81,12 @@ private struct Cost: CustomStringConvertible {
 /// Measured on `05cc46b7` (before any edit of the seam), identical runs: (idle allocations, typing allocations) per kind. The idle frame is 0 element
 /// requests and 1 prepaint, a typed letter 0 requests, 1 prepaint and 1 build, for every kind.
 private let ceilings: [Kind: (idle: Int, typing: Int)] = [
-    .field: (310, 1193), .verticalField: (488, 1396), .editor: (480, 1387), .code: (1186, 1555),
+    .field: (310, 1193), .verticalField: (488, 1396), .editor: (480, 1387), .code: (1186, 1555)
 ]
 
 /// **Mutation:** a stub that allocates before its `stateTable.textInput` guard (an array or closure built), or a hook that
 /// does work on a window with no host, raises an allocation count; an element request added to a field's path raises a literal.
-@Test(arguments: Kind.allCases) @MainActor fileprivate func aWindowWithoutATextHostCostsWhatItDid(_ kind: Kind) async throws {
+@Test(arguments: Kind.allCases) @MainActor private func aWindowWithoutATextHostCostsWhatItDid(_ kind: Kind) async throws {
     let c = try await measure(kind)
     #expect(c.idle == (0, 1, 0), "\(kind) idle \(c.idle)")
     #expect(c.typing == (0, 1, 0, 1), "\(kind) typing \(c.typing)")

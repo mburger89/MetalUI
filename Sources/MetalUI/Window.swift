@@ -2535,8 +2535,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             rootEnvironment.windowSize = frame.contentSize  // OV-G, OV-O: the size the frame is built with
             if scenePhase != .active { rootEnvironment.scenePhase = ScenePhase(scenePhase) }   // `UK-C`: nothing on a desktop frame
             if safeAreaInsets != Edges(all: Pixels(0)) { rootEnvironment.safeAreaWindowInsets = safeAreaInsets }   // `UK-H`: nothing on a desktop frame
-            stampKeyboardOverlap(into: &rootEnvironment)   // `UT-H`: nothing without a text host
-            frame.rootEnvironment = rootEnvironment
+            stampKeyboardOverlap(into: &rootEnvironment); frame.rootEnvironment = rootEnvironment   // `UT-H`: nothing without a text host; one line, the function is at lint's length budget
             frame.scrollRequestQueue = scrollRequests
             frame.menuPresenter = menuPresenter   // a pull-down's handle (spec §3.4)
             frame.contentSizeLimitsMode = windowResizability   // what the root is measured for (SV-L item 2)
