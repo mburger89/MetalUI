@@ -1,0 +1,30 @@
+// Test of probe IOS-P4: Return in a single-line field, software key and hardware key, per CASE.
+import XCTest
+
+@MainActor final class P4Tests: XCTestCase {
+    func returnKey(_ app: XCUIApplication) -> XCUIElement {
+        let names = ["return", "Return", "done", "Done", "go", "Go", "search", "Search", "send", "Send", "next", "Next", "join", "Join", "continue", "Continue", "route", "Route"]
+        for n in names { let k = app.keyboards.keys[n]; if k.exists { return k }; let b = app.keyboards.buttons[n]; if b.exists { return b } }
+        return app.keyboards.keys["return"]
+    }
+    func run(_ mode: String) {
+        for hardware in [false, true] {
+            let app = Probe.launch(["CASE": mode])
+            XCTAssertTrue(Probe.wait(5) { app.textFields["A"].exists })
+            app.textFields["A"].tap(); Probe.sleep(1.0)
+            let k = returnKey(app)
+            let keyLabel = k.exists ? k.label : "?"
+            let before = Probe.label(app, "status")
+            if hardware { app.typeKey(.return, modifierFlags: []) } else { k.tap() }
+            Probe.sleep(1.0)
+            Probe.log("P4 case=\(mode) \(hardware ? "hardware" : "software") returnKeyLabel=\(keyLabel) [\(before)] -> \(Probe.label(app, "status")) keyboard=\(app.keyboards.count)")
+            if !hardware && mode == "none" { Probe.shot("p4-none-after") }
+            app.terminate()
+        }
+    }
+    func testNone() { run("none") }
+    func testSubmit() { run("submit") }
+    func testMove() { run("move") }
+    func testLabel() { run("label") }
+    func testClear() { run("clear") }
+}
