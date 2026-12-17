@@ -17,8 +17,7 @@
 //   and 600x200 alike (IOS-C1 to C4). The preferred content size is read (120x68, 68x68, 300x900, 600x200: the popover's 68
 //   floor shows) but does not change the sheet. So the sheet is NOT as tall as its content.
 // - The content is centred in the sheet's safe-area region, at its own size and not resized or clipped by the sheet: 120x60 at
-//   (141,421); 300x900 at (51,1), overflowing the sheet at both ends (the sheet is 812); 600x200 at x = -99, overflowing both
-//   sides. (A `Color` content does not fill the sheet; a view that asks for the whole proposal does.)
+//   (141,421); 300x900 at (51,1), overflowing the sheet at both ends (the sheet is 812); 600x200 at x = -99, overflowing both sides.
 // - Chrome: top corner radius 38 points, fitted by the probe to the sheet's left outline (IOS-C7, C8: sum of squared errors 1.18 over
 //   twelve rows; the outline is x = 42.5, 30.5, 26, 20.5, 17, 14.5, 12 ... at 0, 1, 2, 4, 6, 8, 10 points below the top). The
 //   layer's `cornerRadius` reads 0 on every view: the radius is a clip, not a layer property. The presenting view sits in
