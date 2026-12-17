@@ -234,7 +234,7 @@ extension Window {
     /// contain — one a client cached before the modal appeared — is refused.
     /// SwiftUI's held element still presses (M5); refusing is `AB-H`'s side:
     /// never let a client operate what the user is not offered.
-    private func isOfferedUnderIsolation(_ node: AccessibilityNodeID) -> Bool {
+    func isOfferedUnderIsolation(_ node: AccessibilityNodeID) -> Bool {
         !accessibility.lastIsolatedOut || accessibility.lastPublished.nodes[node] != nil
     }
 

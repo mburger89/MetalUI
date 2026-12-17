@@ -402,7 +402,7 @@ func aScriptedSessionOnThePanelsArmEqualsAFreshWindowEveryFrame() throws {
 /// of `ListSelectionController`'s store, so `List.swift` reads 1, and the content list's own store (`ListContent.swift`) is the other.**
 @Test func everyStateWriteSiteIsClassified() throws {
     let expected: [String: (plain: Int, compared: Int, reads: Int, seeds: Int)] = [
-        "AnimatedColor.swift": (2, 0, 0, 0), "AnimatedStyle.swift": (2, 0, 0, 0), "FocusState.swift": (1, 0, 0, 0),
+        "AccessibilityScroll.swift": (1, 0, 0, 0), "AnimatedColor.swift": (2, 0, 0, 0), "AnimatedStyle.swift": (2, 0, 0, 0), "FocusState.swift": (1, 0, 0, 0),
         "Frame.swift": (5, 0, 0, 0), "LazyCore.swift": (0, 1, 0, 0), "LazyGrid.swift": (0, 1, 0, 0), "List.swift": (1, 2, 0, 0), "ListContent.swift": (1, 0, 0, 0), "ProposalScrollView.swift": (0, 0, 1, 0),
         "ScrollChrome.swift": (0, 1, 3, 0), "ScrollKeys.swift": (1, 0, 0, 0), "ScrollPosition.swift": (0, 0, 1, 0), "ScrollThumbInput.swift": (1, 0, 0, 0), "ScrollView.swift": (0, 0, 1, 0), "TestingHooks.swift": (1, 0, 0, 0), "TouchScroll.swift": (2, 0, 0, 0),
         "State.swift": (0, 0, 0, 1), "TableBody.swift": (2, 1, 1, 0), "TableSelection.swift": (1, 1, 0, 0),
