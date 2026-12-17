@@ -13,6 +13,8 @@ final class UIKitHostView: UIView {
     var onLayout: (() -> Void)?
     /// Called when the system's safe-area insets change (`UK-H`).
     var onSafeAreaInsetsChange: (() -> Void)?
+    /// The window's accessibility bridge, answering the container calls (`UV-A`); weak, the window owns it.
+    weak var accessibilityBridge: UIKitAccessibilityBridge?
 
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()
