@@ -509,7 +509,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// When the last frame was committed, by `immediateInputClock`; stamped only while ``drawsImmediatelyOnInput``.
     private var lastCommitForPacing: UInt64?
     /// Inside `drawFrameIfNeeded` past its guard: an immediate draw never nests in a frame (`FP-L`).
-    private var isDrawingFrame = false
+    private(set) var isDrawingFrame = false
 
     /// How many times the loop has found nothing to do and paused the display
     /// link. Test and debug observability, not API.
@@ -1164,11 +1164,13 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // `displayScale` is the drawable's scale that `beginFrame()` returns.
         // Pinned by `aBackingScaleChangeReachesTheDisplayScaleOnTheNextFrame`.
         installSurfaceRedraw()
-        platformWindow.onResize = { [weak self] _, _ in
+        platformWindow.onResize = { [weak self] size, scale in
             self?.resizeCount &+= 1   // `SV-AG` item 3
             self?.dismissInWindowMenu()   // `MN-F` item 3
             self?.setNeedsRedraw()
+            self?.drawNativeResizeFrame(size, scale)   // `NV-E`: nothing unless a native view is attached
         }
+        installNativeViewHost()   // `NV-G`: the hit test and the intrinsic-size callback, nothing unless the platform hosts
         platformWindow.onAccessibilityRequest = { [weak self] request in
             self?.handleAccessibilityRequest(request) ?? false
         }
@@ -2053,12 +2055,12 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         if timing !== observedFrameTiming || (timing != nil && !frameTimingObserverInstalled) {
             bindFrameTimingObserver(timing)
         }
-        timing?.beginFrame()
+        if let timing { timing.beginFrame() } else if RetainedTrace.frameIndex != nil { RetainedTrace.frameIndex = nil }   // `FP-W`
 
         // No drawable is an ordinary condition: stay dirty and retry (the
         // window's `WindowRenderer` says so with `nil`, ruling RS-A).
         guard let drawScaleFactor = platformWindow.renderer.beginFrame() else {
-            timing?.abandonFrame()
+            timing?.abandonFrame(skipTotal: platformWindow.renderer.drawableSkips)   // `FP-X`
             setNeedsRedraw(from: .platform)
             return
         }
@@ -2140,6 +2142,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // make schedule the next frame.
         dirtyContext = .presentation
         reconcilePresentations()
+        reconcileSheets()   // `SV-AW`: a closed sheet's `onDismiss`, a new one's focus
         dirtyContext = nil
         updateHover(at: lastMousePosition, reportsMoves: false)
         dirtyContext = .animation
@@ -2159,6 +2162,8 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                     emissions: frame.axEmissions, focused: focusedElement, hitboxes: frame.hitboxes,
                     pressOnly: frame.accessibilityPressOnly, focusRegistry: frame.focusRegistry,
                     menus: Set(frame.contextMenuRecords.keys))
+                // The hosted views behind the nodes (`NV-I`): only while collecting, nil registry for a window with none.
+                if let native = surfaceRegistry.native { build.tree.nativeViews = native.tokens(for: build.tree.nodes) }
                 // The in-window menu: a root after the content's, published
                 // even under modal isolation (`MN-F` item 4, `MN-AB`).
                 appendMenuPanel(to: &build)
@@ -2199,12 +2204,15 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // `MV-F`): the renderer runs them into this frame's command buffer
         // after its atlas upload and before it encodes `scene`.
         surfaceRedraw.presenting(surfaceOnly: false)
+        attachNativeViews(scene: scene, scale: drawScaleFactor)   // `NV-B`: nothing unless a native view is hosted
         guard platformWindow.renderer.finishFrame(scene: scene, atlas: glyphAtlas,
                                                   surfaces: surfaceRedraw.forcing(frame.surfaceRequests, at: lastTick)) else {
             timing?.abandonFrame()
             setNeedsRedraw(from: .platform)
             return
         }
+        finishNativeViews()   // `NV-B`: placements, then dismantle what this frame dropped
+        reconcileNativeFocus()   // `NV-H`: the platform's first responder follows the focused element; one optional check without a hosted view
         adoptSurfaceRedraw(of: frame, scale: drawScaleFactor)
         timing?.commitFrame()   // `FP-B`: stamped the moment `finishFrame` returned
         framesDrawn += 1
@@ -2249,13 +2257,14 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         if timing !== observedFrameTiming || (timing != nil && !frameTimingObserverInstalled) {
             bindFrameTimingObserver(timing)
         }
-        timing?.beginFrame()
+        if let timing { timing.beginFrame() } else if RetainedTrace.frameIndex != nil { RetainedTrace.frameIndex = nil }   // `FP-W`
         guard platformWindow.renderer.beginFrame() != nil else {
-            timing?.abandonFrame()   // no drawable: the surfaces stay pending and the link keeps ticking
+            timing?.abandonFrame(skipTotal: platformWindow.renderer.drawableSkips)   // `FP-X`; no drawable: the surfaces stay pending and the link keeps ticking
             return true
         }
         timing?.stampDrawableAcquired()
         surfaceRedraw.presenting(surfaceOnly: true)
+        resendNativeOverlay()   // `NV-D`: the same scene, the same split
         guard platformWindow.renderer.finishFrame(scene: lastScene, atlas: glyphAtlas, surfaces: requests) else {
             timing?.abandonFrame()
             surfaceRedraw.presenting(surfaceOnly: false)
@@ -2278,6 +2287,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     private func bindFrameTimingObserver(_ timing: FrameTiming?) {
         observedFrameTiming = timing
         guard let timing else {
+            RetainedTrace.frameIndex = nil   // `FP-W`
             if frameTimingObserverInstalled {
                 platformWindow.renderer.setPresentationObserver(nil)
                 platformWindow.renderer.setGPUTimeObserver(nil)   // `FP-P`: no completion handler once off
@@ -2286,6 +2296,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             return
         }
         frameTimingObserverInstalled = true
+        timing.skipTotal = platformWindow.renderer.drawableSkips   // `FP-X`: skips before recording started are not its
         let base = timing.framesRecorded
         platformWindow.renderer.setPresentationObserver { [weak timing] token, presentedAt in
             timing?.notePresented(index: base + token, at: presentedAt)
@@ -2652,7 +2663,13 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         settleTextSelection()   // `TXS-F`: a `Text` that was not produced, or whose string changed, ends the session
         lastPresentationAnchors = frame.presentationAnchors
         lastPresentationSpaces = frame.presentationSpaces
+        let popoversBefore = lastOpenPopovers
         lastOpenPopovers = frame.openPopovers
+        // A sheet is modal (`SV-AU`): the keyboard side this window dispatches to is the topmost sheet's content alone.
+        if let sheetRoot = topSheetContentRoot {
+            lastFocusRegistry.restrict(toDescendantsOf: sheetRoot)
+        }
+        if lastOpenPopovers.count > 1 { supersedeChainedPopovers(before: popoversBefore) }   // `MN-AX`
         lastDragCapturedPrimitives = frame.dragCapturedPrimitives
         lastEffectScopesPushed = frame.effectScopesPushed
         if let captured = frame.dragSnapshot, dragSession != nil {
@@ -2743,6 +2760,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         reconcileContentSizeLimits()
         publishChromeRegions()   // the platform's drag regions, after the build (CW-E)
         onFrameAdopted?(frame)
+        if let timing = frameTiming { timing.noteBuild(buildWork(of: frame)) }   // `FP-W`: the frame's work counters, only while timed
         return (frame, scene)
     }
 
@@ -3381,6 +3399,10 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// command stage. `nil` for a window built without an `App`.
     var commandShortcuts: (@MainActor () -> [(KeyboardShortcut, @MainActor () -> Void)])?
 
+    /// Whether a command item of the app, enabled or disabled, binds a key (`KF-AR`): the focused field's yield test.
+    /// `nil` for a window built without an `App`.
+    var commandItemOwns: (@MainActor (KeyEvent) -> Bool)?
+
     /// Runs the first enabled command shortcut, in menu order, that `event`
     /// matches (`MN-J` item 1), from input — exact modifiers, as a `Button`'s
     /// (`IX-F` item 2). `false` for a window with no app or no match.
@@ -3406,6 +3428,8 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// dismissal stage's table. A dismissed one leaves it at once, so a second
     /// event before the next frame does not dismiss it again.
     var lastOpenPopovers: [OpenPopover] = []
+    /// The sheets open as of the last frame (`SV-AW`): empty, and never touched, for a window with none.
+    var openSheets: [OpenSheet] = []
 
     /// The release a popover's consumed anchor press owes a claim (`MN-Y`
     /// item 2): `true` for the secondary button, `false` for the primary.
@@ -3552,7 +3576,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             var callbacks: [GestureCallback] = []
             let key = gestureArenaKey(at: mouse.position)
             rowSelectionClick = nil
-            defer { rowSelectionClick = owedRowSelection(for: key) }
+            defer { rowSelectionClick = owedRowSelection(for: key, at: mouse.position) }
             if var arena = gestureArena, arena.isAlive {
                 // The no-target arena keys on its draggable region (`DN-U`
                 // item 5), so a continuing press compares against the same.
@@ -3606,12 +3630,12 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     private var rowSelectionClick: (target: GlobalElementID, handler: @MainActor () -> Void)?
 
     /// The nearest `List` row above a press's target when the arena holds a
-    /// tap of two or more clicks and the target has no `onClick` of its own
+    /// tap of two or more clicks or a simultaneous tap (`DD-AK`) and the target has no `onClick` of its own
     /// (a `Button` keeps its press); `nil` otherwise. Read after the arena for
     /// this press is in `gestureArena`.
-    private func owedRowSelection(for key: (target: Int, draggableAbove: Int?)?)
+    private func owedRowSelection(for key: (target: Int, draggableAbove: Int?)?, at point: Point<Pixels>)
         -> (target: GlobalElementID, handler: @MainActor () -> Void)? {
-        guard let key, let arena = gestureArena, arena.isAlive, arena.holdsMultiClickTap else { return nil }
+        guard let key, let arena = gestureArena, arena.isAlive, arena.leavesRowSelectionToTheRow else { return nil }
         let hit = lastHitboxes[key.target]
         guard hit.handlers.onClick == nil else { return nil }
         var cursor = hit.id.parent
@@ -3622,6 +3646,14 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 return (hit.id, handler)
             }
             cursor = id.parent
+        }
+        // A content `List`'s row registers its click under the row's own id, and the row's content hangs elsewhere
+        // (`ListContent.unitWrapper`, `DD-AK`): the row is then the selectable hitbox registered before the target,
+        // in its layer, that holds the point.
+        if let index = lastHitboxes[..<key.target].lastIndex(where: {
+            $0.layer == hit.layer && $0.handlers.axNode.isSelectableRow && $0.handlers.onClick != nil && $0.contains(point) }),
+           let handler = lastHitboxes[index].handlers.onClick {
+            return (hit.id, handler)
         }
         return nil
     }
@@ -4325,14 +4357,23 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         case "\u{19}": backward = true
         default: return false
         }
+        return moveFocusInTabOrder(backward: backward, from: focusedElement)
+    }
+
+    /// Focus moves to the next (or previous) element of the tab order after `current`, wrapping; with none focused, the first
+    /// or the last (`TI-J`). The one move both Tab and a native view's report of Tab leaving it make (`NV-H`): the direction is
+    /// kept for the post-frame reconcile, which hands it to a hosted view the move lands on, so a web page is entered at its
+    /// first element by Tab and its last by Shift-Tab.
+    func moveFocusInTabOrder(backward: Bool, from current: GlobalElementID?) -> Bool {
         let order = lastFocusRegistry.tabOrder
         guard let first = order.first, let last = order.last else { return false }
         let next: GlobalElementID
-        if let current = focusedElement, let index = order.firstIndex(of: current) {
+        if let current, let index = order.firstIndex(of: current) {
             next = order[(index + (backward ? order.count - 1 : 1)) % order.count]
         } else {
             next = backward ? last : first
         }
+        surfaceRegistry.native?.pendingDirection = backward ? .backward : .forward   // `NV-H`: nil for a window with no hosted view
         focus(next)
         // A code view is entered with its caret where it was, never with everything selected (`CV-W`).
         if let target = lastFocusRegistry.textTarget(for: next), target.codeSession == nil, target.external == nil {
@@ -4351,7 +4392,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// `keyDown` is `.repeat` when `isRepeat`, else `.down`; a `keyUp` is
     /// `.up`. The key is the first character of `charactersIgnoringModifiers`
     /// (an event with none is not offered). Walks `chain` outermost first.
-    private func dispatchKeyPress(_ event: InputEvent, along chain: [GlobalElementID]) -> Bool {
+    func dispatchKeyPress(_ event: InputEvent, along chain: [GlobalElementID]) -> Bool {
         let key: KeyEvent
         let phase: KeyPress.Phases
         switch event {
@@ -4389,9 +4430,31 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     }
 
     /// The focused field's editing keys (TI-D's table).
+    /// Whether `key` could be a command item's chord, so a focused field asks the command table (`KF-AR`): ⌘ or ⌃ held, or
+    /// ⌥ held on a key that types no text (an arrow, Home, End, Page, a function key, Delete). ⌥ on a printable key is
+    /// ordinary typing (⌥e's accent, a Polish or German layout's ⌥-letters), which stays the field's and costs no lookup
+    /// (divergence 261).
+    static func mayBeAMenuChord(_ key: KeyEvent) -> Bool {
+        let modifiers = key.modifiers
+        if modifiers.contains(.command) || modifiers.contains(.control) { return true }
+        guard modifiers.contains(.option), let scalar = key.charactersIgnoringModifiers.unicodeScalars.first else { return false }
+        return scalar.value < 0x20 || scalar.value == 0x7f || (0xF700...0xF8FF).contains(scalar.value)
+    }
+
+    /// Whether the text target `id` holds marked text (an input method mid-composition).
+    private func isComposing(_ target: TextInputTarget, _ id: GlobalElementID) -> Bool {
+        !(target.codeSession.map({ !$0.isComposing }) ?? editState(id).composition.text.isEmpty)
+    }
+
     private func dispatchTextKey(_ event: InputEvent) -> Bool {
         guard case .keyDown(let key) = event, let id = focusedElement,
               let target = lastFocusRegistry.textTarget(for: id), target.external == nil else { return false }
+        // A chord a command item binds is the item's, not the field's (ruling `KF-AR`): AppKit offers a menu item's key
+        // equivalent before a focused text view's `keyDown`, so ⌥⌘↓ on a "Next" item never reaches ⌘↓'s move-to-end, and a
+        // disabled item takes its key too (probe `D1`: the caret stays). Only a key with ⌘ or ⌃ held, or ⌥ on a non-text key, looks
+        // (plain typing, ⇧-letters and ⌥-typing pay nothing). Pinned by `FieldYieldsMenuChordTests`.
+        // Not while an input method composes (`KF-AS`): the field owns every key then (`TextEditing.key`), so a command waits out the composition.
+        if Self.mayBeAMenuChord(key), !isComposing(target, id), commandItemOwns?(key) == true { return false }
         // A paste destination on the chain is offered ⌘V first (`CB-T`): an image-only clipboard
         // would otherwise find the field's text paste and never reach it.
         if offerPasteToDestinationBeforeTheField(event) { return true }

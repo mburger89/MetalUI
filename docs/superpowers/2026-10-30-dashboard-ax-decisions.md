@@ -53,6 +53,13 @@ otherwise. No source change to the modifiers, no element request. Geometry is th
 `.combine`). **Ruling.** In `combineElements` the no-interactive-descendant arm keeps the node's own published role when the node itself is interactive (clickable, declared action or focusable), else a static text as before.
 **Pin.** `aPaletteOfIdentifiedButtonsKeepsEachIdAndRole`.
 
+## DA-F - a titled Picker's identifier names the control, not its title (record 498)
+
+**Evidence (probed).** `docs/probes/swiftui-picker-identifier.swift`, two identical runs. On a titled `.menu` Picker (`M1`, before or after `.pickerStyle` `M2`, in a `Form` `M4`, default style `M5`) the identifier is the `AXPopUpButton`'s and the title's `AXStaticText` has none; with `.labelsHidden()` one element, the button, labelled by the title (`M3`); `.segmented` and `.radioGroup` name the `AXRadioGroup` alone (`S1`, `R1`); `Toggle`, `TextField` and `Slider` publish the control only (`T1`, `F1`, `L1`). A container still overwrites its children (`X1`, `DA-A` stands). Bismuth's report is right.
+**Cause.** A menu Picker's box carried the picker's declarations, a plain generic node, so the record 477 distribution handed the identifier to the title `Text` as well as the pop-up button. The segmented and radio-group pickers already set a role on the box (no distribution); `Toggle`, `TextField`, `Slider` fill one node.
+**Ruling.** `Picker.prepaint`'s menu branch clears the identifier from the box's handlers, and `PickerMenuButton` takes it from `PickerScope.identifier` (set in `requestMenuLayout`) onto the button's own node. Only a menu Picker changed; nothing is added per frame and no element request.
+**Pins.** `PickerIdentifierTests`.
+
 ## Mutations
 
 Each applied to the declaration named, against `IdentifierPropagationTests`.

@@ -10,7 +10,7 @@ tvOS, watchOS and visionOS stay out of scope.
 **Stage 1 is the backend**: touch, touch scrolling with iOS physics, two-finger pinch, safe areas, scene phase, the
 iPad's trackpad, mouse and hardware keyboard, the clipboard, file pickers and alerts. The soft keyboard and `UITextInput`
 (a text field you can type into with the on-screen keyboard), menus as `UIMenu`, accessibility through `UIAccessibility`
-and multiple windows are later stages. What stage 1 leaves different from SwiftUI is `docs/divergences.md` rows 259 and up.
+and multiple windows are later stages. What stage 1 leaves different from SwiftUI is `docs/divergences.md` rows 1155 to 1164.
 
 ## Run the demo on a simulator
 
@@ -145,4 +145,4 @@ safe area, `ignoresSafeArea` and shape-style backgrounds go under the bars, scro
 
 The on-screen keyboard and `UITextInput`; `SafeAreaRegions.keyboard` (accepted, no effect); multiple scenes; `UIMenu`
 context menus with a preview lift; `hoverEffect`; Dynamic Type; presentations inset by the safe area. See the divergences rows
-259 and up for each.
+1155 to 1164 for each.

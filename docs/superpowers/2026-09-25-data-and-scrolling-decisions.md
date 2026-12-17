@@ -4,7 +4,7 @@ Rulings for [`specs/2026-09-25-data-and-scrolling-design.md`](specs/2026-09-25-d
 on `feat/data-and-scrolling` from `e7bc2e7` (part 1, `DD-A`…`DD-P`), and for
 [`specs/2026-09-26-controls-and-selection-design.md`](specs/2026-09-26-controls-and-selection-design.md),
 on `feat/controls-and-selection` from `27b2fcc` (part 2, `DD-Q` onward). Ids
-are **lettered**, `DD-A`…`DD-AJ`; next unused is **`DD-AK`**. A bare `DD-3`
+are **lettered**, `DD-A`…`DD-AL`; next unused is **`DD-AM`**. A bare `DD-3`
 is a typo, not a citation. **A round that appends a ruling moves this line in
 the same commit.**
 
@@ -2039,3 +2039,68 @@ ran. A `Text` without a gesture is no hitbox, so a click there reached the row.
 
 **Cost if wrong.** Item 1 is one flag and one window pass; item 2 is one
 comparison.
+
+## DD-AK — a simultaneous tap on a row's child fires on every click and the row still selects (Alloy, file tree)
+
+**Want.** Alloy's folder row toggles its own `isExpanded` from a tap on the label, and the click must still select, extend
+(⌘, ⇧) and run the double-click `primaryAction`. **SwiftUI's side is Alloy's report plus the commonly reported macOS
+behaviour (`simultaneousGesture` is the way to keep a row's selection), NOT a measurement:** a probe could not drive a tap in
+a List cell headlessly (record 480); human check `LRC` with `docs/probes/swiftui-list-row-click-app.swift` is open.
+
+1. **`simultaneousGesture(TapGesture())` on a row's child (any count) runs beside the row's click.** The press's arena
+   owes the row its click exactly as `DD-AJ` item 1 does (`GestureArena.leavesRowSelectionToTheRow`), when it holds a live
+   simultaneous tap and **no live exclusive gesture** (`gesture`, `highPriorityGesture`, `onTapGesture`). The tap fires on
+   every click, including one on the selected row (which writes no selection, `DD-Z` item 4); ⌘- and ⇧-clicks and the
+   double click's `primaryAction` run as for a bare row.
+2. **A single-count `onTapGesture` is unchanged** (it takes the click, the row does not select; `DD-AJ` item 2). Same for
+   `gesture(_:)` and `highPriorityGesture(_:)`.
+3. **The row is found by geometry when its content is not under its id.** A content `List` registers the row's click under
+   the row's id while its content hangs elsewhere, so `owedRowSelection` falls back to the selectable hitbox registered
+   before the target, in its layer, that holds the point. This also makes `DD-AJ`'s count-2 tap select in a content `List`
+   (it did only in the data form).
+4. **No new API, no cost for a gesture-free list**: the arena does not exist, `owedRowSelection` returns at its first guard.
+
+**Alloy writes** (the folder's label, with its own binding):
+```swift
+DisclosureGroup(isExpanded: binding(for: node.id)) { children } label: {
+    Text(node.name)
+        .simultaneousGesture(TapGesture().onEnded { expanded.toggle(for: node.id) })
+}
+```
+**Cost if wrong.** Item 1 is one comparison in the owed-selection guard; item 3 one scan per press under a gesture.
+
+## DD-AL — a tap gesture never covers a context menu, and `.equatable()` takes gestures directly (Alloy, file tree)
+
+**Want.** With `DD-AK` Alloy put `.simultaneousGesture(TapGesture())` on a folder label. (1) A right click on the label then
+showed the list's root menu (empty-space items) instead of the row's `contextMenu(forSelectionType:)` menu. (2) Alloy's labels
+are `.equatable()` components, which took no gesture, so it wrapped each in a one-child `HStack`, and reported that the wrapper
+reran more labels than the old and new one and cut the selected row's text colour off.
+
+**SwiftUI (measured, `docs/probes/swiftui-tap-contextmenu.swift`, two identical runs).** `onTapGesture`, `simultaneousGesture`
+and `highPriorityGesture` on the pressed view never stop a secondary press reaching the container's `.contextMenu`, and a view's
+own `.contextMenu` beside a tap still wins.
+
+1. **A hitbox opaque only for primary-button gestures does not cover a context-menu region.** `Window.contextualTarget`
+   (`MN-V`) skips a hitbox whose handlers have gestures and no `onClick`, text input or value track, and none of whose gestures
+   is a drag of a non-primary button (`Handlers.passesContextualPress`, `GestureNode.takesSecondaryButton`). The press then
+   reaches the region under it, here the row's selection menu region, with the row as the selection. **An exclusive
+   `onTapGesture` passes it too**, as SwiftUI's does. A secondary-button drag, an `onClick`, a text field and a value track keep
+   covering (`C14`). A `.contextMenu` on the label itself wins as before: its region is the label's own. Tooltips share the
+   query (`MN-V` item 3) and now reach a `.help` beneath a tapped view.
+2. **`EquatableComponent` takes `onTapGesture(count:perform:)` (both spellings), `gesture(_:)`, `simultaneousGesture(_:)` and
+   `highPriorityGesture(_:)`**, each one `GestureModifier<LegacyContent<EquatableComponent<C>>>`: one gesture layer round the
+   component, no stack. The attachment is outside the component's value, so its `content` is skipped while `==` holds, as
+   `EquatableView` with a gesture is in SwiftUI.
+3. **Alloy's two wrapper symptoms do not reproduce in MetalUI.** `HStack { label.equatable() }.simultaneousGesture(..)` runs
+   exactly the labels the direct spelling and the bare `.equatable()` run (only the old and the new row's on a selection change)
+   and the selected label reads `backgroundProminence == .increased` in all three. The text colour of a selected row is the
+   label's own to choose (MetalUI draws the same default colour selected or not); whatever Alloy's guard reads through the
+   wrapper is not the environment or the equatable skip. Reported, not changed. The direct spelling is the one to use.
+
+**Alloy writes:**
+```swift
+FileTreeLabel(...).equatable()
+    .simultaneousGesture(TapGesture().onEnded { expanded.toggle(for: node.id) })
+```
+**Cost if wrong.** Item 1 is one field check per opaque hitbox the contextual query visits (secondary presses and hover
+tooltips only, no frame cost); a gesture-free list costs master's element requests and allocations.

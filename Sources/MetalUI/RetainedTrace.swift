@@ -51,11 +51,21 @@ package enum RetainedTrace {
         return "…" + String(path.suffix(length - 1))
     }
 
-    /// One trace line, built only when something listens.
+    /// The index of the frame under way (`FP-W`): the ``FrameTimingSample/frameIndex`` the window's ``FrameTiming`` gives the frame
+    /// being built, set when that frame begins and `nil` while the window has no `FrameTiming`. A line printed between frames (a
+    /// session firing after an observation) carries the last frame begun. Windows draw one at a time on the main actor, so one
+    /// static is the current window's.
+    nonisolated(unsafe) package static var frameIndex: UInt64?
+
+    /// The prefix every line carries (`FP-W`): `frame=<index> ` joining it to the latency trace's line of the same index, `frame=- `
+    /// with no `FrameTiming`.
+    static var framePrefix: String { "frame=\(frameIndex.map(String.init) ?? "-") " }
+
+    /// One trace line, built only when something listens, prefixed by ``framePrefix``.
     @MainActor
     static func emit(_ line: @autoclosure () -> String) {
         guard active else { return }
-        let text = line()
+        let text = framePrefix + line()
         linesBuilt += 1
         if let sink { sink(text) } else { print(text) }
     }
@@ -78,6 +88,48 @@ package enum RetainedTrace {
     /// the setter is inlined into its caller, so `via <function>` names the nearest frame above the observation machinery; `release-inlined`
     /// when nothing is above it; `?` only where stack symbols carry no names at all (Windows).
     static func writerCause() -> String {
+        // The capture is the return addresses alone (no symbolication); the same call path gives the same addresses, so the cause
+        // of a path already met is read from the cache and only a new path pays dyld and the demangler (`RK-AV`).
+        let addresses = Thread.callStackReturnAddresses.map { $0.uintValue }
+        causeCache.lock.lock()
+        if let cause = causeCache.entries[addresses] {
+            causeCache.lock.unlock()
+            return cause
+        }
+        causeCache.lock.unlock()
+        let cause = symbolicatedWriterCause()
+        causeCache.lock.lock()
+        if causeCache.entries.count >= causeCacheBound { causeCache.entries.removeAll(keepingCapacity: true) }
+        causeCache.entries[addresses] = cause
+        causeCache.lock.unlock()
+        return cause
+    }
+
+    /// The bound of the cause cache: a full cache is cleared whole, so it never holds more than this many stacks.
+    nonisolated(unsafe) package static var causeCacheBound = 256
+    /// Stacks symbolicated since a test reset it (the cache's misses): stays 0 while nothing listens.
+    nonisolated(unsafe) package static var symbolications = 0
+    /// Stacks the cause cache holds now.
+    package static var causeCacheCount: Int {
+        causeCache.lock.lock()
+        defer { causeCache.lock.unlock() }
+        return causeCache.entries.count
+    }
+    /// Empties the cause cache (a test's start).
+    package static func resetCauseCache() {
+        causeCache.lock.lock()
+        causeCache.entries.removeAll()
+        causeCache.lock.unlock()
+        symbolications = 0
+    }
+    private final class CauseCache: @unchecked Sendable {
+        let lock = NSLock()
+        var entries: [[UInt]: String] = [:]
+    }
+    private static let causeCache = CauseCache()
+
+    private static func symbolicatedWriterCause() -> String {
+        symbolications += 1
         var named = false
         let frames = Thread.callStackSymbols.map { line -> String in
             for token in line.split(whereSeparator: { " ()+[]".contains($0) }) where token.hasPrefix("$s") || token.hasPrefix("_$s") {

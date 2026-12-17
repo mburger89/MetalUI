@@ -591,4 +591,37 @@ Pinned by `PseudoTerminalWriteCompletionTests` (`Tests/MetalUITerminalTests`, re
 
 Pinned by `FallbackFontTests` (`Tests/MetalUITerminalUITests`, record 464's mutation list).
 
-Next unused: `TRM-BT` (`TRM-BN` was skipped and is unused).
+## TRM-BT — a remounted terminal asks its source for a full frame (record 491; amends `TRM-BA`)
+
+A `TerminalView` mounted over a `TerminalSnapshotSource` that an earlier view already drew from painted blank until new output arrived (Alloy: hide and re-show the pane). `TerminalViewModel.bind()` resets its own rows and snapshot, but the emulator had already published and cleared `needsFullFrame` and its dirty rows, so the first publish carried no damage and `draw()` filled nothing.
+
+1. **Rule:** `bind()` calls `TerminalSnapshotSource.requestFullFrame()` (`package`), which runs `emulator.needsFullFrame = true` through `perform`, so the one wake it always made now carries every row.
+2. **Cost:** one queued closure per mount, nothing per frame. A fresh source is full already, so its first bind is unchanged.
+3. Class M, no probe (no SwiftUI counterpart), no divergence.
+
+Pinned by `SnapshotSourceTests` (`aFullFrameRequestAfterATakeRepublishesEveryRow`, `aFullFrameRequestOnAFreshSourceIsTheFirstFrame`), `aRemountedTerminalPaintsItsRowsWithNoNewOutput` and `TerminalFallbackCostTests` (unchanged numbers).
+
+## TRM-BU — a changed background clears the surface (record 495; amends `TRM-BA` item 2)
+
+Switching a terminal's palette to one with another background left the strip right of the last column and below the last row in the old colour (Alloy: Dracula to Alloy Light; it had put the background in the view's `.id`). `draw` cleared only on a new target, and a palette change only set `needsFull`, which repaints rows, not the margin no row covers.
+
+1. **Rule:** `TerminalViewModel.draw` clears to the scheme background when the target is new or when the background differs from the last draw's (`drawnColors`). The first draw has no `drawnColors`, so only `isNewTarget` clears it as before.
+2. **Which changes:** a background change only, not any palette change. A change of foreground, cursor, selection or ANSI colours is fully covered by the full repaint of every row, so a clear would be a wasted pass.
+3. **Order and surface:** the clear runs before the row repaint in the same draw (a clear is a load-clear pass, the rows are recorded into the sink and drawn after it), and the surface keeps its prior contents between draws, so the rows painted after the clear cover everything else.
+4. **Cost:** nothing on a steady or output frame (one `Bool` compare of two stored colours on a frame that already compares the palette); `Statistics.clears` counts the clears.
+5. Class M, no probe, no divergence.
+
+Pinned by `TerminalPaletteClearTests` (record 495's mutation list) and `TerminalFallbackCostTests` (unchanged numbers).
+
+## TRM-BV — a terminal's render statistics, read-only and public (record 497)
+
+Alloy asserts from its own package that a theme change clears a `TerminalView`'s surface (`TRM-BU`). The counters were `TerminalViewModel.Statistics`, internal. Class M (a testing API; SwiftUI has no terminal and no render counter, so no probe), no divergence.
+
+1. **API:** `TerminalRenderStatistics` (`draws`, `fullRedraws`, `clears`, `rowsDrawn`, `snapshotsTaken`, `cursorsDrawn`, `markedDraws`; `Equatable`, `Sendable`, a value copy) and `TerminalView.renderStatistics(of: AccessibilityNodeID) -> TerminalRenderStatistics?`. `lastRows` and `lastMarkedColumns` stay internal (a frame's detail, not a promise).
+2. **Finding a terminal:** by the accessibility node a test already reads (`TestWindow.element(label:).id`), the same way the harness's other readbacks take a `TestElement`; `MetalUITesting` cannot import `MetalUITerminalUI`, so the lookup lives in the terminal module. The node exists while an accessibility client is present (`accessibilityClientActive: true`), so a window without one answers nil. Node ids repeat across windows that mount the same tree: the terminal mounted last answers.
+3. **Cost:** no field on `TerminalView` or `TerminalViewField`. The model stores its surface's `GlobalElementID` at prepaint (a class reference, no allocation) and enters a weak list once, at its first draw (once per mount, none per frame, dead entries pruned on entry). `TerminalFallbackCostTests` and the new cost test hold master's idle 0 requests and 545 allocations and output 0 and 97.
+4. **Pending clear (amends `TRM-BU`):** `draw` sets `pendingClear` when `isNewTarget` before its early return for a missing cache or colours, and the first draw that can clear consumes it, so a new target is never left unclear. Found while testing: the missing-cache path never ran in the headless harness (the guard was not hit); the harness's first target is spent by the init frame, drawn with `runsSurfaceDraws` still off, so the first real draw is not new. A real window draws only after build has made the cache, so the flag is a safety net there, cost one `Bool` store on a new target and a read on a clear. Tests read differences.
+
+Pinned by `TerminalRenderStatisticsTests` (public surface only, no `@testable`) and `TerminalRenderStatisticsCostTests` (record 497's mutation list).
+
+Next unused: `TRM-BW` (`TRM-BN` was skipped and is unused).

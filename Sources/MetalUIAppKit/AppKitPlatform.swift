@@ -6,11 +6,21 @@ import MetalUICore
 import MetalUIPlatform
 import MetalUIRender
 
-/// The window's content view (`WB-I`): transparent to accessibility and to hit testing, it holds the host
-/// view filling it, with room for a backdrop's effect view below.
+/// The window's content view (`WB-I`): transparent to accessibility, it holds the host view filling it, with room for a
+/// backdrop's effect view below and, once a native view is hosted, the `HostedViewsContainer` above (`NV-G`, record 490).
 @MainActor
 final class HostContainerView: NSView {
     override func isAccessibilityElement() -> Bool { false }
+
+    /// Set by the first hosted view (`NV-H`): offered every key equivalent **ahead of the window's view walk**, so while a hosted
+    /// view is the first responder the window's Button shortcuts, commands and `onKeyPress` see the key before the hosted
+    /// responder does (probe R9). `nil` for a window that hosts no view.
+    var nativeKeyEquivalent: ((NSEvent) -> Bool)?
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let nativeKeyEquivalent, event.type == .keyDown, nativeKeyEquivalent(event) { return true }
+        return super.performKeyEquivalent(with: event)
+    }
 }
 
 /// Hosts the CAMetalLayer and funnels AppKit events into InputEvent.
@@ -154,8 +164,13 @@ final class MetalHostView: NSView {
     /// `appKitSetPointerStyleSetsTheCursorAndCursorUpdateKeepsIt` and
     /// `theHostViewsTrackingAreaRequestsCursorUpdates`.
     override func cursorUpdate(with event: NSEvent) {
+        if isPointerOverNativeView() { return }   // a hosted view's own cursor stands (`NV-G`)
         pointerCursor.set()
     }
+
+    /// Whether the pointer is over a hosted native view MetalUI does not outrank (`NV-G`): set by `AppKitWindow`, `false`
+    /// for a window that hosts none.
+    var isPointerOverNativeView: () -> Bool = { false }
 
     /// Whether the pointer is inside this view now — the window's own reading,
     /// so a style chosen between events shows at once.
@@ -391,7 +406,7 @@ final class MetalHostView: NSView {
     /// The virtual key codes of the numeric keypad's digits, operators, `=`, Clear and Enter (`TRM-BC`).
     private static let keypadKeyCodes: Set<UInt16> = [65, 67, 69, 71, 75, 76, 78, 81, 82, 83, 84, 85, 86, 87, 88, 89, 91, 92]
 
-    private func keyEvent(_ event: NSEvent) -> KeyEvent {
+    func keyEvent(_ event: NSEvent) -> KeyEvent {
         var key = KeyEvent(charactersIgnoringModifiers: event.charactersIgnoringModifiers ?? "",
                            characters: event.characters ?? "",
                            modifiers: modifiers(event),
@@ -619,6 +634,31 @@ final class AppKitWindow: NSObject, PlatformWindow, NSWindowDelegate {
 
     var onInput: ((InputEvent) -> Bool)?
     var onResize: ((Size<Pixels>, Float) -> Void)?
+
+    // MARK: Native views (`NV-E`..`NV-G`, record 490; the conformance is in `AppKitNativeViews.swift`)
+
+    /// The container of the hosted views' wrappers: `nil` until the first view is attached, so a window that hosts none has
+    /// no view, layer or hit-test hook for it.
+    var hostedViews: HostedViewsContainer?
+    /// The overlay layer above the hosted views (`NV-D`): `nil` until the first frame that needs a split, and again after the
+    /// renderer's idle release.
+    var overlayView: OverlayMetalView?
+    var overlaySurface: MetalLayerSurface?
+    var nativeHitTest: (@MainActor (Point<Pixels>) -> NativeViewToken?)?
+    var onNativeFocus: (@MainActor (NativeFocusEvent) -> Void)?
+    var onNativeKeyEquivalent: (@MainActor (KeyEvent) -> Bool)?
+    /// Observes `NSWindow.firstResponder` (`NV-H`): made by the first attached view, `nil` before, so a window that hosts none
+    /// observes nothing. `hostedFocusToken` is the hosted view that contains the first responder, as last reported.
+    var firstResponderObservation: NSKeyValueObservation?
+    var hostedFocusToken: NativeViewToken?
+    var firstResponderRecheckScheduled = false
+    /// The last key equivalent offered to the window's shortcut stage, by identity: AppKit may offer one event twice.
+    var lastNativeOffered: NSEvent?
+    var onNativeIntrinsicSizeChange: (@MainActor () -> Void)?
+    /// The pointer's window location (AppKit's bottom-left origin) for the cursor decision; `nil` reads the window's own.
+    /// A test sets it: nothing can move the real pointer.
+    var pointerLocationOverride: (@MainActor () -> NSPoint)?
+
     var onAppearanceChange: ((Appearance) -> Void)?
     var onClose: (() -> Void)?
 
@@ -1283,6 +1323,7 @@ final class AppKitWindow: NSObject, PlatformWindow, NSWindowDelegate {
             return self?.onInput?(event) ?? false
         }
         hostView.onGeometryChange = { [weak self] in self?.syncSurfaceGeometry() }
+        hostView.isPointerOverNativeView = { [weak self] in self?.pointerIsOverNativeView ?? false }
         hostView.onAppearanceChange = { [weak self] in
             guard let self else { return }
             self.reportAppearance()
@@ -1365,7 +1406,7 @@ final class AppKitWindow: NSObject, PlatformWindow, NSWindowDelegate {
             cursor = AppKitCursor.cursor(for: style)
         }
         hostView.pointerCursor = cursor
-        if hostView.pointerIsInside { cursor.set() }
+        if hostView.pointerIsInside, !pointerIsOverNativeView { cursor.set() }   // `NV-G`: a hosted view keeps its own
     }
 
     /// Opens `url` with `NSWorkspace` (ruling `LI-D`): any URL that parses with a scheme, `mailto:` and custom
@@ -1396,6 +1437,9 @@ final class AppKitWindow: NSObject, PlatformWindow, NSWindowDelegate {
         set { window.title = newValue }
     }
 
+    /// Turns the frame gate on or off for this window's surface (`FP-X`).
+    func setGatesFrames(_ on: Bool) { metalSurface.gatesFrames = on }
+
     func makeKeyAndVisible() {
         window.makeKeyAndOrderFront(nil)
     }
@@ -1406,6 +1450,7 @@ final class AppKitWindow: NSObject, PlatformWindow, NSWindowDelegate {
         let pixelSize = CGSize(width: max(bounds.width * scale, 1),
                                height: max(bounds.height * scale, 1))
         metalSurface.resize(pixelSize: pixelSize, scaleFactor: scale)
+        overlaySurface?.resize(pixelSize: pixelSize, scaleFactor: scale)   // `NV-D`
         onResize?(contentSize, Float(scale))
     }
 
@@ -1579,17 +1624,22 @@ public final class AppKitPlatform: Platform {
     private var sharedRenderer: Renderer?
     private var windows: [AppKitWindow] = []
     private let makeAccessibilitySignal: @MainActor () -> any AccessibilityClientSignal
+    /// Whether this platform's windows skip a frame while the GPU is backed up (`FP-X`): on for the public initializers (what an
+    /// app uses), off for the test initializer, whose windows must draw every frame asked of them on a slow GPU.
+    var gatesFrames = false
 
     /// Windows opened by this platform observe `NSWorkspace.isVoiceOverEnabled`
     /// as their accessibility signal (AB-B).
     public convenience init(device: any MTLDevice) {
         self.init(device: device, accessibilitySignal: { VoiceOverSignal() })
+        gatesFrames = true   // `FP-X`: a shipped app's windows never block the main thread behind the GPU
     }
 
     /// A platform whose windows draw with `renderer` — the one the app made.
     public convenience init(renderer: Renderer) {
         self.init(device: renderer.device, accessibilitySignal: { VoiceOverSignal() })
         sharedRenderer = renderer
+        gatesFrames = true   // `FP-X`
     }
 
     /// The test path (AB-AC): `App.openWindow` cannot pass a signal, so a test
@@ -1617,6 +1667,7 @@ public final class AppKitPlatform: Platform {
                                       titleBarStyle: titleBarStyle,
                                       accessibilitySignal: makeAccessibilitySignal())
         windows.append(window)
+        window.setGatesFrames(gatesFrames)
         window.makeKeyAndVisible()
         return window
     }
@@ -1712,20 +1763,80 @@ public final class AppKitPlatform: Platform {
         NSApplication.shared.delegate = applicationDelegate
     }
 
-    /// Runs `NSApplication`'s event loop; returns when the application stops.
-    /// The platform's application delegate is installed first
-    /// (``installApplicationDelegate()``).
-    public func run() {
-        let app = NSApplication.shared
+    /// The policy `App.activationPolicy` last set (`AS-W`): applied by
+    /// ``prepareToRun()`` at launch, and at once by ``setActivationPolicy(_:)``
+    /// once the application runs.
+    private(set) var activationPolicy: AppActivationPolicy = .regular
+
+    /// Whether ``prepareToRun()`` has launched the application, so a policy set
+    /// now is applied now.
+    private(set) var hasLaunched = false
+
+    /// Applies an `NSApplication.ActivationPolicy` — `NSApp.setActivationPolicy`
+    /// in production; a test injects a recorder so the test process keeps its
+    /// own policy (`AI-K`: no headless test calls `run()`).
+    var policyApplier: @MainActor (NSApplication.ActivationPolicy) -> Void = {
+        NSApplication.shared.setActivationPolicy($0)
+    }
+
+    /// The launch activation — `NSApp.activate(ignoringOtherApps: true)` in
+    /// production; injectable for the same reason. Called only for `.regular`.
+    var launchActivator: @MainActor () -> Void = {
+        NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+
+    /// `AppActivationPolicy` as AppKit spells it (`AS-W`).
+    static func appKitPolicy(_ policy: AppActivationPolicy) -> NSApplication.ActivationPolicy {
+        switch policy {
+        case .regular: .regular
+        case .accessory: .accessory
+        case .prohibited: .prohibited
+        }
+    }
+
+    /// Stores the policy and, once the application runs, applies it at once
+    /// (ruling `AS-W`). It never activates: a switch to `.regular` gives the
+    /// Dock icon and, when the user next activates the app, the menu bar
+    /// (probe `appkit-activation-policy-reopen.swift`: an unprompted activate
+    /// is refused, and the system has already activated an app a Dock click or
+    /// `open -a` reopens).
+    public func setActivationPolicy(_ policy: AppActivationPolicy) {
+        activationPolicy = policy
+        if hasLaunched { policyApplier(Self.appKitPolicy(policy)) }
+    }
+
+    /// `applicationShouldHandleReopen(_:hasVisibleWindows:)`'s flag (`AS-W`).
+    public var onReopen: ((_ hasVisibleWindows: Bool) -> Void)? {
+        get { applicationDelegate.onReopen }
+        set { applicationDelegate.onReopen = newValue }
+    }
+
+    /// What ``run()`` does before `NSApplication.run()`: installs the
+    /// delegate, applies the launch policy (`AS-W`, `.regular` unless
+    /// `App.activationPolicy` was set), assigns the icon again and, for
+    /// `.regular` only, activates — a headless `.accessory` launch takes no
+    /// focus from the user's current app. Split out so a test drives it
+    /// through ``policyApplier`` and ``launchActivator``.
+    func prepareToRun() {
         installApplicationDelegate()
-        app.setActivationPolicy(.regular)
+        policyApplier(Self.appKitPolicy(activationPolicy))
+        hasLaunched = true
         // `AI-E` item 4: an icon set before `run()` is assigned again once the
         // process is a regular application with a Dock tile. Defensive and
         // **pinned by no test** (`AI-K`: no headless test can call `run()`);
         // human check O1 is its only check.
-        if let iconImage { app.applicationIconImage = iconImage }
-        app.activate(ignoringOtherApps: true)
-        app.run()
+        if let iconImage { NSApplication.shared.applicationIconImage = iconImage }
+        if activationPolicy == .regular { launchActivator() }
+    }
+
+    /// Runs `NSApplication`'s event loop; returns when the application stops.
+    /// The platform's application delegate is installed first
+    /// (``installApplicationDelegate()``). It returns only when the app ends:
+    /// no window open does not end it, only a close of the last one does
+    /// (`AS-C` item 5).
+    public func run() {
+        prepareToRun()
+        NSApplication.shared.run()
     }
 }
 #endif

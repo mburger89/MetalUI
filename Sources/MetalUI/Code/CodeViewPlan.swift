@@ -1310,6 +1310,8 @@ extension CodeView {
                 let selectionColor = pass.resolve(plan.windowIsKey && pass.isFocused(id) ? theme.selection : theme.inactiveSelection)   // `CV-BB`
                 let findColor = pass.resolve(theme.findMatch), currentFindColor = pass.resolve(theme.currentFindMatch)
                 let currentMatch = decorations.currentMatch
+                let currentBorder = currentMatch != nil ? theme.currentFindMatchBorder.map { pass.resolve($0) } : nil   // `CV-CC`
+                let currentRange = currentBorder != nil ? currentMatch.map { decorations.match(at: $0) } : nil
                 var colors: [Hsla] = []
                 var selectionCursor = plan.visibleSelections.lowerBound
                 var rowIndex = from
@@ -1374,6 +1376,15 @@ extension CodeView {
                                 if !selection.isEmpty { paintSelection(selection) }
                                 k += 1
                             }
+                        }
+                    }
+                    // 4b. The current match's border (`CV-CC`): this row's piece of it, over the find fills and the selection,
+                    // under the glyphs, a 1 pt inset stroke of the fill's rect (square, as the fill).
+                    if let border = currentBorder, let match = currentRange, !row.isVirtual {
+                        let lo = max(match.lowerBound, row.range.lowerBound), hi = min(match.upperBound, row.range.upperBound)
+                        if lo < hi {
+                            pass.fill(rect(x(lo), row.top, x(hi), row.top + plan.pitchPx), color: .transparent,
+                                      borderColor: border, borderWidths: Edges(all: Pixels(1)))
                         }
                     }
                     // 5. The glyphs, translated by whole device pixels.

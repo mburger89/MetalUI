@@ -130,7 +130,7 @@ struct RetainedAmbientMissTests {
             box.n = 1
             window.window.setNeedsRedraw(); window.tick()
         }
-        let reasons = lines.filter { $0.hasPrefix("retained paint miss") }.compactMap(traceReasons)
+        let reasons = lines.filter { $0.contains(" retained paint miss") }.compactMap(traceReasons)
         try #require(!reasons.isEmpty)
         #expect(reasons.contains { $0.contains("key.ambient.environment.custom") }, "\(reasons)")
         #expect(!reasons.contains { $0.contains("key.ambient.environment") && !$0.contains("key.ambient.environment.") }, "\(reasons)")

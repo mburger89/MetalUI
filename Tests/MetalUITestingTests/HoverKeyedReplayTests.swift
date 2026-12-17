@@ -33,7 +33,7 @@ private struct HoverStepWork: Equatable, CustomStringConvertible {
 
 /// The paint-miss lines of a trace and the reasons each names.
 private func paintMissReasons(_ lines: [String]) -> [[String]] {
-    lines.filter { $0.hasPrefix("retained paint miss") }.compactMap(traceReasons)
+    lines.filter { $0.contains(" retained paint miss") }.compactMap(traceReasons)
 }
 
 /// No redo of a step, or off Darwin only one with a cause that is not the pointer. On the portable text system's platforms the fences' Copy icon is a Lucide path,

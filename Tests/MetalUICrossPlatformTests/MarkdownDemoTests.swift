@@ -30,7 +30,7 @@ import Testing
     guard case .codeBlock(let language, let code, let isClosed)? = blocks.first(where: { if case .codeBlock = $0.kind { true } else { false } })?.kind
     else { Issue.record("no fence"); return }
     #expect(language == "swift" && isClosed)
-    let runs = MarkdownDemoHighlighter().highlight(code: code, language: language, isClosed: isClosed)
+    let runs = BasicCodeHighlighter().highlight(code: code, language: language, isClosed: isClosed)
     #expect(!runs.isEmpty)
     var end = 0
     for run in runs {
