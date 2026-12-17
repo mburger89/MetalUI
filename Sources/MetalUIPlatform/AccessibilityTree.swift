@@ -69,6 +69,11 @@ public enum AccessibilityRole: Equatable, Sendable {
     /// A popover's panel (`MN-O`; AppKit `AXPopover`, AccessKit a non-modal
     /// `DIALOG`).
     case popover
+    /// A sheet's panel (`SV-BA`; AppKit `AXSheet`, AccessKit a modal `DIALOG`). A drawn sheet is modal: the tree is isolated
+    /// to it while it is up.
+    ///
+    /// **Migration**: an exhaustive `switch` over `AccessibilityRole` outside this package adds the new case or a `default:`.
+    case sheet
     /// A pop-up button showing its selection and opening a menu of choices —
     /// a `.menu` `Picker` (ruling `SV-S`; AppKit `AXPopUpButton`, the probe's
     /// `P0`–`P3`; AccessKit `COMBO_BOX` with a menu popup — `accesskit.h` 0.23
@@ -322,6 +327,11 @@ public struct AccessibilityTree: Equatable {
     public var geometry: [AccessibilityNodeID: AccessibilityGeometry]
     /// The window's keyboard focus when that element published a node (AB-J).
     public var focused: AccessibilityNodeID?
+    /// The published nodes whose content is a hosted native view (`NV-I`, native view hosting stage 5), by the view's token.
+    /// **Filled by `Window` only while a client collects**, empty otherwise and on a window that hosts no view; the AppKit
+    /// bridge vends the view itself in place of such a node's element, and the SDL backend ignores it. A node here keeps its
+    /// own role, label and geometry in `nodes`: a client that cannot reach the view still sees a group.
+    package var nativeViews: [AccessibilityNodeID: NativeViewToken] = [:]
 
     /// A tree from its roots, nodes, geometry and focused node.
     public init(roots: [AccessibilityNodeID], nodes: [AccessibilityNodeID: AccessibilityNode],
@@ -339,7 +349,8 @@ public struct AccessibilityTree: Equatable {
         AccessibilityTree(roots: [], nodes: [:], geometry: [:], focused: nil)
     }
 
-    /// `roots`, `nodes` and `focused` equal; `geometry` ignored (AB-K).
+    /// `roots`, `nodes`, `focused` and `nativeViews` equal; `geometry` ignored (AB-K). A node that gains or loses its hosted
+    /// view is a structural change: the bridge's vending of it differs (`NV-I`).
     ///
     /// **What a platform uses to tell an animation tick or a scroll that moved
     /// no id from a change a client must hear about.** `Window` compares whole
@@ -347,7 +358,7 @@ public struct AccessibilityTree: Equatable {
     /// (AB-M); the platform then asks this to decide whether the publish is a
     /// stored assignment or a diff with notifications.
     public func hasSameStructure(as other: AccessibilityTree) -> Bool {
-        roots == other.roots && focused == other.focused && nodes == other.nodes
+        roots == other.roots && focused == other.focused && nodes == other.nodes && nativeViews == other.nativeViews
     }
 }
 

@@ -158,6 +158,22 @@ Result column: **P** pass, **F** fail, **N/A** with a reason.
 
 ---
 
+## 6. The native view demo — `METALUI_NATIVE_VIEW_DEMO=1` (record 494, `NV-I`; no machine-checked markers; human check `NVH19`)
+
+*A `WKWebView` on an inline page beside a chat pane, a Popover and an Alert button over the page. This section carries no `ax:` markers: `NativeViewAccessibilityTests` pins the tree and the bridge's vending with a plain `NSView`, never a web view, so every expectation about the page is a claim about what VoiceOver does with WebKit's accessibility tree behind the vended view **(VoiceOver behaviour, not pinned)**.*
+
+| Step | Action | Expected (spoken) | Observed (human) | P/F | Notes |
+|---|---|---|---|---|---|
+| N1 | VO-→ through the left pane | "Chat", the welcome line, "Message, text field" | | | |
+| N2 | VO-→ out of the chat onto the page | the web area's own content: "A page in a real WKWebView", the paragraph, "Press me, button", "Type in the page, text field" — in the page's order, **each once**, none repeated at window level **(VoiceOver behaviour, not pinned)** | | | |
+| N3 | VO-↑ from a page element until it leaves the page | the web area, then back in MetalUI's tree (the pane's group or the window), never a dead end | | | |
+| N4 | VO-→ past the page | "Popover, button", "Alert, button" | | | |
+| N5 | VO+Space on "Press me" | the page's button runs ("Pressed" appears) **(VoiceOver behaviour, not pinned)** | | | |
+| N6 | VO+Space on "Popover" | the popover opens over the page; VO enters it first and does not read the page through it; closing returns to the page | | | |
+| N7 | Click in the page, then ask for the focused element (VO-Shift-F3) | the page's focused element; after a click in the message field, the message field | | | |
+
+---
+
 ## Sign-off
 
 - [ ] Every step above has an **Observed (human)** entry and a P/F/N/A.

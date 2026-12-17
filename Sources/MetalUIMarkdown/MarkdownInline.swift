@@ -125,6 +125,16 @@ package func markdownMayApply(_ format: String) -> Bool {
     return false
 }
 
+/// The image `source` consists of, when it is exactly one inline image and nothing else: `![alt](url)` or
+/// `![alt](url "title")` (`BM-S`). Anything around the image, or a second one, answers nil. The cheap byte
+/// checks come first, so a paragraph that is not shaped like an image never reaches the parser.
+package func markdownLoneImage(_ source: String) -> MarkdownImage? {
+    guard source.utf8.count >= 5, source.hasPrefix("!["), source.hasSuffix(")") else { return nil }
+    var parser = InlineMarkdownParser(source.unicodeScalars.map { .scalar($0) })
+    parser.parse()
+    return parser.loneImage()
+}
+
 /// `units` parsed as one inline Markdown format (rulings RT-B, RT-C item 3):
 /// pieces in order, a placeholder at each value's position carrying the
 /// attributes the format gives it there.
@@ -219,7 +229,7 @@ private func markdownHasPrefix(_ units: ArraySlice<MarkdownUnit>, _ prefix: Stri
 /// An inline node in an arena: a doubly linked tree, as cmark's.
 private struct InlineNode {
     enum Kind: Equatable {
-        case root, text, code, emphasis, strong, strikethrough, link(String), image, lineBreak, html
+        case root, text, code, emphasis, strong, strikethrough, link(String), image(url: String, title: String?), lineBreak, html
     }
     var kind: Kind
     var units: [MarkdownUnit] = []
@@ -830,7 +840,8 @@ private struct InlineMarkdownParser {
                 if unit(at: endAll)?.is(")") == true {
                     pos = endAll + 1
                     let url = markdownString(backslashUnescaped(entityDecoded(trimmed(destination))))
-                    let link = makeNode(opener.image ? .image : .link(url))
+                    let title = opener.image && endTitle > startTitle ? imageTitle(from: startTitle, to: endTitle) : nil
+                    let link = makeNode(opener.image ? .image(url: url, title: title) : .link(url))
                     insertBefore(opener.node, link)
                     var node = nodes[opener.node].next
                     while node >= 0 {
@@ -911,6 +922,11 @@ private struct InlineMarkdownParser {
         }
         guard i < input.count else { return nil }
         return (Array(input[start..<i]), i - start)
+    }
+
+    /// An image's title: the units between the quotes or parentheses `startTitle..<endTitle` delimit, unescaped.
+    func imageTitle(from startTitle: Int, to endTitle: Int) -> String {
+        markdownString(backslashUnescaped(entityDecoded(Array(input[(startTitle + 1)..<(endTitle - 1)]))))
     }
 
     /// `scan_link_title`: the length of a quoted or parenthesised title, else 0.
@@ -1263,6 +1279,13 @@ private struct InlineMarkdownParser {
     }
 
     // MARK: Foundation's conversion into runs
+
+    /// The image the tree is made of, when the root holds that one node alone (`BM-S`).
+    func loneImage() -> MarkdownImage? {
+        let first = nodes[0].first
+        guard first >= 0, first == nodes[0].last, case .image(let url, let title) = nodes[first].kind else { return nil }
+        return MarkdownImage(url: url, alt: markdownString(flattened(first)), title: title)
+    }
 
     /// The tree as pieces: text and placeholders with their attributes. Inside
     /// a link or an image everything is flattened to plain text carrying only

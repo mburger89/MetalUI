@@ -883,6 +883,25 @@ dirtied the window, an animation or timer runs, or the scale, size or glyph-atla
 `TestWindow`). A trigger whose surface the last frame did not paint does nothing and starts no timer.
 `TestWindow.runsSurfaceDraws` makes a headless frame call the draws it would run; `surfaceDrawCount` counts them.
 
+## Native views — A / M
+
+`NSViewRepresentable` and `NSViewRepresentableContext` (macOS, `#if canImport(MetalUIAppKit)`; rulings `NV-A`..`NV-K`, records 488
+to 494): hosts a real `NSView` — a `WKWebView` is the first customer — placed by MetalUI layout like any element. SwiftUI's hooks
+in SwiftUI's order (probe `swiftui-nsviewrepresentable-app.swift` `R0`): `makeCoordinator`, `makeNSView(context:)`, one
+`updateNSView(_:context:)`, then `sizeThatFits(_:nsView:context:)` (a `ProposedSize`, divergence 1139); `dismantleNSView(_:coordinator:)`
+runs with the view still in its window when the element is no longer built or the window closes. `updateNSView` runs after the make and then only
+when an `Equatable` value changed or the environment (`colorScheme`, `isEnabled`, `layoutDirection`, `locale`, `dynamicTypeSize`, `displayScale`,
+`controlSize`) did (divergence 1135). A view with no intrinsic size takes the proposal; one with an intrinsic size follows its hugging and
+compression-resistance priorities (`NV-C`).
+
+On AppKit the view sits in a wrapper above the Metal host view, clipped to the clip in force where it paints, with the painted opacity (`NV-F`;
+only translation and opacity reach native pixels, divergence 1137). MetalUI's hitbox order decides every click, wheel and cursor (`NV-G`). What MetalUI paints over
+the view — a popover, a drawn alert, a sheet's wash, a tooltip, a ZStack sibling — is drawn into a transparent layer above it, only on a frame
+where it overlaps (`NV-D`, divergences 1142 to 1144). A view with a key view is a Tab stop and `.focused` follows native focus; ⌘ keys reach `Button`
+shortcuts and commands before the view (`NV-H`, divergence 1145). Accessibility: the bridge vends the view's own elements in place of its node,
+after a client activates it, and the view's parent is the node's parent (`NV-I`). On Linux, Windows and under the SDL backend the protocol does not
+exist or the element lays out and shows nothing (divergence 1138). Demo: `METALUI_NATIVE_VIEW_DEMO=1`.
+
 ## `MetalUITerminal` — M
 
 The UI-free terminal core (M; `TRM-A`; Foundation and Dispatch only, so it builds on macOS, Linux and Windows and a host can
@@ -1421,9 +1440,10 @@ Typical use: keep one `MarkdownDocument` per reply, `append` each streamed token
 `MarkdownView`, `MarkdownBlockView`, `MarkdownTheme` and the code highlighter hook (in `MetalUI`; record 235, rulings `BM-E`..`BM-J`) draw a `MarkdownDocument` as a stack of blocks, built from existing views. SwiftUI has no block Markdown, so this is MetalUI-only; the parse is cmark-gfm's block structure, and the inline styles are `Text`'s own Markdown (bold, italic, strikethrough, code, links).
 
 - `MarkdownView(_ document: MarkdownDocument)` and `MarkdownView(_ source: String)`. Hold a document and `append` per token (O(token)), or pass the whole string: when a later string extends the earlier one only the added text is parsed. Equality is O(1) (the document's identity and version, the theme, the highlighter's identity), so `.equatable()` skips a settled reply. Each block is its own equatable component: a token changes the last block alone, in a transcript of 10 or of 200 replies alike (2 content evaluations).
+- `MarkdownView.markdownImageProvider(_:)` and `MarkdownBlockView.markdownImageProvider(_:)` (`MarkdownImageProvider`, `MarkdownImage`; `BM-S`): a paragraph that is one image `![alt](url "title")` is drawn by the provider's `AnyElement`, whose `@State` survives the stream; compared by identity; an image inside a sentence keeps drawing its alt text; with no provider (the default) an image is its alt text, as SwiftUI's `Text`.
 - `MarkdownBlockView(_ block: MarkdownBlock)`: one block, public so an app can put blocks straight into its own `LazyVStack` (`ForEach(document.blocks, id: \.id) { MarkdownBlockView($0).equatable() }`).
 - `.markdownTheme(_:)` with a `MarkdownTheme` **value** (fonts, heading fonts, code and quote and table colours, spacing, `codeWraps`, `tableScrolls`, `softBreak`, `showsCodeCopyButton`, `codeCopyButtonIdentifierPrefix`), never an environment key, so settled blocks stay replayable. `MarkdownSoftBreak` is `.space` (default) or `.lineBreak`.
-- `.codeHighlighter(_:)` with a `MarkdownCodeHighlighter` (`highlight(code:language:isClosed:) -> [MarkdownCodeRun]`, a pure read, called once per changed fence and compared by identity); `MarkdownCodeRun` is a UTF-8 `range` and a `CodeStyle`. Code is cut into chunks of at most 32 lines, so streaming a long fence shapes the last chunk only.
+- `.codeHighlighter(_:)` with a `MarkdownCodeHighlighter` (`highlight(code:language:isClosed:) -> [MarkdownCodeRun]`, a pure read, called once per changed fence and compared by identity); `MarkdownCodeRun` is a UTF-8 `range` and a `CodeStyle`. Code is cut into chunks of at most 32 lines, so streaming a long fence shapes the last chunk only. A highlighter that also conforms to `MarkdownIncrementalCodeHighlighter` (`highlight(code:language:isClosed:from:state:checkpointsAt:) -> MarkdownIncrementalRuns`, with `MarkdownCodeResumeState`, `MarkdownCodeCheckpoint`) is asked only for the last chunk's lines while a fence streams in, from the state it returned for that line start; `BasicCodeHighlighter` is one.
 - Links open through `\.openURL`; headings are accessibility headings (no level is published); a code block is an accessibility group named by its language. `showsCodeCopyButton` (default off, `BM-K`, record 240) puts a copy glyph (label "Copy code") over each fence's top trailing corner that writes the whole fence through `\.clipboard`, then shows a checkmark and the label "Copied" for 1.5 s (a press restarts it, `BM-L`, record 248). `codeCopyButtonIdentifierPrefix` (default nil) names each button `prefix + index`, the index counting code blocks only, in source order. **Not in v1:** text selection, a copy accessory closure, reference links, HTML blocks, task-list boxes. **Code wraps and tables do not scroll by default**: a horizontal scroller takes a vertical wheel for itself, so `codeWraps = false` / `tableScrolls = true` stop the transcript from scrolling while the pointer is over the block. Demo: `METALUI_MARKDOWN_DEMO=1`.
 
 ## Code buffer — M

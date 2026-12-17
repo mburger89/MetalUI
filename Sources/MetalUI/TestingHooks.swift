@@ -98,6 +98,57 @@ extension Window {
     /// ``testingRecordsElementBounds``. Window content space, logical points.
     package var testingElementBounds: [GlobalElementID: Bounds<Pixels>] { lastElementBounds }
 
+    /// One adopted build's counters as a ``BuildWork``: what the harness's observer and an installed ``FrameTiming`` read
+    /// (`FP-W`), from the same package counters.
+    func buildWork(of frame: Frame) -> BuildWork {
+        let work = frame.tree.lastNativeLayoutWork
+        let rasters = animationStore.rasters
+        let memos = stateTable.contentMemos
+        return BuildWork(measureCalls: work.measureCalls, cacheHits: work.cacheHits,
+                           cacheMisses: work.cacheMisses,
+                           rasterizedPixels: rasters.lastRasterizedPixels,
+                           blurredPixels: rasters.lastBlurredPixels,
+                           memoHits: work.memoHits, memoMisses: work.memoMisses,
+                           memoRootHits: work.memoRootHits,
+                           memoSubtreeHits: work.memoSubtreeHits,
+                           signatureNodesHashed: work.signatureNodesHashed,
+                           contentEvaluations: memos.lastEvaluations,
+                           contentSkips: memos.lastSkips,
+                           contentRefusals: memos.lastRefusals,
+                           elementRequests: frame.elementRequests,
+                           elementPrepaints: frame.elementPrepaints,
+                           elementPaints: frame.elementPaints,
+                           retained: memos.lastRetained,
+                           lazyUnitsRealized: frame.lazyWork.unitsRealized,
+                           lazyLinesRealized: frame.lazyWork.linesRealized,
+                           lazyUnbounded: frame.lazyWork.unbounded,
+                           outlineChildrenReads: frame.lazyWork.childrenReads,
+                           outlineIndexRebuilds: frame.lazyWork.indexRebuilds,
+                           outlineIndexValidations: frame.lazyWork.indexValidations,
+                           outlineContentEvaluations: frame.lazyWork.contentEvaluations,
+                           outlineContentRebuilds: frame.lazyWork.contentRebuilds,
+                           outlineContentHits: frame.lazyWork.contentHits,
+                           outlineContentChecks: frame.lazyWork.contentChecks,
+                           codeLinesShaped: frame.codeWork.linesShaped, codeLinesPainted: frame.codeWork.linesPainted,
+                           codeGlyphsEmitted: frame.codeWork.glyphsEmitted,
+                           codeHighlightRunsVisited: frame.codeWork.highlightRunsVisited,
+                           codeFindMatchesVisited: frame.codeWork.findMatchesVisited,
+                           codeSelectionsVisited: frame.codeWork.selectionsVisited,
+                           tableRowsRealized: frame.tableWork.rowsRealized,
+                           tableCellsRealized: frame.tableWork.cellsRealized,
+                           tableColumnsResolved: frame.tableWork.columnsResolved,
+                           tableDataReads: frame.tableWork.dataReads,
+                           tableColdFrames: frame.tableWork.coldFrames,
+                           maskScopesPushed: frame.maskScopesPushed,
+                           groupsMasked: frame.groupsMasked,
+                           redoneElementRequests: frame.abandonedWork.elementRequests,
+                           redoneElementPrepaints: frame.abandonedWork.elementPrepaints,
+                           redoneElementPaints: frame.abandonedWork.elementPaints,
+                           redoneLayoutMeasureCalls: frame.abandonedWork.layoutMeasureCalls,
+                           redoneLayoutCacheHits: frame.abandonedWork.layoutCacheHits,
+                           redoneLayoutCacheMisses: frame.abandonedWork.layoutCacheMisses)
+    }
+
     /// Calls `observer` with each build's ``BuildWork`` after the build is
     /// adopted; `nil` removes it. Sets `onFrameAdopted`, which the harness owns.
     package func testingOnFrameAdopted(_ observer: (@MainActor (BuildWork) -> Void)?) {
@@ -106,52 +157,8 @@ extension Window {
             return
         }
         onFrameAdopted = { [weak self] frame in
-            let work = frame.tree.lastNativeLayoutWork
-            let rasters = self?.animationStore.rasters
-            let memos = self?.stateTable.contentMemos
-            observer(BuildWork(measureCalls: work.measureCalls, cacheHits: work.cacheHits,
-                               cacheMisses: work.cacheMisses,
-                               rasterizedPixels: rasters?.lastRasterizedPixels ?? 0,
-                               blurredPixels: rasters?.lastBlurredPixels ?? 0,
-                               memoHits: work.memoHits, memoMisses: work.memoMisses,
-                               memoRootHits: work.memoRootHits,
-                               memoSubtreeHits: work.memoSubtreeHits,
-                               signatureNodesHashed: work.signatureNodesHashed,
-                               contentEvaluations: memos?.lastEvaluations ?? 0,
-                               contentSkips: memos?.lastSkips ?? 0,
-                               contentRefusals: memos?.lastRefusals ?? 0,
-                               elementRequests: frame.elementRequests,
-                               elementPrepaints: frame.elementPrepaints,
-                               elementPaints: frame.elementPaints,
-                               retained: memos?.lastRetained ?? RetainedCounters(),
-                               lazyUnitsRealized: frame.lazyWork.unitsRealized,
-                               lazyLinesRealized: frame.lazyWork.linesRealized,
-                               lazyUnbounded: frame.lazyWork.unbounded,
-                               outlineChildrenReads: frame.lazyWork.childrenReads,
-                               outlineIndexRebuilds: frame.lazyWork.indexRebuilds,
-                               outlineIndexValidations: frame.lazyWork.indexValidations,
-                               outlineContentEvaluations: frame.lazyWork.contentEvaluations,
-                               outlineContentRebuilds: frame.lazyWork.contentRebuilds,
-                               outlineContentHits: frame.lazyWork.contentHits,
-                               outlineContentChecks: frame.lazyWork.contentChecks,
-                               codeLinesShaped: frame.codeWork.linesShaped, codeLinesPainted: frame.codeWork.linesPainted,
-                               codeGlyphsEmitted: frame.codeWork.glyphsEmitted,
-                               codeHighlightRunsVisited: frame.codeWork.highlightRunsVisited,
-                               codeFindMatchesVisited: frame.codeWork.findMatchesVisited,
-                               codeSelectionsVisited: frame.codeWork.selectionsVisited,
-                               tableRowsRealized: frame.tableWork.rowsRealized,
-                               tableCellsRealized: frame.tableWork.cellsRealized,
-                               tableColumnsResolved: frame.tableWork.columnsResolved,
-                               tableDataReads: frame.tableWork.dataReads,
-                               tableColdFrames: frame.tableWork.coldFrames,
-                               maskScopesPushed: frame.maskScopesPushed,
-                               groupsMasked: frame.groupsMasked,
-                               redoneElementRequests: frame.abandonedWork.elementRequests,
-                               redoneElementPrepaints: frame.abandonedWork.elementPrepaints,
-                               redoneElementPaints: frame.abandonedWork.elementPaints,
-                               redoneLayoutMeasureCalls: frame.abandonedWork.layoutMeasureCalls,
-                               redoneLayoutCacheHits: frame.abandonedWork.layoutCacheHits,
-                               redoneLayoutCacheMisses: frame.abandonedWork.layoutCacheMisses))
+            guard let self else { return }
+            observer(self.buildWork(of: frame))
         }
     }
 }

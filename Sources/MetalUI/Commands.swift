@@ -211,6 +211,8 @@ struct MenuBarModel {
     var menus: [PlatformMenu] = []
     var actions: [Int: @MainActor () -> Void] = [:]
     var shortcuts: [(KeyboardShortcut, @MainActor () -> Void)] = []
+    /// The shortcuts of disabled command items, which still own their chord against a focused field (`KF-AR` item 3).
+    var disabledShortcuts: [KeyboardShortcut] = []
     /// The ids of `Toggle` items, which a drawn menu publishes as
     /// `.menuItemCheckBox` (`MN-R`).
     var toggles: Set<Int> = []
@@ -380,6 +382,8 @@ struct MenuBarModel {
                 if isEnabled, let run = node.run {
                     actions[id] = run
                     if let shortcut = node.shortcut { shortcuts.append((shortcut, run)) }
+                } else if let shortcut = node.shortcut {
+                    disabledShortcuts.append(shortcut)
                 }
                 return PlatformMenuItem(id: id, kind: .action, title: node.title, isEnabled: isEnabled,
                                         isOn: node.isOn,
@@ -471,5 +475,12 @@ extension App {
     /// now: what every window of this app's command stage matches.
     func enabledCommandShortcuts() -> [(KeyboardShortcut, @MainActor () -> Void)] {
         evaluateMenuBar().shortcuts
+    }
+
+    /// Whether a command item, enabled or not, binds `key` (`KF-AR`): a focused field leaves such a chord alone, as a
+    /// main-menu key equivalent takes it before the text view's `keyDown`, a disabled item's included (probe `D1`).
+    func commandItemOwns(_ key: KeyEvent) -> Bool {
+        let bar = evaluateMenuBar()
+        return bar.shortcuts.contains { $0.0.matches(key) } || bar.disabledShortcuts.contains { $0.matches(key) }
     }
 }

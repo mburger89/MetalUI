@@ -365,6 +365,14 @@ public struct Handlers {
         onClick != nil || gestures.contains { !$0.isDraggable } || textInput != nil || valueTrack != nil
     }
 
+    /// Whether the hitbox these handlers make is opaque for nothing but primary-button gestures (`DD-AL`): no click,
+    /// text input or value track, and every gesture a tap, long press, primary drag or the like. A secondary press over
+    /// it reaches the context menu beneath, as in SwiftUI, where a tap gesture never consumes a right click.
+    var passesContextualPress: Bool {
+        !gestures.isEmpty && onClick == nil && textInput == nil && valueTrack == nil
+            && !gestures.contains { $0.node.takesSecondaryButton }
+    }
+
     /// Whether a `.draggable` is attached (ruling `DN-E`). Not a pointer target
     /// by itself: an element whose only pointer ask is a draggable registers a
     /// **non-opaque** hitbox, so it blocks no click, hover or wheel that reached

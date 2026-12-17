@@ -77,6 +77,8 @@ extension Frame {
         paintScopes.append(scope)
         if groupsOpacity { withOpacityBase(body) } else { body() }
         paintScopes.removeLast()
+        // A hosted view painted inside waits for this close for its overlay cut (`NV-D`): one optional-chained call.
+        defer { surfaceRegistry.native?.resolvePendingCuts(closedIndex: paintScopes.count, emission: scene.emissionCount) }
         noteCaptured(scope.captures.count, ordinal: ordinal)
         guard !scope.captures.isEmpty else { return }
         // Taken, not copied: the scope is spent, and a second owner would make the first write below copy every primitive (`G51`).

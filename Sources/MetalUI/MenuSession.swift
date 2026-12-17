@@ -271,7 +271,8 @@ extension Window {
     /// hitbox on top yields the region of its element or its nearest ancestor
     /// with one **on its own layer** containing the point (`IX-Q`'s rule, so a
     /// presentation's hitbox never reaches its declarer's menu); an unrelated
-    /// cover blocks (C14). Shared with lane 3's tooltips (`MN-V` item 3).
+    /// cover blocks (C14), but a cover that only a primary-button gesture made opaque does not (`DD-AL`). Shared with
+    /// lane 3's tooltips (`MN-V` item 3).
     func contextualTarget(at point: Point<Pixels>, where wanted: (ContextualAttachment) -> Bool) -> Int? {
         Self.contextualTarget(in: lastHitboxes, at: point, where: wanted)
     }
@@ -283,7 +284,11 @@ extension Window {
             guard !box.opaque, let attachment = box.handlers.contextual else { return false }
             return wanted(attachment)
         }
-        guard let top = topmostHitbox(in: lastHitboxes, at: point, where: { $0.opaque || isRegion($0) }) else {
+        // `DD-AL`: a hitbox opaque only for primary-button taps, long presses and drags passes the press to the region under
+        // it, as SwiftUI's `onTapGesture` and `simultaneousGesture` never consume a secondary click.
+        guard let top = topmostHitbox(in: lastHitboxes, at: point, where: {
+            ($0.opaque && !$0.handlers.passesContextualPress) || isRegion($0)
+        }) else {
             return nil
         }
         let hit = lastHitboxes[top]
