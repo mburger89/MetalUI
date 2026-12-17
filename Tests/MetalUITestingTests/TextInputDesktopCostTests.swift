@@ -55,8 +55,9 @@ private struct Cost: CustomStringConvertible {
     let buffer = CodeBuffer("alpha beta\ngamma\n")
     let w = try makeWindow(kind, model, buffer)
     try await w.runUntilIdle()
-    w.click(at: Point(x: Pixels(50), y: Pixels(10)))
+    w.click(at: Point(x: Pixels(150), y: Pixels(100)))   // the middle: a single-line field is centred in the window
     try await w.runUntilIdle()
+    #expect(w.window.focusedElement != nil, "\(kind): the click focused the text")
     for _ in 0..<3 { w.window.setNeedsRedraw(); try await w.runUntilIdle() }
     w.resetFrameWork()
     w.window.setNeedsRedraw()
@@ -77,10 +78,10 @@ private struct Cost: CustomStringConvertible {
     return cost
 }
 
-/// Measured on `05cc46b7`, three identical runs of this test (the standalone recorder read 1620 for code typing): (idle allocations, typing allocations) per kind. The idle frame is 0 element
+/// Measured on `05cc46b7` (before any edit of the seam), identical runs: (idle allocations, typing allocations) per kind. The idle frame is 0 element
 /// requests and 1 prepaint, a typed letter 0 requests, 1 prepaint and 1 build, for every kind.
 private let ceilings: [Kind: (idle: Int, typing: Int)] = [
-    .field: (273, 368), .verticalField: (439, 534), .editor: (472, 1557), .code: (1186, 1624),
+    .field: (310, 1193), .verticalField: (488, 1396), .editor: (480, 1387), .code: (1186, 1555),
 ]
 
 /// **Mutation:** a stub that allocates before its `stateTable.textInput` guard (an array or closure built), or a hook that
