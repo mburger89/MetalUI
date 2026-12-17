@@ -11,6 +11,21 @@ import MetalUIPlatform
 final class UIKitHostView: UIView {
     var onInput: ((InputEvent) -> Bool)?
     var onLayout: (() -> Void)?
+    /// Called when the last live touch has ended or been cancelled (`UC-D`: a menu that has not displayed is presented again).
+    var onTouchesEnded: (() -> Void)?
+    /// Whether a finger or a pencil is down.
+    var hasLiveTouches: Bool { !livePositions.isEmpty }
+
+    /// A stand-in for a finger that is down (`true`) or has lifted (`false`), so a test can hold a touch without UIKit.
+    func simulateLiveTouchForTesting(_ down: Bool) {
+        let key = ObjectIdentifier(self)
+        if down {
+            livePositions[key] = (id: -1, position: Point(x: Pixels(0), y: Pixels(0)))
+        } else {
+            livePositions[key] = nil
+            if livePositions.isEmpty { onTouchesEnded?() }
+        }
+    }
     /// Called when the system's safe-area insets change (`UK-H`).
     var onSafeAreaInsetsChange: (() -> Void)?
     /// The window's accessibility bridge, answering the container calls (`UV-A`); weak, the window owns it.
@@ -363,6 +378,7 @@ final class UIKitHostView: UIView {
         if phase == .ended || phase == .cancelled {
             touchIDs.release(key)
             livePositions[key] = nil
+            if livePositions.isEmpty { onTouchesEnded?() }
         }
     }
 

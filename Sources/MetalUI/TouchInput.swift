@@ -277,6 +277,8 @@ extension Window {
         case .pressed:
             return sendTouchPointer({ .mouseDragged($0) }, at: point, time: time)
         case .menu:
+            // A native menu is UIKit's: it takes the finger's choosing, and the core's session has no row to follow (`UC-D`).
+            if menuSession?.isNative == true { return false }
             // A lift after jitter must not choose a row (`MenuSession` takes any move as the press having moved): the menu
             // follows the finger only once it has travelled past the slop from where the menu opened.
             if let origin = session.menuOpenedAt, !session.menuTravelled {

@@ -65,7 +65,57 @@ nothing else.
 
 ## UC-C — text styles and the default font (spec §3.1)
 
-## UC-D — native menus (spec §3.2)
+## UC-D — native menus (spec §3.2) (class M)
+
+On iOS a menu is a `UIMenu`, whatever opened it: `Menu`, `contextMenu`, a menu `Picker` and a text selection's menu all reach
+`PlatformWindow.presentMenu` through the one call in `openContextMenu`, so `UIKitWindow.presentMenu` answers `true` (stage 1
+answered `false` and the core drew its own panel). The core's half is two fields and a guard; everything UIKit is in
+`MetalUIUIKit/UIKitMenu.swift`.
+
+1. **The seam.** `PlatformMenu.anchorWidth: Float?` is the button's width, set for a menu opened from an element's
+   rectangle (a `Menu`, a menu `Picker`, a keyboard or accessibility open) and `nil` for a menu at a press. With `anchorTop` it
+   gives UIKit the rectangle `(position.x, anchorTop, anchorWidth, position.y - anchorTop)`; a menu with no width is a 1 by 1
+   rectangle at the point, which centres the menu there (`IOS-M4`). `PlatformMenuItem.isDestructive` is `Button(role:
+   .destructive)`; only UIKit styles it (red). AppKit's own menus do not (`MN-AW`), and neither does the drawn panel or SDL. Both
+   fields default (`nil`, `false`) and are not read by any other platform, so a desktop menu is what it was.
+2. **`makeUIMenu(_:choose:)` is pure.** Separators split the items into `.displayInline` groups (a menu with none has no
+   group), submenus nest, `isOn` is `.on`, a disabled item or one carrying a `standardAction` (iOS has no Cut, Hide or Quit) is
+   disabled, `image` is the SF Symbol baked in its tint, `help` is the subtitle and the accessibility identifier is carried.
+   The shortcut is not: a touch device shows none.
+3. **Presenting.** A `UIKitMenuAnchor` (a `UIButton` with no picture, `showsMenuAsPrimaryAction`) is added to the host view
+   hidden and taking no touch, with `preferredMenuElementOrder = .fixed` (otherwise iOS reverses a menu that opens upward,
+   `IOS-M5`), and opened with `performPrimaryAction()` (`IOS-M1` to `M3`). A menu in a view with no window answers `false` and
+   the core draws it. A new menu replaces an open one without answering the old one.
+4. **The outcome is one answer.** A choice answers `.menuAction` with its item at once. The end of the menu (`willEnd`) answers
+   `nil`, but only after the menu is gone and a grace of 0.1 s, so a choice whose handler runs after the end still arrives first;
+   whichever comes first removes the open menu from `UIKitServiceState.menu`, so the other finds nothing and the answer is
+   never both. The anchor is removed when UIKit reports the end, or 1.5 s after `willEnd` if its animation never completes
+   (`menuEndTimeout`), so a window that is not drawing cannot hold the core's session open. The answers go through the run loop as `answerPresentation`'s do.
+   Whether UIKit runs the handler before or after `willEnd` is not measured (a probe cannot tap a row): the design does not
+   depend on it.
+5. **A finger that holds.** Whether `performPrimaryAction()` opens a menu while the finger that long-pressed is still down is not
+   measured (a probe cannot hold one). So nothing depends on it: the host view reports when the last touch ends
+   (`onTouchesEnded`) and a menu that has not displayed is presented once more then; after `menuDisplayTimeout` (1 s) with no
+   finger down it is presented once more too; a second miss answers `nil`, so the core's session cannot stay open for ever.
+6. **Closing.** The menu is held in its own property, `UIKitServiceState.menu`: its tokens are counted apart from alerts' and
+   dialogs', and `dismissPresentation(token:)` looks there first (`PullDownMenu.swift` calls it with the menu's token). A
+   dismissal the core asks for answers nothing (the `isSuppressed` rule). A scene going to the background closes the menu and
+   answers `nil`, since the core would otherwise keep a native session no one can end; closing the window answers nothing.
+   Cost: a menu token that equals an alert's is taken for the menu (an alert is not open under a menu in practice).
+7. **The touch under a menu.** A long press opens the menu at the finger (`UK-D`); in the core's `.menu` touch state a move does
+   nothing while the session is native (the menu is UIKit's, and the core has no row to follow), and the lift still sends
+   `.rightMouseUp`, which clears `menuClaimsRelease`. A light `UIImpactFeedbackGenerator` tap plays when a menu at a point opens
+   while a finger is down.
+
+Rejected: `UIContextMenuInteraction` on the host view (spec §3.2): its lift preview and its sliding to an item without lifting
+are lost, so choosing takes a second touch (divergence 1178, replacing 1156); nothing here has to be undone for it.
+
+**Owes:** divergence 1178 (no lift preview; choosing takes a second touch after a long press; replaces 1156); the inventory
+rows of `PlatformMenu.anchorWidth` and `PlatformMenuItem.isDestructive` (class M); a row in `docs/migration.md` for the two
+defaulted fields; the human checks below. **Human checks:** (a) long-press a row and keep the finger down: the menu should appear
+under it, or at the latest as the finger lifts; (b) lift and tap a row of the menu: its action runs once, and the next tap on the
+app works; (c) a `Menu` button's menu covers the button on an iPad; (d) a destructive item is red; (e) rotate the iPad with a
+menu open: the app is not left in a menu session.
 
 ## UC-E — list rows and disclosure groups (spec §3.3)
 

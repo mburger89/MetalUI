@@ -26,6 +26,7 @@ final class UIKitWindow: NSObject, PlatformWindow {
         super.init()
         hostView.onInput = { [weak self] e in self?.onInput?(e) ?? false }
         hostView.onLayout = { [weak self] in self?.syncSurfaceGeometry() }
+        hostView.onTouchesEnded = { [weak self] in self?.retryUndisplayedMenu() }
         hostView.onSafeAreaInsetsChange = { [weak self] in
             guard let self else { return }
             self.onSafeAreaInsetsChange?(self.safeAreaInsets)
@@ -92,6 +93,7 @@ final class UIKitWindow: NSObject, PlatformWindow {
         scenePhase = phase
         surface.isSuspended = phase == .background
         displayLink?.isPaused = linkPaused || phase == .background
+        if phase == .background { closeOpenMenu(answering: true) }   // `UC-D`: the menu is gone, so the core is told
         onScenePhaseChange?(phase)
     }
 
@@ -210,7 +212,6 @@ final class UIKitWindow: NSObject, PlatformWindow {
 
     func beginExternalDrag(_ representations: [DragRepresentation], at position: Point<Pixels>) -> Bool { false }
     func setDropOperation(_ operation: PlatformDropOperation) {}
-    func presentMenu(_ menu: PlatformMenu, at position: Point<Pixels>) -> Bool { false }
     func setContentSizeLimits(minimum: Size<Pixels>?, maximum: Size<Pixels>?) {}
     func setToolbar(_ toolbar: PlatformToolbar?) -> Bool { false }
     func setPointerStyle(_ style: PlatformPointerStyle) { hostView.setPointerStyle(style) }
@@ -223,6 +224,7 @@ final class UIKitWindow: NSObject, PlatformWindow {
     /// Set by the platform: removes this window from its list once it has closed.
     var onDidClose: (() -> Void)?
     func close() {
+        closeOpenMenu(answering: false)
         onClose?()
         onDidClose?()
     }
