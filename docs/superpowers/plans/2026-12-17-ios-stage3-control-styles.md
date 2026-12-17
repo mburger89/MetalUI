@@ -176,7 +176,7 @@ In `iOSBackendTests`: `theWindowReportsTouchTraits`, `aSizeClassChangeIsReported
 
 ### Task 3: Buttons (`UC-F`, spec §3.4)
 
-**Needs:** Task 1; Task P's label colours. If those are not in yet, follow `.link`'s rule (the label's own colour wins, else the button's) and check it when they arrive.
+**Needs:** Task 1. Task P's label colours are in: spec §3.4 has the rules (nearest writer wins; role, tint, disabled).
 **Provides:** `struct TouchButtonStyle: ButtonStyle { let look: ButtonLook }`, internal, also used by `Menu`, `PasteButton` and `PickerMenuButton`, which are built on `Button`.
 
 - [ ] `ButtonLook` gains `.automatic`. `DefaultButtonStyle.look` and `ResolvedButtonStyle.automatic` become it. Give it `.bordered`'s answers in the enum's properties, so that a reader that does not resolve it is still right.
@@ -185,7 +185,7 @@ In `iOSBackendTests`: `theWindowReportsTouchTraits`, `aSizeClassChangeIsReported
 - [ ] `paint`'s custom arm fades a disabled button by half. On touch it must not, for a `TouchButtonStyle` only; a caller's custom style still fades.
 - [ ] `menuIndicatorText` is empty on touch.
 
-**Tests** (`TouchButtonTests.swift`): `anAutomaticButtonIsItsLabel` (its size is the label's; mutation: resolve to `.bordered`); `theBorderedSizesAreMeasured` for five control sizes (41.5 by 20.5 of label plus the padding; compare the padding, not the text's own width); `theShapeIsACapsuleUnlessTold`; `aDestructiveButtonIsRedAndAPlainOneIsNot`; `aTintColoursTheFillAndTheLabel`; `aDisabledButtonKeepsItsFillAndDoesNotFade`; `anExplicitStyleWins`; `aCallersBackgroundSurvives`; `aTapPressesAndFires`, `spaceAndReturnStillActivate`, `theShortcutStillFires` (the custom path keeps the handlers); `aMenuLabelHasNoIndicator`; the cost twin, with a button of every look.
+**Tests** (`TouchButtonTests.swift`): `anAutomaticButtonIsItsLabel` (its size is the label's; mutation: resolve to `.bordered`); `theBorderedSizesAreMeasured` for five control sizes (41.5 by 20.5 of label plus the padding; compare the padding, not the text's own width); `theShapeIsACapsuleUnlessTold`; `aDestructiveButtonIsRedAndAPlainOneIsNot`, with the prominent one's fill red and label white; `theNearestForegroundStyleWins` over label, button and container, over a tint and a role; `aDisabledExplicitColourKeepsOrDims` (automatic full, bordered and prominent 0.75); `aCallersFontKeepsThePadding`; `aTintColoursTheFillAndTheLabel`; `aDisabledButtonKeepsItsFillAndDoesNotFade`; `anExplicitStyleWins`; `aCallersBackgroundSurvives`; `aTapPressesAndFires`, `spaceAndReturnStillActivate`, `theShortcutStillFires` (the custom path keeps the handlers); `aMenuLabelHasNoIndicator`; the cost twin, with a button of every look.
 
 **Owes:** 1175 (with Task 1), 1179 and its human check.
 
@@ -247,14 +247,14 @@ func makeUIMenu(_ menu: PlatformMenu, choose: @escaping (Int) -> Void) -> UIMenu
 
 ### Task 7: Popovers (`UC-I`, spec §3.7)
 
-**Needs:** Task 1; Task P for the compact part, so do the iPad part first.
+**Needs:** Task 1. Task P's compact numbers are in spec §3.7. Do the iPad part first.
 
 - [ ] `PopoverLook { radius, padding, minimumHeight, gap, margin, arrow: Float }` in the new file, with `.desktop` (the current constants) and `.touch` (34, 0, 68, 13, 20, 13). `layOutPopover` chooses it; `AnchoredPresentation` and `PopoverPlacement` carry it.
 - [ ] Placement on touch: the size is limited to the room on the chosen side, after the flip rule, instead of being clamped over the anchor. Use the safe area's bottom inset for the margin there.
 - [ ] The arrow: a triangle 13 tall and 26 wide with a rounded tip, its tip on the anchor's edge at the anchor's centre, kept clear of the corners when the panel has been pushed sideways. Fill the panel and arrow under one shadow, so no seam shows. All four edges.
-- [ ] Compact width: the existing sheet chrome at the bottom of the window, with Task P's numbers. It closes by a tap outside, as the popover does, so keep `isModal` false.
+- [ ] Compact width: the page sheet of spec §3.7, from the top safe inset to the bottom of the window whatever the content's size, the content centred at its own size. It closes by a tap outside, as the popover does, so keep `isModal` false, and by a downward drag (spec §3.7), which goes through the touch routing that scrollers use, so a scroller in the content keeps its drag.
 
-**Tests** (`TouchPopoverTests.swift`): `theArrowTouchesTheAnchorOnEachEdge`; `aShortPopoverIs68Tall`; `aTallPopoverStopsAtTheAnchor` (mutation: the desktop clamp); `thePanelNearAnEdgeKeepsItsArrowOnTheAnchor`; `aTapOutsideClosesItAndATapOnTheArrowDoesNot`; `aCompactPopoverIsASheetAtTheBottom`; `unfoldingTurnsTheSheetIntoAPopover`, with the content's state kept; the cost twin, open and closed.
+**Tests** (`TouchPopoverTests.swift`): `theArrowTouchesTheAnchorOnEachEdge`; `aShortPopoverIs68Tall`; `aTallPopoverStopsAtTheAnchor` (mutation: the desktop clamp); `thePanelNearAnEdgeKeepsItsArrowOnTheAnchor`; `aTapOutsideClosesItAndATapOnTheArrowDoesNot`; `aCompactPopoverIsAPageSheet` (the same frame for 120 by 60 and 300 by 900 content, the content centred); `draggingTheSheetDownClosesItAndAShortDragSpringsBack`; `aScrollerInTheSheetKeepsItsDrag`; `unfoldingTurnsTheSheetIntoAPopover`, with the content's state kept; the cost twin, open and closed.
 
 **Owes:** 1182.
 
@@ -285,9 +285,9 @@ func makeUIMenu(_ menu: PlatformMenu, choose: @escaping (Int) -> Void) -> UIMenu
 
 - [ ] `SplitDivider` takes its hit extent as a value: 6, or 20 on touch. The split view reads the environment where it reads `splitDividerStyle`. `splitViewDivider(thickness:)` still widens it.
 - [ ] `Stepper` on touch: the same boxes with other styles, so its public `Layout` type does not change. The control is a 94 by 32 `rowReverse` (the increment is the first child), the halves 47 wide, a hairline between them, `trackFill`, a capsule. The label leads and the control trails. A direction that cannot step draws its mark in `disabledLabel`, which needs to know the bound; if that needs a new stored property, leave it out and list it.
-- [ ] `ColorWell` on touch: 36 by 36, a 3-point ring of hues and a 26-point swatch.
+- [ ] `ColorWell` on touch: 36 by 36, a 3-point ring of hues and a 26-point swatch; in compact width 28 by 28 and an 18-point swatch.
 
-**Tests** (`TouchSmallControlsTests.swift`): `aDividerIsTakenTenPointsAway` and not eleven; `aRowBesideTheDividerStillTakesItsTap`; `aStepperIs94By32WithMinusFirst`; `tappingEachHalfSteps`; `theColourWellIs36Round`; `itStillOpensThePanel`; the cost twins.
+**Tests** (`TouchSmallControlsTests.swift`): `aDividerIsTakenTenPointsAway` and not eleven; `aRowBesideTheDividerStillTakesItsTap`; `aStepperIs94By32WithMinusFirst`; `tappingEachHalfSteps`; `theColourWellIs36RoundAnd28InCompactWidth`; `itStillOpensThePanel`; the cost twins.
 
 **Owes:** 1183.
 
