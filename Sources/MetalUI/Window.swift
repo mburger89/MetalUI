@@ -1174,6 +1174,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         platformWindow.onAccessibilityRequest = { [weak self] request in
             self?.handleAccessibilityRequest(request) ?? false
         }
+        installAccessibilityScrolling()   // `UV-D`: only a platform window that scrolls for a client conforms
         platformWindow.setClipboardChangeHandler { [weak self] in self?.clipboardDidChange() }   // CP-G
         installShell()   // the opening title and the close question (AS-B item 5)
         platformWindow.onAppearanceChange = { [weak self] appearance in
