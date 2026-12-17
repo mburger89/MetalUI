@@ -160,6 +160,28 @@ final class UIKitTextInputView: UIView, UITextInput {
         return host.offsetBy(dx: -frame.origin.x, dy: -frame.origin.y)
     }
 
+    // MARK: Hardware keys
+
+    /// The router that decides which presses UIKit gets (`UT-F`); made with the view.
+    private(set) lazy var keyRouter: UIKitTextKeyRouter? = host.map { UIKitTextKeyRouter(host: $0) }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard let client, let keyRouter else { super.pressesBegan(presses, with: event); return }
+        let rest = keyRouter.began(presses, client: client)
+        if !rest.isEmpty { super.pressesBegan(rest, with: event) }
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard let keyRouter else { super.pressesEnded(presses, with: event); return }
+        let rest = keyRouter.ended(presses)
+        if !rest.isEmpty { super.pressesEnded(rest, with: event) }
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        keyRouter?.cancelled(presses)
+        super.pressesCancelled(presses, with: event)
+    }
+
     // MARK: Interaction
 
     /// The system's selection display, once the interaction has installed it.

@@ -208,7 +208,10 @@ final class UIKitHostView: UIView {
 
     // MARK: Keys
 
+    // While the text view is first responder its router has already handled these presses (`UT-F`); the ones it sent on to UIKit reach
+    // this view through the responder chain and must not be handled a second time.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if textInputIsActive() { super.pressesBegan(presses, with: event); return }
         var unhandled = Set<UIPress>()
         for press in presses {
             guard let key = press.key else { unhandled.insert(press); continue }
@@ -222,6 +225,7 @@ final class UIKitHostView: UIView {
     }
 
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if textInputIsActive() { super.pressesEnded(presses, with: event); return }
         var unhandled = Set<UIPress>()
         for press in presses {
             guard let key = press.key else { unhandled.insert(press); continue }
@@ -235,6 +239,7 @@ final class UIKitHostView: UIView {
     }
 
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if textInputIsActive() { super.pressesCancelled(presses, with: event); return }
         for press in presses {
             guard let key = press.key else { continue }
             _ = handleKeyUp(hidUsage: key.keyCode.rawValue, characters: key.characters,
