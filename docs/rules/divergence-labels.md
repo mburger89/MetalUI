@@ -1,6 +1,6 @@
 # Divergence labels: reservations and use
 
-`docs/divergences.md` labels are stable ids: a retired label is never reused. **276 live, next label 263** (263 and 264 are unused; 265 and 266 are `SL`'s; the iOS blocks 1155–1204 are below, so the next block starts at 1205)
+`docs/divergences.md` labels are stable ids: a retired label is never reused. **294 live, next label 263** (263 and 264 are unused; 265 and 266 are `SL`'s; the iOS blocks 1155–1204 are below, so the next block starts at 1205)
 (also in `CLAUDE.md`). A milestone that expects divergences reserves a block of ten; a new divergence takes the
 next sequential label or the next unused label of its milestone's block. Update this list and `CLAUDE.md`'s
 "next label" in the commit that adds the row.
@@ -8,7 +8,7 @@ next sequential label or the next unused label of its milestone's block. Update 
 Moved verbatim from `CLAUDE.md` on 2026-11-18, one entry per item:
 
 - 1195–1204 reserved by UV (iOS VoiceOver, `docs/superpowers/2026-12-17-ios-voiceover-decisions.md`): unused
-- 1175–1194 reserved by UC (iOS control styles, `docs/superpowers/2026-12-17-ios-control-styles-decisions.md`): unused
+- 1175–1194 used by `UC` (iOS control styles, record 508, all twenty, none left; `docs/superpowers/2026-12-17-ios-control-styles-decisions.md`): 1175 the default accent is not systemBlue, 1176 a custom font does not scale, 1177 the readbacks give the macOS number, 1178 a context menu on iOS (replaces 1156), 1179 pressed looks, 1180 a bordered touch field's height, 1181 the `TextEditor`'s top inset, 1182 popovers (surface fill, drawn arrow and sheet, `arrowEdge`, drag thresholds, the 8-point margin on every edge), 1183 the colour well's panel, 1184 the segmented track's 31 points, 1185 a bordered menu `Picker` inferred, 1186 a touch `Picker` draws no title, 1187 `OutlineGroup` and a standalone `DisclosureGroup` keep the desktop row, 1188 an accessibility-size row's capsule, 1189 a disabled plain field is not dimmed, 1190 the divider's 20-point hit area, 1191 the slider's edges, 1192 an SF symbol with no bundled icon, 1193 a `ColorPicker` row's width, 1194 a `Stepper` at the end of its range; 1156 and 1162 retired at this stage (1156 replaced by 1178)
 - 1165–1174 reserved by UT (iOS text input, `docs/superpowers/2026-12-17-ios-text-input-decisions.md`): unused
 - 1155–1164 used by `UK` (iOS stage 1, record 506, renumbered from 259–264 and 267–270 at the merge of master 2026-12-17, taken sequentially: 1155 one scene (was 259), 1156 drawn context menu on iOS (260), 1157 approximated touch constants (261), 1158 `DragGesture` against scroll (262), 1159 which scroller takes a drag and the first 10 points (263), 1160 no `scrollBounceBehavior` (264), 1161 `SafeAreaRegions.keyboard` without effect (267), 1162 no Dynamic Type (268), 1163 presentations not inset (269), 1164 the iOS platform services (270))
 - 256 used by `MN-AV` (an image-only `Menu` with `menuIndicator(.hidden)` keeps its button chrome and height; no `menuStyle`)

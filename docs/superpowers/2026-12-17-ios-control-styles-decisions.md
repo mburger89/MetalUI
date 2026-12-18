@@ -224,7 +224,27 @@ Cost: ten buttons of every look in a desktop window ask 31 element requests and 
 **Owes:** divergence 1175 (the default accent is not systemBlue, with `UC-B`), 1179 (pressed looks are MetalUI's) and its human
 check (pressed buttons beside SwiftUI's); an iPhone's compact numbers are the iPad's (spec §4 item 4).
 
-## UC-G — text fields (spec §3.5)
+## UC-G — text fields (class A; spec §3.5)
+
+A `TextField` or `SecureField` on a touch window resolves its style in `TextField.resolvedStyle`, which asks
+`environment.usesTouchStyles` once; a desktop window runs today's code (`theDesktopFieldsCostWhatTheyDid`). **`.automatic` is
+`.plain` on touch** (`IOS-F4`): the bare text, no box, no inset, no focus ring. **`.roundedBorder` and `.squareBorder` are one look**
+(`IOS-K13`, the iPad reading, two identical runs): radius 5 (`.squareBorder` keeps it, as SwiftUI's does on iOS), an edge of
+half a point in `TouchPalette.fieldEdge` (#CCCCCC light, #333333 dark) and the text inset 7 by 6.75 at every control size. **A
+focused touch field draws no ring** (the caret and the keyboard say it); `FieldChrome.cornerRadius` stays 6 for the desktop. A
+caller's `.textFieldStyle(.plain)` or `.roundedBorder` is honoured as written and a caller's background survives. A vertical
+field grows without chrome, a secure field matches the text field's chrome, and a press aims at the drawn text (the caret index
+reads the inset).
+
+**Cost.** The desktop twin (`theDesktopFieldsCostWhatTheyDid`: five fields idle and each focused) asks 5 element requests and
+draws 4 rects idle (6, 5, 6, 6 and 6 with each of the five fields focused) with at most 1135 allocations idle and 1186, 1174, 1185, 1185 and 1190
+focused, the values of the base `2d9ab9c9` (= `d4d9ee3f` for the field).
+
+**Owes:** divergence 1180 (a bordered touch field is the font's line plus 13.5 tall, SwiftUI's is 34 at every size, `IOS-F4`),
+1181 (a `TextEditor` keeps its zero top inset on touch: iOS 7), 1189 (a disabled plain field's text is not dimmed: carried).
+Human checks: a rounded field beside SwiftUI's (height, the hairline light and dark, no ring); a disabled plain field's text
+colour; a vertical field growing beside a bordered one. A secure field is about a point taller than a text field in the harness
+(the bullets' line height): not measured on a device.
 
 ## UC-H — the split view divider (spec §3.6)
 
@@ -242,9 +262,10 @@ for an open popover and a closed one does not look: the cost twin pins it).
 **Regular width (iPad): a bubble with an arrow** (`PopoverLook.touch`, probe `swiftui-ios-list-popover.swift` `IOS-P1`..`P6`): radius
 34, no padding and no outline, at least 68 by 68 (`P1`: a 39.5 by 20.5 text sits in a 68 by 68 panel, centred), 13 points from the
 anchor with a 13-point-tall, 26-wide arrow whose rounded tip is on the anchor's edge at its centre (kept where the panel's straight
-edge begins, so an anchor near a corner still gets its arrow). The panel keeps a 20-point margin from the window and, at the bottom,
-the safe area's bottom inset when that is more (`PopoverLook.touch.margin` is the one constant; `P5`'s output shows 8 clear of the
-bottom edge while its header says 20: a human check). A popover that fits neither above nor below goes where there is more room and
+edge begins, so an anchor near a corner still gets its arrow). The panel keeps **8 points from the window's edge on every side** (`PopoverLook.touch.margin`, the one constant): `IOS-P5` measured the
+bottom only (a 900-point popover on a 1180-point window ends at 1172 and is 553.5 tall), and **ignoring the bottom safe inset**, which
+is 20 there (the probe's header said 20 points; it was corrected). The top and the two sides are not measured; the same 8 is applied there
+(divergence 1182, carried). A popover that fits neither above nor below goes where there is more room and
 is cut to it (`P5`: 900 asked, 553.5 given), never over the anchor. The fill is the theme's surface (SwiftUI's is a glass material,
 divergence 1182); the arrow is the same fill, unshadowed. The arrow is part of the popover for input: a press on it neither
 dismisses nor reaches the window (`OpenPopover.arrow`, `holds(_:)`).
@@ -281,10 +302,18 @@ right-to-left. A disabled toggle fades its switch by half and leaves its label a
 the switch alone; the desktop custom-style fade over the whole row is unchanged). `labelsHidden` removes the label from layout
 (only the switch remains) and passes it on as the accessibility label.
 
-**Button** (`IOS-T3`, `T4`, `K8`, `K9`): a bordered button built here on `TouchPalette.borderedMetrics` (12 by 7 padding for regular,
-10 by 5 with a 15-point label for mini and small, 20 by 15 for large), capsule, `tintedFill` of the tint (or the accent) while on and
-no fill while off, the label in the accent. It does not use Task 3's `Button` style, which was being written beside this one, so
-the two may differ by a point until `UC-F` and this ruling are reconciled.
+**Button** (`IOS-T3`, `T4`, `K8`, `K9`): a bordered button, built on `TouchPalette.borderedMetrics` (12 by 7 padding for regular, 10 by 5
+with a 15-point label for mini and small, 20 by 15 for large), `tintedFill` of the tint (or the accent) in a `Capsule` background
+while on and no fill while off, the label in the accent. **At the integration it was reconciled with `UC-F`'s bordered `Button`:**
+the same padding, capsule and colour, so an on toggle and a bordered button of one label measure the same
+(`theButtonStyleIsTheBorderedButtonsLook`). The first version drew its fill as a `Decoration` with corner radius 1000, which drew
+nothing on a device (the screenshot finding of record 508); it is a `Capsule` background now (`theButtonStyleFillsOnlyWhenOn`).
+**A toggle inside a `Menu`** is the native item whatever the look (`aToggleInAMenuIsUnchanged`, `aToggleInATappedMenuIsUnchanged`:
+`Toggle._menuNodes` reports its state, `isOn`, to the item).
+
+**Cost.** The three looks (`theThreeLooksCostTheDesktopWhatItDid`: an automatic, a switch and a button toggle) ask 10 element requests
+and at most 1344 allocations in a desktop window; **measured on the base `d4d9ee3f` at closeout: 10 requests and 1346 allocations**, so
+the pin is two under the base. The touch frame asks 17.
 
 ## UC-K — picker (class A for the numbers `IOS-P1` to `P6` measured, class M for the edges they could not read; spec §3.9)
 
@@ -371,3 +400,30 @@ class M for the drawing's unmeasured edges):
 are unmeasured); the human checks: (a) drag a slider on an iPad and see the thumb stay under the finger at the distance it was
 grabbed; (b) the feel of a press on the track in a scrolling list; (c) the thumb's look against SwiftUI's (shadow, edge).
 
+
+## Carried
+
+Not done in stage 3, each with where it is recorded:
+
+- **A standalone `DisclosureGroup` and an `OutlineGroup` in a touch `List` keep the desktop row** (`IOS-D`: accent label, trailing
+  chevron). Every way of choosing the row inside `DisclosureGroupBody` moved the desktop list's allocation pin or the outline identity
+  tests; a later stage needs its own body type or a changed pin. Divergence 1187.
+- **A disabled plain field's text is not dimmed** (`UC-G`); iOS probably dims it, no probe arm exists. Divergence 1189, human check `IOS3-8`.
+- **The popover's top and side margins are unmeasured** (`IOS-P5` read the bottom only); the 8 points are applied on every edge.
+  Divergence 1182, human check `IOS3-9`.
+- **The compact page sheet's drag thresholds** (a quarter of its height, 800 points a second) are MetalUI's, not measured.
+- **Pressed looks** of buttons, toggles and the menu picker are MetalUI's (`UC-F`), not SwiftUI's: divergence 1179.
+- **The colour well opens MetalUI's panel**, not `UIColorPickerViewController`: divergence 1183.
+- **A `ColorPicker` row is not as wide as the offer, and a `Stepper` at the end of its range keeps both marks** (screenshot findings,
+  divergences 1193 and 1194). The first needs the well's box type to take a greedy title without costing the desktop frame an
+  allocation; the second needs the valued stepper to know its range at layout.
+- **A secure field's bullets are the small `•` of the text font**, where SwiftUI draws larger discs (screenshot finding); no divergence label was left (the block is used up), so it
+  is carried here. A secure field is also about a point taller than a text field in the harness.
+- **SF symbols outside the bundled table draw nothing on iOS** (`chevron.left`, `folder`; divergence 1192); stage 1 chose the
+  bundled route for every non-AppKit platform.
+- **The slider's track ends and thumb shadow**, the chevron colour of an unselected group row and its accessibility handling,
+  and the iPhone's compact numbers (the iPad's are used, spec §4 item 4) are unmeasured.
+- **A custom font's Dynamic Type scaling** (divergence 1176) and the `Text.fontSize` readbacks (1177).
+- **`.checkbox` `Toggle`** is kept on touch when asked for (SwiftUI's iOS has none).
+
+**Next unused id: `UC-M`.**
