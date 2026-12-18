@@ -253,6 +253,26 @@ private func page(_ names: [String], x: Float = 0, label: String = "") -> Access
         #expect(rig.poster.posts[0].argument as AnyObject === rig.bridge.testElement("field"))
     }
 
+    /// **A cursor move to a text field counts toward the 0.5 s layout limit (Task 6, note 7).** It is a `.layoutChanged` post; a
+    /// structural change just after it would speak over the field being announced, so it waits for the interval's end like any
+    /// second layout post. The move itself is never held. Mutation: leave the limit alone for it (the change posts at once).
+    @Test func aCursorMoveToAFieldCountsTowardTheLayoutLimit() throws {
+        let rig = try Rig()
+        rig.announced(tree([("field", .textField, "Name"), ("go", .button, "Go")]))
+        rig.clock.advance(to: 10)
+        rig.bridge.clientDidRead()
+        rig.bridge.publish(tree([("field", .textField, "Name"), ("go", .button, "Go")], focused: "field"))
+        #expect(rig.poster.layoutPosts.count == 1, "the move is posted at once")
+        #expect(rig.poster.layoutPosts[0].argument as AnyObject === rig.bridge.testElement("field"))
+        rig.clock.advance(to: 10.1)
+        rig.bridge.clientDidRead()
+        rig.bridge.publish(tree([("field", .textField, "Name"), ("go", .button, "Go"), ("new", .button, "New")], focused: "field"))
+        #expect(rig.poster.layoutPosts.count == 1, "a change 0.1 s later waits")
+        rig.clock.advance(to: 10.5)
+        #expect(rig.poster.layoutPosts.count == 2 && rig.poster.layoutPosts[1].argument == nil, "and is told at the end of the interval")
+        #expect(rig.poster.layoutPosts[1].time == 10.5)
+    }
+
     /// **UIKit's three-finger directions become sides of the content, and a direction with no scroll answers `false`.**
     /// Mutation: swap left and right.
     @Test func theBridgeTurnsFingersIntoSides() throws {

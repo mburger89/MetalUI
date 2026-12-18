@@ -15,15 +15,31 @@ class UIKitAccessibilityElement: UIAccessibilityElement {
 
     enum TextKind { case field, secureField, view }
 
-    /// The system's own traits for a text kind: a fresh `UITextField` or `UITextView` knows them only once an accessibility
-    /// client has loaded UIKit's accessibility support, so they are asked once, at the first read of a text element, and a
-    /// test replaces the source.
-    static var textTraits: (TextKind) -> UIAccessibilityTraits = { systemTextTraits[$0] ?? [] }
-    private static let systemTextTraits: [TextKind: UIAccessibilityTraits] = {
-        let secure = UITextField()
-        secure.isSecureTextEntry = true
-        return [.field: UITextField().accessibilityTraits, .secureField: secure.accessibilityTraits, .view: UITextView().accessibilityTraits]
-    }()
+    /// The system's own traits for a text kind, asked of a fresh `UITextField` or `UITextView`. UIKit returns `[]` for them until
+    /// an accessibility client has loaded its accessibility support, so a first read before that (XCUITest, Voice Control) must not
+    /// stay the answer: only a non-empty answer is kept (Task 6, note 1). A test replaces `systemTextTraits`.
+    static var systemTextTraits: (TextKind) -> UIAccessibilityTraits = { kind in
+        switch kind {
+        case .field: return UITextField().accessibilityTraits
+        case .secureField:
+            let field = UITextField()
+            field.isSecureTextEntry = true
+            return field.accessibilityTraits
+        case .view: return UITextView().accessibilityTraits
+        }
+    }
+    private static var keptTextTraits: [TextKind: UIAccessibilityTraits] = [:]
+    /// Forgets what was kept, so a test starts from nothing.
+    static func forgetKeptTextTraits() { keptTextTraits = [:] }
+
+    /// What an element says for a text kind: the kept answer, else a fresh one, kept when it is not empty. A test replaces it.
+    static var textTraits: (TextKind) -> UIAccessibilityTraits = { kind in
+        if let kept = UIKitAccessibilityElement.keptTextTraits[kind] { return kept }
+        let asked = UIKitAccessibilityElement.systemTextTraits(kind)
+        UIKitAccessibilityTrace.log("TEXTTRAITS \(kind) \(asked.rawValue)")
+        if !asked.isEmpty { UIKitAccessibilityElement.keptTextTraits[kind] = asked }
+        return asked
+    }
 
     init(key: TouchAccessibilityKey, bridge: UIKitAccessibilityBridge) {
         self.key = key
@@ -259,6 +275,11 @@ class UIKitAccessibilityElement: UIAccessibilityElement {
     override func accessibilityElementDidBecomeFocused() {
         guard !isDetached else { return }
         bridge?.reveal(key)
+        if UIKitAccessibilityTrace.isOn, let bridge {
+            let host = bridge.hostView.map { bridge.convertToScreen($0.bounds, $0) } ?? .zero
+            UIKitAccessibilityTrace.log("FOCUS \(key.id.base) label=\(accessibilityLabel ?? accessibilityValue ?? "-") traits=\(accessibilityTraits.rawValue) "
+                + "frame=\(UIKitAccessibilityTrace.rect(accessibilityFrame)) window=\(UIKitAccessibilityTrace.rect(host))")
+        }
     }
 }
 

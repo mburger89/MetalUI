@@ -43,7 +43,7 @@ final class UIKitAccessibilityNotifier {
         if postPendingPage() { return }
         if new.focused != old.focused, let focused = new.focused, focused != asked, Self.isText(new.nodes[focused]),
            let key = bridge.map.element(for: focused) {
-            post(.layoutChanged, bridge.element(for: key), resetsLimit: false)
+            post(.layoutChanged, bridge.element(for: key), resetsLimit: true)
             return
         }
         let structural = AccessibilityTreeChanges(from: old, to: new).structureChanged
@@ -80,6 +80,7 @@ final class UIKitAccessibilityNotifier {
         hasReadSincePost = false
         pendingReveal = false
         if resetsLimit { lastLayoutPost = now() }
+        UIKitAccessibilityTrace.log("POST \(UIKitAccessibilityTrace.name(notification)) \(argument.map { "\($0)" } ?? "nil")")
         poster.post(notification, argument)
     }
 

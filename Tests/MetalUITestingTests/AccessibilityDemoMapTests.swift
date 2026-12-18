@@ -174,10 +174,10 @@ private func reachable(_ map: TouchAccessibilityMap) -> [(key: TouchAccessibilit
     return try #require(w.window.stateTable.peek(box.id, as: ScrollState.self)).offset
 }
 
-/// **A reveal in the real demo's list finds the list's scroller (`UV-D`, the published-parent walk).** A `List` row's content does not hang
-/// under the row's id (`OG-F`), so the walk up the element's own parents misses the scroller and only the walk up the published
-/// parents reaches it. The last realised row is beyond the fold; the reveal moves the list. Mutation: stop the walk after the
-/// element's own parents.
+/// **A reveal in the real demo's list finds the list's scroller and shows the row (`UV-D`).** The last realised row is beyond the fold.
+/// **No real tree needs the published-parent walk** (Task 6, note 5): a census of every node beyond the fold in ten real demo trees
+/// revealed the same nodes with the walk replaced by `nil` (the differences were the census's own ordering), and this test passes
+/// without it. Mutation that does redden this test: `scrollerIndex` finding no scroller.
 @Test @MainActor func aRevealOfTheDemosLastRealisedRowScrollsTheList() throws {
     let w = try RealTree.demo.window()
     let tree = w.window.accessibility.lastPublished
