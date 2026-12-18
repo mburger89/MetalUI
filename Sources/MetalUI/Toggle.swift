@@ -63,8 +63,9 @@ public struct Toggle<Label: ElementGroup>: Element, StyledElement {
         enum Inner {
             /// A built-in look, with the environment its label is drawn in (`.button` while on: white), if any.
             case builtIn(Box<Pair<Box<EmptyGroup>, OptionalGroup<Label>>>.Layout, EnvironmentValues?, ToggleLook)
-            /// A custom style's body: the erased element.
-            case custom(AnyElement)
+            /// A custom style's body: the erased element. `fades` is whether the whole control is drawn at half strength
+            /// while disabled; an iOS style fades its switch alone (`UC-J`).
+            case custom(AnyElement, fades: Bool)
         }
         var inner: Inner
     }
@@ -112,7 +113,14 @@ public struct Toggle<Label: ElementGroup>: Element, StyledElement {
         let resolved = ownStyle ?? environment.toggleStyle
         switch resolved.storage {
         case .look(let look):
-            return requestBuiltInLayout(id, look: look, environment: environment, pass: &pass)
+            if environment.usesTouchStyles, look != .checkbox {   // `UC-J`: iOS's switch and button
+                if look == .button {
+                    return requestCustomLayout(id, style: TouchButtonToggleStyle(), environment: environment, pass: &pass,
+                                               touch: true)
+                }
+                return requestCustomLayout(id, style: TouchSwitchStyle(), environment: environment, pass: &pass, touch: true)
+            }
+            return requestBuiltInLayout(id, look: look == .automatic ? .checkbox : look, environment: environment, pass: &pass)
         case .custom(let custom):
             return requestCustomLayout(id, style: custom, environment: environment, pass: &pass)
         }
@@ -128,7 +136,7 @@ public struct Toggle<Label: ElementGroup>: Element, StyledElement {
         var decorated = decoration
         var labelEnvironment: EnvironmentValues?
         switch look {
-        case .checkbox:
+        case .checkbox, .automatic:   // `.automatic` is resolved before this; read as the checkbox
             indicator.size = Size(width: .length(.pixels(Pixels(Self.checkboxSide))), height: .length(.pixels(Pixels(Self.checkboxSide))))
             // The on indicator's accent only in the key window (`IX-H` item 1).
             indicatorDecoration = Decoration(background: on ? (environment.isEnabled ? controlAccent(environment) : Color(.separator)) : .surface,
@@ -174,19 +182,22 @@ public struct Toggle<Label: ElementGroup>: Element, StyledElement {
     }
 
     private mutating func requestCustomLayout<S: ToggleStyle>(_ id: GlobalElementID, style custom: S,
-                                                             environment: EnvironmentValues,
-                                                             pass: inout LayoutPass) -> (LayoutNodeID, Layout) {
+                                                              environment: EnvironmentValues,
+                                                              pass: inout LayoutPass,
+                                                              touch: Bool = false) -> (LayoutNodeID, Layout) {
         StateBinder.bind(custom, in: pass.frame, id: id)   // `@State`/`@Environment` on the style struct (`BY-K`)
         let configuration = ToggleStyleConfiguration(label: StyleLabel(label), isOn: isOn)
         var decorated = decoration
         if decorated.focusBorder == nil { decorated.focusBorder = controlRing(environment) }
         var rowStyle = style
         rowStyle.gap = Axes(both: .pixels(Pixels(0)))
+        // An iOS style keeps a hidden label as the accessibility label (`UC-J`); its row is as wide as the offer through the
+        // `Spacer` of its body.
         var outer = Box(style: rowStyle, decoration: decorated, content: custom.makeBody(configuration: configuration))
-        outer.handlers = composedHandlers()
+        outer.handlers = composedHandlers(labelHidden: touch && environment.labelsHidden)
         var element = AnyElement(outer)
         let node = element.requestLayout(id, pass: &pass)
-        return (node, Layout(inner: .custom(element)))
+        return (node, Layout(inner: .custom(element, fades: !touch)))
     }
 
     public mutating func prepaint(_ id: GlobalElementID, bounds: Bounds<Pixels>,
@@ -199,9 +210,9 @@ public struct Toggle<Label: ElementGroup>: Element, StyledElement {
             }
             layout.inner = .builtIn(builtIn, labelEnvironment, look)
             return PrepaintState(inner: .builtIn(result))
-        case .custom(var element):
+        case .custom(var element, let fades):
             element.prepaint(id, bounds: bounds, pass: &pass)
-            layout.inner = .custom(element)
+            layout.inner = .custom(element, fades: fades)
             return PrepaintState(inner: .custom)
         }
     }
@@ -222,11 +233,11 @@ public struct Toggle<Label: ElementGroup>: Element, StyledElement {
                 if look == .checkbox, on { paintCheckmark(bounds: bounds, pass: &pass) }
             }
             layout.inner = .builtIn(builtIn, labelEnvironment, look)
-        case .custom(var element):
-            pass.paintControl(disabled: !pass.frame.environmentTop.isEnabled) {
+        case .custom(var element, let fades):
+            pass.paintControl(disabled: fades && !pass.frame.environmentTop.isEnabled) {
                 element.paint(id, bounds: bounds, pass: &pass)
             }
-            layout.inner = .custom(element)
+            layout.inner = .custom(element, fades: fades)
         }
     }
 

@@ -42,11 +42,11 @@ public struct Stepper: Element, StyledElement {
     public var decoration: Decoration = Decoration()
     public var elementID: ElementID?
     public var handlers: Handlers = Handlers()
-    private let increment: (@MainActor () -> Void)?
-    private let decrement: (@MainActor () -> Void)?
+    let increment: (@MainActor () -> Void)?
+    let decrement: (@MainActor () -> Void)?
     private let valueText: (@MainActor () -> String)?
-    private var box: Body
-    private let label: Text
+    var box: Body
+    let label: Text
     private var title: String { label.string }
 
     /// A stepper over `bounds` (SwiftUI's `Stepper(_:value:in:step:)`).
@@ -140,7 +140,7 @@ public struct Stepper: Element, StyledElement {
         Body(style: style, content: Pair(OptionalGroup(label), control()))
     }
 
-    private static func sized(_ width: Float, _ height: Float) -> Style {
+    static func sized(_ width: Float, _ height: Float) -> Style {
         var style = Style()
         style.size = Size(width: .length(.pixels(Pixels(width))), height: .length(.pixels(Pixels(height))))
         return style
@@ -203,6 +203,7 @@ public struct Stepper: Element, StyledElement {
         box.content.first.wrapped = pass.frame.environmentTop.labelsHidden ? nil : label
         // The focus ring (`IX-H` item 2), unless the caller declared one.
         if box.decoration.focusBorder == nil { box.decoration.focusBorder = controlRing(pass.frame.environmentTop) }
+        if pass.frame.environmentTop.usesTouchStyles { applyTouchStyle(titleHidden: pass.frame.environmentTop.labelsHidden) }   // `UC-L`
         let (node, layout) = box.requestLayout(id, pass: &pass)
         pass.frame.markControlSpacing(node)   // DS-H: a standard edge (probe DS7)
         return (node, layout)

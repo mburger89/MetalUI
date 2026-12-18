@@ -140,11 +140,76 @@ check (pressed buttons beside SwiftUI's); an iPhone's compact numbers are the iP
 
 ## UC-H — the split view divider (spec §3.6)
 
+On a touch window the divider's drag area is 20 points wide, centred on the line, instead of 6 (class M; SwiftUI's iPad has no
+`HSplitView`, so there is nothing to measure: 20 is MetalUI's choice, the order of a finger's pad). The drawn line is unchanged.
+It is a field of `SplitDividerStyle` (`hitExtent`, 6 by default) written in `SplitView.requestLayout` when `usesTouchStyles` holds,
+so a desktop window reads the same constant it did and does no new work. A press 10 points from the line is taken, 11 is not; a
+row beside the divider keeps its own tap past the 10th point.
+
 ## UC-I — popovers (spec §3.7)
 
+Two looks, chosen in `Popover.layOutPopover` from the root environment's `interfaceTraits` (a desktop window never reads them
+for an open popover and a closed one does not look: the cost twin pins it).
+
+**Regular width (iPad): a bubble with an arrow** (`PopoverLook.touch`, probe `swiftui-ios-list-popover.swift` `IOS-P1`..`P6`): radius
+34, no padding and no outline, at least 68 by 68 (`P1`: a 39.5 by 20.5 text sits in a 68 by 68 panel, centred), 13 points from the
+anchor with a 13-point-tall, 26-wide arrow whose rounded tip is on the anchor's edge at its centre (kept where the panel's straight
+edge begins, so an anchor near a corner still gets its arrow). The panel keeps a 20-point margin from the window and, at the bottom,
+the safe area's bottom inset when that is more (`PopoverLook.touch.margin` is the one constant; `P5`'s output shows 8 clear of the
+bottom edge while its header says 20: a human check). A popover that fits neither above nor below goes where there is more room and
+is cut to it (`P5`: 900 asked, 553.5 given), never over the anchor. The fill is the theme's surface (SwiftUI's is a glass material,
+divergence 1182); the arrow is the same fill, unshadowed. The arrow is part of the popover for input: a press on it neither
+dismisses nor reaches the window (`OpenPopover.arrow`, `holds(_:)`).
+
+`arrowEdge` is read as MetalUI reads it everywhere (the popover on that edge's side of the anchor); iOS puts the popover on the
+opposite side for `.top` (`P4`), which is not remapped (divergence 1182).
+
+**Compact width (iPhone, Slide Over): a page sheet** (`swiftui-ios-popover-compact.swift` `IOS-C1`..`C4`, `PresentationPlacement.compactSheet`): from the top safe
+inset to the window's bottom, whatever the content's size (402 by 812 on an iPhone with a 62-point inset), the content centred at
+its own size in the safe region, radius 38 on the top corners, black at 0.2 behind it, no grabber, no shadow, no outline. It is
+not modal: a tap above it closes it through the binding. A downward drag closes it (`TouchPopover.swift`, `CompactSheetDrag`): it
+starts on a vertical-dominant downward move that no scroller or `DragGesture` of the content wants (`dragMinimum(onChainOf:)`, a
+scroller's own drag wins), the sheet follows the finger (an environment value, `compactSheetOffset`, so the layout moves it and no
+state is written), and on release it closes when it was pulled past a quarter of its height or left at over 800 points a second,
+else springs back in 0.25 s. Those two numbers are MetalUI's, not measured (human check). Turning the window regular unfolds the sheet
+into the bubble with the content's state kept.
+
+Cost: a desktop popover reads no look, no safe area and no arrow (cost twin: the chain test's 7 / 492, 7 / 498 and 12 / 851 hold).
+
 ## UC-J — toggle (spec §3.8)
+
+On a touch window `Toggle`'s automatic and `.switch` styles are one `TouchSwitchStyle`, `.button` is `TouchButtonToggleStyle`, and
+`.checkbox` stays the checkbox (SwiftUI's iOS has none and an explicit request is honoured); a desktop window resolves
+`.automatic` to the checkbox as before (`ToggleLook.automatic` is the new default look, resolved at the top of
+`Toggle.requestLayout`, so `ResolvedToggleStyle.automatic` and `DefaultToggleStyle` are unchanged for a custom reader). Both iOS
+styles go through `Toggle.requestCustomLayout`, so the click, Space and the accessibility press are the toggle's own.
+
+**Switch** (probe `swiftui-ios-controls.swift` `IOS-T1`, `T2`, `T5`, `T6`, `K1`, `K2`): a 61 by 28 track (radius 14) and a white 37 by 24
+knob inset 2, the label leading and the switch at the trailing edge, a row as wide as the offer (the body is a row with a
+`Spacer`, least 8, so 110.5 is 41.5 + 8 + 61 at an infinite proposal), `controlSize` and the label's font changing nothing. On is
+the tint when one is written, else `TouchPalette.switchOn`; off is `switchOff`. The knob slides on `Toggle.knobSpring` through
+`animatedNumbers` (the desktop switch's own track, reduced motion and a no-animation transaction snap it) and is mirrored under
+right-to-left. A disabled toggle fades its switch by half and leaves its label as it was (`paintControl(disabled:)` is applied to
+the switch alone; the desktop custom-style fade over the whole row is unchanged). `labelsHidden` removes the label from layout
+(only the switch remains) and passes it on as the accessibility label.
+
+**Button** (`IOS-T3`, `T4`, `K8`, `K9`): a bordered button built here on `TouchPalette.borderedMetrics` (12 by 7 padding for regular,
+10 by 5 with a 15-point label for mini and small, 20 by 15 for large), capsule, `tintedFill` of the tint (or the accent) while on and
+no fill while off, the label in the accent. It does not use Task 3's `Button` style, which was being written beside this one, so
+the two may differ by a point until `UC-F` and this ruling are reconciled.
 
 ## UC-K — picker (spec §3.9)
 
 ## UC-L — slider, stepper, colour well (spec §3.10)
+
+**Stepper** (probe `swiftui-ios-controls.swift` `IOS-S2`, `K12`): on a touch window the same boxes take other styles (`Stepper.applyTouchStyle`), so the public
+`Layout` type does not change: the control is 94 by 32 (the probe's 41.5 + 7 + 94 = 142.5 ideal), a capsule on `trackFill` with two
+47-point halves, the minus left and the plus right (the increment is the first child of a `rowReverse` control), a 0.5-point
+hairline between them, the title leading and the control trailing, the row as wide as the offer unless `labelsHidden`. A direction
+with no action draws its mark in `disabledLabel`; no new stored property. The marks are two thin bars (iOS draws glyphs; human check).
+
+**Colour well** (probe `swiftui-ios-controls.swift` `IOS-W1`): on a touch window it is round, 36 points (28 in compact width, 18-point swatch), a 3-point hue ring
+(a cached `ImageBitmap`, `TouchColorRing`, one per size and scale, drawn as one quad) round a circular swatch inset 5 (a
+translucent colour shows the checkerboard on its right half). It still opens MetalUI's own colour panel, not iOS's (divergence 1183,
+owed to Task 12); the gap to its label (8) is kept.
 

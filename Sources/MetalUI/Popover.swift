@@ -89,10 +89,14 @@ public struct PopoverModifier<Content: ElementGroup, PopoverContent: ElementGrou
             switch kind {
             case .popover(let attachment, let edge):
                 if let previous {
+                    let traits = frame.rootEnvironment.interfaceTraits   // `UC-I`: a desktop window answers `.desktop` and reads on
+                    let look = traits.idiom == .touch ? PopoverLook.touch : PopoverLook.desktop
+                    let compact = look.isTouch && traits.isHorizontallyCompact
                     slot = PopoverSlot(AnchoredPresentation(
-                        content: Self.chrome(body, name: name, padding: PopoverChrome.padding, textAnchor: textAnchor), owner: id,
-                        anchor: previous, placement: .popover(anchor: attachment.resolve(in: previous), edge: edge),
-                        chrome: true, consumesAnchorPress: textAnchor == nil, dismiss: dismiss))
+                        content: Self.chrome(body, name: name, padding: look.padding, textAnchor: textAnchor), owner: id,
+                        anchor: previous,
+                        placement: compact ? .compactSheet : .popover(anchor: attachment.resolve(in: previous), edge: edge),
+                        chrome: true, consumesAnchorPress: textAnchor == nil, dismiss: dismiss, look: look))
                 } else {
                     frame.requestAnotherFrame()
                 }
@@ -467,7 +471,7 @@ extension Window {
             return true
         case .mouseDown(let mouse), .rightMouseDown(let mouse):
             var onAnchor = false
-            while let top = lastOpenPopovers.last, !top.isModal, !top.bounds.contains(mouse.position) {
+            while let top = lastOpenPopovers.last, !top.isModal, !top.holds(mouse.position) {
                 lastOpenPopovers.removeLast()
                 StateDispatch.dispatching(to: top.id) { top.dismiss() }
                 if top.consumesAnchorPress && top.anchor.contains(mouse.position) { onAnchor = true }
@@ -486,7 +490,7 @@ extension Window {
         // `MN-Y` item 1) and always passes on: it clicks nothing, so an
         // anchor has no release to consume.
         case .otherMouseDown(let mouse):
-            while let top = lastOpenPopovers.last, !top.isModal, !top.bounds.contains(mouse.position) {
+            while let top = lastOpenPopovers.last, !top.isModal, !top.holds(mouse.position) {
                 lastOpenPopovers.removeLast()
                 StateDispatch.dispatching(to: top.id) { top.dismiss() }
             }

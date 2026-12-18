@@ -268,6 +268,8 @@ extension Window {
         let point = session.delivered(touch.position)
         // A scroller takes the touch at the move that passes the slop (`UK-E`), from a held-back press or a delivered one.
         if crossed, session.state == .pending || session.state == .pressed, beginTouchScroll(session, at: time) { return true }
+        if isDraggingCompactSheet(touch.id) { moveCompactSheetDrag(to: touch.position, at: time); return true }   // `UC-I`
+        if crossed, session.state == .pending || session.state == .pressed, beginCompactSheetDrag(session, at: time) { return true }
         switch session.state {
         case .pending:
             guard session.movedPastSlop else { return false }
@@ -298,6 +300,7 @@ extension Window {
         session.position = touch.position
         let point = session.delivered(touch.position)
         var claimed = false
+        if isDraggingCompactSheet(touch.id) { releaseCompactSheetDrag(at: time); claimed = true }   // `UC-I`
         switch session.state {
         case .pending:
             // Lifted before the delay: the press and the release at once (`IOS-S2`), unless it only stopped a coast (`UK-E`).
@@ -328,6 +331,7 @@ extension Window {
     func cancelTouchSession() {
         guard let session = touchSession else { return }
         touchSession = nil
+        if isDraggingCompactSheet(session.id) { releaseCompactSheetDrag(at: lastTick, cancelled: true) }   // `UC-I`
         let outerContext = dirtyContext
         dirtyContext = .input
         defer { dirtyContext = outerContext }
@@ -339,6 +343,7 @@ extension Window {
     private func touchCancelled(_ touch: TouchEvent) -> Bool {
         guard let session = touchSession, session.id == touch.id else { return false }
         touchSession = nil
+        if isDraggingCompactSheet(touch.id) { releaseCompactSheetDrag(at: lastTick, cancelled: true) }   // `UC-I`
         if session.caught { resumeHeldTouchScroll(at: lastTick) }
         if session.state == .scrolling { releaseTouchScroll(at: lastTick, velocityScale: 0) }   // settles where it is, no click (`UK-E`)
         if session.state == .pressed || session.state == .pending || session.state == .spent { cancelPress() }
@@ -348,6 +353,7 @@ extension Window {
     /// The display link's tick (called beside `advanceGestures(to:)`): delivers a held-back press once `pressDelay` has
     /// passed within the slop, and opens the context menu of a touch held for `longPressDuration`.
     func advanceTouch(to time: Double) {
+        advanceCompactSheetDrag(to: time)   // `UC-I`: a let-go sheet eases back
         guard let session = touchSession else { return }
         switch session.state {
         case .pending:
