@@ -388,6 +388,25 @@ private let keyboard = KeyboardOverlap(height: Pixels(200), isMoving: false)
     #expect(w.platformWindow.textInputClients.last.map { $0 != nil } == true, "and the host still has a client")
 }
 
+/// **A vertical field: software Return inserts a line break and runs no `onSubmit`; hardware Return inserts nothing, runs `onSubmit` if
+/// there is one and ends focus** (`IOS-P5`). Mutation: the mode ignores the host call (`.editor` for both, or `.verticalField` for both).
+@Test(arguments: [true, false]) @MainActor func aVerticalFieldsReturnDependsOnTheKey(submit: Bool) throws {
+    let model = Model()
+    let w = try returnWindow(model, submit: submit, kind: "vertical")
+    w.click(at: pt(150, 30))
+    settle(w, frames: 3)
+    w.typeText("ab")
+    softwareReturn(w)
+    settle(w, frames: 3)
+    #expect(model.text == "ab\n", "software Return is a line break: \(model.text.debugDescription)")
+    #expect(model.submits == 0 && w.window.focusedElement != nil)
+    hardwareReturn(w)
+    settle(w, frames: 3)
+    #expect(model.text == "ab\n", "hardware Return inserted nothing: \(model.text.debugDescription)")
+    #expect(model.submits == (submit ? 1 : 0))
+    #expect(w.window.focusedElement == nil, "and it ended focus")
+}
+
 /// **A `TextEditor` takes both Returns as line breaks** (`IOS-P5`). Mutation: `endEditingAfterSubmit` for an editor.
 @Test @MainActor func aTextEditorTakesBothReturnsAsLineBreaks() throws {
     let model = Model()
@@ -399,6 +418,18 @@ private let keyboard = KeyboardOverlap(height: Pixels(200), isMoving: false)
     settle(w, frames: 3)
     #expect(model.text == "\n\n", "\(model.text.debugDescription)")
     #expect(w.window.focusedElement != nil)
+}
+
+/// **Desktop is unchanged**: a vertical field on a window with no host submits on Return, as before. Mutation: take the host check out of
+/// `textKeyIsFromTheSoftwareKeyboard` (nothing here changes) and make it true off a host.
+@Test @MainActor func aDesktopVerticalFieldStillSubmitsOnReturn() throws {
+    let model = Model()
+    let w = try returnWindow(model, hosted: false, kind: "vertical")
+    w.click(at: pt(150, 30))
+    settle(w, frames: 3)
+    w.typeText("ab")
+    hardwareReturn(w)
+    #expect(model.text == "ab" && model.submits == 1)
 }
 
 // MARK: Dismissal

@@ -134,8 +134,9 @@ import Testing
     #expect(hosted.window.stateTable.textInput != nil)
 }
 
-/// A desktop vertical field's Return submits and inserts nothing; a hosted one's inserts a line break (S3).
-/// **Mutation:** a hosted window keeps the vertical field's own return mode (drop H9's `stateTable.textInput == nil`).
+/// A desktop vertical field's Return submits and inserts nothing; a hosted one's software Return, which reaches the core inside a call
+/// the host made, inserts a line break (S3, probe `IOS-P5`; a hardware Return submits, `TextRevealTests`).
+/// **Mutation:** a hosted window keeps the vertical field's own return mode for the software key (drop `textKeyIsFromTheSoftwareKeyboard` from H9).
 @Test @MainActor func aHostedVerticalFieldInsertsALineBreakOnReturn() async throws {
     for hosts in [false, true] {
         let model = Model()
@@ -144,7 +145,10 @@ import Testing
         }
         w.click(at: pt(100, 40))
         try await settle(w)
-        w.typeText("x\n")
+        w.typeText("x")
+        w.window.stateTable.textInput?.isServingHost = true   // the software keyboard's Return: UIKit's call into the client
+        w.typeKey(.return)
+        w.window.stateTable.textInput?.isServingHost = false
         try await w.runUntilIdle()
         #expect(model.first.contains("\n") == hosts, "hosts \(hosts): \(model.first.debugDescription)")
     }
