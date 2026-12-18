@@ -53,7 +53,8 @@ private enum Kind { case field, vertical, editor, secure }
         }
     case .vertical:
         w = try harnessWindow(size: size, options: options) {
-            TextField("Name", text: binding, axis: .vertical).frame(width: Pixels(width), height: Pixels(100)).scaleEffect(scale)
+            TextField("Name", text: binding, axis: .vertical).onSubmit { box.submits += 1 }
+                .frame(width: Pixels(width), height: Pixels(100)).scaleEffect(scale)
                 .onKeyPress(.delete) { box.deletes += 1; return box.handlesDelete ? .handled : .ignored }
                 .onKeyPress(.return) { box.returns += 1; return box.handlesReturn ? .handled : .ignored }
         }
@@ -218,6 +219,21 @@ private func approx(_ a: Bounds<Pixels>, _ b: Bounds<Pixels>, _ tolerance: Float
         f.client.insertText("\n")
         #expect(f.box.text == "abc\n", "\(kind): a handled Return changes nothing")
     }
+}
+
+/// **A software Return in a vertical field is a line break and no submit; a hardware Return submits** (`UT-I`, `IOS-P5`): the client's
+/// `insertText("\n")` reaches the core while `isServingHost` is true, and `textKeyIsFromTheSoftwareKeyboard` reads it there. T10's
+/// tests set the flag by hand; this one goes through the real client. **Mutation:** clear the flag before the key (`isServingHost = false`
+/// at the top of `send`): the client's Return submits and inserts nothing.
+@Test @MainActor func aSoftwareReturnThroughTheClientBreaksALineInAVerticalFieldAndSubmitsNothing() async throws {
+    let f = try await fixture(.vertical, "abc")
+    #expect(f.runtime.isServingHost == false)
+    f.client.insertText("\n")
+    #expect(f.box.text == "abc\n" && f.box.submits == 0, "software: \(f.box.text.debugDescription), \(f.box.submits) submits")
+    #expect(f.runtime.isServingHost == false, "the flag is back after the call")
+    try await settle(f.w)
+    f.w.typeKey(.return)   // the host passed a hardware key on
+    #expect(f.box.submits == 1 && f.box.text == "abc\n", "hardware: \(f.box.text.debugDescription), \(f.box.submits) submits")
 }
 
 // MARK: The host's view of a frame
