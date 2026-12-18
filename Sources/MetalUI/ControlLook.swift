@@ -64,6 +64,11 @@ enum FieldChrome {
     /// caret (`MD-E` item 3); a `.plain` field takes none (`MD-W` item 1).
     static let disabledTextFactor: Float = 0.33
 
+    /// A bordered field's content insets on a touch window, at every control size (`UC-G`, `IOS-F2`).
+    static let touchInsets: (horizontal: Double, vertical: Double) = (7, 6.75)
+    /// A bordered field's corner radius on a touch window (`UC-G`).
+    static let touchCornerRadius = Pixels(5)
+
     /// The top and bottom inset of a bordered field's content at `size`: 3.5
     /// at `.small` (`CS1`), 4 otherwise (`MD-D` items 1 and 4).
     static func verticalInset(_ size: ControlSize) -> Double {
@@ -98,15 +103,20 @@ extension PaintPass {
     /// `.border` over it (`DN-X`, `OM-AI` unchanged).
     func paintFieldChrome(bounds: Bounds<Pixels>, bordered: Bool, radius: Pixels, focused: Bool,
                           callerRing: Bool, _ content: () -> Void) {
-        let radii = Corners(all: radius)
-        if bordered {
+        // `UC-G`: a touch field is radius 5 with a half-point edge and no ring (`IOS-F2`, `IOS-K13`).
+        let touch = bordered && environment.usesTouchStyles
+        let radii = Corners(all: touch ? FieldChrome.touchCornerRadius : radius)
+        if touch {
+            fill(bounds, color: resolve(Color(.surface)), cornerRadii: radii,
+                 borderColor: resolve(TouchPalette.fieldEdge), borderWidths: Edges(all: Pixels(0.5)))
+        } else if bordered {
             fill(bounds, color: resolve(Color(.surface)), cornerRadii: radii,
                  borderColor: resolve(Color(.separator)), borderWidths: Edges(all: Pixels(1)))
         } else {
             fill(bounds, color: resolve(Color(.surface)), cornerRadii: radii)
         }
         content()
-        if focused && !callerRing {
+        if focused && !callerRing && !touch {
             let ring = controlRing(environment)
             fill(bounds, color: .transparent, cornerRadii: radii,
                  borderColor: resolve(ring.color), borderWidths: ring.widths)

@@ -233,7 +233,12 @@ struct FGMeasures: Equatable {
 
 /// `fgMeasures()` taken in a child process whose hash seed is fixed: the variable is set before the spawn and the child reports whether it sees it (`nil`: it did not).
 @MainActor func fgChildMeasures() async -> FGMeasures? {
+    // The variable is the child's alone: left set, it made every allocation pin after this test read as pinned under a fixed hash
+    // seed, in a process whose own seed was random (CI's full run read `aMarkdownViewWithNoImageProviderCostsWhatItDid` 24,093
+    // against 24,091 and `theDesktopListCostsWhatItDid` over its pin this way). The parent's value is put back after the spawn.
+    let before = ProcessInfo.processInfo.environment["SWIFT_DETERMINISTIC_HASHING"]
     setTestEnvironment("SWIFT_DETERMINISTIC_HASHING", "1")
+    defer { if let before { setTestEnvironment("SWIFT_DETERMINISTIC_HASHING", before) } else { unsetTestEnvironment("SWIFT_DETERMINISTIC_HASHING") } }
     let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) {
         let seen = ProcessInfo.processInfo.environment["SWIFT_DETERMINISTIC_HASHING"] == "1"
         let m = try await fgMeasures()

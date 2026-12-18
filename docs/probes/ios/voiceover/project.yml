@@ -1,0 +1,11 @@
+# Developer-only XCUITest project for driving real VoiceOver in the simulator (iOS stage 4, plan Task 2).
+# run.sh generates the .xcodeproj into a work directory with `xcodegen`; nothing generated is committed.
+# H is an empty host app (a UI test bundle needs a target app); the tests drive the probe app by bundle id.
+name: VO
+options: {bundleIdPrefix: com.example.voui}
+settings: {CODE_SIGNING_ALLOWED: "YES", CODE_SIGN_IDENTITY: "-", SWIFT_VERSION: "5.0", IPHONEOS_DEPLOYMENT_TARGET: "18.0", GENERATE_INFOPLIST_FILE: "YES"}
+targets:
+  H: {type: application, platform: iOS, sources: [H]}
+  T: {type: bundle.ui-testing, platform: iOS, sources: [T], dependencies: [{target: H}], settings: {TEST_TARGET_NAME: H, SWIFT_OBJC_BRIDGING_HEADER: T/Bridge.h}}
+schemes:
+  T: {build: {targets: {H: all, T: [test]}}, test: {targets: [T]}}

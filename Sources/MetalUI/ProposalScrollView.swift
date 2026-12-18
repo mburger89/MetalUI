@@ -175,7 +175,7 @@ public struct ProposalScrollView<Content: ProposalElementGroup>: Element {
                                      inset: chrome.contentInset)
         var result: Content.GroupPrepaint?
         let noteMark = pass.frame.scrollTargetNoteCount
-        pass.clipped(to: bounds, offsetBy: chrome.translation(offset: offset, cross: crossOffset),
+        pass.clipped(to: pass.frame.scrollClip(bounds, viewport: layout.viewportNode), offsetBy: chrome.translation(offset: offset, cross: crossOffset),
                      cornerRadii: Corners(all: cornerRadius)) {
             pass.inScroller(scroller) {
                 result = content.prepaintGroup(layout: &layout.content, pass: &pass)
@@ -200,7 +200,7 @@ public struct ProposalScrollView<Content: ProposalElementGroup>: Element {
         let fadeMask = fade?.openMask(bounds: bounds, offset: offset,
                                       content: chrome.extent(pass.bounds(of: layout.contentNode).size),
                                       viewport: chrome.extent(bounds.size), startIsLeft: !chrome.mirrored, pass: pass)
-        pass.clipped(to: bounds, offsetBy: chrome.translation(offset: offset, cross: crossOffset),
+        pass.clipped(to: pass.frame.scrollClip(bounds, viewport: layout.viewportNode), offsetBy: chrome.translation(offset: offset, cross: crossOffset),
                      cornerRadii: Corners(all: cornerRadius)) {
             content.paintGroup(layout: &layout.content, prepaint: &prepaint, pass: &pass)
         }

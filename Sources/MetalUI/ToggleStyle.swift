@@ -51,7 +51,9 @@ public struct ToggleStyleConfiguration {
 
 /// The chrome a built-in toggle style draws (internal).
 enum ToggleLook: Equatable, Sendable {
-    case checkbox, `switch`, button
+    /// The platform's default, undecided: a checkbox on a desktop window, a switch on a touch window (`UC-J`). Resolved at the top
+    /// of `Toggle.requestLayout`; a reader that does not resolve it is read as the checkbox.
+    case automatic, checkbox, `switch`, button
 }
 
 /// A built-in toggle style, which `Toggle` draws itself (internal).
@@ -63,7 +65,7 @@ enum ToggleLook: Equatable, Sendable {
 public struct DefaultToggleStyle: ToggleStyle, BuiltInToggleStyle, Hashable, Sendable {
     /// The default style.
     public init() {}
-    var look: ToggleLook { .checkbox }
+    var look: ToggleLook { .automatic }
     /// The bare label: `Toggle` draws the checkbox itself.
     public func makeBody(configuration: Configuration) -> some ElementGroup { configuration.label }
 }
@@ -131,7 +133,7 @@ struct ResolvedToggleStyle {
     var reading: EnvironmentReading
 
     static var automatic: ResolvedToggleStyle {
-        ResolvedToggleStyle(storage: .look(.checkbox), reading: .value(ToggleLook.checkbox))
+        ResolvedToggleStyle(storage: .look(.automatic), reading: .value(ToggleLook.automatic))
     }
 
     @MainActor init<S: ToggleStyle>(_ style: S) {

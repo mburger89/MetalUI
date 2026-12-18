@@ -14,11 +14,11 @@ import MetalUITestSupport
 private let platformSkipReason: Comment =
     "built module directory .build/<triple>/debug/Modules holding MetalUIPlatform not found — guard skipped"
 
-/// Every `InputEvent` case that existed before this branch, as one `case` list.
+/// Every `InputEvent` case but the six this guard is about, as one `case` list (`.touch` came later, `UK-D`).
 private let oldCases = """
     .mouseDown, .mouseUp, .mouseMoved, .mouseDragged, .scrollWheel, .keyDown, .keyUp,
              .modifiersChanged, .textInput, .textComposition, .drop, .rightMouseDown, .rightMouseUp,
-             .menuAction, .pointerExited, .fileDialogResult, .alertResult, .toolbarAction
+             .menuAction, .pointerExited, .fileDialogResult, .alertResult, .toolbarAction, .touch
     """
 
 /// A `switch` over `InputEvent` naming every old case, plus `extra` (or not).

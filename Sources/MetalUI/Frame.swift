@@ -442,6 +442,7 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
     /// asks for that next frame. Then drops every request, resolved or not.
     private func applyScrollResolutions() {
         for resolution in scrollResolutions {
+            stateTable.yieldTouchScroll(to: resolution.scroller)   // `UK-E`: a `scrollTo` or a binding write ends a touch coast
             stateTable.withState(resolution.scroller, initial: ScrollState()) {
                 Self.land(resolution.offset, animation: resolution.animation, at: timestamp,
                           offset: &$0.offset, residue: &$0.residue, glide: &$0.glide)
@@ -455,13 +456,16 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
         // adjustment for one scroller compose additively; several adjustments
         // for one scroller sum.
         for adjustment in scrollAnchorAdjustments {
+            var applied = false
             stateTable.withState(adjustment.scroller, initial: ScrollState()) {
                 // `DSA-E`: a scroller following its end is re-placed at the end by the next prepaint; an
                 // adjustment would only read as the user leaving it.
                 if adjustment.cross {
-                    if !$0.cross.anchor.following { $0.cross.offset += adjustment.delta }
-                } else if !$0.anchor.following { $0.offset += adjustment.delta }
+                    if !$0.cross.anchor.following { $0.cross.offset += adjustment.delta; applied = true }
+                } else if !$0.anchor.following { $0.offset += adjustment.delta; applied = true }
             }
+            // `UK-E`: a touch drag or coast of that scroller goes on from the shifted position, it is not ended.
+            if applied { stateTable.shiftTouchScroll(adjustment.scroller, by: adjustment.delta, cross: adjustment.cross) }
         }
         // `SP-C`: the registry learns what the position bindings now hold, and reports scrollers a `scrollTo`
         // moved (a scroll no wheel made) - after the passes, never inside one.
@@ -3496,6 +3500,9 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
     /// `.automatic` nothing is measured.
     func computeRootLayout(root: LayoutNodeID, toolbarStrip strip: LayoutNodeID? = nil,
                            menuBar bar: LayoutNodeID? = nil, windowControls controls: LayoutNodeID? = nil) {
+        // `UK-H`: the safe-area table belongs to one layout. `LayoutTree.reset` has no production caller, so the table
+        // (held on the window's memo) is cleared here, before this frame places anything.
+        if tree.safeAreaTable != nil { tree.safeAreaTable = nil }
         let width = Double(contentSize.width.value), height = Double(contentSize.height.value)
         // A drawn toolbar strip takes the window's top (`MD-K` item 2), and a
         // drawn menu bar the top above it (`SG-A` item 5): the root is offered,
@@ -3539,7 +3546,16 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
                                          proposal: ProposedSize(width: rect.width, height: rect.height),
                                          centredIn: rect)
         }
-        _ = tree.computeNativeLayout(root: root,
+        var laidOut = root
+        if rootEnvironment.hasSafeArea {   // `UK-H`, `UT-H`: the root inside the window's insets and the keyboard, only when there are any
+            let insets = rootEnvironment.safeAreaWindowInsets ?? Edges(all: Pixels(0))
+            laidOut = tree.newNativeLayout(SafeAreaRootLayout(insets: Edges(
+                top: Double(insets.top.value), right: Double(insets.right.value),
+                bottom: Double(insets.bottom.value), left: Double(insets.left.value)),
+                keyboard: Double(rootEnvironment.keyboardOverlap?.value ?? 0),
+                rightToLeft: tree.registersRightToLeft), children: [root])
+        }
+        _ = tree.computeNativeLayout(root: laidOut,
                                      proposal: ProposedSize(width: width, height: rootHeight),
                                      centredIn: LayoutRect(x: 0, y: top, width: width, height: rootHeight))
     }

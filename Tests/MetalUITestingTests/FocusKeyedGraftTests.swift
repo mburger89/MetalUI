@@ -504,12 +504,13 @@ func aVerifiedFocusedGraftThatDiffersTraps(arm: (channel: String, word: String))
     }
     // By phase. Build: `TableBody` (compared with its own ids: a function of `retainedFocus(under:)`), `TerminalView` (a `@FocusState`, versioned). Prepaint: `TextField`, `TextEditor`,
     // `CodeViewPlan` (ledger and record keyed on the focus), `Frame` (registration, `$focus`), `RetainedPrepaint`, `RetainedSubtree`, `Window`. Paint: `AnimatedColor`, `Passes`
-    // (`PaintPass.isFocused`), `Stack`. Outside every phase: `HoverKeyRegion`, `MenuBarStrip`, `SelectableText`, `KeyCapture`, `ScrollKeys` (input time only: a page key's scroller lookup, record 456), `Sheet` (after the frame: the focus a sheet found and gives back, `SV-BC`). `WindowNativeViews` (after the frame and at input: the native first responder follows the focused element, `NV-H`, record 493; the hosted element's prepaint reads its own entry, not the focus). Test support and accessors: `TestingHooks`,
+    // (`PaintPass.isFocused`), `Stack`. Outside every phase: `HoverKeyRegion`, `MenuBarStrip`, `SelectableText`, `KeyCapture`, `ScrollKeys` (input time only: a page key's scroller lookup, record 456), `Sheet` (after the frame: the focus a sheet found and gives back, `SV-BC`). `TextTouch` (input time only: a finger's tap on an unfocused field and the focus gate of a vertical field's touch scroll, `UT-E`), `JoinedText` (after the frame and at input: a joined selection's container holds the focus or hands it to a member, `UT-J`), `WindowNativeViews` (after the frame and at input: the native first responder follows the focused element, `NV-H`, record 493; the hosted element's prepaint reads its own entry, not the focus). Test support and accessors: `TestingHooks`,
+    // The text clients and the reveal of iOS stage 2 (`UT-A`, `UT-I`; record 507) read the focus only when the platform's text input asks or after a frame, never in a build phase: `TextFieldClient`, `CodeTextClient`, `JoinedTextClient`, `TextReveal`.
     // `TestElement`, `TestWindow`, `TestWindowQueries`, `AppKitAccessibility`, the demos.
     let named: Set<String> = [
         "TableBody.swift", "TerminalView.swift", "TextField.swift", "TextEditor.swift", "CodeViewPlan.swift", "Frame.swift", "RetainedPrepaint.swift",
         "RetainedSubtree.swift", "Window.swift", "AnimatedColor.swift", "Passes.swift", "HoverKeyRegion.swift", "MenuBarStrip.swift", "SelectableText.swift",
-        "KeyCapture.swift", "ScrollKeys.swift", "Sheet.swift", "WindowNativeViews.swift", "TestingHooks.swift", "TestElement.swift", "TestWindowQueries.swift", "AppKitAccessibility.swift"
+        "KeyCapture.swift", "ScrollKeys.swift", "Sheet.swift", "WindowNativeViews.swift", "TextInputSync.swift", "TextTouch.swift", "JoinedText.swift", "TextFieldClient.swift", "CodeTextClient.swift", "JoinedTextClient.swift", "TextReveal.swift", "TestingHooks.swift", "TestElement.swift", "TestWindowQueries.swift", "AppKitAccessibility.swift"
     ]
     #expect(readers == named, "a new reader: \(readers.subtracting(named).sorted()); one gone: \(named.subtracting(readers).sorted())")
 }

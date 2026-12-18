@@ -348,7 +348,46 @@ public enum InputEvent: Sendable {
     case magnify(MagnifyEvent)
     /// A trackpad rotation step (ruling `CI-J` item 1); never on SDL.
     case rotate(RotateEvent)
+    /// One finger or pencil tip touching the screen (ruling `UK-D`): a phase of one touch, identified by ``TouchEvent/id``.
+    /// `Window` turns the primary touch into pointer events with a touch input source (no hover callbacks, no tooltip, no
+    /// pointer style); a platform with no touch (AppKit, SDL) never sends it.
+    ///
+    /// **Migration** (`UK-D`): an exhaustive `switch` over `InputEvent` outside this package adds a `.touch` case or a
+    /// `default:`.
+    case touch(TouchEvent)
     // Reserved: focusMove (tvOS), spatial (visionOS). See spec 3.2.
+}
+
+/// The phase of one touch (ruling `UK-D`).
+public enum TouchPhase: Sendable, Equatable {
+    /// The finger touched down.
+    case began
+    /// The finger moved.
+    case moved
+    /// The finger lifted.
+    case ended
+    /// The system took the touch (an incoming call, a system gesture): it is no tap and no click.
+    case cancelled
+}
+
+/// One phase of one touch (ruling `UK-D`).
+public struct TouchEvent: Sendable, Equatable {
+    /// Stable for one finger, from `.began` to `.ended` or `.cancelled`; the backend reuses an id once it is free.
+    public var id: Int
+    /// What the finger did.
+    public var phase: TouchPhase
+    /// Where, in window points, y down.
+    public var position: Point<Pixels>
+    /// The platform's tap count: 2 for the second tap of a double tap.
+    public var tapCount: Int
+    /// When, on `ScrollEvent.timestamp`'s clock, or `nil` for an event built without one: `Window` then uses the display
+    /// link's last tick.
+    public var timestamp: Double?
+    /// A touch event of `phase` for finger `id` at `position`.
+    public init(id: Int, phase: TouchPhase, position: Point<Pixels>, tapCount: Int = 1, timestamp: Double? = nil) {
+        self.id = id; self.phase = phase; self.position = position
+        self.tapCount = tapCount; self.timestamp = timestamp
+    }
 }
 
 /// The outcome of a natively presented menu (ruling `MN-C` item 4).

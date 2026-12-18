@@ -29,6 +29,10 @@ package final class LayoutMemo {
     /// Whether the memo is consulted at all. A test switch; on by default.
     package var isEnabled = true
 
+    /// The safe-area table of the frame being laid out (`UK-H`), reached through `LayoutTree.safeAreaTable`; here and not
+    /// on the tree, whose instance is allocated per frame. Cleared when the tree resets.
+    package var safeAreaTable: SafeAreaTable?
+
     /// Whether every hit is **recomputed fresh and compared**, trapping on a
     /// difference (`IV-J`). Off in production; the suite is run once with it on.
     package var verifies: Bool

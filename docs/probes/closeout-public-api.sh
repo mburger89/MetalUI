@@ -21,8 +21,10 @@
 set -e
 ROOT=${1:-${0:A:h:h:h}}
 cd $ROOT
+# The census reads source text, not symbol graphs, so `MetalUIUIKit` (compiled only for iOS)
+# is censused here on macOS like `MetalUIAppKit`; no iOS triple is needed (ruling UK-A).
 TARGETS=(MetalUI MetalUICore MetalUILayout MetalUIPlatform MetalUIPrimitives
-         MetalUITextSystem MetalUIRender MetalUIText MetalUIAppKit MetalUIScene
+         MetalUITextSystem MetalUIRender MetalUIText MetalUIAppKit MetalUIUIKit MetalUIScene
          MetalUIFreeType MetalUIHarfBuzz MetalUIPortableText MetalUISystemFonts
          MetalUIDemoContent MetalUITesting MetalUIShaderRuntime MetalUICodeBuffer MetalUIMarkdown MetalUITerminal MetalUITerminalUI)
 for t in $TARGETS; do

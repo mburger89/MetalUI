@@ -132,6 +132,7 @@ extension Window {
         guard stateTable.stored(id, as: ScrollState.self) != nil else { return }
         stateTable.withState(id, initial: ScrollState()) { state in
             if let offset {
+                stateTable.yieldTouchScroll(to: id, reportsPhase: true)   // `UK-E`
                 if cross {
                     state.cross.glide = nil
                     state.cross.residue = 0
@@ -151,7 +152,7 @@ extension Window {
 
     /// A primary press, drag or release on a scroller's thumb or track (`XS-W`, `XS-X`); claims the events it handles. See the call site.
     func dispatchScrollThumb(_ event: InputEvent) -> Bool {
-        guard !testingDisablesScrollThumb else { return false }
+        guard !testingDisablesScrollThumb, inputSource == .pointer else { return false }   // a finger has no thumb to drag (`UK-D`)
         switch event {
         case .mouseDown(let mouse): return pressScrollThumb(mouse)
         case .mouseDragged(let mouse): return dragScrollThumb(mouse)
@@ -188,6 +189,7 @@ extension Window {
         scrollThumbSession = session
         writeScrollThumb(region.id, cross: hit.cross, offset: offset, phase: phase, stamp: now)
         active = region.id   // the content under the thumb shows no pressed state
+        stateTable.yieldTouchScroll(to: region.id, reportsPhase: true)   // `UK-E`: a grab ends a touch coast at the press
         stateTable.scrollPhases?.thumbBegan(region.id)   // `SP-R`
         return true
     }

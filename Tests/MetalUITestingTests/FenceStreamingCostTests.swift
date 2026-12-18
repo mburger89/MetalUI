@@ -106,7 +106,7 @@ func costSwiftSource(bytes: Int) -> String {
 }
 
 /// An app with no Markdown: rich and plain texts and a counter that changes, idle and after a write.
-@MainActor private func plainApp() throws -> (idleRequests: Int, idleAllocations: Int, writeRequests: Int, writeAllocations: Int) {
+@MainActor private func plainApp(warmUp: Bool = true, firstTicks: Int = 1) throws -> (idleRequests: Int, idleAllocations: Int, writeRequests: Int, writeAllocations: Int, firstWriteAllocations: Int) {
     let model = CostModel()
     let window = try TestWindow(size: Size(width: Pixels(400), height: Pixels(300))) {
         VStack(alignment: .leading, spacing: Pixels(4)) {
@@ -124,15 +124,38 @@ func costSwiftSource(bytes: Int) -> String {
     let idle = -1
     #endif
     let idleRequests = window.lastFrameWork.elementRequests
-    model.ticks += 1
+    // The first write after other suites also pays one-time process-wide growth (a shaping cache's capacity: 4,094 against the
+    // pin's 4,092 in CI's full run). A warm-up run of this same window with an unrelated text ("with 7 ticks"), uncounted and
+    // thrown away, pays it first; then the first write of the test's own text, "with 1 ticks", which is new to the process, is
+    // counted (`firstWrite`, the cost of a write that shapes a new text).
+    if warmUp { _ = try plainApp(warmUp: false, firstTicks: 7) }
+    model.ticks = firstTicks
     window.window.setNeedsRedraw()
     #if canImport(Darwin)
-    let write = countAllocations { window.tick() } ?? -1
+    let firstWrite = countAllocations { window.tick() } ?? -1
     #else
     window.tick()
-    let write = -1
+    let firstWrite = -1
     #endif
-    return (idleRequests, idle, window.lastFrameWork.elementRequests, write)
+    // The steady write: "with 2 ticks" once uncounted, then four counted writes alternating between the two shaped texts, the
+    // least taken (every counted frame is a write of a text this process has shaped).
+    model.ticks = 2
+    window.window.setNeedsRedraw()
+    window.tick()
+    var write = Int.max
+    var writeRequests = 0
+    for _ in 0..<4 {
+        model.ticks = model.ticks == firstTicks ? 2 : firstTicks
+        window.window.setNeedsRedraw()
+        #if canImport(Darwin)
+        write = min(write, countAllocations { window.tick() } ?? -1)
+        #else
+        window.tick()
+        write = -1
+        #endif
+        writeRequests = window.lastFrameWork.elementRequests
+    }
+    return (idleRequests, idle, writeRequests, write, firstWrite)
 }
 
 /// Master's numbers (`3b718d02`, debug, `SWIFT_DETERMINISTIC_HASHING=1`, this test file run on it unchanged) beside this
@@ -146,7 +169,7 @@ func costSwiftSource(bytes: Int) -> String {
 ///
 /// (the ceilings pinned are these rounded up by at most 0.1 %, as the counts move by a few between runs and processes)
 ///     closed fence, idle frame     4           6,107          6,107   (highlighted: master 24,702)
-///     no Markdown, idle / write    3 / 3       2,062 / 4,092  2,062 / 4,092
+///     no Markdown, idle / write    3 / 3       2,062 / 4,092  2,062 / 4,092 first write of a new text, 2,216 steady (see `plainApp`)
 @Suite(.enabled(if: !rsVerifying && !layoutMemoVerifying, verifyNote))
 @MainActor struct FenceStreamingCostTests {
     @Test func printCosts() throws {
@@ -191,7 +214,11 @@ func costSwiftSource(bytes: Int) -> String {
     /// and no more allocations (the closed fence keeps its structure, takes no `@State` and no branch: either adds
     /// allocations to every idle frame, 33 and 22 measured). With the highlighter set master paid 24,702 here for measuring
     /// every chunk again. Mutation: `@State` on the fence, or an `if`/`else` between an open and a closed fence in the block
-    /// view, puts the idle frame over 6,107.
+    /// view, puts the idle frame over 6,107. The plain app's write is pinned twice: `firstWriteAllocations` (4,092, master's) is the
+    /// first write of a text new to the process, which pays for shaping it, and `writeAllocations` (2,218) is the least of four
+    /// writes of texts already shaped, the frame machinery alone. A warm-up run of the same window, uncounted, comes first so the
+    /// one-time process growth that earlier suites may or may not have paid (4,094 in CI's full run) is not in the first count.
+    /// Mutation: the first pin at 4,091 or the steady pin at 2,215 (measured 4,092 and 2,216) reddens it.
     @Test func aClosedFenceAndAnAppWithNoMarkdownCostWhatTheyDid() throws {
         #if canImport(Darwin)
         for highlighter in [BasicCodeHighlighter() as (any MarkdownCodeHighlighter)?, nil] {
@@ -203,7 +230,8 @@ func costSwiftSource(bytes: Int) -> String {
         #expect(app.idleRequests == 3 && app.writeRequests == 3, "\(app)")
         if deterministic {
             #expect(app.idleAllocations <= 2_062, "idle \(app.idleAllocations)")
-            #expect(app.writeAllocations <= 4_092, "write \(app.writeAllocations)")
+            #expect(app.firstWriteAllocations <= 4_092, "first write of a new text \(app.firstWriteAllocations)")
+            #expect(app.writeAllocations <= 2_218, "steady write \(app.writeAllocations)")
         }
         #endif
     }
