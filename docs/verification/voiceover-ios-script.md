@@ -76,7 +76,11 @@ Where SwiftUI differs on purpose the step says so and names the divergence row (
 |---|---|---|---|
 | 5.1 | Swipe to a text field with text. | Its title as the label, then its text as the value ("Name, Max, text field"). **Divergence 1195:** SwiftUI gives the field no label of its own and says only the text. | |
 | 5.2 | Swipe to a secure field. | Bullets, one per character, never the text. | |
-| 5.3 | Swipe to a text editor. | Its text; the lines rotor is a stage 2 / Task 8 item: note whether the rotor offers lines. | |
+| 5.3 | Swipe to a text editor (not focused). | Its text; **set the rotor to Lines** and swipe down and up: one line at a time, each line's frame outlined where it is (`UV-F`, the editor answers the reading protocol). Note whether the rotor offers lines. | |
+| 5.4 | Double tap the "Name" field, type "abc". | The field says its label, its value and "editing"; each typed character is echoed ("a", "b", "c"); the keyboard comes up without the page jumping twice (`UV-F` item 6). | |
+| 5.5 | With the field focused set the rotor to Characters, Words, Lines (the text rotor), swipe down and up; then select with the selection rotor and delete. | Movement reads the right letters, words and lines; selection and delete work. The field is the system's text input (the experiment `IOS-P12` took the view as the element). | |
+| 5.6 | In the secure field type "pw". | Bullets are echoed, never the letters; movement by character says "bullet". | |
+| 5.7 | Blur: dismiss the keyboard. | The cursor lands on the field's plain element ("Name, Max, text field"), not the top of the page. | |
 
 ## 6. An outline and a table
 
@@ -108,7 +112,7 @@ Where SwiftUI differs on purpose the step says so and names the divergence row (
 | 9.1 | Switch Control on (Settings, Accessibility, Switch Control). Scan the walk demo. | It moves through the same elements and selects them; "Open sheet" opens the sheet. | |
 | 9.2 | Voice Control on. Say "Show numbers", then "Tap Open sheet". | Each element gets a number; the command taps it. | |
 | 9.3 | Full Keyboard Access on, a hardware keyboard. Tab through the walk demo, Space on a button. | Focus moves through the elements, Space presses; with these off, Tab still moves MetalUI's own focus (the end-to-end test). | |
-| 9.4 | XCUITest: `docs/probes/ios/voiceover/run.sh <UDID> app:<iOSDemo.app> testXCUITestDemo` with CLIENTS=none. | Button found by label, tap opens the sheet, the toggle flips, the stepper increments. `typeText` into a field is a known failure (no keyboard-focus element; stage 2 should fix it). | |
+| 9.4 | XCUITest: `docs/probes/ios/voiceover/run.sh <UDID> app:<iOSDemo.app> testXCUITestDemo` with CLIENTS=none. | Button found by label, tap opens the sheet, the toggle flips, the stepper increments. `typeText` into a field works since stage 2 (the focused field carries the editing trait, and since `UV-F` it is the text input view). | |
 
 ## Sign-off
 

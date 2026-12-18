@@ -189,8 +189,10 @@ one object and two observers.
 - **XCUITest** finds a button by its label, taps it, reads a toggle's value and the tree's text (`debugDescription`). **Known:**
   `typeText` into a MetalUI text field works since stage 2: the focused text element carries `UIAccessibilityTraitIsEditing`
   (`UT-M`), which is the element XCUITest looks for. It still fails into the terminal, whose element reports no keyboard focus. Not a divergence.
-- Not built: text navigation in a focused field (character, word and line rotors) until stage 4's Task 8 (`UV-F`), which builds on stage 2's `TextInputClient`, a link rotor,
-  custom rotors, magic tap, localised words.
+- **Text navigation** (`UV-F`): the focused field's accessibility object is the `UITextInput` view itself, so character, word and line
+  movement and the edit rotor are UIKit's; an unfocused `TextEditor` is read by line (`UIAccessibilityReadingContent`); a secure field
+  gives bullets. Measured only through XCUITest (probe `docs/probes/ios/ui/p12-text-ax`); VoiceOver's own text movement is human check `IOSVO12`.
+- Not built: a link rotor, custom rotors, magic tap, localised words.
 
 ## Not yet
 

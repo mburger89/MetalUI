@@ -180,11 +180,11 @@ private func field(_ label: String, value: String? = nil, hint: String? = nil, _
         let trailing = UIKitFakeTextClient("a\n")
         rig.bridge.testTextClient { _ in trailing }
         #expect(reader.accessibilityContent(forLineNumber: 0) == "a")
-        #expect(reader.accessibilityContent(forLineNumber: 1) == "")
+        #expect(reader.accessibilityContent(forLineNumber: 1)?.isEmpty == true)
         #expect(reader.accessibilityContent(forLineNumber: 2) == nil)
         let empty = UIKitFakeTextClient("")
         rig.bridge.testTextClient { _ in empty }
-        #expect(reader.accessibilityContent(forLineNumber: 0) == "")
+        #expect(reader.accessibilityContent(forLineNumber: 0)?.isEmpty == true)
         rig.bridge.testTextClient { _ in nil }
         #expect(reader.accessibilityContent(forLineNumber: 0) == nil, "no client: nothing")
         #expect(reader.accessibilityPageContent() == nil)

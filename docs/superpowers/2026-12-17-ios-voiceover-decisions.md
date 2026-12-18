@@ -7,7 +7,7 @@ Rulings for the touch accessibility bridge, designed in
 [`specs/2026-12-05-ios-ipados-design.md`](specs/2026-12-05-ios-ipados-design.md) §6; stage 1's rulings are
 [`2026-12-05-ios-backend-decisions.md`](2026-12-05-ios-backend-decisions.md) (`UK-`).
 
-Prefix **`UV-`**, lettered. **Next unused: `UV-G`.** (`UV-A`..`UV-E` are below, in order, and `UV-F` is reserved for Task 8; this line moves in the commit that
+Prefix **`UV-`**, lettered. **Next unused: `UV-G`.** (`UV-A`..`UV-F` are below, in order; this line moves in the commit that
 appends a ruling; read the last `## UV-` heading.) Divergence labels 1195 to 1202 are used, 1203 and 1204 are unused
 (`docs/rules/divergence-labels.md`).
 
@@ -212,11 +212,67 @@ up. **0.5 s is a choice, not a measurement;** a human check listens to a stream.
 
 **Tests.** `AccessibilityNotifierTests` (eleven).
 
-## UV-F — text (reserved)
+## UV-F — text navigation (Task 8)
 
-Reserved for plan Task 8 (text navigation in a focused field, spec §9), which waits for stage 2 to merge, and which appends the
-ruling. Nothing of it is built. What stage 4 does for a text field is in UV-B (a title kept as the label, 1195), UV-C item 5 (the
-system's text traits) and UV-E item 3 (the cursor follows keyboard focus to a field).
+Plan Task 8, on stage 2 (`UT-A`, record 507; spec §4). Class A in what a person meets (a SwiftUI field *is* a `UITextField`: the element
+and the `UITextInput` are one object), M in how (the text input view is vended in place of the plain element). No divergence: labels
+1203 and 1204 stay unused.
+
+**The experiment** (`docs/probes/ios/ui/p12-text-ax`, run twice, identical; iPhone Air, iOS 27.2): a `UITextInput` view inside a
+custom container, (a) handed out as the element in `accessibilityElements`, (b) named by `accessibilityTextInputResponder` on our own
+`UIAccessibilityElement`. VoiceOver does not run in the simulator in a way a test can drive, so character, word and line movement and the
+edit rotor were **not** compared; the system's and XCUITest's reads were. Both arms put one element "Name" in order with the keyboard up,
+both took `typeText`, both passed `performAccessibilityAudit`. **(a) reports a `TextField`; (b) reports a `TextView` for a single-line
+field,** the traits carry an extra system bit, and (b) exists only from iOS 18.1 (on 18.0 the field would be an element with no text
+navigation). Nothing measurably failed in (a), so **(a) is taken** and no availability guard is needed. Text movement by VoiceOver
+is a human check (`IOSVO12`), and if it fails on a device the fallback to try is (b) behind `if #available(iOS 18.1, *)`.
+
+1. **The focused field's object is the text input view** (`UIKitAccessibilityBridge.object(for:)`, `vendedTextView(for:)`). It is vended
+   for a node key when the node has the focus (`tree.focused`), the view's client is for that node (`client.elementID == node id`),
+   and the map says it is a text element (`.textEntry`, `.secureTextEntry` or `.textArea`). Its label, hint, value, identifier, traits,
+   frame, activation point, custom actions and the requests (activate, scroll, escape, focus arrival) are **read afresh from the plain
+   element for the key** (`UIKitTextInputView` overrides in `UIKitAccessibilityText.swift`), so the two never disagree, the editing trait
+   of Task 13 is the element's, and the view adds only the `UITextInput` side. The view is an element only while vended
+   (`isAccessibilityElement` reads the bridge). The root list, a container's children, `index(ofAccessibilityElement:)` and the hit test all
+   go through `object(for:)` and `key(of:)`. **Blur gives the plain element back** (the same object as before the focus, kept by
+   the bridge). A client for another field than the tree's focus vends nothing yet (the tree catches up).
+2. **A joined selection keeps each block its own element.** While the selection spans blocks the client reports the container's id
+   (`UT-K`), which names no block, so no member is vended; once it narrows to one block the client reports that block's id and the
+   view stands for that block alone. No text geometry is added by stage 4.
+3. **A change of object is a focus move.** When the text input view takes or gives up the focused field after the tree named it
+   (`UIKitWindow.setTextInputClient` then `bridge.textClientDidChange()`), the bridge posts `.layoutChanged` naming the new object at once
+   (the view; at a blur the plain element), counted toward the 0.5 s limit like the move to a field. The tree's own publish names the view
+   when the client came first. A client moving to another field posts nothing for the field it left.
+4. **An unfocused editor is read by line.** A `.textArea` item's element is a `UIKitAccessibilityTextAreaElement`, which answers
+   `UIAccessibilityReadingContent` from the core's client for the node: the line at a screen point (translated to window points), a
+   line's content, a line's frame, the whole text as the page. The client comes through `AccessibilityScrollHosting.onAccessibilityTextClient`
+   (`package`, beside `onAccessibilityScroll`, set in `installAccessibilityScrolling()` to `Window.textInputClient(for:)`), asked only when
+   a reading client asks, so a window nobody reads asks nothing. Lines come from `lineRange(containing:)` of the client; a text that ends
+   in a newline has an empty last line; the walk always advances and stops at 100,000 lines.
+5. **A secure field never gives its text.** The vended view's value is the map's bullets (`TouchAccessibilityMap` masks them); a secure
+   item read through the line protocol answers its bullets and is never given the client, whatever the client holds.
+6. **Reveal is stage 2's while the keyboard is up.** VoiceOver's cursor arriving at the focused field does not ask the core for
+   a scroll when the keyboard's overlap is above 0 (`bridge.keyboardIsUp`, set by the window with its tracker), since `TextReveal.swift`
+   keeps the field above the keyboard and two scrolls would fight; with the keyboard down, or at any other element, it reveals as before.
+7. **Cost.** Without a client nothing runs: `textClientDidChange()` returns before touching the map while the bridge is inactive, the
+   view's overrides are asked only by a reader, the closure to the client is called only by one; no desktop window conforms
+   (`TextInputDesktopCostTests` and stage 4's desktop cost tests hold unchanged).
+
+**Rejected.** (b) as the way (`accessibilityTextInputResponder`: iOS 18.1 and a `TextView` for every field); making the view always an
+element (it would shadow the plain element when no field is focused); caching the line table (a text can change with its length
+unchanged, and VoiceOver asks per line; the cost is one `lineRange` call per line before the one asked); giving a secure field the
+reading protocol.
+
+**Tests.** `AccessibilityTextTests` (eight): `theFocusedFieldIsTheTextInputView`, `blurGivesTheElementBack`, `aSecureFieldNeverGivesItsText`,
+`anEditorReadsByLine`, `aJoinedSelectionKeepsEachBlock`, `noClientMeansNoTextWork`, `aChangeOfObjectIsAFocusMove`,
+`aFocusedFieldIsLeftToTheKeyboardsReveal`, each with a mutation that reddens it (record 509 addendum). `theFocusedTextFieldCarriesTheEditingTrait`
+and the XCUITest flows (`typeText`) hold.
+
+**Carried.** What VoiceOver does with the vended view (character, word and line movement, selection, the edit rotor, the echo of a typed
+character, the lines rotor of an unfocused editor) is unmeasured: human checks `IOSVO12` and `IOSVO13`. `accessibilityPageContent` is
+the whole text, not the visible page (SwiftUI's and UIKit's own answer for a long editor was not probed). The point from VoiceOver is
+taken as a translation of the screen point by the host view's screen origin (`windowPoint(fromScreen:)`), true for the supported
+orientations, not measured under rotation. A text with very many lines costs a walk per ask.
 
 ---
 
@@ -237,12 +293,11 @@ system's text traits) and UV-E item 3 (the cursor follows keyboard focus to a fi
    Switch Control's reads (V3); Voice Control's reads (V5 did not reproduce); which row VoiceOver lands on after a page swipe;
    the 5.17 point extra of a first reveal; the next-element scroll for a `List` (`IOS-A6` stopped after four rows); the two-finger
    scrub; what VoiceOver speaks; the iPad and a split view; a `FrameTiming` measurement of a streaming reply with VoiceOver on.
-5. **Text navigation** (UV-F, plan Task 8) waits for stage 2. XCUITest's `typeText` into a field fails today (no keyboard-focus
-   element); stage 2 should fix it; listed as known in `docs/ios.md`, not a divergence.
+5. **Text navigation** is `UV-F` (Task 8). XCUITest's `typeText` into a field works since stage 2 (the editing trait).
 6. **Hosted native views** are none on iOS (`AccessibilityTree.nativeViews` is always empty); when hosting reaches iOS the bridge
    vends the view in its place, as AppKit does (`NV-I`).
 7. **Left out** (spec §10): a link rotor for a text's links; custom rotors; `accessibilityUserInputLabels`; magic tap; drag and drop
-   by VoiceOver; localising the bridge's words; a VoiceOver page or line in `CodeView`, `TextEditor` and the terminal before stage 2;
+   by VoiceOver; localising the bridge's words; a VoiceOver page or line in `CodeView` and the terminal (a `TextEditor` has them since `UV-F`);
    list position ("3 of 40"), which SwiftUI does not give either; the scroll bar element (1202); audio graphs; braille output.
 8. **The 0.5 s layout limit** is a guess until a person listens to a stream (UV-E).
 9. **Stage 3's trees** (a list header, native menus) reach the map through roles, not control types; re-run the demo walk after the

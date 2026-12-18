@@ -1,13 +1,13 @@
-# 509 — iOS stage 4: VoiceOver (`UV-A`..`UV-E`, `UV-F` reserved)
+# 509 — iOS stage 4: VoiceOver (`UV-A`..`UV-F`)
 
 Branch `ios/voiceover` (tasks 1 to 6 merged from the task branches, on `mobile` `8826425a`). A MetalUI app on iPhone and iPad works with
 VoiceOver, Switch Control, Voice Control, Full Keyboard Access and XCUITest. Design `docs/superpowers/specs/2026-12-17-ios-stage4-voiceover.md`,
 plan `docs/superpowers/plans/2026-12-17-ios-stage4-voiceover.md`, rulings `docs/superpowers/2026-12-17-ios-voiceover-decisions.md`
-(`UV-A`..`UV-E`, `UV-F` reserved for Task 8, next `UV-G`), the iOS script `docs/verification/voiceover-ios-script.md`, run instructions `docs/ios.md`.
+(`UV-A`..`UV-F`, next `UV-G`), the iOS script `docs/verification/voiceover-ios-script.md`, run instructions `docs/ios.md`.
 
 **Closeout scope.** This record, the decisions, the divergences, the script and the human checks are Task 7 without the full run and the
 `CLAUDE.md` Counts line: stages 2, 3 and 4 share one Counts line and one full run, made when the three are integrated. Task 8 (text
-navigation, `UV-F`) waits for stage 2 and amends this record.
+navigation, `UV-F`) is the addendum at the end of this record, written once stage 2 had merged.
 
 ## What was built
 
@@ -178,3 +178,37 @@ and 4.
 `docs/verification/human-checks.md`, group `IOSVO`: a double tap reaching `accessibilityActivate()`, the two-finger scrub, Switch Control,
 Voice Control, Full Keyboard Access, what VoiceOver speaks (the script `docs/verification/voiceover-ios-script.md`), the iPad and split
 view, and a `FrameTiming` measurement of a streaming reply on a device.
+
+## Addendum: Task 8, text navigation (`UV-F`)
+
+Done on `mobile` at `a3ab441b` (stage 2 merged, record 507). Ruling `UV-F`; no divergence (1203 and 1204 stay unused).
+
+- **The experiment** (`docs/probes/ios/ui/p12-text-ax`, two identical runs, iPhone Air iOS 27.2): a `UITextInput` view in a custom
+  container vended (a) as the element, (b) named by `accessibilityTextInputResponder` on our element. Both gave one element in order,
+  both took `typeText("abc")`, both passed the audit; (a) is reported as a `TextField`, (b) as a `TextView` for a single-line field with an
+  extra system trait bit, and (b) needs iOS 18.1. VoiceOver cannot be driven in the simulator, so text movement was not compared.
+  **(a) taken**; no availability guard; the fallback if a device disagrees is (b) behind `#available(iOS 18.1, *)` (human check `IOSVO12`).
+- **Built:** `UIKitAccessibilityBridge.object(for:)` and `vendedTextView(for:)` (the view stands for the focused node whose id is the
+  client's `elementID`; the root list, children, index and hit test go through it); `UIKitTextInputView` reads label, hint, value, traits,
+  frame and requests from the plain element (`UIKitAccessibilityText.swift`); `textClientDidChange()` posts `.layoutChanged` for a
+  change of object and nothing runs while the bridge is inactive; `UIKitAccessibilityTextAreaElement` answers
+  `UIAccessibilityReadingContent` from `AccessibilityScrollHosting.onAccessibilityTextClient` (core: `Window.textInputClient(for:)`, set in
+  `installAccessibilityScrolling()`); a secure item is never given a client; `reveal` leaves a focused field to `TextReveal.swift`
+  while the keyboard is up. Test seams: `UIKitFakeTextClient.nodeName`, `bridge.testObject`, `bridge.testTextClient`.
+- **Tests** (`AccessibilityTextTests`, eight, `iOSBackendTests`): `theFocusedFieldIsTheTextInputView`, `blurGivesTheElementBack`,
+  `aSecureFieldNeverGivesItsText`, `anEditorReadsByLine`, `aJoinedSelectionKeepsEachBlock`, `noClientMeansNoTextWork`,
+  `aChangeOfObjectIsAFocusMove`, `aFocusedFieldIsLeftToTheKeyboardsReveal`.
+- **Mutations, each run and each reddened the named test** (also the others where listed): `object(for:)` answering the element
+  (red: `theFocusedFieldIsTheTextInputView`, `blurGivesTheElementBack`, `aSecureFieldNeverGivesItsText`, `aJoinedSelectionKeepsEachBlock`,
+  `aChangeOfObjectIsAFocusMove`); `isAccessibilityElement` always true (`blurGivesTheElementBack`, `aJoinedSelectionKeepsEachBlock`);
+  the secure item reading the client's line (`aSecureFieldNeverGivesItsText`); a line answering the whole text (`anEditorReadsByLine`);
+  vending without comparing the client's id (`aJoinedSelectionKeepsEachBlock`, `blurGivesTheElementBack`); no `isActive` guard in
+  `textClientDidChange()` (`noClientMeansNoTextWork`); no `textClientDidChange()` call from `setTextInputClient`
+  (`aChangeOfObjectIsAFocusMove`); no keyboard guard in `reveal` (`aFocusedFieldIsLeftToTheKeyboardsReveal`).
+- **Held:** stage 2's `theFocusedTextFieldCarriesTheEditingTrait`, the 30 XCUITest flows (`run-flows.sh` on the iPhone Air, `typeText` and the
+  secure field among them), `iOSBackendTests` (119 tests in 17 suites on the iPhone Air and on the iPad (A16)); the desktop cost tests
+  are untouched (only a platform window that conforms to `AccessibilityScrollHosting` is given the new closure).
+- **Human checks:** `IOSVO12` (the field's echo and character, word and line movement, the secure field's bullets) and `IOSVO13` (the lines
+  rotor of an unfocused `TextEditor`, read-all), script steps 5.3 to 5.7.
+- **Carried:** what VoiceOver does with the vended view and the reading protocol is unmeasured; `accessibilityPageContent` is the whole
+  text; a text of very many lines costs a walk of `lineRange` calls per ask; the screen-to-window point is a translation.
