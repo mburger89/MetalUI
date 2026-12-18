@@ -73,14 +73,23 @@ public struct TextInputAutocapitalization: Hashable, Sendable {
     public static var characters: TextInputAutocapitalization { TextInputAutocapitalization(kind: .characters) }
 }
 
-/// The traits a focused text asks its keyboard for. `nil` is the platform's own default.
+/// The traits a focused text asks its keyboard for. `nil` is the platform's own default; the flags below are on only where a kind of text
+/// turns the platform's feature off. The defaults the core writes are those of SwiftUI's own fields (probe `IOS-P10`).
 package struct TextInputTraits: Hashable, Sendable {
     package var keyboardType: KeyboardType = .default
     package var submitLabel: SubmitLabel?                        // nil: the field's own default
     package var autocapitalization: TextInputAutocapitalization? // nil: the platform's default
-    package var autocorrectionDisabled: Bool?                    // nil: the platform's default
+    /// `true`: autocorrection off. `false`: autocorrection on, which is not the platform's default (`nil`): SwiftUI's
+    /// `autocorrectionDisabled(false)` sets the trait to yes.
+    package var autocorrectionDisabled: Bool?
     package var isSecure = false
     package var isPlain = false                                  // code: no correction, no smart punctuation
+    /// Spell checking, smart quotes, smart dashes, smart insert and delete, and inline prediction are off: a `SecureField`'s.
+    package var spellCheckingDisabled = false
+    package var smartQuotesDisabled = false
+    package var smartDashesDisabled = false
+    package var smartInsertDeleteDisabled = false
+    package var inlinePredictionDisabled = false
     package var tint: Hsla?
     package init() {}
 }

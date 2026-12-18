@@ -6,7 +6,9 @@ import MetalUIPlatform
 
 extension EnvironmentValues {
     /// The traits the keyboard of a text field here asks for: the modifiers' environment keys joined, with the kinds that fix a trait
-    /// (`SecureField` is secure, `CodeView` plain) applied. A trait no modifier wrote is `nil`: the platform's own default.
+    /// (`SecureField` is secure, `CodeView` plain) applied. A field no modifier wraps capitalizes sentences, as SwiftUI's does (probe
+    /// `IOS-P10`); a `SecureField` also turns spell checking, smart quotes and dashes, smart insert and delete and inline prediction off;
+    /// a trait left `nil` is the platform's own default.
     func textInputTraits(secure: Bool, plain: Bool) -> TextInputTraits {
         var traits = TextInputTraits()
         traits.keyboardType = keyboardType
@@ -15,6 +17,13 @@ extension EnvironmentValues {
         traits.autocorrectionDisabled = autocorrectionDisabledOverride
         traits.isSecure = secure
         traits.isPlain = plain
+        if secure {
+            traits.spellCheckingDisabled = true
+            traits.smartQuotesDisabled = true
+            traits.smartDashesDisabled = true
+            traits.smartInsertDeleteDisabled = true
+            traits.inlinePredictionDisabled = true
+        }
         return traits
     }
 }

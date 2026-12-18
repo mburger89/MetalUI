@@ -24,7 +24,7 @@ public struct ScrollDismissesKeyboardMode: Hashable, Sendable {
 
 struct KeyboardTypeKey: EnvironmentKey { static let defaultValue = KeyboardType.default }
 struct SubmitLabelKey: EnvironmentKey { static let defaultValue: SubmitLabel? = nil }
-struct TextInputAutocapitalizationKey: EnvironmentKey { static let defaultValue: TextInputAutocapitalization? = nil }
+struct TextInputAutocapitalizationKey: EnvironmentKey { static let defaultValue: TextInputAutocapitalization? = .sentences }
 struct AutocorrectionDisabledKey: EnvironmentKey { static let defaultValue: Bool? = nil }
 struct ScrollDismissesKeyboardKey: EnvironmentKey { static let defaultValue = ScrollDismissesKeyboardMode.automatic }
 
@@ -39,7 +39,7 @@ extension EnvironmentValues {
         get { self[SubmitLabelKey.self] }
         set { self[SubmitLabelKey.self] = newValue }
     }
-    /// When the keyboard capitalizes, written by `.textInputAutocapitalization(_:)`; `nil`: the platform's.
+    /// When the keyboard capitalizes, written by `.textInputAutocapitalization(_:)`; sentences until written (`IOS-P10`); a written `nil`: the platform's.
     var textInputAutocapitalization: TextInputAutocapitalization? {
         get { self[TextInputAutocapitalizationKey.self] }
         set { self[TextInputAutocapitalizationKey.self] = newValue }
@@ -70,13 +70,13 @@ extension ElementGroup {
     }
 
     /// When the keyboard capitalizes what is typed in the text fields in this content (SwiftUI's `textInputAutocapitalization(_:)`).
-    /// `nil` is the platform's own default.
+    /// Sentences until written; `nil` is the platform's own default.
     public func textInputAutocapitalization(_ autocapitalization: TextInputAutocapitalization?) -> EnvironmentScope<Self> {
         environment(\.textInputAutocapitalization, autocapitalization)
     }
 
     /// Turns the keyboard's autocorrection off (or back on, with `false`) for the text fields in this content (SwiftUI's
-    /// `autocorrectionDisabled(_:)`). A `CodeView` is always uncorrected.
+    /// `autocorrectionDisabled(_:)`). `false` asks for autocorrection, which is not the same as not writing it. A `CodeView` is always uncorrected.
     public func autocorrectionDisabled(_ disable: Bool = true) -> EnvironmentScope<Self> {
         environment(\.autocorrectionDisabledOverride, disable)
     }
