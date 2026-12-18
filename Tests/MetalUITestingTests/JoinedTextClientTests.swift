@@ -388,3 +388,24 @@ private func y(_ rect: Bounds<Pixels>) -> Float { rect.origin.y.value }
     for _ in 0..<3 { f.w.advance(by: 1.0 / 60.0) }
     #expect(top(lower) == before, "a handle back inside scrolls nothing")
 }
+
+/// A finger lifting ends a held handle's scroll, whether the touch ended or was cancelled. **Mutation:** the hook does nothing
+/// (`touchesLifted` empty).
+@MainActor @Test(arguments: [false, true]) func aLiftedFingerStopsAHeldHandlesScroll(cancelled: Bool) throws {
+    let f = try fixture(count: 60, height: 150, caret: (0, 0))
+    func top(_ row: Int) -> Float? {
+        f.w.joinedElement(row).flatMap { f.w.window.lastFocusRegistry.textTarget(for: $0) }?.metrics.map { $0.bounds.minY.value }
+    }
+    let lower = try #require(f.registry.shownFields.compactMap { $0.base as? Int }.first { (top($0) ?? 0) > 126 })
+    let c = f.client
+    c.setSelection(0..<c.offset(of: TextInputAnchor(member: AnyHashable(lower), offset: 2)))
+    for _ in 0..<2 { f.w.advance(by: 1.0 / 60.0) }
+    let moving = top(lower)
+    f.w.advance(by: 1.0 / 60.0)
+    #expect(top(lower) != moving, "still scrolling while held")
+    if cancelled { f.w.touchCancel(at: pt(50, 140)) } else { f.w.touchUp(at: pt(50, 140)) }
+    f.w.advance(by: 1.0 / 60.0)
+    let stopped = top(lower)
+    for _ in 0..<3 { f.w.advance(by: 1.0 / 60.0) }
+    #expect(top(lower) == stopped, "no scroll after the finger lifts")
+}

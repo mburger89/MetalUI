@@ -132,6 +132,7 @@ extension Window {
     /// events it sent were claimed.
     func handleTouch(_ touch: TouchEvent) -> Bool {
         let time = touch.timestamp ?? lastTick
+        if touch.phase == .ended || touch.phase == .cancelled { touchesLifted() }   // `UT-K`: a held selection handle's scroll stops
         // Input's footing for every dirtying below (`FP-Q`), restored for a caller on the tick's (`.timer`).
         let outerContext = dirtyContext
         dirtyContext = .input

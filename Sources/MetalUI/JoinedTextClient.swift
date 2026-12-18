@@ -23,6 +23,12 @@ extension Window {
 }
 
 extension Window {
+    /// A touch ended or was cancelled: a finger that held a selection handle has lifted, so its autoscroll stops (`UT-K`). The host
+    /// view still sees the end of a touch that UIKit's text gestures took. Any lifted touch stops it; UIKit's next move re-arms it.
+    func touchesLifted() {
+        (stateTable.textInput?.client as? JoinedTextClient)?.stopAutoscroll()
+    }
+
     /// At each display tick: a handle UIKit holds beyond the scroller's edge keeps scrolling it. One optional check without a host.
     func advanceJoinedAutoscroll(to time: Double) {
         guard let client = stateTable.textInput?.client as? JoinedTextClient else { return }
@@ -385,6 +391,8 @@ final class JoinedTextClient: TextInputClient {
         held = (rect.origin.x.value, min(max(rect.origin.y.value + rect.size.height.value / 2, -24), size.height.value + 24))
         window.setNeedsRedraw()
     }
+
+    func stopAutoscroll() { held = nil }
 
     /// One frame of a held handle's scroll: the same push a mouse drag past the edge makes per event, now per frame, until the
     /// scroller cannot move, the head returns inside the band, or any other call ends the drag.
