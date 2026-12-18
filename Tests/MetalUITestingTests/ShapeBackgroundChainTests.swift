@@ -1,6 +1,7 @@
 import Foundation
 @testable import MetalUI
 import MetalUIScene
+import MetalUITestSupport
 import MetalUITesting
 import Testing
 
@@ -110,3 +111,63 @@ struct ShapeBackgroundChainTests {
         #expect(!plain.allRects.contains { $0.background.s > 0.9 && $0.background.h < 0.02 })
     }
 }
+
+// MARK: - The cost of a legacy shape background (record 506)
+//
+// Every legacy `.background(c, in: shape)` now resolves to the `StyledElement` form and goes through `LegacyContent`. The control
+// is the same tree written with `.background { shape.fill(c) }`, which is the unchanged `ElementGroup` path (the old return type
+// `BackgroundModifier<Self, ShapeView<S>>`), in the same process; master's numbers for the control's shape are in the record.
+
+private let costRed = Color(red: 1, green: 0, blue: 0)
+
+private struct ShapeBackgroundCostApp: Component {
+    @State var n = 0
+    let control: Bool
+
+    var content: some ElementGroup {
+        VStack(alignment: .leading, spacing: Pixels(2)) {
+            Button("t\(n)") { n += 1 }
+            ForEach(0..<5, id: \.self) { i in
+                if control {
+                    Text("x\(i)").padding(Pixels(4)).background { Capsule().fill(costRed) }
+                    Box().frame(width: Pixels(40), height: Pixels(20)).background { RoundedRectangle(cornerRadius: Pixels(4)).fill(costRed) }
+                } else {
+                    Text("x\(i)").padding(Pixels(4)).background(costRed, in: Capsule())
+                    Box().frame(width: Pixels(40), height: Pixels(20)).background(costRed, in: RoundedRectangle(cornerRadius: Pixels(4)))
+                }
+            }
+        }
+    }
+}
+
+#if canImport(Darwin)
+@MainActor
+private func costNumbers(control: Bool) throws -> (idleRequests: Int, idle: Int, changedRequests: Int, changed: Int) {
+    let w = try TestWindow(size: Size(width: Pixels(300), height: Pixels(400)), textSystem: harnessTextSystem) {
+        VStack { ShapeBackgroundCostApp(control: control) }
+    }
+    for _ in 0..<6 { w.window.setNeedsRedraw(); w.tick() }
+    w.window.setNeedsRedraw()
+    let idle = try #require(countAllocations { w.tick() })
+    let idleRequests = w.lastFrameWork.elementRequests
+    w.click(at: Point(x: Pixels(10), y: Pixels(10)))
+    w.window.setNeedsRedraw()
+    let changed = try #require(countAllocations { w.tick() })
+    return (idleRequests, idle, w.lastFrameWork.elementRequests, changed)
+}
+
+extension ShapeBackgroundChainTests {
+    /// **Cost.** Five legacy `Text` capsules and five `Box` rounded rectangles in a `VStack`: an idle frame and a frame after a
+    /// state change cost the element requests of the unchanged `ElementGroup` form exactly and no more allocations.
+    @Test func aLegacyShapeBackgroundCostsWhatTheElementGroupFormCosts() throws {
+        let new = try costNumbers(control: false)
+        let old = try costNumbers(control: true)
+        print("SBC new \(new) control \(old)")
+        #expect(new.idleRequests == old.idleRequests && new.changedRequests == old.changedRequests, "\(new) against \(old)")
+        #expect(new.idle <= old.idle && new.changed <= old.changed, "\(new) against \(old)")
+        // Master `90fa8285`'s numbers, measured in a detached worktree under `SWIFT_DETERMINISTIC_HASHING=1`: 44 requests and 2911 / 2916 allocations.
+        #expect(new.idleRequests == 44 && new.changedRequests == 44, "\(new)")
+        #expect(new.idle <= 2911 && new.changed <= 2916, "\(new)")
+    }
+}
+#endif
