@@ -119,6 +119,23 @@ private final class InsetsLog { var values: [EdgeInsets] = [] }
     }
 }
 
+/// **P6: while the keyboard moves, each display tick re-reads its height** (a platform animates it between two notices, so no callback
+/// announces each step), and the last tick after it stops reads the resting height once more. Mutation: `advanceTextInput` does not
+/// read the overlap while `isMoving` (the frame stays at the notice's 100).
+@Test @MainActor func aMovingKeyboardIsFollowedByTheTickAlone() throws {
+    let w = try keyboardWindow { Color.red.id("c") }
+    w.platformWindow.setKeyboardOverlap(KeyboardOverlap(height: Pixels(100), isMoving: true))
+    w.advance(by: 0.05)
+    #expect(try frame(w, "c") == [0, 62, 402, 874 - 100 - 62])
+    w.platformWindow.moveKeyboardOverlapWithoutNotice(KeyboardOverlap(height: Pixels(220), isMoving: true))
+    w.advance(by: 0.05)
+    #expect(try frame(w, "c") == [0, 62, 402, 874 - 220 - 62], "the tick followed the animation")
+    w.platformWindow.moveKeyboardOverlapWithoutNotice(KeyboardOverlap(height: Pixels(328), isMoving: false))
+    w.advance(by: 0.05)
+    w.advance(by: 0.05)
+    #expect(try frame(w, "c") == [0, 62, 402, 874 - 328 - 62], "the tick after the last notice read the resting height")
+}
+
 /// **A window with no text host takes no keyboard: the platform's overlap is never stamped.** Mutation: the stamp ignores `textInput == nil`.
 @Test @MainActor func aWindowWithoutAHostIgnoresTheKeyboard() throws {
     let w = try keyboardWindow(hosted: false) { Color.red.id("c") }

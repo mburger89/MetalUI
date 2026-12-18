@@ -2185,6 +2185,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                     menus: Set(frame.contextMenuRecords.keys))
                 // The hosted views behind the nodes (`NV-I`): only while collecting, nil registry for a window with none.
                 if let native = surfaceRegistry.native { build.tree.nativeViews = native.tokens(for: build.tree.nodes) }
+                adoptFocusedChildNode(into: &build)   // `UT-N`: a text host's focus is the node under the focusable layer
                 // The in-window menu: a root after the content's, published
                 // even under modal isolation (`MN-F` item 4, `MN-AB`).
                 appendMenuPanel(to: &build)

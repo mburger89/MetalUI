@@ -8,7 +8,7 @@ Rulings for the on-screen keyboard and `UITextInput` on iOS and iPadOS, designed
 [`2026-12-05-ios-backend-decisions.md`](2026-12-05-ios-backend-decisions.md) (`UK-`), stage 4's
 [`2026-12-17-ios-voiceover-decisions.md`](2026-12-17-ios-voiceover-decisions.md) (`UV-`).
 
-Prefix **`UT-`**, lettered. **Next unused: `UT-N`.** (`UT-A`..`UT-M` are below, in order; this line moves in the commit that appends a ruling;
+Prefix **`UT-`**, lettered. **Next unused: `UT-O`.** (`UT-A`..`UT-N` are below, in order; this line moves in the commit that appends a ruling;
 read the last `## UT-` heading.) Divergence labels 1165 to 1174 are all used (`docs/rules/divergence-labels.md`); 1161 is retired and 1163
 narrowed.
 
@@ -303,11 +303,32 @@ no document, no interaction, no autocorrect (`theTerminalCommitsAndComposes`).
 
 **Decision.** `UIKitAccessibilityElement` adds `UIAccessibilityTraitIsEditing` (`0x0020_0000`) to a text-entry or text-area element **only
 while it is the tree's focused node**. XCUITest's `typeText` looks for the element with keyboard focus; before this trait it found none
-and failed (stage 4's known issue in `docs/ios.md`). With it, `typeText` types into a MetalUI field. The terminal's element does not report
-keyboard focus and `typeText` still fails there (carried).
+and failed (stage 4's known issue in `docs/ios.md`). With it, `typeText` types into a MetalUI field. The terminal's element did not report
+keyboard focus and `typeText` still failed there (closed by `UT-N`).
 
 **Tests.** `theFocusedTextFieldCarriesTheEditingTrait`; mutations: `focused != nil` for the focused test (reddened), the insert removed
 (reddened, Task 14).
+
+## UT-N — a focused terminal is the tree's focus on a text host
+
+**Class M.** Found by the stage 2 gap review: after `UT-M` `typeText` still failed into a `TerminalView`.
+
+**Cause (measured).** The terminal's focus is held by its `.focusable()` layer, one level above the leaf that declares the text area node
+(`TerminalBridge.terminalDeclareAccessibility`), so `focusedElement` named an id with no node and the builder published `tree.focused ==
+nil`. The element had the `.textArea` trait, but `UT-M` adds the editing trait only to the tree's focused node. Probe: a headless
+`TermRig` focused by a press, the node's id chain one component longer than the focus's.
+
+**Decision.** `Window.adoptFocusedChildNode(into:)` runs after the tree is built and **only on a window that hosts text input** (`stateTable.textInput != nil`: iOS):
+when the focused element has no node and **exactly one** node sits directly under it, that node is the tree's `focused` (with two or more, a dictionary's order would pick one and the focus would flip between builds, so none is adopted: `focused` stays nil, as before `UT-N`). A published focus is never
+replaced; every other window (AppKit, SDL, an unhosted headless window) keeps `focused == nil` for a terminal as before, so desktop
+behaviour is unchanged. `UT-M`'s trait and the bridge then follow with no iOS change: the terminal's element is editing while it has the
+focus, and XCUITest's `typeText` types into it (the flows' loopback terminal, the iPhone Air and iPad (A16) runs). The terminal is not vended as the
+`UITextInput` view (`vendedTextView` needs the client's element id to equal the node's; the terminal's client is `.external`, no document).
+The cost is one `Bool` read per accessibility build on a window with no text host, and a scan of the nodes only while a text host's focus has no node.
+
+**Tests.** `aFocusedTerminalIsTheTreesFocusOnATextHostOnly` (root, `TerminalAccessibilityTests`: hosted and unhosted, unfocused and
+focused), `aFocusedTerminalCarriesTheEditingTrait` (`iOSBackendTests`, a real `UIKitWindow`), the flow `testTerminalLoopback` now types with
+`typeText`. Mutations: the call removed (both tests red), the host guard removed (the unhosted arm of the root test red).
 
 ---
 
@@ -324,8 +345,8 @@ keyboard focus and `typeText` still fails there (carried).
    approximations; human checks `IOST`.
 6. **Joined text:** cross-start Backspace gives two binding writes; `owns(_:)` approximates the gap; autoscroll while a held finger stays
    still (sent to the Task 12 agent; the held handle scrolls every frame).
-7. **The terminal on iOS:** no pty (`TerminalDemoSession` is `#if !os(iOS)`); its element reports no keyboard focus, so `typeText` fails;
-   the flows use a loopback terminal.
+7. **The terminal on iOS:** no pty (`TerminalDemoSession` is `#if !os(iOS)`); the flows use a loopback terminal. Its element reports
+   keyboard focus since `UT-N`, so `typeText` works there.
 8. **The simulator cannot check:** marked text from a real Pinyin or Kana keyboard, dictation, a hardware keyboard's repeat, Scribble,
    the iPad's floating and split keyboards, the handles' feel; all in group `IOST`.
 9. **Stage 4's Task 8 (`UV-F`, text navigation by character, word and line)** may now build on `TextInputClient.elementID`,
