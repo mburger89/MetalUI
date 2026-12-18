@@ -57,7 +57,8 @@ private func middle(_ frame: Bounds<Pixels>) -> Point<Pixels> {
 }
 
 /// **A `DisclosureGroup`'s header sets its role, value and action before layout, so a touch window needs no refresh for it.**
-/// Regression pin: a tap toggles and the value follows.
+/// Regression pin: a tap toggles and the value follows. Mutation: the header button's action not running (`toggle()` dropped
+/// from `DisclosureGroupBody.header`).
 @Test @MainActor func aTouchDisclosureHeaderStillToggles() throws {
     let log = PrepaintLog()
     let w = try touchWindow { Disclosure(log: log) }
