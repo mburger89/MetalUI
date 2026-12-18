@@ -189,8 +189,8 @@ private typealias Presentation = AnchoredPresentation<Box<EmptyGroup>>
         let content = try w.element(label: "Content").frame
         #expect(content.size.width.value < 200 && content.size.height.value < 100, "\(label): at its own size, not stretched \(content)")
         let c = edges(content)
-        #expect(abs((c.minX + c.maxX) / 2 - 201) < 0.01 && abs((c.minY + c.maxY) / 2 - 451) < 0.01,
-                "\(label): centred in the safe region (centre y 451): \(content)")
+        #expect(abs((c.minX + c.maxX) / 2 - 201) < 0.01 && abs((c.minY + c.maxY) / 2 - 451) <= 0.5,
+                "\(label): centred in the safe region (centre y 451, within the half point the label's pixel snap moves a 21-point text): \(content)")
         #expect(w.window.lastOpenPopovers.last?.isModal == false && w.window.lastOpenPopovers.last?.isCompactSheet == true)
     }
 }
