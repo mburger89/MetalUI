@@ -97,10 +97,29 @@ extension PickerMenuLabel {
         var element = AnyElement(Box(style: row, content: Pair(
             Text(scope.selectedTitle).foregroundStyle(look.color).lineLimit(1)
                 .frame(minWidth: Pixels(min(24, ideal.value)), idealWidth: ideal, maxWidth: ideal, alignment: .leading),
-            Image(systemName: "chevron.up.chevron.down").font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(look.color).accessibilityHidden(true)
+            TouchDoubleChevron.path.stroke(look.color, style: TouchDoubleChevron.stroke).accessibilityHidden(true)
                 .frame(width: Pixels(12), height: Pixels(15)))))
         let node = element.requestLayout(id, pass: &pass)
         return (node, .touch(element))
+    }
+}
+
+/// The menu picker's double chevron (`IOS-P1`: 12 by 15), **drawn as a stroked path** and not as the symbol
+/// `chevron.up.chevron.down`: the bundled icon set (`BundledSymbols`, record 232) has no such icon, so on iOS the symbol drew
+/// nothing (the screenshot finding of record 508). Two chevrons, 6 wide and 3 tall, a semibold round stroke.
+enum TouchDoubleChevron {
+    static let stroke = StrokeStyle(lineWidth: Pixels(1.6), lineCap: .round, lineJoin: .round)
+
+    static var path: Path {
+        var path = Path()
+        func chevron(top: Float, up: Bool) {
+            let tip = up ? top : top + 3.5, base = up ? top + 3.5 : top
+            path.move(to: Point(x: Pixels(3), y: Pixels(base)))
+            path.addLine(to: Point(x: Pixels(6), y: Pixels(tip)))
+            path.addLine(to: Point(x: Pixels(9), y: Pixels(base)))
+        }
+        chevron(top: 2.5, up: true)
+        chevron(top: 9, up: false)
+        return path
     }
 }

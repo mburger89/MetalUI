@@ -209,6 +209,21 @@ private func center(_ frame: Bounds<Pixels>) -> Point<Pixels> {
     #expect(desktopTexts.contains("Colour"), "a desktop menu picker keeps its title: \(desktopTexts)")
 }
 
+/// **The double chevron is drawn on a platform whose bundled icon set has no such symbol** (the screenshot finding of record 508:
+/// on iOS the picker showed its value and no chevron, since `Image(systemName: "chevron.up.chevron.down")` has no bundled
+/// icon). With the bundled route forced (as iOS always takes it) one image quad, the stroked path, sits inside the button's 12 by
+/// 15 chevron frame at its trailing end. Mutation: the picker's chevron back to the symbol (no quad there).
+@Test @MainActor func theChevronIsDrawnWhereSymbolsAreBundled() throws {
+    SymbolRoute.forcesBundled = true
+    defer { SymbolRoute.forcesBundled = false }
+    let c = Choice()
+    let w = try pickerWindow { menuPicker(c) }
+    let button = try w.element(label: "Colour").frame
+    let frameX = button.origin.x.value + button.size.width.value - 12 - 12   // the 12-point padding, then the 12-point frame
+    let inChevron = w.allImages.filter { $0.bounds.origin.x >= frameX && $0.bounds.origin.x + $0.bounds.size.width <= frameX + 12 }
+    #expect(inChevron.count == 1, "one chevron quad in the 12-point frame at the trailing end of \(button): \(w.allImages.map(\.bounds))")
+}
+
 /// **The title is still the accessibility label and the value is the selected title.** Mutation: `labelHidden` dropping the
 /// label on touch.
 @Test @MainActor func itsTitleIsStillRead() throws {
