@@ -357,3 +357,34 @@ private func y(_ rect: Bounds<Pixels>) -> Float { rect.origin.y.value }
     #expect(abs(addedSmall - addedLarge) <= 150, "the client's share of a step: \(addedSmall) against \(addedLarge)")
     #expect(addedLarge <= addedSmall + 150, "it does not grow with the document")
 }
+
+// MARK: A handle held past the edge
+
+/// A selection handle UIKit puts below the scroller's edge band and holds still keeps scrolling the page, one push per frame, until
+/// it is moved back inside or another call ends the drag. **Mutation:** tick once only (`held = nil` after the first
+/// `advanceAutoscroll`).
+@Test @MainActor func aHandleHeldBelowTheEdgeKeepsScrollingEveryFrame() throws {
+    let f = try fixture(count: 60, height: 150, caret: (0, 0))
+    func top(_ row: Int) -> Float? {
+        f.w.joinedElement(row).flatMap { f.w.window.lastFocusRegistry.textTarget(for: $0) }?.metrics.map { $0.bounds.minY.value }
+    }
+    let lower = try #require(f.registry.shownFields.compactMap { $0.base as? Int }.first { (top($0) ?? 0) > 126 }, "a member below the band")
+    let c = f.client
+    let held = c.offset(of: TextInputAnchor(member: AnyHashable(lower), offset: 2))
+    c.setSelection(0..<held)
+    var tops: [Float] = []
+    for _ in 0..<5 {
+        f.w.advance(by: 1.0 / 60.0)
+        if let t = top(lower) { tops.append(t) }
+    }
+    #expect(tops.count == 5)
+    let steps = zip(tops, tops.dropFirst()).map { $0 - $1 }
+    #expect(steps.allSatisfy { $0 > 0 }, "the page moves on every frame the handle is held: \(tops)")
+    // Moved back inside the page: the push ends.
+    let inside = c.offset(of: TextInputAnchor(member: AnyHashable(try #require(f.registry.shownFields.compactMap { $0.base as? Int }.first { 50...80 ~= (top($0) ?? 0) })), offset: 2))
+    c.setSelection(0..<inside)
+    f.w.advance(by: 1.0 / 60.0)
+    let before = top(lower)
+    for _ in 0..<3 { f.w.advance(by: 1.0 / 60.0) }
+    #expect(top(lower) == before, "a handle back inside scrolls nothing")
+}

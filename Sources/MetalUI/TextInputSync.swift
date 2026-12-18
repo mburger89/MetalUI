@@ -119,6 +119,7 @@ extension Window {
             runtime.overlap = runtime.host.keyboardOverlap
             setNeedsRedraw()
         }
+        advanceJoinedAutoscroll(to: time)   // `UT-K`
         advanceTextTouch(to: time)
         advanceTextReveal(to: time)
     }

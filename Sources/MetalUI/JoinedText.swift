@@ -332,23 +332,28 @@ extension Window {
 
     /// Near the top or bottom edge of the scroller round the drag, moves it by how far the pointer is past the edge (per drag event).
     private func autoscrollJoinedDrag(_ mouse: MouseEvent, _ registry: JoinedTextRegistry, around origin: Hitbox) {
-        guard let container = registry.containerID else { return }
+        _ = autoscrollJoined(y: mouse.position.y.value, now: mouse.timestamp ?? lastTick, registry, around: origin.bounds.origin)
+    }
+
+    /// The scroll a pointer at window `y` asks of the scroller round `origin`: by how far it is past the edge band. Also what a touch
+    /// handle held beyond the edge asks of every frame (`UT-K`). Returns whether a scroller was moved.
+    @discardableResult
+    func autoscrollJoined(y: Float, now: Double, _ registry: JoinedTextRegistry, around origin: Point<Pixels>) -> Bool {
+        guard let container = registry.containerID else { return false }
         let candidates = lastHitboxes.filter {
             $0.scroll == .vertical && $0.scrollTakes.contains(.vertical) && FocusRegistry.id($0.id, isWithin: container)
-                && $0.bounds.contains(origin.bounds.origin)
+                && $0.bounds.contains(origin)
         }
-        guard let scroller = candidates.min(by: { $0.bounds.size.height.value < $1.bounds.size.height.value }) else { return }
+        guard let scroller = candidates.min(by: { $0.bounds.size.height.value < $1.bounds.size.height.value }) else { return false }
         let edge: Float = 24
-        let y = mouse.position.y.value
         let delta: Float
         if y < scroller.bounds.minY.value + edge {
             delta = -(scroller.bounds.minY.value + edge - y)
         } else if y > scroller.bounds.maxY.value - edge {
             delta = y - (scroller.bounds.maxY.value - edge)
         } else {
-            return
+            return false
         }
-        let now = mouse.timestamp ?? lastTick
         stateTable.yieldTouchScroll(to: scroller.id, reportsPhase: true)
         stateTable.withState(scroller.id, initial: ScrollState()) {
             guard $0.viewportExtent > 0 else { return }
@@ -358,6 +363,7 @@ extension Window {
             $0.residue = 0
             $0.lastScrollTime = now
         }
+        return true
     }
 
     // MARK: Keys

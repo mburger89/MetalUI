@@ -22,6 +22,14 @@ extension Window {
     }
 }
 
+extension Window {
+    /// At each display tick: a handle UIKit holds beyond the scroller's edge keeps scrolling it. One optional check without a host.
+    func advanceJoinedAutoscroll(to time: Double) {
+        guard let client = stateTable.textInput?.client as? JoinedTextClient else { return }
+        client.advanceAutoscroll(now: time)
+    }
+}
+
 /// One shown member as the document holds it: its text as displayed (an input method's marked text inside it) at `base`.
 @MainActor private final class JoinedPiece {
     let field: AnyHashable
@@ -135,6 +143,9 @@ final class JoinedTextClient: TextInputClient {
     private var reportedRun: [AnyHashable] = []
     private var runSignature: [AnyHashable] = []
     private var runChangedAt = -Double.infinity
+    /// Where a handle dragged by UIKit was last put (window points): while it is beyond the scroller's edge band the scroller keeps
+    /// scrolling every frame, as a held mouse button does not (a still finger sends nothing).
+    private var held: (x: Float, y: Float)?
 
     init(window: Window, containerID: GlobalElementID) {
         self.window = window
@@ -292,6 +303,7 @@ final class JoinedTextClient: TextInputClient {
         let runtime = window.stateTable.textInput
         let outer = runtime?.isServingHost ?? false
         runtime?.isServingHost = true
+        held = nil   // any call but a handle's own selection move ends a handle drag
         body(window, registry, hooks)
         generation += 1
         if let runtime, runtime.client === self {
@@ -316,6 +328,7 @@ final class JoinedTextClient: TextInputClient {
 
     func setSelection(_ range: Range<Int>) {
         pendingBackspace = nil
+        defer { armAutoscroll() }
         serve { window, registry, hooks in
             let run = self.run
             guard !run.pieces.isEmpty else { return }
@@ -359,6 +372,30 @@ final class JoinedTextClient: TextInputClient {
                 next = forward ? JoinedSel(anchor: start, head: end) : JoinedSel(anchor: end, head: start)
             }
             self.setJoined(next, window, registry, hooks)
+        }
+    }
+
+    /// Remembers where the selection's moving end is, so a handle held past the edge keeps scrolling (`UT-K`).
+    private func armAutoscroll() {
+        guard let window, window.stateTable.joinedText?.hooks != nil else { return }
+        let run = run
+        guard let selection = current(run), let hooks = window.stateTable.joinedText?.hooks else { return }
+        let rect = caretRect(at: docOffset(of: selection.head, run, hooks))
+        let size = window.platformWindow.contentSize
+        held = (rect.origin.x.value, min(max(rect.origin.y.value + rect.size.height.value / 2, -24), size.height.value + 24))
+        window.setNeedsRedraw()
+    }
+
+    /// One frame of a held handle's scroll: the same push a mouse drag past the edge makes per event, now per frame, until the
+    /// scroller cannot move, the head returns inside the band, or any other call ends the drag.
+    func advanceAutoscroll(now: Double) {
+        guard let held, let window, let registry = window.stateTable.joinedText else { return }
+        let size = window.platformWindow.contentSize
+        let origin = Point(x: Pixels(min(max(held.x, 0), size.width.value - 1)), y: Pixels(min(max(held.y, 0), size.height.value - 1)))
+        if window.autoscrollJoined(y: held.y, now: now, registry, around: origin) {
+            window.setNeedsRedraw()
+        } else {
+            self.held = nil
         }
     }
 
