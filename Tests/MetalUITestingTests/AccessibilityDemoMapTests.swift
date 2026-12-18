@@ -1,3 +1,4 @@
+import Foundation
 @testable import MetalUI
 import MetalUICore
 import MetalUIDemoContent
@@ -177,7 +178,7 @@ private func reachable(_ map: TouchAccessibilityMap) -> [(key: TouchAccessibilit
 /// **A reveal in the real demo's list finds the list's scroller and shows the row (`UV-D`).** The last realised row is beyond the fold.
 /// **No real tree needs the published-parent walk** (Task 6, note 5): a census of every node beyond the fold in ten real demo trees
 /// revealed the same nodes with the walk replaced by `nil` (the differences were the census's own ordering), and this test passes
-/// without it. Mutation that does redden this test: `scrollerIndex` finding no scroller.
+/// without it.
 @Test @MainActor func aRevealOfTheDemosLastRealisedRowScrollsTheList() throws {
     let w = try RealTree.demo.window()
     let tree = w.window.accessibility.lastPublished
@@ -212,4 +213,31 @@ private func reachable(_ map: TouchAccessibilityMap) -> [(key: TouchAccessibilit
     let before = try firstScrollOffset(w)
     #expect(w.window.handleAccessibilityScroll(.reveal(inside.id)) == nil)
     #expect(try firstScrollOffset(w) == before)
+}
+
+/// **A page swipe in a real lazy list pages by a viewport, and the opposite swipe goes back (`UV-D`).** A node outside every
+/// scroller (a section title) pages nothing, which is what real VoiceOver met when its cursor stood on one after a page: the answer
+/// is `nil`, so UIKit tries the parent. Mutation: page `.above` as `.below`.
+@Test @MainActor func aPageBelowThenAboveReturnsTheRealListAndATitleOutsideAScrollerPagesNothing() throws {
+    let w = try RealTree.lazy.window()
+    func node(_ prefix: String) throws -> AccessibilityNodeID {
+        try #require(w.window.accessibility.lastPublished.nodes.first { ($0.value.label ?? $0.value.value ?? "").hasPrefix(prefix) }?.key)
+    }
+    func offset() throws -> Double {
+        w.window.lastHitboxes.filter { $0.scroll != nil && $0.scrollContent.height.value > 0 }
+            .reduce(0.0) { $0 + (w.window.stateTable.peek($1.id, as: ScrollState.self)?.offset ?? 0) }   // every scroller's, summed
+    }
+    let row = try node("Row 2")   // (whichever list's: the offsets are summed)
+    let start = try offset()
+    #expect(w.window.handleAccessibilityScroll(.page(row, .below)) != nil)
+    settle(w, frames: 3)
+    let down = try offset()
+    #expect(down > start)
+    #expect(w.window.handleAccessibilityScroll(.page(row, .above)) != nil)
+    settle(w, frames: 3)
+    // Not `== start`: the real list's reported viewport is 18 points shorter once scrolled (a pinned header clips its top), so the
+    // page back is one viewport of that, a finding of Task 6 (the page is not exactly reversible).
+    #expect(try offset() < down, "the opposite page goes back")
+    let title = try node("LazyHGrid")
+    #expect(w.window.handleAccessibilityScroll(.page(title, .above)) == nil)
 }
