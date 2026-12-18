@@ -47,7 +47,8 @@ jobs:
     - name: Build
       run: swift build -v --build-system native --build-tests
     - name: Run tests
-      run: METALUI_REQUIRE_GUARDS=1 swift test -v --build-system native --no-parallel
+      # A fixed hash seed, as every counts line is measured: the allocation pins gated on it run, and read what they read locally (record 507).
+      run: SWIFT_DETERMINISTIC_HASHING=1 METALUI_REQUIRE_GUARDS=1 swift test -v --build-system native --no-parallel
     # The sample app (ruling EX-E, record 136): its own package, a path dependency on this
     # checkout, built and tested as a user's app is. A red step here is API churn the example
     # has not followed.
