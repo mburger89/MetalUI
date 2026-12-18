@@ -4206,7 +4206,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// Writes the focused bound field's selection to its binding when an input
     /// changed it (`SL-B`): against the edited text, under `StateDispatch`, and
     /// remembering the value so the next frame does not apply it back.
-    private func publishFocusedSelection() {
+    func publishFocusedSelection() {
         publishJoinedSelection()   // `UT-J`: nothing without a joined selection
         guard let id = focusedElement, let target = lastFocusRegistry.textTarget(for: id),
               let sink = target.selectionSink else { return }

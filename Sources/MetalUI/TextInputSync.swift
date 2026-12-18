@@ -143,8 +143,9 @@ extension PrepaintPass {
                           wrapWidth: Double?, secure: Bool, plain: Bool = false) -> HostedTextExtras? {
         let table = frame.stateTable
         guard table.textInput != nil || table.joinedText != nil else { return nil }
+        // Recorded where the field's hitbox is (the scroll translation applied), as the target's own origins are (`UT-D`).
         let metrics = table.textInput == nil ? nil : TextInputMetrics(
-            content: content, bounds: bounds, font: font, system: system, wrapWidth: wrapWidth,
+            content: frame.scrolled(content), bounds: frame.scrolled(bounds), font: font, system: system, wrapWidth: wrapWidth,
             traits: environment.textInputTraits(secure: secure, plain: plain))
         return HostedTextExtras(metrics: metrics, joined: joinedMember(in: environment))
     }

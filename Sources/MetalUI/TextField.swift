@@ -424,10 +424,18 @@ public struct TextField: Element, StyledElement {
     @MainActor
     func geometry(bounds: Bounds<Pixels>, state: TextEditState, system: any TextSystem,
                   font: FontKey) -> Geometry {
+        Self.geometry(text: text, isSecure: isSecure, bounds: bounds, state: state, system: system, font: font)
+    }
+
+    /// ``geometry(bounds:state:system:font:)`` of a given text: the one reading the painter, the prepaint and the text-input client
+    /// (`UT-D`, which lays out the text as edited, not as the last frame saw it) share.
+    @MainActor
+    static func geometry(text: String, isSecure: Bool, bounds: Bounds<Pixels>, state: TextEditState, system: any TextSystem,
+                         font: FontKey) -> Geometry {
         let state = state.clamped(to: text.count)
         let characters = Array(text)
         let lineHeight = Self.lineHeight(font: font, system: system)
-        let shown = shownText   // one bullet per grapheme when secure: the offsets map 1:1 (`SCF-A`)
+        let shown = isSecure ? Self.mask(text) : text   // one bullet per grapheme when secure: the offsets map 1:1 (`SCF-A`)
         let textOffsets = system.caretOffsets(shown, font: font)
         var display = shown
         var offsets = textOffsets
