@@ -88,7 +88,45 @@ allocations on `d4d9ee3f`, equal with `dynamicTypeSize` at `.accessibility3`).
 
 ## UC-D — native menus (spec §3.2)
 
-## UC-E — list rows and disclosure groups (spec §3.3)
+## UC-E — list rows and disclosure groups (class A; spec §3.3)
+
+A content `List` on a touch window draws SwiftUI's iPad sidebar look. `ListRowMetrics` (`.desktop`, `.touch`) holds the numbers
+`ListRowChrome` used to hold as statics; the engine reads the idiom once, in `ListContentEngine.requestLayout`, and `whileActive`
+sets the value (and `isTouch`, and `rowToggles`: the list has no selection) for the group rows built under it.
+
+| | Desktop | Touch (`IOS-L4`, `L5`) |
+|---|---|---|
+| row height, at least | 32 | 52 |
+| label x, depth 0 | 16, or 25 in a hierarchy | 32 |
+| indent per level | 12 | 20 |
+| selection | radius 8, inset 10 | capsule (half the row's height), inset 16 |
+| chevron | leading, 13-point cell | trailing, a 44-point cell ending at the capsule's edge |
+
+A group's row on touch is the label, a `Spacer` and the chevron cell (`TouchDisclosureChevron`: the accent colour, white over a
+selected row), the content stopping 16 points short of the trailing edge (`ListRowChromeLayout.trailing`). A press on the cell
+toggles (a press with ⌥ cascades, as on the desktop) and a press elsewhere is the list's and selects; **in a list with no
+selection the whole row toggles**, written as an `if`/`else` of two builder branches so a row-level click exists only where
+there is no selection press to swallow. The chevron stays hidden from accessibility, the row's triangle being the client's way
+in (`OG-F`).
+
+**Departures from the plan.** (1) A touch list's groups are flattened by `touchListFlattenBody`, a copy of
+`lazyTreeFlattenBody` in `TouchListRows.swift`, entered by one check at the top of the desktop's: a branch or a nested `?:` inside
+the desktop's function cost a desktop list allocations a group. (2) `ListRowChromeLayout` keeps three words (`topInset` and
+`trailing` are `Float`s): a fourth `Double` cost an allocation a row; the selection's inset and capsule flag ride on the row's
+`ListRowGeometry`, not its closures' captures. (3) **A standalone `DisclosureGroup` on touch (`IOS-D`: accent label, trailing
+chevron) is not built**: every way of choosing its row inside `DisclosureGroupBody` (an `if` in `header`, in `content`, a stored
+`Bool`) moved the desktop list's allocation pin or the outline identity tests; it is carried. (4) An `OutlineGroup` inside a touch
+`List` keeps the desktop label row (the outline index calls `listHeader` itself, `OutlineIndex.swift`). (5) `lazyNested` stayed
+`private`; the touch copy calls `lazyNestedTable`.
+
+**Cost.** The desktop twin (`theDesktopListCostsWhatItDid`: 100 rows, every fifth a group of two, one selected, a 260 by 400 window,
+`SWIFT_DETERMINISTIC_HASHING=1`) asks 28 element requests idle and 29 for a scroll step and at most 17588 and 35631 allocations,
+the base `d4d9ee3f`'s values (measured here: 17603 and 35668 on the way, then 17588 and 35631 once the standalone group's branch
+was dropped; the branch's HEAD before the task measured 17568 and 35596).
+
+**Owes:** divergences: a touch list's `OutlineGroup` and a standalone `DisclosureGroup` keep the desktop row (above); the chevron
+colour unselected (the accent) is not measured; a row with an accessibility-size label keeps its capsule (a half-height radius).
+Human check: a selected group row beside SwiftUI's on an iPad.
 
 ## UC-F — buttons (class A; spec §3.4)
 

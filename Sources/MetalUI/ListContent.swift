@@ -66,37 +66,23 @@ extension TaggedElement: ListRowTagged {
 /// group building its label row that it is inside one.
 @MainActor
 enum ListRowChrome {
-    /// A row is this high (`P-L1`: 32; the standalone group's is 24).
-    static let rowHeight: Double = 32
-    /// The first row sits this far below the list's top (`P-L1`).
-    static let topInset: Double = 10
-    /// Each level of depth indents by this much (`P-L1`).
-    static let indentPerLevel: Double = 12
-    /// The chevron cell's width, at x `12 + 12 * depth` (`P-L1`); the label starts at its trailing edge.
-    static let chevronCell: Double = 13
-    /// A leaf's label x at depth 0 in a list that has a hierarchy: it reserves the chevron slot (`P-L2`).
-    static let hierarchicalLeading: Double = 25
-    /// A row's label x in a list with no hierarchy (`P-L1`'s flat control).
-    static let flatLeading: Double = 16
-    /// The selection highlight's inset from the list's edge on each side, and its corner radius (`P-L4`).
-    static let highlightInset: Double = 10
-    static let highlightRadius: Double = 8
-
     /// Whether a content list is building its rows, so a `DisclosureGroup`'s label row takes the list's chrome.
     private(set) static var isActive = false
+    /// The numbers of the list being built (`.desktop` unless it is a touch window's, `UC-E`).
+    private(set) static var metrics = ListRowMetrics.desktop
+    /// Whether the list being built is a touch window's: a flag, so the desktop's flatten reads one byte and not `metrics`.
+    private(set) static var isTouch = false
+    /// Whether a press on a group's row toggles it: the list has no selection to take the press (`UC-E`).
+    private(set) static var rowToggles = false
 
-    static func whileActive<R>(_ body: () -> R) -> R {
-        let outer = isActive
+    static func whileActive<R>(metrics: ListRowMetrics = .desktop, rowToggles: Bool = false, _ body: () -> R) -> R {
+        let outer = (isActive, self.metrics, self.rowToggles, isTouch)
         isActive = true
-        defer { isActive = outer }
+        self.metrics = metrics
+        self.rowToggles = rowToggles
+        isTouch = metrics.isChevronTrailing
+        defer { (isActive, self.metrics, self.rowToggles, isTouch) = outer }
         return body()
-    }
-
-    /// Where a row's content starts: a label row's chevron cell at `12 + 12 * depth`, any other row at
-    /// `25 + 12 * depth` in a list with a hierarchy and 16 in a flat one.
-    static func leading(depth: Int, isHeader: Bool, hierarchical: Bool) -> Double {
-        if isHeader { return 12 + indentPerLevel * Double(depth) }
-        return hierarchical ? hierarchicalLeading + indentPerLevel * Double(depth) : flatLeading
     }
 }
 
@@ -113,7 +99,7 @@ extension DisclosureGroupBody {
             Image(systemName: open ? "chevron.down" : "chevron.right")
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(.secondary)
-                .frame(width: Pixels(Float(ListRowChrome.chevronCell)), height: Pixels(Float(ListRowChrome.rowHeight)))
+                .frame(width: Pixels(Float(ListRowMetrics.desktop.chevronCell)), height: Pixels(Float(ListRowMetrics.desktop.rowHeight)))
                 .onClick {
                     // ⌥-click cascades like ⌥→ and ⌥← (`P-C1`). An `onClick`, not a tap gesture: only a click reads the
                     // modifiers of the mouse-up (`ClickDispatch`).
@@ -132,23 +118,36 @@ extension DisclosureGroupBody {
 struct ListRowChromeLayout: ProposalLayout {
     var leading: Double
     var minHeight: Double
-    var topInset: Double
+    /// `topInset` and `trailing` are single-precision so the whole layout stays three words: a fourth `Double` took it out
+    /// of the native layout's inline storage and cost every desktop row an allocation (`UC-E`). Both are whole numbers.
+    private var topInsetValue: Float
+    private var trailingValue: Float
+    var topInset: Double { Double(topInsetValue) }
+    /// How far the content stops short of the trailing edge (`UC-E`: 16 on touch, 0 on the desktop).
+    var trailing: Double { Double(trailingValue) }
+
+    init(leading: Double, minHeight: Double, topInset: Double, trailing: Double = 0) {
+        self.leading = leading
+        self.minHeight = minHeight
+        topInsetValue = Float(topInset)
+        trailingValue = Float(trailing)
+    }
 
     func sizeThatFits(proposal: ProposedSize, subviews: MeasurementSubviews) -> LayoutMeasurement {
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil }
-        let inner = ProposedSize(width: width.map { Swift.max(0, $0 - leading) }, height: nil)
+        let inner = ProposedSize(width: width.map { Swift.max(0, $0 - leading - trailing) }, height: nil)
         var content = 0.0, widest = 0.0
         for index in subviews.indices {
             let size = subviews[index].sizeThatFits(inner).size
             content += size.height
             widest = Swift.max(widest, size.width)
         }
-        return LayoutMeasurement(size: SizeD(width: width ?? leading + widest,
+        return LayoutMeasurement(size: SizeD(width: width ?? leading + widest + trailing,
                                              height: Swift.max(minHeight, content) + topInset))
     }
 
     func placeSubviews(in bounds: LayoutRect, proposal: ProposedSize, subviews: PlacementSubviews) {
-        let inner = ProposedSize(width: Swift.max(0, bounds.width - leading), height: nil)
+        let inner = ProposedSize(width: Swift.max(0, bounds.width - leading - trailing), height: nil)
         let sizes = subviews.indices.map { subviews[$0].sizeThatFits(inner).size }
         let content = sizes.reduce(0.0) { $0 + $1.height }
         var y = bounds.y + topInset + Swift.max(0, (bounds.height - topInset - content) / 2)
@@ -171,6 +170,10 @@ struct LazyUnitWrapContext {
 @MainActor
 private final class ListRowGeometry {
     var rect: Bounds<Pixels>?
+    /// The selection highlight's inset and whether it is a capsule (`UC-E`): carried here, not captured by the row's closures,
+    /// whose contexts a desktop list's allocation pin counts.
+    var highlightInset: Float = 0
+    var capsule = false
 }
 
 // MARK: the engine
@@ -316,13 +319,14 @@ final class ListContentEngine<SelectionValue: Hashable, Content: ProposalElement
         }
         var controllerOf: ListSelectionController<SelectionValue>?
         var values: [GlobalElementID: SelectionValue] = [:]
+        let metrics = pass.frame.environmentTop.usesTouchStyles ? ListRowMetrics.touch : ListRowMetrics.desktop   // `UC-E`
         engine.unitWrapper = { [hierarchical, selection] box, context, pass in
             guard !box.nodes.isEmpty else { return box }
-            let leading = ListRowChrome.leading(depth: box.depth, isHeader: box.isDisclosureHeader,
-                                                hierarchical: hierarchical)
-            let topInset = box.unit == 0 ? ListRowChrome.topInset : 0
+            let leading = metrics.leading(depth: box.depth, isHeader: box.isDisclosureHeader, hierarchical: hierarchical)
+            let topInset = box.unit == 0 ? metrics.topInset : 0
             let chrome = pass.requestNativeLayout(
-                ListRowChromeLayout(leading: leading, minHeight: ListRowChrome.rowHeight, topInset: topInset),
+                ListRowChromeLayout(leading: leading, minHeight: metrics.rowHeight, topInset: topInset,
+                                    trailing: metrics.trailingInset),
                 children: box.nodes)
             let rowID = Self.rowID(id, unitKey: context.table.key(box.unit))   // the table's key: a box's own may repeat
             // The value the row selects by: its tag first, else its id (a content list's own rule, `OG-E`).
@@ -367,9 +371,11 @@ final class ListContentEngine<SelectionValue: Hashable, Content: ProposalElement
                 rowHandlers = handlers
             }
             let geometry = ListRowGeometry()
+            geometry.highlightInset = Float(metrics.highlightInset)
+            geometry.capsule = metrics.highlightIsCapsule
             var fill = Decoration()
             fill.background = highlight
-            fill.cornerRadius = Pixels(Float(ListRowChrome.highlightRadius))
+            fill.cornerRadius = Pixels(Float(metrics.highlightRadius))
             let wrapped = LazyUnitBox(
                 unit: box.unit, key: box.key, nodes: [chrome],
                 prepaint: { pass in
@@ -389,17 +395,23 @@ final class ListContentEngine<SelectionValue: Hashable, Content: ProposalElement
                 },
                 paint: { pass in
                     guard selected, let row = geometry.rect else { return Self.paint(box, increased: selected, &pass) }
-                    let inset = Pixels(Float(ListRowChrome.highlightInset))
+                    let inset = Pixels(geometry.highlightInset)
                     let highlight = Bounds(origin: Point(x: row.origin.x + inset, y: row.origin.y),
                                            size: Size(width: row.size.width - inset - inset, height: row.size.height))
-                    pass.paintDecoration(fill, in: highlight, for: rowID) { Self.paint(box, increased: true, &pass) }
+                    if geometry.capsule {   // a taller row is still a capsule
+                        var drawn = fill
+                        drawn.cornerRadius = row.size.height / 2
+                        pass.paintDecoration(drawn, in: highlight, for: rowID) { Self.paint(box, increased: true, &pass) }
+                    } else {
+                        pass.paintDecoration(fill, in: highlight, for: rowID) { Self.paint(box, increased: true, &pass) }
+                    }
                 })
             wrapped.depth = box.depth
             wrapped.isDisclosureHeader = box.isDisclosureHeader
             wrapped.selectionTag = box.selectionTag
             return wrapped
         }
-        let (node, laidOut) = ListRowChrome.whileActive {
+        let (node, laidOut) = ListRowChrome.whileActive(metrics: metrics, rowToggles: selection.isNone) {
             OutlineCascade.whileActive(cascadeContext) { engine.requestLayout(id, pass: &pass) }
         }
         // The requests this build carried out are spent once the window has run the writes they queued, in the same drain.
