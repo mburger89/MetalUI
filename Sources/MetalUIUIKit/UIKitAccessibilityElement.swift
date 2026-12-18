@@ -248,7 +248,9 @@ class UIKitAccessibilityElement: UIAccessibilityElement {
     override func accessibilityActivate() -> Bool {
         guard isEnabled, let request = item?.activation, let bridge else { return false }
         if case .focus(let id) = request { bridge.notifier.clientAskedForFocus(id) }
-        return bridge.send(request)
+        let answer = bridge.send(request)
+        UIKitAccessibilityTrace.log("ACTIVATE \(accessibilityLabel ?? accessibilityValue ?? "-") -> \(answer)")
+        return answer
     }
 
     override func accessibilityIncrement() {
@@ -275,6 +277,7 @@ class UIKitAccessibilityElement: UIAccessibilityElement {
     override func accessibilityElementDidBecomeFocused() {
         guard !isDetached else { return }
         bridge?.reveal(key)
+        bridge?.notifier.cursorDidArrive(at: key)
         if UIKitAccessibilityTrace.isOn, let bridge {
             let host = bridge.hostView.map { bridge.convertToScreen($0.bounds, $0) } ?? .zero
             UIKitAccessibilityTrace.log("FOCUS \(key.id.base) label=\(accessibilityLabel ?? accessibilityValue ?? "-") traits=\(accessibilityTraits.rawValue) "

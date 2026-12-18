@@ -86,6 +86,7 @@ final class Probe: XCTestCase {
     /// (METALUI_TRACE_ACCESSIBILITY=1: AXFOCUS, AXPOST, AXSCROLL lines) is what counts; this side logs the step it is on.
     ///   next, prev        VoiceOver's next and previous element key commands (ctrl+opt+right and left), then STEP_US (default 1.2 s)
     ///   tap:<label>       a synthesized single tap at the centre of the element XCUITest finds by that label
+    ///   dtap:<label>      a synthesized double tap there (under VoiceOver: activates the focused element, if the harness's taps count)
     ///   tap@x,y           the same at a point
     ///   swipe3:<dir>      a three-finger swipe (up, down, left, right) from FROM (default 120,300), 120 points long
     ///   escape            VoiceOver's escape key command (ctrl+opt+escape) and the plain escape key
@@ -97,6 +98,7 @@ final class Probe: XCTestCase {
             if step == "next" { vo(a, .rightArrow); usleep(us) }
             else if step == "prev" { vo(a, .leftArrow); usleep(us) }
             else if step.hasPrefix("tap:") { if let c = centre(a, String(step.dropFirst(4))) { touch(1, c, c, 0) } else { note("NOT FOUND \(step)") } ; usleep(us) }
+            else if step.hasPrefix("dtap:") { if let c = centre(a, String(step.dropFirst(5))) { touch(1, c, c, 0, taps: 2, gap: 0.15) } else { note("NOT FOUND \(step)") } ; usleep(us) }
             else if step.hasPrefix("tap@") { let p = step.dropFirst(4).split(separator: ",").compactMap { Double($0) }; if p.count == 2 { let c = CGPoint(x: p[0], y: p[1]); touch(1, c, c, 0) }; usleep(us) }
             else if step.hasPrefix("swipe3:") {
                 let f = (env["FROM"] ?? "120,300").split(separator: ",").compactMap { Double($0) }; let from = CGPoint(x: f[0], y: f[1])

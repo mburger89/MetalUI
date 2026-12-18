@@ -19,7 +19,9 @@ MainActor.assumeIsolated {
             if services == "folder" { servicesDemoModel.importingFolder = true }
         } else {
             switch environment["METALUI_DEMO"] {
-            case "a11y": _ = try app.openWindow(title: "MetalUI", size: size, content: accessibilityWalkContent)
+            case "a11y":
+                _ = try app.openWindow(title: "MetalUI", size: size, content: accessibilityWalkContent)
+                raiseWalkPresentationFromTheEnvironment()
             case "controls": _ = try app.openWindow(title: "MetalUI", size: size, content: controlsDemoContent)
             case "menus": _ = try app.openWindow(title: "MetalUI", size: size, content: menusDemoContent)
             case "markdown": _ = try app.openWindow(title: "MetalUI", size: size, content: markdownDemoContent)

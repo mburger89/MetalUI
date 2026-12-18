@@ -24,6 +24,13 @@ final class UIKitAccessibilityNotifier {
     private var lastLayoutPost: Double?
     private var layoutIsWaiting = false
     private var timerGeneration = 0
+    /// Where VoiceOver's cursor last arrived, and where it was when a menu, alert or sheet came up: the element a screen change
+    /// back from it names, so the cursor returns to what opened it (Task 6) and not to the top of the page.
+    private var cursor: TouchAccessibilityKey?
+    private var returnTarget: TouchAccessibilityKey?
+
+    /// VoiceOver's cursor arrived at an element.
+    func cursorDidArrive(at key: TouchAccessibilityKey) { cursor = key }
 
     init(poster: any UIKitAccessibilityPosting) { self.poster = poster }
 
@@ -37,7 +44,15 @@ final class UIKitAccessibilityNotifier {
         let asked = askedForFocus
         askedForFocus = nil
         if firstTree || Self.modalChanged(from: old, to: new) {
-            post(.screenChanged, nil, resetsLimit: true)
+            let before = Self.modalRoot(old), after = Self.modalRoot(new)
+            if before == nil, after != nil, let cursor, old.nodes[cursor.id] != nil { returnTarget = cursor }
+            var argument: Any?
+            if before != nil, after == nil, let target = returnTarget, new.nodes[target.id] != nil,
+               bridge.map.item(target)?.isElement == true {
+                argument = bridge.element(for: target)
+            }
+            if after == nil { returnTarget = nil }
+            post(.screenChanged, argument, resetsLimit: true)
             return
         }
         if postPendingPage() { return }
