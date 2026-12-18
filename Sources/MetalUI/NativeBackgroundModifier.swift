@@ -90,7 +90,7 @@ public struct BackgroundModifier<Content: ElementGroup, Background: ElementGroup
                 pass: inout LayoutPass) -> LayoutNodeID {
         let primary = pass.lowerAttachmentChildren(contentNodes)
         var secondary = pass.lowerAttachmentChildren(backgroundNodes)
-        if extendsUnderBars, secondary.count == 1, pass.frame.rootEnvironment.safeAreaWindowInsets != nil {   // `UK-H`
+        if extendsUnderBars, secondary.count == 1, pass.frame.rootEnvironment.hasSafeArea {   // `UK-H`
             secondary = [pass.frame.requestNativeLayout(IgnoringSafeAreaLayout(edges: Edges(top: true, right: true, bottom: true, left: true)),
                                                         children: secondary)]
         }

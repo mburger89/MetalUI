@@ -28,8 +28,16 @@ package final class SafeAreaTable {
     package var lines: [Int: SafeAreaLines] = [:]
     /// The node of the layer being painted, set by the paint of a layered modifier so a background can ask for its growth.
     package var paintNode: LayoutNodeID?
+    /// The keyboard's top edge, while it covers more than the container's bottom inset (`UT-H`); `nil` otherwise.
+    package var keyboardTop: Double?
+    /// The container's bottom line: the window's bottom edge less its bottom inset.
+    package var containerBottom: Double
 
-    package init(window: LayoutRect) { self.window = window }
+    package init(window: LayoutRect, keyboardTop: Double? = nil, containerBottom: Double? = nil) {
+        self.window = window
+        self.keyboardTop = keyboardTop
+        self.containerBottom = containerBottom ?? window.y + window.height
+    }
 }
 
 /// How close a node's edge must be to a line to touch it (points, inclusive: a bar 44.5 tall puts a line at x.5, which its content must touch).
@@ -93,8 +101,14 @@ extension PlacementSubviews {
         run.tree.safeAreaTable?.lines[nodes[index].index] = lines
     }
 
-    fileprivate func installSafeAreaTable(window: LayoutRect) {
-        run.tree.safeAreaTable = SafeAreaTable(window: window)
+    fileprivate func installSafeAreaTable(window: LayoutRect, keyboardTop: Double?, containerBottom: Double) {
+        run.tree.safeAreaTable = SafeAreaTable(window: window, keyboardTop: keyboardTop, containerBottom: containerBottom)
+    }
+
+    /// The keyboard's top and the container's bottom line, while the keyboard is up (`UT-H`); `nil` without one.
+    fileprivate var keyboardLines: (top: Double, container: Double, window: Double)? {
+        guard let table = run.tree.safeAreaTable, let top = table.keyboardTop else { return nil }
+        return (top, table.containerBottom, table.window.y + table.window.height)
     }
 }
 
@@ -135,11 +149,17 @@ package struct SafeAreaRootLayout: ProposalLayout {
     package var insets: Edges<Double>   // top, right, bottom, left, in points
     /// Whether the node is registered under a right-to-left environment (`LD-A`).
     package var rightToLeft: Bool
+    /// The software keyboard's height from the window's bottom edge; it takes the bottom of the safe region when it exceeds the
+    /// bottom inset (`UT-H`, probe `IOS-P6`: the larger of the two, never their sum).
+    package var keyboard: Double
 
-    package init(insets: Edges<Double>, rightToLeft: Bool = false) { self.insets = insets; self.rightToLeft = rightToLeft }
+    package init(insets: Edges<Double>, keyboard: Double = 0, rightToLeft: Bool = false) {
+        self.insets = insets; self.keyboard = keyboard; self.rightToLeft = rightToLeft
+    }
 
+    private var bottom: Double { max(insets.bottom, keyboard) }
     private var horizontal: Double { insets.left + insets.right }
-    private var vertical: Double { insets.top + insets.bottom }
+    private var vertical: Double { insets.top + bottom }
 
     package func sizeThatFits(proposal: ProposedSize, subviews: MeasurementSubviews) -> LayoutMeasurement {
         func offered(_ value: Double?, _ taken: Double) -> Double? {
@@ -159,7 +179,8 @@ package struct SafeAreaRootLayout: ProposalLayout {
     package func placeSubviews(in bounds: LayoutRect, proposal: ProposedSize, subviews: PlacementSubviews) {
         let safe = LayoutRect(x: bounds.x + insets.left, y: bounds.y + insets.top,
                               width: max(0, bounds.width - horizontal), height: max(0, bounds.height - vertical))
-        subviews.installSafeAreaTable(window: bounds)
+        subviews.installSafeAreaTable(window: bounds, keyboardTop: keyboard > insets.bottom ? bounds.y + bounds.height - keyboard : nil,
+                                      containerBottom: bounds.y + bounds.height - insets.bottom)
         guard !subviews.isEmpty else { return }
         subviews.record(SafeAreaLines(top: safe.y, left: safe.x, bottom: safe.y + safe.height, right: safe.x + safe.width),
                         forSubview: 0)
@@ -174,10 +195,15 @@ package struct SafeAreaRootLayout: ProposalLayout {
 package struct IgnoringSafeAreaLayout: ProposalLayout {
     /// The physical edges that are ignored: top, right, bottom, left.
     package var edges: Edges<Bool>
+    /// Whether the container region (the bars and the device's shape) and the keyboard region are ignored (`UT-H`).
+    package var container: Bool
+    package var keyboard: Bool
     /// Whether the node is registered under a right-to-left environment (`LD-A`).
     package var rightToLeft: Bool
 
-    package init(edges: Edges<Bool>, rightToLeft: Bool = false) { self.edges = edges; self.rightToLeft = rightToLeft }
+    package init(edges: Edges<Bool>, container: Bool = true, keyboard: Bool = true, rightToLeft: Bool = false) {
+        self.edges = edges; self.container = container; self.keyboard = keyboard; self.rightToLeft = rightToLeft
+    }
 
     package func sizeThatFits(proposal: ProposedSize, subviews: MeasurementSubviews) -> LayoutMeasurement {
         subviews.first.map { $0.sizeThatFits(proposal) } ?? LayoutMeasurement(size: .zero)
@@ -190,8 +216,24 @@ package struct IgnoringSafeAreaLayout: ProposalLayout {
                 anchor: .center, proposal: proposal, in: bounds, rightToLeft: rightToLeft)
             return
         }
-        let top = edges.top ? depths.top : 0, bottom = edges.bottom ? depths.bottom : 0
-        let left = edges.left ? depths.left : 0, right = edges.right ? depths.right : 0
+        let top = edges.top && container ? depths.top : 0
+        var bottom = 0.0
+        let left = edges.left && container ? depths.left : 0, right = edges.right && container ? depths.right : 0
+        var childLines: SafeAreaLines?
+        if edges.bottom, depths.bottom > 0 {
+            if let lines = subviews.keyboardLines {
+                // The keyboard is up and the node sits on the safe line: it grows to the line of the region it ignores (probe `IOS-P6`).
+                let target = keyboard ? (container ? lines.window : lines.container) : lines.top
+                bottom = max(0, target - (bounds.y + bounds.height))
+                if keyboard, var inherited = subviews.inheritedLines {
+                    inherited.bottom = target
+                    childLines = inherited
+                }
+            } else if container {
+                bottom = depths.bottom
+            }
+        }
+        if let childLines { subviews.record(childLines, forSubview: 0) }
         guard top + bottom + left + right > 0 else {
             put(subviews[0], at: Point(x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2),
                 anchor: .center, proposal: proposal, in: bounds, rightToLeft: rightToLeft)

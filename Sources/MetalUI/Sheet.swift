@@ -78,6 +78,8 @@ struct SheetFrame: ProposalLayout {
 /// flexible content and wrapping text fit), centred in the window, never above or left of it.
 struct SheetPlacement: ProposalLayout {
     let window: Size<Pixels>
+    /// The keyboard's overlap: the sheet is centred above it and capped to the room (`UT-H`, probe `IOS-P9`).
+    var keyboard: Float = 0
 
     /// The window: a presentation root is window-sized.
     func sizeThatFits(proposal: ProposedSize, subviews: MeasurementSubviews) -> LayoutMeasurement {
@@ -86,10 +88,15 @@ struct SheetPlacement: ProposalLayout {
 
     func placeSubviews(in bounds: LayoutRect, proposal: ProposedSize, subviews: PlacementSubviews) {
         guard let child = subviews.first else { return }
-        let proposed = ProposedSize(width: min(SheetChrome.proposedWidth, Double(window.width.value)), height: nil)
-        let measured = child.sizeThatFits(proposed).size
+        let usable = window.lessKeyboard(keyboard)
+        var proposed = ProposedSize(width: min(SheetChrome.proposedWidth, Double(window.width.value)), height: nil)
+        var measured = child.sizeThatFits(proposed).size
+        if keyboard > 0, measured.height > Double(usable.height.value) {
+            proposed.height = Double(usable.height.value)
+            measured = child.sizeThatFits(proposed).size
+        }
         let size = Size(width: Pixels(Float(measured.width)), height: Pixels(Float(measured.height)))
-        let origin = Self.origin(size: size, window: window)
+        let origin = Self.origin(size: size, window: usable)
         child.place(at: Point(x: bounds.x + Double(origin.x.value), y: bounds.y + Double(origin.y.value)),
                     anchor: .topLeading, proposal: ProposedSize(width: measured.width, height: measured.height))
     }
