@@ -188,6 +188,23 @@ private func numbers(_ b: MUIBounds) -> [Float] { [b.origin.x, b.origin.y, b.siz
     }
 }
 
+/// **A toggle in a `Menu` opened by a tap on a touch window is the native item with its check state** (the `Menu` opens on touch
+/// through the prepaint handler refresh, `aTouchMenuKeepsItsModifiersAndItsOwnHandlers`). Mutation: `Toggle._menuNodes`
+/// reports `isOn: false`.
+@Test @MainActor func aToggleInATappedMenuIsUnchanged() throws {
+    let flag = Flag(); flag.on = true
+    let w = try harnessWindow(size: sz(400, 300), options: .init(interfaceTraits: regular())) {
+        Menu("More") { Toggle("Wi-Fi", isOn: binding(flag)); Toggle("Air", isOn: binding(Flag())) }
+    }
+    for _ in 0..<3 { w.window.setNeedsRedraw(); w.tick() }
+    let more = try w.element(label: "More").frame
+    w.tap(at: pt(more.origin.x.value + more.size.width.value / 2, more.origin.y.value + more.size.height.value / 2))
+    w.advance(by: 0.3)
+    let items = try #require(w.platformWindow.presentedMenus.last, "a native menu").menu.items
+    #expect(items.map(\.title) == ["Wi-Fi", "Air"] && items.map(\.isOn) == [true, false], "items \(items.map(\.title)) \(items.map(\.isOn))")
+    #expect(items.allSatisfy { if case .action = $0.kind { true } else { false } }, "plain items, not switches")
+}
+
 /// **An explicit checkbox style stays the checkbox on a touch window.** Mutation: the touch branch takes every look.
 @Test @MainActor func anExplicitCheckboxStays() throws {
     let w = try window(regular()) { Toggle("Wi-Fi", isOn: binding(Flag())).toggleStyle(.checkbox) }
