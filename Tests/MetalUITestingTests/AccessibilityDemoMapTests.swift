@@ -227,7 +227,9 @@ private func reachable(_ map: TouchAccessibilityMap) -> [(key: TouchAccessibilit
         w.window.lastHitboxes.filter { $0.scroll != nil && $0.scrollContent.height.value > 0 }
             .reduce(0.0) { $0 + (w.window.stateTable.peek($1.id, as: ScrollState.self)?.offset ?? 0) }   // every scroller's, summed
     }
-    let row = try node("Row 2")   // (whichever list's: the offsets are summed)
+    // The stack section's second row, by its exact text: a prefix also names "Row 2500" (a button in the horizontal carousel, no
+    // vertical scroller around it) and the other sections' rows, and the dictionary's order picked one of them.
+    let row = try #require(w.window.accessibility.lastPublished.nodes.first { $0.value.label == nil && $0.value.value == "Row 2" }?.key)
     let start = try offset()
     #expect(w.window.handleAccessibilityScroll(.page(row, .below)) != nil)
     settle(w, frames: 3)
