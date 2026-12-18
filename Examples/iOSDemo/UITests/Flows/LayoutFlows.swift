@@ -100,8 +100,8 @@ import XCTest
         Flow.tap(app, x: 200, y: 300)
         Flow.sleep(1.2)
         let kb = app.keyboards.firstMatch.exists
-        // The terminal's element is not a text-entry node, so typeText finds no focus; the keys are tapped (typeText gap, human check).
-        if kb { app.keyboards.keys["l"].tap(); app.keyboards.keys["s"].tap(); app.keyboards.buttons["return"].tap(); Flow.sleep(0.8) }
+        // The focused terminal says it is editing (`UT-N`), so `typeText` finds the keyboard's owner as it does for a field.
+        if kb { app.typeText("ls\n"); Flow.sleep(0.8) }
         Flow.shot("terminal")
         let term = Flow.appLines().filter { $0.hasPrefix("TERM") }
         Flow.note("FLOW terminal: keyboard=\(kb) bytes=\(term)")

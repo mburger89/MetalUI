@@ -202,7 +202,7 @@ one object and two observers.
   [`verification/human-checks.md`](verification/human-checks.md).
 - **XCUITest** finds a button by its label, taps it, reads a toggle's value and the tree's text (`debugDescription`). **Known:**
   `typeText` into a MetalUI text field works since stage 2: the focused text element carries `UIAccessibilityTraitIsEditing`
-  (`UT-M`), which is the element XCUITest looks for. It still fails into the terminal, whose element reports no keyboard focus. Not a divergence.
+  (`UT-M`), which is the element XCUITest looks for. Into a `TerminalView` it works since `UT-N`: a text host publishes the terminal's node as the tree's focus. Not a divergence.
 - **Text navigation** (`UV-F`): the focused field's accessibility object is the `UITextInput` view itself, so character, word and line
   movement and the edit rotor are UIKit's; an unfocused `TextEditor` is read by line (`UIAccessibilityReadingContent`); a secure field
   gives bullets. Measured only through XCUITest (probe `docs/probes/ios/ui/p12-text-ax`); VoiceOver's own text movement is human check `IOSVO12`.

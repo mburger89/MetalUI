@@ -237,3 +237,24 @@ private struct SiblingCounter: Component {
     let verifying = ProcessInfo.processInfo.environment["METALUI_VERIFY_RETAINED"] != nil
     #expect(with.reads >= 1 && with.reads <= (verifying ? 6 : 3), "one read per replayed full frame at most: \(with.reads)")
 }
+
+/// **10** (`UT-N`) A focused terminal publishes its text area node as the tree's focus on a window that hosts text input (iOS): the focus
+/// belongs to the `.focusable()` layer one level above the leaf that declares the node, and XCUITest's `typeText` and VoiceOver read the
+/// focused element from the tree. A window with no text host keeps the desktop's tree (`focused` nil), and an unfocused terminal has none.
+/// Mutation: drop the `adoptFocusedChildNode` call in `Window` (the first expectation reads nil), or run it on every window (the desktop
+/// expectation reads the node).
+@MainActor @Test func aFocusedTerminalIsTheTreesFocusOnATextHostOnly() async throws {
+    for hosted in [true, false] {
+        let rig = try TermRig(hostsTextInput: hosted)
+        await rig.settle()
+        rig.window.window.focus(nil)
+        await rig.settle()
+        let node = try rig.textArea()
+        #expect(try rig.window.accessibilityTree.focused == nil, "hosted \(hosted): nothing is focused")
+        rig.press(at: rig.point(3, 3))
+        rig.release(at: rig.point(3, 3))
+        await rig.settle()
+        let focused = try rig.window.accessibilityTree.focused
+        #expect(focused == (hosted ? node.id : nil), "hosted \(hosted): the focused terminal's tree focus is \(String(describing: focused))")
+    }
+}

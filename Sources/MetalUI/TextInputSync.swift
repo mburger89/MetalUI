@@ -112,6 +112,18 @@ extension Window {
         if !change.isEmpty { runtime.host.textInputClientDidChange(change) }
     }
 
+    /// A focused element that declares no node of its own but has one directly beneath it (the terminal: its `.focusable()` layer holds
+    /// the focus and the leaf below declares the text area) is the tree's focus through that node, **on a window that hosts text input
+    /// only** (`UT-N`): XCUITest's `typeText` and the accessibility bridge read the focused element from the tree. Every other window
+    /// keeps `focused` nil there, as before; a published focus is never replaced.
+    func adoptFocusedChildNode(into build: inout AccessibilityBuild) {
+        guard stateTable.textInput != nil, build.tree.focused == nil, let focus = focusedElement else { return }
+        for id in build.tree.nodes.keys where (id.base.base as? GlobalElementID)?.parent == focus {
+            build.tree.focused = id
+            return
+        }
+    }
+
     /// At each display tick (H2): follows the keyboard's height while it moves, then the touch and reveal work of Tasks 7 and 10.
     func advanceTextInput(to time: Double) {
         guard let runtime = stateTable.textInput else { return }

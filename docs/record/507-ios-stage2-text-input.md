@@ -1,11 +1,11 @@
-# 507 — iOS stage 2: text input (`UT-A`..`UT-M`, class A, M and D with divergences 1165 to 1174)
+# 507 — iOS stage 2: text input (`UT-A`..`UT-N`, class A, M and D with divergences 1165 to 1174)
 
 Branch `ios/text-int` (the integration of `ios/text-input` tasks 1 to 12, `ios/text-reveal` and `ios/text-ui`, merged with `mobile`
 `b32c4a78`, so with stage 4). MetalUI's own text fields work with the iOS keyboard on iPhone and iPad: autocorrect, marked text,
 dictation, the system caret, handles, loupe and edit menu, SwiftUI's keyboard modifiers, avoidance of the keyboard through stage 1's
 safe-area plumbing, the hardware keyboard through the same path, and Foil's one-field-per-block editor with one selection across fields.
 Design `docs/superpowers/specs/2026-12-17-ios-stage2-text-input.md`, plan `docs/superpowers/plans/2026-12-17-ios-stage2-text-input.md`,
-rulings `docs/superpowers/2026-12-17-ios-text-input-decisions.md` (`UT-A`..`UT-M`, next `UT-N`), probes `docs/probes/ios/ui/` (`IOS-P1`..`P11`),
+rulings `docs/superpowers/2026-12-17-ios-text-input-decisions.md` (`UT-A`..`UT-N`, next `UT-O`), probes `docs/probes/ios/ui/` (`IOS-P1`..`P11`),
 human checks group `IOST`, run instructions `docs/ios.md`.
 
 **Closeout scope.** This record, the decisions, the divergences, the human checks, `docs/ios.md` and the rule shards are Task 14 without
@@ -103,10 +103,10 @@ across blocks and type" (the system menu offers one Select All, which selects th
 three-block replace is covered headlessly by `aSelectionAcrossThreeBlocksIsReplacedByTypedText`); a cold double tap on an unfocused field
 (the first keyboard rise swallows the second tap: recorded, not asserted).
 
-**Gaps.** The terminal's element reports no keyboard focus, so `typeText` fails there (the flows use a loopback terminal;
-`TerminalDemoSession` is `#if !os(iOS)`); the simulator cannot show Pinyin or Kana marked text, dictation, a hardware keyboard's repeat,
-Scribble or the iPad's floating and split keyboards (all `IOST`); `Backends/SDL` cannot build on the machine of this closeout (`SDL3.h`
-missing); six tests of the first count (1175 against 1168 plus one) were not reconciled, probably the env-gated skips.
+**Gaps.** The simulator cannot show Pinyin or Kana marked text, dictation, a hardware keyboard's repeat, Scribble or the iPad's floating and
+split keyboards (all `IOST`); `Backends/SDL` cannot build on the machine of this closeout (`SDL3.h` missing). The terminal's element did not
+report keyboard focus, so `typeText` failed there (the flows use a loopback terminal; `TerminalDemoSession` is `#if !os(iOS)`): **closed
+by `UT-N`** below. The count of six tests is reconciled below.
 
 ## Defect found by the flows
 
@@ -118,10 +118,7 @@ did not claim it. The focused text element now carries `UIAccessibilityTraitIsEd
 ## Mutations
 
 Each new test was reddened by a reverted mutation (the doc comment of each test names it; the table below is generated from those comments,
-108 named tests). Task 14's own run is the owed trait mutation above. **Left open from the review notes:** Task 9's "no text host" stamp guard
-and its "read the overlap once" mutation were never run alone (`aWindowWithoutAHostIgnoresTheKeyboard` and `theLayoutFollowsEveryStepOfTheKeyboard`
-name them in the table; the first is now a `guard let runtime = stateTable.textInput`, which cannot be mutated without not compiling, so its
-protection is the compiler's).
+108 named tests). Task 14's own run is the owed trait mutation above. The two mutations the review notes left open were run alone in the gap closeout (below).
 
 **TextInputSeamTests** (6 named)
 
@@ -208,8 +205,8 @@ protection is the compiler's).
 | `withoutAKeyboardTheRegionsAreAsBefore` | `.keyboard` grows with no keyboard up. |
 | `theInsetsAScopeSeesFollowTheRegions` | the ignoring node does not record the container's line for its child. |
 | `aBottomBarSitsOnTheKeyboard` | the root layout's line stays at the container's. |
-| `theLayoutFollowsEveryStepOfTheKeyboard` | the overlap is read once, at the first stamp. |
-| `aWindowWithoutAHostIgnoresTheKeyboard` | the stamp ignores `textInput == nil`. |
+| `theLayoutFollowsEveryStepOfTheKeyboard` | the overlap is read once: the notice reads it only while the runtime's is 0 and the tick does not read it (four of five steps red); the notice's read alone removed is red too. |
+| `aWindowWithoutAHostIgnoresTheKeyboard` | `installTextInputHost` ignores `hostsTextInput`, so an unhosted window gets a runtime and stamps the keyboard. |
 | `aSheetIsCentredAboveTheKeyboard` | `SheetPlacement` ignores the keyboard. |
 | `aDrawnAlertStaysWhereItWas` | the alert's window is narrowed by the keyboard and its panel moves. |
 
@@ -300,3 +297,44 @@ protection is the compiler's).
 | Test | Mutation that reddened it |
 |---|---|
 | `theSecureFlagsAndTheCorrectionTriStateMapOntoUIKit` | drop any one of the five lines in `apply` (each reddens its own expectation); map `autocorrectionDisabled == false` to `.default`. |
+
+## Gap closeout (branch `ios/stage2-gaps`, on `mobile` `79fc87b9`)
+
+**1. The overlap read once.** The overlap is read at two places in `TextInputSync.swift`: the host's notice (`onKeyboardOverlapChange`) and
+the display tick while `isMoving` (`advanceTextInput`). Run alone, each against `theLayoutFollowsEveryStepOfTheKeyboard`,
+`aRootViewEndsAtTheKeyboardsTop`, `aBottomBarSitsOnTheKeyboard` and `aWindowWithoutAHostIgnoresTheKeyboard`:
+the notice's read removed: red (5 issues in the step test, 2 in the bar test); the notice reading only while the runtime's height is 0
+(read once): red in `aRootViewEndsAtTheKeyboardsTop` but **green in the step test**, because the tick's read covered it; both reads gone
+after the first: red (four steps). The tick's read removed alone was **green in all four**: a headless window announces every step, so
+no test could see the tick. Strengthened: `HeadlessPlatformWindow.moveKeyboardOverlapWithoutNotice` (`package`, a keyboard animation
+between two notices) and `aMovingKeyboardIsFollowedByTheTickAlone` (a moving height of 100 announced, 220 moving and 328 resting
+reached by the tick alone): red with the tick's read removed (two issues), green restored.
+
+**2. The no-host guard.** `guard let runtime = stateTable.textInput` cannot be mutated, but the guard that makes `textInput` nil on a
+window with no host can: `installTextInputHost` without `host.hostsTextInput` (the headless window conforms to `TextInputHosting`
+whether or not it hosts text). Run alone: `aWindowWithoutAHostIgnoresTheKeyboard` red (the frame is 62 high short, the keyboard was
+stamped), the other three green; restored green.
+
+**3. The six tests.** The first count (1175 against 1168 plus one) was taken on a tree that no longer exists, so its six cannot be
+replayed. The same filter (`Text|Input|Touch|Joined|Marked|Keyboard|AccessibilityDemoMap`, root package, `--build-system native
+--no-parallel`, `SWIFT_DETERMINISTIC_HASHING=1`) on this branch: **1521 test functions ran and passed, 9 were skipped, 0 failed, 364 further
+lines are parameter cases of those functions**; the runner's summary is "1529 tests in 28 suites passed". The 9 skips are all
+`.enabled(if:)` gates: eight `ApplePathOracleTests` and `BidiOracleTests` measurement probes (`theMeasuredDifferences`,
+`measureBidiDifferences`, `measureContentSizeDifferences`, `measureFallbackDifferences`, `measureWrapDifferences`,
+`measureLineEmissionDifferences`, `measurePatchedFaceMetrics`, `measureTruncationDifferences`, each behind a `METALUI_*_MEASURE`
+variable) and `aSyntaxErrorThrowsCompileFailedWithDXCsText` (needs `METALUI_SHADERCROSS_LIB`); a skipped test prints no "started" line,
+which is why a count of started tests falls short of a count of listed ones. 1521 + 9 = 1530 functions, one more than the runner's 1529
+because `anEmptyTextHasNoVerticalEdge` is defined in two suites (counted twice by name, once by the runner's summary). Nothing is
+unaccounted for: the gap between a listed and a run count is the nine gated probes, the shared name and the parameter cases, and the
+old six is within the nine.
+
+**4. The terminal (`UT-N`).** Measured first: a focused `TerminalView` on a text-hosting window had `focusedElement` set and
+`AccessibilityTree.focused == nil`, because the focus is the `.focusable()` layer's id and the node is declared by the leaf one component
+below it. `Window.adoptFocusedChildNode(into:)` (`TextInputSync.swift`, called from `Window.swift` after the tree is built) makes that node the
+tree's focus on a window that hosts text input only; `UT-M`'s trait follows. Tests: `aFocusedTerminalIsTheTreesFocusOnATextHostOnly` (root:
+hosted and not, before and after a press), `aFocusedTerminalCarriesTheEditingTrait` (`iOSBackendTests`, a real `UIKitWindow` with a
+`TerminalView`; `iOSBackendTests` now depends on `MetalUITerminal` and `MetalUITerminalUI`); the flow `testTerminalLoopback` types with
+`typeText("ls\n")` instead of tapping keys and asserts the bytes `6c 73 0d`. Mutations: the call removed (root test red on the hosted arm;
+the iOS test red), the host guard removed (root test red on the unhosted arm). Desktop is unchanged by construction (a window with no text host
+runs one nil check); no frame path changed, no pin moved. Runs: `iOSBackendTests` 135 tests in 20 suites on iPhone Air and iPad (A16), the flows
+30 of 30 on iPhone Air and on iPad (A16). Left for a human: nothing new; the terminal's VoiceOver reading is stage 4's `IOSVO` group.

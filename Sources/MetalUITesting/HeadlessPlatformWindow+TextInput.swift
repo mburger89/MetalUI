@@ -28,4 +28,10 @@ extension HeadlessPlatformWindow: TextInputHosting {
         keyboardOverlapValue = overlap
         onKeyboardOverlapChangeHandler?()
     }
+
+    /// Changes the overlap the way a keyboard animation does between two notices: the value moves and the window is not told, so only
+    /// its tick can see it (`aMovingKeyboardIsFollowedByTheTickAlone`).
+    package func moveKeyboardOverlapWithoutNotice(_ overlap: KeyboardOverlap) {
+        keyboardOverlapValue = overlap
+    }
 }
