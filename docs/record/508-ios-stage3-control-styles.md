@@ -197,3 +197,20 @@ three closeout tests: the chevron test red with `TouchPicker.swift` reverted to 
 - `UC-I`: the 8-point popover margin was applied on every edge when the probe measured the bottom only (the correction of `2c320561`, divergence 1182).
 - `UC-J`: a toggle in a tapped `Menu` is a native item and a button-style toggle measures as the bordered `Button` (`f8b8c5c7`, `ed7f4209`).
 - The twenty labels of the block were all used (1175 to 1194) and 1156 and 1162 retired: 276 live became 276 + 20 - 2 = **294 live**, next label 263.
+
+## Fix after closeout: `aDesktopFrameCostsWhatItDid` was 66 bytes over
+
+The pin (`<= 584_002` bytes, 5339 allocations, 37 requests) read 584,068 at `0a8c85ab`, allocations and requests equal. A first-parent
+bisect over `ff52f99a^..0a8c85ab` (detached worktree, only this test) found it at the merge `781f0544` (`ios/controls-menus`); the menus
+lane (`c22794be`) and the slider lane (`1f3a66ab`) pass alone, so the cause is the pickers commit `2d89b576` (touch pickers, `UC-K`).
+Nothing was allocated more often; four stored fields made desktop allocations bigger, each measured by stubbing it out:
+
+- `PickerScope.metrics` (a 20-byte `SegmentMetrics`): now `touchSize: ControlSize?` (one byte beside `kind`), `metrics` derived. -24.
+- `PickerMenuLabel.LayoutState` became an enum whose second case held an `AnyElement`: the tag grew the desktop state. The touch case has
+  no payload now and the label is held by `PickerTitleWidths`. -8.
+- `TaggedElement.touchLabel` (one byte on every option): derived from the chrome (centred row, has a fill) in the phases. -18.
+- A second field on `PickerTitleWidths` (one is made per frame): the touch labels share `touched`, now `[GlobalElementID: TouchLabelHolder?]`. -8.
+
+Result: 584,002 bytes, 5339 allocations, 37 requests, the pin as it was. Mutation: with the four changes reverted the test reads 584,068
+and fails. Not the cause (measured, no change): `ValueTrackTarget`, `MenuNode.isDestructive`, `PlatformMenuItem.isDestructive`,
+`OptionRow.fillsOffer`, the `PrepaintState` enum.

@@ -72,6 +72,13 @@ struct TouchPickerLook {
     }
 }
 
+/// A touch menu picker's erased label, held by the picker's scope between the layout and paint phases.
+@MainActor
+final class TouchLabelHolder {
+    var element: AnyElement
+    init(_ element: AnyElement) { self.element = element }
+}
+
 extension PickerMenuLabel {
     /// The touch label: the selected title in a box as wide as the widest option's, 4.5 points, then the 12 by 15 double
     /// chevron (`IOS-P1`). The title's width is the desktop's measurement; the pair is one erased element, so the desktop's
@@ -100,7 +107,8 @@ extension PickerMenuLabel {
             TouchDoubleChevron.path.stroke(look.color, style: TouchDoubleChevron.stroke).accessibilityHidden(true)
                 .frame(width: Pixels(12), height: Pixels(15)))))
         let node = element.requestLayout(id, pass: &pass)
-        return (node, .touch(element))
+        frame.pickerTitleWidths.hold(touchLabel: TouchLabelHolder(element), for: pickerID)
+        return (node, .touch)
     }
 }
 

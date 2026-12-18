@@ -175,7 +175,7 @@ public struct Picker<SelectionValue: Hashable, Content: ElementGroup>: Element, 
             let environment = pass.frame.environmentTop
             // `UC-K`: a touch window's segmented picker is UIKit's — taller, a padded track and a greedy width.
             let metrics = environment.usesTouchStyles ? SegmentMetrics.touch(environment.controlSize) : SegmentMetrics.desktop
-            scope.metrics = metrics
+            scope.touchSize = environment.usesTouchStyles ? environment.controlSize : nil
             let radii = Self.segmentRadii(environment.segmentedPickerShape, metrics: metrics)
             scope.thumbRadius = radii.thumb
             box.content.content.second.decoration = Decoration(background: metrics.trackFill, cornerRadius: Pixels(radii.track))
@@ -358,8 +358,12 @@ final class PickerScope {
     let matches: @MainActor (AnyHashable) -> Bool
     let write: @MainActor (AnyHashable) -> Void
     var kind: PickerStyle.Kind = .segmented
-    /// A segmented picker's measures (`UC-K`) and the selected segment's corner radius (`SD-E`; 5 unless `.segmentedPickerShape`).
-    var metrics: SegmentMetrics = .desktop
+    /// The control size of a touch window's segmented picker (`UC-K`), `nil` on a desktop window. One byte beside `kind`,
+    /// where `SegmentMetrics` (20 bytes) as a field made every desktop frame's scope bigger (`aDesktopFrameCostsWhatItDid`).
+    var touchSize: ControlSize?
+    /// A segmented picker's measures (`UC-K`).
+    var metrics: SegmentMetrics { touchSize.map(SegmentMetrics.touch) ?? .desktop }
+    /// The selected segment's corner radius (`SD-E`; 5 unless `.segmentedPickerShape`).
     var thumbRadius: Float = 5
     /// The selected radio's fill: `.accent` in the key window, `.separator`
     /// otherwise (`controlAccent(_:)`, `IX-H` item 1). A segmented picker's
@@ -644,8 +648,6 @@ public struct TaggedElement<Content: Element>: Element {
     /// The `.help` text written on the option's content, lifted onto a segmented option's chrome (`SE-C`).
     var help: String?
     private var chrome: Chrome?
-    /// A touch segment's label font (`UC-K`), written into the environment around its chrome; `nil` on a desktop window.
-    private var touchLabel: TouchSegmentLabel?
 
     /// The option's title — the string of the content's `Text`, seen through the modifier wrappers
     /// around it (`optionText(of:)`, `SE-D`), else the tag's description (divergence 128): what a menu
@@ -685,6 +687,14 @@ public struct TaggedElement<Content: Element>: Element {
         scope.tags.append(tag)
     }
 
+    /// A touch segment's label font (`UC-K`), written into the environment around its chrome; `nil` on a desktop window and
+    /// for a radio. Read off the chrome (a segment is centred, only the selected one has a fill) and not stored: a field
+    /// here made every option of every desktop picker bigger (`aDesktopFrameCostsWhatItDid`).
+    private func segmentLabel(of chrome: Chrome, in environment: EnvironmentValues) -> TouchSegmentLabel? {
+        guard environment.usesTouchStyles, chrome.style.justifyContent == .center else { return nil }
+        return chrome.decoration.background == nil ? .regular : .selected
+    }
+
     /// The option chrome for `scope`, or `nil` outside a picker.
     private mutating func makeChrome(_ scope: PickerScope) -> Chrome {
         let selected = scope.matches(tag)
@@ -708,7 +718,6 @@ public struct TaggedElement<Content: Element>: Element {
                                                     cornerRadius: Pixels(scope.thumbRadius),
                                                     border: selected && !touch ? BorderStyle(PickerScope.selectedSegmentEdge, width: Pixels(1)) : nil),
                          content: Pair(Box(style: lead), content))
-            if scope.metrics.touch { touchLabel = selected ? .selected : .regular }
         case .menu:
             // Unreachable: a menu option records itself before any chrome.
             preconditionFailure("TaggedElement: a menu picker's option builds no chrome (SV-P item 3)")
@@ -758,9 +767,8 @@ public struct TaggedElement<Content: Element>: Element {
             cursor += 1
             return ([], GroupLayout(state: .recorded))
         }
-        touchLabel = nil
         var built = makeChrome(scope)
-        let label = touchLabel
+        let label = segmentLabel(of: built, in: pass.frame.environmentTop)
         let (nodes, layout) = Self.behindBarrier {
             if let label {   // a desktop segment takes no closure (the cost twin, `UC-K`)
                 return pass.frame.withSegmentLabel(label) { built.requestGroupLayout(under: parent, at: &cursor, pass: &pass) }
@@ -779,7 +787,7 @@ public struct TaggedElement<Content: Element>: Element {
             return GroupPrepaint(state: .bare(prepaint))
         case .option(var inner):
             guard var built = chrome else { preconditionFailure(Self.mismatch) }
-            let prepaint = if let label = touchLabel {
+            let prepaint = if let label = segmentLabel(of: built, in: pass.frame.environmentTop) {
                 pass.frame.withSegmentLabel(label) { built.prepaintGroup(layout: &inner, pass: &pass) }
             } else {
                 built.prepaintGroup(layout: &inner, pass: &pass)
@@ -801,7 +809,7 @@ public struct TaggedElement<Content: Element>: Element {
             prepaint.state = .bare(innerPrepaint)
         case (.option(var inner), .option(var innerPrepaint)):
             guard var built = chrome else { preconditionFailure(Self.mismatch) }
-            if let label = touchLabel {
+            if let label = segmentLabel(of: built, in: pass.frame.environmentTop) {
                 pass.frame.withSegmentLabel(label) { built.paintGroup(layout: &inner, prepaint: &innerPrepaint, pass: &pass) }
             } else {
                 built.paintGroup(layout: &inner, prepaint: &innerPrepaint, pass: &pass)
@@ -829,9 +837,8 @@ public struct TaggedElement<Content: Element>: Element {
             let node = pass.frame.requestNativeLeaf { _ in LayoutMeasurement(size: SizeD(width: 0, height: 0)) }
             return (node, LayoutState(state: .recorded))
         }
-        touchLabel = nil
         var built = makeChrome(scope)
-        let label = touchLabel
+        let label = segmentLabel(of: built, in: pass.frame.environmentTop)
         let (node, state) = Self.behindBarrier {
             if let label { return pass.frame.withSegmentLabel(label) { built.requestLayout(id, pass: &pass) } }
             return built.requestLayout(id, pass: &pass)
@@ -849,7 +856,7 @@ public struct TaggedElement<Content: Element>: Element {
             return PrepaintState(state: .bare(prepaint))
         case .option(var inner):
             guard var built = chrome else { preconditionFailure(Self.mismatch) }
-            let prepaint = if let label = touchLabel {
+            let prepaint = if let label = segmentLabel(of: built, in: pass.frame.environmentTop) {
                 pass.frame.withSegmentLabel(label) { built.prepaint(id, bounds: bounds, layout: &inner, pass: &pass) }
             } else {
                 built.prepaint(id, bounds: bounds, layout: &inner, pass: &pass)
@@ -871,7 +878,7 @@ public struct TaggedElement<Content: Element>: Element {
             prepaint.state = .bare(innerPrepaint)
         case (.option(var inner), .option(var innerPrepaint)):
             guard var built = chrome else { preconditionFailure(Self.mismatch) }
-            if let label = touchLabel {
+            if let label = segmentLabel(of: built, in: pass.frame.environmentTop) {
                 pass.frame.withSegmentLabel(label) { built.paint(id, bounds: bounds, layout: &inner, prepaint: &innerPrepaint, pass: &pass) }
             } else {
                 built.paint(id, bounds: bounds, layout: &inner, prepaint: &innerPrepaint, pass: &pass)

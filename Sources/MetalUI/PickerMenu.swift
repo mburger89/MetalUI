@@ -137,8 +137,10 @@ struct PickerMenuLabel: Element {
 
     enum LayoutState {
         case desktop(Inner, Inner.Layout)
-        /// A touch window's label (`UC-K`), erased: see `requestTouchLayout`.
-        case touch(AnyElement)
+        /// A touch window's label (`UC-K`), erased and held by `PickerTitleWidths` (`touchLabel(for:)`): see `requestTouchLayout`.
+        /// No payload, so the desktop's state keeps its size (an enum with a second payload added a tag, and a desktop
+        /// frame paid for it: `aDesktopFrameCostsWhatItDid`).
+        case touch
     }
 
     enum PrepaintState {
@@ -186,9 +188,8 @@ struct PickerMenuLabel: Element {
             let state = inner.prepaint(id, bounds: bounds, layout: &innerLayout, pass: &pass)
             layout = .desktop(inner, innerLayout)
             return .desktop(state)
-        case .touch(var element):
-            element.prepaint(id, bounds: bounds, pass: &pass)
-            layout = .touch(element)
+        case .touch:
+            pass.frame.pickerTitleWidths.touchLabel(for: pickerID)?.element.prepaint(id, bounds: bounds, pass: &pass)
             return .touch
         }
     }
@@ -200,9 +201,8 @@ struct PickerMenuLabel: Element {
             inner.paint(id, bounds: bounds, layout: &innerLayout, prepaint: &state, pass: &pass)
             layout = .desktop(inner, innerLayout)
             prepaint = .desktop(state)
-        case (.touch(var element), .touch):
-            element.paint(id, bounds: bounds, pass: &pass)
-            layout = .touch(element)
+        case (.touch, .touch):
+            pass.frame.pickerTitleWidths.touchLabel(for: pickerID)?.element.paint(id, bounds: bounds, pass: &pass)
         default:
             preconditionFailure("PickerMenuLabel: the phase states disagree about the idiom")
         }
@@ -224,13 +224,20 @@ final class PickerTitleWidths {
     }
 
     private var entries: [GlobalElementID: Entry] = [:]
-    private var touched: Set<GlobalElementID> = []
+    /// The pickers a build used since the last sweep, each with its touch menu label when it has one (`UC-K`): the erased
+    /// label a touch menu picker lays out is held here between its layout and its paint. One field, not two: a second one
+    /// made this object (one per frame) bigger and every desktop frame's allocations with it
+    /// (`aDesktopFrameCostsWhatItDid`).
+    private var touched: [GlobalElementID: TouchLabelHolder?] = [:]
+
+    func hold(touchLabel: TouchLabelHolder, for id: GlobalElementID) { touched.updateValue(touchLabel, forKey: id) }
+    func touchLabel(for id: GlobalElementID) -> TouchLabelHolder? { touched[id] ?? nil }
 
     /// The widest of `titles` for `id`, measuring each through `measure` only
     /// when the key differs from the last one stored.
     func width(for id: GlobalElementID, titles: [String], font: FontKey, scale: Float,
                measure: (String) -> Float) -> Float {
-        touched.insert(id)
+        if touched.index(forKey: id) == nil { touched.updateValue(nil, forKey: id) }
         if let entry = entries[id], entry.font == font, entry.scale == scale, entry.titles == titles {
             return entry.width
         }
@@ -242,7 +249,7 @@ final class PickerTitleWidths {
 
     /// Drops the entries no build used since the last sweep.
     func sweep() {
-        entries = entries.filter { touched.contains($0.key) }
+        entries = entries.filter { touched.index(forKey: $0.key) != nil }
         touched.removeAll(keepingCapacity: true)
     }
 }
