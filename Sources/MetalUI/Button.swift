@@ -101,9 +101,9 @@ public struct Button<Label: ElementGroup>: Element, StyledElement {
         enum Inner {
             /// The built-in chrome, with the environment its label is drawn in (`BY-G`: white or accent), if any.
             case chrome(Box<Pair<Label, Box<EmptyGroup>>>.Layout, EnvironmentValues?, ButtonLook)
-            /// A custom style's body: the erased element, its node, whether `isPressed` was true at layout, and
-            /// whether the style reads `isPressed` at all.
-            case custom(AnyElement, LayoutNodeID, pressed: Bool, readsPressed: Bool)
+            /// A custom style's body: the erased element, its node, whether `isPressed` was true at layout, whether the
+            /// style reads `isPressed` at all, and whether a disabled button fades (a touch look dims its own colours, `UC-F`).
+            case custom(AnyElement, LayoutNodeID, pressed: Bool, readsPressed: Bool, fades: Bool)
         }
         var inner: Inner
     }
@@ -143,7 +143,11 @@ public struct Button<Label: ElementGroup>: Element, StyledElement {
         let resolved = ownStyle ?? environment.buttonStyle
         switch resolved.storage {
         case .look(let look):
-            return requestChromeLayout(id, look: look, environment: environment, pass: &pass)
+            if environment.usesTouchStyles, !look.isGlass {   // `UC-F`: the iOS looks, on the custom-style path
+                let touch = TouchButtonStyle(look: look == .automatic ? .borderless : look, environment: environment)
+                return requestCustomLayout(id, style: touch, environment: environment, pass: &pass)
+            }
+            return requestChromeLayout(id, look: look == .automatic ? .bordered : look, environment: environment, pass: &pass)
         case .button(let custom):
             return requestCustomLayout(id, style: custom, environment: environment, pass: &pass)
         case .primitive(let custom):
@@ -234,7 +238,7 @@ public struct Button<Label: ElementGroup>: Element, StyledElement {
         StateBinder.bind(custom, in: pass.frame, id: id)   // `@State`/`@Environment` on the style struct (`BY-K`)
         let configuration = ButtonStyleConfiguration(role: role, label: StyleLabel(label), isPressed: pressed)
         return layOutCustom(id, body: custom.makeBody(configuration: configuration), primitive: false,
-                            pressed: pressed, environment: environment, pass: &pass)
+                            pressed: pressed, fades: !(custom is TouchButtonStyle), environment: environment, pass: &pass)
     }
 
     private mutating func requestCustomLayout<S: PrimitiveButtonStyle>(_ id: GlobalElementID, primitive custom: S,
@@ -244,13 +248,13 @@ public struct Button<Label: ElementGroup>: Element, StyledElement {
         StateBinder.bind(custom, in: pass.frame, id: id)   // `BY-K`
         let configuration = PrimitiveButtonStyleConfiguration(role: role, label: StyleLabel(label), action: trigger)
         return layOutCustom(id, body: custom.makeBody(configuration: configuration), primitive: true,
-                            pressed: false, environment: environment, pass: &pass)
+                            pressed: false, fades: true, environment: environment, pass: &pass)
     }
 
     /// The custom path (`BY-A`): the style's body inside one `Box` that carries the button's handlers, focus ring
     /// and decoration, erased and laid out under the button's own id.
     private func layOutCustom<Body: ElementGroup>(_ id: GlobalElementID, body: Body, primitive: Bool, pressed: Bool,
-                                                  environment: EnvironmentValues, pass: inout LayoutPass)
+                                                  fades: Bool, environment: EnvironmentValues, pass: inout LayoutPass)
         -> (LayoutNodeID, Layout) {
         var decorated = decoration
         dropChrome(&decorated)
@@ -259,7 +263,7 @@ public struct Button<Label: ElementGroup>: Element, StyledElement {
         outer.handlers = composedHandlers(primitive: primitive)
         var element = AnyElement(outer)
         let node = element.requestLayout(id, pass: &pass)
-        return (node, Layout(inner: .custom(element, node, pressed: pressed, readsPressed: !primitive)))
+        return (node, Layout(inner: .custom(element, node, pressed: pressed, readsPressed: !primitive, fades: fades)))
     }
 
     public mutating func prepaint(_ id: GlobalElementID, bounds: Bounds<Pixels>,
@@ -272,9 +276,9 @@ public struct Button<Label: ElementGroup>: Element, StyledElement {
             }
             layout.inner = .chrome(chromeLayout, labelEnvironment, look)
             return PrepaintState(inner: .chrome(result))
-        case .custom(var element, let node, let pressed, let readsPressed):
+        case .custom(var element, let node, let pressed, let readsPressed, let fades):
             element.prepaint(id, bounds: bounds, pass: &pass)
-            layout.inner = .custom(element, node, pressed: pressed, readsPressed: readsPressed)
+            layout.inner = .custom(element, node, pressed: pressed, readsPressed: readsPressed, fades: fades)
             return PrepaintState(inner: .custom)
         }
     }
@@ -316,11 +320,11 @@ public struct Button<Label: ElementGroup>: Element, StyledElement {
                 }
             }
             layout.inner = .chrome(chromeLayout, labelEnvironment, look)
-        case .custom(var element, let node, let atLayout, let readsPressed):
-            pass.paintControl(disabled: !pass.frame.environmentTop.isEnabled) {
+        case .custom(var element, let node, let atLayout, let readsPressed, let fades):
+            pass.paintControl(disabled: fades && !pass.frame.environmentTop.isEnabled) {
                 element.paint(id, bounds: bounds, pass: &pass)
             }
-            layout.inner = .custom(element, node, pressed: atLayout, readsPressed: readsPressed)
+            layout.inner = .custom(element, node, pressed: atLayout, readsPressed: readsPressed, fades: fades)
             // The body read `isPressed` from the previous frame's hitboxes (`BY-D`); when paint's resolved answer
             // differs (the layout under the pointer moved), one more frame brings the body up to date.
             if readsPressed && pressed != atLayout { pass.requestAnotherFrame() }
