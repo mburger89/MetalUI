@@ -89,7 +89,16 @@ private let ceilings: [Kind: (idle: Int, typing: Int)] = [
 @Test(arguments: Kind.allCases) @MainActor private func aWindowWithoutATextHostCostsWhatItDid(_ kind: Kind) async throws {
     let c = try await measure(kind)
     #expect(c.idle == (0, 1, 0), "\(kind) idle \(c.idle)")
+    #if canImport(Darwin)
     #expect(c.typing == (0, 1, 0, 1), "\(kind) typing \(c.typing)")
+    #else
+    // Off Darwin a `CodeView`'s typed key marks its window dirty through a `Task` hop to the main actor, so the keystroke spans two
+    // frames there (CI's Linux run read (0, 2, 0, 2); `aKeystrokeFrameCostsWhatItDidWithOneCaret...` documents the same hop). The
+    // cost is still per frame what it is on Apple platforms: no request, no paint, one prepaint and one build a frame.
+    let frames = kind == .code ? 1...2 : 1...1
+    #expect(c.typing.requests == 0 && c.typing.paints == 0 && c.typing.prepaints == c.typing.builds && frames.contains(c.typing.builds),
+            "\(kind) typing \(c.typing)")
+    #endif
     #if canImport(Darwin)
     let want = try #require(ceilings[kind])
     #expect(c.idleAllocations <= want.idle, "\(kind) idle frame allocates \(c.idleAllocations)")

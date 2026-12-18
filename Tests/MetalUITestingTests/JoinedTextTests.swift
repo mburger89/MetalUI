@@ -297,12 +297,12 @@ extension TestWindow {
     joinedSettle(w)
     doc.caret(2, 3)
     joinedSettle(w)
-    w.typeKey("a", modifierFlags: .command)
+    w.typeKey("a", modifierFlags: .primary)
     #expect(doc.selection == FieldTextSelection(anchor: doc.at(2, 0), head: doc.at(2, doc.text(of: 2).count)), "the first ⌘A is the field's: \(String(describing: doc.selection))")
-    w.typeKey("a", modifierFlags: .command)
+    w.typeKey("a", modifierFlags: .primary)
     #expect(doc.selection == FieldTextSelection(anchor: doc.at(0, 0), head: doc.at(5, doc.text(of: 5).count)), "the second selects every member")
     #expect(w.window.focusedElement == w.joinedRegistry.containerID)
-    w.typeKey("a", modifierFlags: .command)
+    w.typeKey("a", modifierFlags: .primary)
     #expect(doc.selection?.anchor == doc.at(0, 0), "a third keeps it")
 }
 
@@ -367,12 +367,12 @@ extension TestWindow {
     joinedSettle(w)
     doc.select((1, 2), (2, 3))
     joinedSettle(w)
-    w.typeKey("x", modifierFlags: .command)
+    w.typeKey("x", modifierFlags: .primary)
     #expect(w.platformWindow.readClipboard() == "ock 1 text\nblo", "cut copies the range joined by line breaks: \(String(describing: w.platformWindow.readClipboard()))")
     #expect(doc.replaces.count == 1 && doc.replaces[0].text == "")
     doc.select((0, 1), (3, 3))   // block 2 went into block 1 with the cut
     joinedSettle(w)
-    w.typeKey("v", modifierFlags: .command)
+    w.typeKey("v", modifierFlags: .primary)
     #expect(doc.replaces.count == 2 && doc.replaces[1].text == "ock 1 text\nblo", "paste is a replace of the caret")
 }
 
@@ -382,7 +382,7 @@ extension TestWindow {
     joinedSettle(w)
     doc.select((3, 4), (1, 5))   // a backwards selection reads in document order
     joinedSettle(w)
-    w.typeKey("c", modifierFlags: .command)
+    w.typeKey("c", modifierFlags: .primary)
     #expect(w.platformWindow.readClipboard() == " 1 text\nblock 2 text\nbloc", "from the earlier end: \(String(describing: w.platformWindow.readClipboard()))")
     let own = try harnessWindow(size: sz(300, 300)) {
         ProposalScrollView {
@@ -400,7 +400,7 @@ extension TestWindow {
     own.platformWindow.writeClipboard("before")
     doc.select((0, 1), (2, 2))
     joinedSettle(own)
-    own.typeKey("c", modifierFlags: .command)
+    own.typeKey("c", modifierFlags: .primary)
     #expect(own.platformWindow.readClipboard() == "mine", "the nearest copyable handler is the app's: \(String(describing: own.platformWindow.readClipboard()))")
 }
 
@@ -527,5 +527,5 @@ extension TestWindow {
     let w = try harnessWindow(size: sz(300, 100)) { TextField("a", text: .constant("x")).joinedTextField(1) }
     joinedSettle(w)
     #expect(w.window.stateTable.joinedText == nil, "a joinedTextField with no container makes nothing")
-    #expect(!w.window.dispatchJoinedKey(.keyDown(KeyEvent(charactersIgnoringModifiers: "a", characters: "a", modifiers: .command, timestamp: 0))))
+    #expect(!w.window.dispatchJoinedKey(.keyDown(KeyEvent(charactersIgnoringModifiers: "a", characters: "a", modifiers: .primary, timestamp: 0))))
 }

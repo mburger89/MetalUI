@@ -86,53 +86,70 @@ public struct PopoverModifier<Content: ElementGroup, PopoverContent: ElementGrou
         if let (name, body) = presented() {
             frame.elementRequests += 1   // a presenting wrapper is a request; a closed one is not (`MN-AR`)
             let previous = frame.previousPresentationAnchors[id]
+            // Each kind builds its presentation in its own non-inlined function: the `AnchoredPresentation` temporaries of four
+            // arms in one frame cost a debug build's recursive layout path stack a Windows worker (1 MiB) does not have (`HP-O`).
             switch kind {
-            case .popover(let attachment, let edge):
-                if let previous {
-                    let traits = frame.rootEnvironment.interfaceTraits   // `UC-I`: a desktop window answers `.desktop` and reads on
-                    let look = traits.idiom == .touch ? PopoverLook.touch : PopoverLook.desktop
-                    let compact = look.isTouch && traits.isHorizontallyCompact
-                    slot = PopoverSlot(AnchoredPresentation(
-                        content: Self.chrome(body, name: name, padding: look.padding, textAnchor: textAnchor), owner: id,
-                        anchor: previous,
-                        placement: compact ? .compactSheet : .popover(anchor: attachment.resolve(in: previous), edge: edge),
-                        chrome: true, consumesAnchorPress: textAnchor == nil, dismiss: dismiss, look: look))
-                } else {
-                    frame.requestAnotherFrame()
-                }
-            case .overlay(let point, let space, let anchor):
-                if let windowPoint = Self.overlayPoint(point, in: space, for: id, frame: frame) {
-                    let declarer = previous ?? Bounds(origin: windowPoint, size: Size(width: Pixels(0), height: Pixels(0)))
-                    slot = PopoverSlot(AnchoredPresentation(
-                        content: Self.chrome(body, name: name, padding: 0), owner: id, anchor: declarer,
-                        placement: .overlay(point: windowPoint, anchor: anchor),
-                        chrome: false, consumesAnchorPress: false, dismiss: dismiss))
-                } else {
-                    frame.requestAnotherFrame()
-                }
-            case .sheet(let onDismiss):
-                // A sheet needs no anchor (`SV-AV`): it is placed against the window, so it appears the frame it is
-                // presented in. The item's name is unused (`SV-AZ`).
-                slot = PopoverSlot(AnchoredPresentation(
-                    content: Self.chrome(body, name: nil, padding: 0, popoverHint: false, sheet: true), owner: id,
-                    anchor: previous ?? Bounds(origin: Point(x: Pixels(0), y: Pixels(0)),
-                                               size: Size(width: Pixels(0), height: Pixels(0))),
-                    placement: .sheet, chrome: true, consumesAnchorPress: false, dismiss: dismiss,
-                    isModal: true, onDismiss: onDismiss))
-            case .suggestion(let edge, let alignment, let spacing):
-                if let previous {
-                    slot = PopoverSlot(AnchoredPresentation(
-                        content: Self.chrome(body, name: name, padding: 0, popoverHint: false, textAnchor: textAnchor), owner: id,
-                        anchor: previous,
-                        placement: .suggestion(anchor: previous, edge: edge, alignment: alignment, spacing: spacing),
-                        chrome: false, consumesAnchorPress: false, dismiss: dismiss))
-                } else {
-                    frame.requestAnotherFrame()
-                }
+            case .popover(let attachment, let edge): slot = popoverSlot(id, name, body, previous, attachment, edge, frame)
+            case .overlay(let point, let space, let anchor): slot = overlaySlot(id, name, body, previous, point, space, anchor, frame)
+            case .sheet(let onDismiss): slot = sheetSlot(id, body, previous, onDismiss)
+            case .suggestion(let edge, let alignment, let spacing): slot = suggestionSlot(id, name, body, previous, edge, alignment, spacing, frame)
             }
         }
         let (_, layout) = slot.requestGroupLayout(under: id, at: &cursor, pass: &pass)
         return (slot, layout)
+    }
+
+    @inline(never)
+    private func popoverSlot(_ id: GlobalElementID, _ name: String?, _ body: PopoverContent, _ previous: Bounds<Pixels>?,
+                             _ attachment: PopoverAttachmentAnchor, _ edge: Edge, _ frame: Frame) -> PopoverSlot<PopoverContent> {
+        guard let previous else { frame.requestAnotherFrame(); return PopoverSlot(nil) }
+        let traits = frame.rootEnvironment.interfaceTraits   // `UC-I`: a desktop window answers `.desktop` and reads on
+        let look = traits.idiom == .touch ? PopoverLook.touch : PopoverLook.desktop
+        let compact = look.isTouch && traits.isHorizontallyCompact
+        return PopoverSlot(AnchoredPresentation(
+            content: Self.chrome(body, name: name, padding: look.padding, textAnchor: textAnchor), owner: id,
+            anchor: previous,
+            placement: compact ? .compactSheet : .popover(anchor: attachment.resolve(in: previous), edge: edge),
+            chrome: true, consumesAnchorPress: textAnchor == nil, dismiss: dismiss, look: look))
+    }
+
+    @inline(never)
+    private func overlaySlot(_ id: GlobalElementID, _ name: String?, _ body: PopoverContent, _ previous: Bounds<Pixels>?,
+                             _ point: Point<Pixels>, _ space: CoordinateSpace, _ anchor: UnitPoint,
+                             _ frame: Frame) -> PopoverSlot<PopoverContent> {
+        guard let windowPoint = Self.overlayPoint(point, in: space, for: id, frame: frame) else {
+            frame.requestAnotherFrame(); return PopoverSlot(nil)
+        }
+        let declarer = previous ?? Bounds(origin: windowPoint, size: Size(width: Pixels(0), height: Pixels(0)))
+        return PopoverSlot(AnchoredPresentation(
+            content: Self.chrome(body, name: name, padding: 0), owner: id, anchor: declarer,
+            placement: .overlay(point: windowPoint, anchor: anchor),
+            chrome: false, consumesAnchorPress: false, dismiss: dismiss))
+    }
+
+    @inline(never)
+    private func sheetSlot(_ id: GlobalElementID, _ body: PopoverContent, _ previous: Bounds<Pixels>?,
+                           _ onDismiss: (@MainActor () -> Void)?) -> PopoverSlot<PopoverContent> {
+        // A sheet needs no anchor (`SV-AV`): it is placed against the window, so it appears the frame it is
+        // presented in. The item's name is unused (`SV-AZ`).
+        PopoverSlot(AnchoredPresentation(
+            content: Self.chrome(body, name: nil, padding: 0, popoverHint: false, sheet: true), owner: id,
+            anchor: previous ?? Bounds(origin: Point(x: Pixels(0), y: Pixels(0)),
+                                       size: Size(width: Pixels(0), height: Pixels(0))),
+            placement: .sheet, chrome: true, consumesAnchorPress: false, dismiss: dismiss,
+            isModal: true, onDismiss: onDismiss))
+    }
+
+    @inline(never)
+    private func suggestionSlot(_ id: GlobalElementID, _ name: String?, _ body: PopoverContent, _ previous: Bounds<Pixels>?,
+                                _ edge: VerticalEdge, _ alignment: HorizontalAlignment, _ spacing: Float,
+                                _ frame: Frame) -> PopoverSlot<PopoverContent> {
+        guard let previous else { frame.requestAnotherFrame(); return PopoverSlot(nil) }
+        return PopoverSlot(AnchoredPresentation(
+            content: Self.chrome(body, name: name, padding: 0, popoverHint: false, textAnchor: textAnchor), owner: id,
+            anchor: previous,
+            placement: .suggestion(anchor: previous, edge: edge, alignment: alignment, spacing: spacing),
+            chrome: false, consumesAnchorPress: false, dismiss: dismiss))
     }
 
     /// An overlay's point in the window (`OV-K`, `OV-N`, `OV-S`), or `nil`

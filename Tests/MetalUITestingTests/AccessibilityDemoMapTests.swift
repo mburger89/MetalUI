@@ -13,6 +13,11 @@ import Testing
 @MainActor private func settle(_ w: TestWindow, frames: Int = 6) { for _ in 0..<frames { w.window.setNeedsRedraw(); w.tick() } }
 private let activeClient = HeadlessPlatformWindow.Options(accessibilityClientActive: true)
 private let phone = sz(390, 844)
+#if os(Windows)
+private let windowsStack1MiB = true
+#else
+private let windowsStack1MiB = false
+#endif
 
 /// The demos with a touch tree worth checking, by name. Each builds its own window at the iPhone's size.
 enum RealTree: String, CaseIterable, CustomTestStringConvertible {
@@ -198,7 +203,8 @@ private func reachable(_ map: TouchAccessibilityMap) -> [(key: TouchAccessibilit
 
 /// **A popover's content over a short page does not scroll the page under it, on the real menus demo (`UV-D`, the layer test).**
 /// The page's viewport is 120 points and the popover reaches below it. Mutation: drop the layer test in `scrollerIndex`.
-@Test @MainActor func theMenusDemosPopoverDoesNotScrollItsPage() throws {
+@Test(.enabled(if: !windowsStack1MiB, "the whole menus demo inside a scroller needs 1 034 576 bytes of debug stack for its first frame (`StackMeter`, macOS arm64), over a Windows worker's 1 MiB (CI crashed at `layOutPopover`); the bare demo is 705 520 and is in the census")) @MainActor
+func theMenusDemosPopoverDoesNotScrollItsPage() throws {
     let w = try harnessWindow(size: phone, options: activeClient) {
         ProposalScrollView { menusDemoContent() }.frame(width: Pixels(390), height: Pixels(120)).frame(width: Pixels(390), height: Pixels(844), alignment: .top)
     }
@@ -242,4 +248,20 @@ private func reachable(_ map: TouchAccessibilityMap) -> [(key: TouchAccessibilit
     #expect(try offset() < down, "the opposite page goes back")
     let title = try node("LazyHGrid")
     #expect(w.window.handleAccessibilityScroll(.page(title, .above)) == nil)
+}
+
+/// **A presented popover's layout frame stays small: the menus demo with its popover open lays out in a debug stack ceiling (`HP-O`,
+/// record 509 "Fix after integration (CI, second run)").** `PopoverModifier.layOutPopover` sits on the recursive layout path, and one
+/// function holding the `AnchoredPresentation` temporaries of all four kinds grew it until a Windows worker (1 MiB) overflowed.
+/// `StackMeter` is a no-op in release, where the test is skipped. Read on macOS arm64: 782 848 bytes, 848 928 with the four kinds inline
+/// in `layOutPopover` as before. **Mutation:** build the four kinds inline in `layOutPopover` again (reddens at 848 928).
+@Test(.enabled(if: StackMeter.isEnabled)) @MainActor func aPresentedPopoverCostsALayoutFrameNotFour() throws {
+    let (_, bytes, _) = try StackMeter.measuring { () throws -> TestWindow in
+        let w = try harnessWindow(size: phone, options: activeClient) { menusDemoContent() }
+        settle(w)
+        try w.performAccessibilityAction(.press, on: try w.element(label: "Show popover"))
+        settle(w)
+        return w
+    }
+    #expect(bytes < 800_000, "bytes of stack with a popover open: \(bytes)")
 }

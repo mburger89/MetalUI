@@ -41,7 +41,7 @@ private func compact() -> PlatformInterfaceTraits { PlatformInterfaceTraits(idio
 @MainActor private func open<P: ElementGroup>(_ window: Size<Pixels>, traits: PlatformInterfaceTraits = regular(),
                                               insets: Edges<Pixels>? = nil, shown: Shown, top: Float = 390, left: Float = 272,
                                               edge: Edge? = nil, @ElementBuilder content: @escaping @MainActor () -> P) throws -> TestWindow {
-    let w = try TestWindow(size: window, options: .init(interfaceTraits: traits)) {
+    let w = try TestWindow(size: window, options: .init(interfaceTraits: traits), textSystem: harnessTextSystem) {
         placed(window, top: top, left: left,
                Box().frame(width: px(55), height: px(20)).popover(isPresented: binding(shown), arrowEdge: edge, content: content))
     }
@@ -327,7 +327,7 @@ enum TouchPopoverCostState { case none, closed, open }
     let flag = Shown()
     flag.open = state == .open
     let flagBinding = binding(flag)
-    let w = try TestWindow(size: Size(width: px(400), height: px(400)), options: .init(interfaceTraits: traits)) {
+    let w = try TestWindow(size: Size(width: px(400), height: px(400)), options: .init(interfaceTraits: traits), textSystem: harnessTextSystem) {
         Column {
             Box().frame(width: px(1), height: px(190))
             Row {

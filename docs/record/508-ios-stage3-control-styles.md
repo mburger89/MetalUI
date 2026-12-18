@@ -228,3 +228,7 @@ parallel but one main actor serialises their synchronous work, so the test's `wa
 was held. Fix: `waitUntil` adds to its deadline any poll that came back more than a second late (it counts only time the main actor was free);
 nothing asserted changed. Mutation: with the old `waitUntil` the six tests fail on C234D2BD (before and after the change, 134 tests in 19 suites,
 all three simulators green). The core's answer path was right.
+
+## Fix after integration (CI, second run)
+
+`TouchPopoverTests` (`UC-I`) built its `TestWindow`s without a text system, which off Apple platforms throws `HT-J` ("a text system is required off Apple platforms"): Linux failed every test. Both window makers now pass `textSystem: harnessTextSystem` like every other cross-platform harness test; macOS is unchanged (the 49 tests of this file and its neighbours pass). Not run on Linux (disk full, Docker down); whether the numbers hold under the portable text system is for the next CI run.
