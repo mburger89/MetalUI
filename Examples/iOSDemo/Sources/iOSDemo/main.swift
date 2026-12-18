@@ -11,7 +11,11 @@ MainActor.assumeIsolated {
         // METALUI_SERVICES_DEMO=alert|folder shows the services demo with that presentation raised
         // (the platform services of ruling UK-I); otherwise the default demo.
         let services = ProcessInfo.processInfo.environment["METALUI_SERVICES_DEMO"]
-        if let services {
+        // METALUI_TOUCH_CONTROLS_DEMO=1 shows the touch controls page (stage 3, record 508) in SwiftUI's iOS look.
+        if ProcessInfo.processInfo.environment["METALUI_TOUCH_CONTROLS_DEMO"] == "1" {
+            _ = try app.openWindow(title: "MetalUI", size: Size(width: Pixels(820), height: Pixels(1180)),
+                                   content: touchControlsDemoContent)
+        } else if let services {
             _ = try app.openWindow(title: "MetalUI", size: Size(width: Pixels(390), height: Pixels(844)),
                                    content: servicesDemoContent)
             if services == "alert" { servicesDemoModel.confirmingDelete = true }

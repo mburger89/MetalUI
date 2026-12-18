@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Screenshots a SwiftUI app's pages on an iOS Simulator (iOS stage 3), for putting beside MetalUI's.
-#   screenshot-probe.sh <probe.swift> <device name> <out dir> <page>...
+#   screenshot-probe.sh <probe.swift> <device name or UDID> <out dir> <page>...
 # Builds and installs the file as run-probe.sh does, launches it once per page with `PAGE=<page>` in its environment
 # (and `DARK=1` when GALLERY_DARK is set), waits 3 s and writes <out dir>/<page>.png. The device is shut down again if this
 # script booted it, unless PROBE_KEEP_BOOTED is set.
@@ -50,7 +50,8 @@ cat > $APP/Info.plist <<P
 </dict></plist>
 P
 codesign -s - --force $APP >&2
-# Resolve the UDID once: a name can exist under two runtimes, so take the first iOS match.
+# Resolve the UDID once: a name can exist under two runtimes, so take the first iOS match; a UDID is used as given.
+if [[ $DEVICE =~ ^[0-9A-Fa-f]{8}-([0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}$ ]]; then UDID=$DEVICE; else
 UDID=$(xcrun simctl list devices available -j | python3 -c '
 import json,sys
 n=sys.argv[1]
@@ -59,6 +60,7 @@ for rt,ds in json.load(sys.stdin)["devices"].items():
         for d in ds:
             if d["name"]==n: print(d["udid"]); sys.exit(0)
 sys.exit(1)' "$DEVICE") || { echo "no available iOS device named $DEVICE" >&2; exit 1; }
+fi
 STATE=$(xcrun simctl list devices -j | python3 -c '
 import json,sys
 for ds in json.load(sys.stdin)["devices"].values():
