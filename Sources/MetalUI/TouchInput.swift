@@ -240,7 +240,10 @@ extension Window {
         touchSession = session
         session.targetID = acquired.target?.id
         session.targetLayer = acquired.target?.layer ?? 0
-        session.blocksScroll = acquired.target?.handlers.valueTrack != nil
+        // A slider holds the scroll only when the press is the slider's (`UC-L`): a touch off its thumb scrolls the list.
+        session.blocksScroll = acquired.target.map { box in
+            box.handlers.valueTrack.map { $0.takesPress(atWindowX: Double(box.localPoint(session.delivered(touch.position)).x.value)) } ?? false
+        } ?? false
         session.caught = caught && (acquired.insideScroller || caughtText)
         if acquired.insideScroller {
             // Held back, and the display link must tick to deliver it (`IOS-S2`).
@@ -278,6 +281,8 @@ extension Window {
             beginKeyboardDrag(session)   // `UT-I`
             return true
         }
+        if isDraggingCompactSheet(touch.id) { moveCompactSheetDrag(to: touch.position, at: time); return true }   // `UC-I`
+        if crossed, session.state == .pending || session.state == .pressed, beginCompactSheetDrag(session, at: time) { return true }
         switch session.state {
         case .pending:
             guard session.movedPastSlop else { return false }
@@ -287,6 +292,8 @@ extension Window {
         case .pressed:
             return sendTouchPointer({ .mouseDragged($0) }, at: point, time: time)
         case .menu:
+            // A native menu is UIKit's: it takes the finger's choosing, and the core's session has no row to follow (`UC-D`).
+            if menuSession?.isNative == true { return false }
             // A lift after jitter must not choose a row (`MenuSession` takes any move as the press having moved): the menu
             // follows the finger only once it has travelled past the slop from where the menu opened.
             if let origin = session.menuOpenedAt, !session.menuTravelled {
@@ -312,6 +319,7 @@ extension Window {
         endKeyboardDrag(session)   // `UT-I`
         let point = session.delivered(touch.position)
         var claimed = false
+        if isDraggingCompactSheet(touch.id) { releaseCompactSheetDrag(at: time); claimed = true }   // `UC-I`
         switch session.state {
         case .pending:
             // Lifted before the delay: the press and the release at once (`IOS-S2`), unless it only stopped a coast (`UK-E`).
@@ -347,6 +355,7 @@ extension Window {
     func cancelTouchSession() {
         guard let session = touchSession else { return }
         touchSession = nil
+        if isDraggingCompactSheet(session.id) { releaseCompactSheetDrag(at: lastTick, cancelled: true) }   // `UC-I`
         let outerContext = dirtyContext
         dirtyContext = .input
         defer { dirtyContext = outerContext }
@@ -359,6 +368,7 @@ extension Window {
     private func touchCancelled(_ touch: TouchEvent) -> Bool {
         guard let session = touchSession, session.id == touch.id else { return false }
         touchSession = nil
+        if isDraggingCompactSheet(touch.id) { releaseCompactSheetDrag(at: lastTick, cancelled: true) }   // `UC-I`
         if session.caught { resumeHeldTouchScroll(at: lastTick) }
         if session.state == .scrollingText { endTextTouchScroll(at: lastTick, coast: false) }
         if session.state == .scrolling { releaseTouchScroll(at: lastTick, velocityScale: 0) }   // settles where it is, no click (`UK-E`)
@@ -369,6 +379,7 @@ extension Window {
     /// The display link's tick (called beside `advanceGestures(to:)`): delivers a held-back press once `pressDelay` has
     /// passed within the slop, and opens the context menu of a touch held for `longPressDuration`.
     func advanceTouch(to time: Double) {
+        advanceCompactSheetDrag(to: time)   // `UC-I`: a let-go sheet eases back
         guard let session = touchSession else { return }
         switch session.state {
         case .pending:

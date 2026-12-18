@@ -268,6 +268,15 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         }
     }
 
+    /// The platform window's interface traits (ruling `UC-A`), read at construction and updated through
+    /// `onInterfaceTraitsChange`. Stamped into the root environment **only while not `.desktop`**. Guarded as `scenePhase` is.
+    private(set) var interfaceTraits: PlatformInterfaceTraits {
+        didSet {
+            guard interfaceTraits != oldValue else { return }
+            setNeedsRedraw()
+        }
+    }
+
     /// The platform window's safe-area insets (ruling `UK-H`), read at construction and updated through
     /// `onSafeAreaInsetsChange`; stamped into the root environment **only when not zero**, so a desktop frame does
     /// no new work. A change marks the window dirty.
@@ -608,6 +617,8 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// The primary touch while it is down (ruling `UK-D`); `nil` until the first touch and again once it lifts. A
     /// desktop window never holds one: the cost is this one optional reference.
     var touchSession: TouchSession?
+    /// A finger pulling a compact popover sheet down, or the sheet springing back (`UC-I`); `nil` otherwise.
+    var compactSheetDrag: CompactSheetDrag?
     /// Where the input being handled came from: `.touch` while a touch is being turned into pointer events, so hover
     /// callbacks, tooltips, pointer styles and the scroll thumb's pointer-only paths stand aside (ruling `UK-D`).
     var inputSource: InputSource = .pointer
@@ -1135,6 +1146,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         self.theme = platformWindow.appearance == .dark ? Theme.dark : Theme.light
         self.controlActiveState = platformWindow.controlActiveState
         self.scenePhase = platformWindow.scenePhase
+        self.interfaceTraits = platformWindow.interfaceTraits
         self.safeAreaInsets = platformWindow.safeAreaInsets
         self.accessibilityReduceMotion = platformWindow.accessibilityReduceMotion
         self.accessibilityReduceTransparency = platformWindow.accessibilityReduceTransparency
@@ -1208,6 +1220,9 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         platformWindow.onScenePhaseChange = { [weak self] phase in
             self?.scenePhase = phase   // `UK-C`: the guarded `didSet` marks the window dirty
             if phase == .background { self?.cancelTouchSession(); self?.endTouchScrollSession() }   // `UK-E`: no coast or overscroll is left running unseen
+        }
+        platformWindow.onInterfaceTraitsChange = { [weak self] traits in
+            self?.interfaceTraits = traits   // `UC-A`: the guarded `didSet` marks the window dirty
         }
         platformWindow.onSafeAreaInsetsChange = { [weak self] insets in
             self?.safeAreaInsets = insets   // `UK-H`: the guarded `didSet` marks the window dirty
@@ -1886,7 +1901,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// Read live, not latched at the end of a frame: a timer that starts after
     /// the frame (a hover's tooltip, set in `updateHover`) counts at the next tick.
     var awaitsATimer: Bool { gestureArena?.needsTicks == true || tooltipTracker.isPending || scrollThumbSession?.needsTicks == true || touchSession?.needsTicks == true
-        || stateTable.overscroll?.active?.needsTicks == true }
+        || stateTable.overscroll?.active?.needsTicks == true || compactSheetDrag?.needsTicks == true }
 
     /// Immediate input (`FP-M`): whether `event`, arriving now, may draw its frame at the end of its handler: a
     /// key, text (composition included) or button event, to a window that is idle (clean, nothing animating, no
@@ -2448,12 +2463,14 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         return frame
     }
 
-    /// The scene phase, safe-area insets and keyboard overlap a frame's root environment carries (`UK-C`, `UK-H`, `UT-H`);
+    /// The scene phase, safe-area insets, keyboard overlap and interface traits a frame's root environment carries (`UK-C`, `UK-H`, `UT-H`, `UC-A`);
     /// each is stamped only when it differs from a desktop window's, so a desktop frame writes nothing.
     private func stampIOSState(into environment: inout EnvironmentValues) {
         if scenePhase != .active { environment.scenePhase = ScenePhase(scenePhase) }
         if safeAreaInsets != Edges(all: Pixels(0)) { environment.safeAreaWindowInsets = safeAreaInsets }
         stampKeyboardOverlap(into: &environment)   // `UT-H`: nothing without a text host
+        if interfaceTraits != .desktop { environment.stampInterfaceTraits(interfaceTraits) }
+        if let drag = compactSheetDrag { environment.setCustom(CompactSheetOffsetKey.self, drag.offset, reading: .value(drag.offset)) }   // `UC-I`: only while a drag lasts
     }
 
     /// The build-and-adopt half of `drawFrameIfNeeded` (ruling `CR-Q`): builds
@@ -2542,7 +2559,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             rootEnvironment.fileDialogs = fileDialogs  // SV-D item 4, the same stamp (holds self weakly)
             rootEnvironment.titleBarInsets = effectiveTitleBarInsets  // AS-E item 4, the same stamp
             rootEnvironment.windowSize = frame.contentSize  // OV-G, OV-O: the size the frame is built with
-            stampIOSState(into: &rootEnvironment)   // `UK-C`, `UK-H`, `UT-H`: nothing on a desktop frame
+            stampIOSState(into: &rootEnvironment)   // `UK-C`, `UK-H`, `UT-H`, `UC-A`: nothing on a desktop frame
             frame.rootEnvironment = rootEnvironment
             frame.scrollRequestQueue = scrollRequests
             frame.menuPresenter = menuPresenter   // a pull-down's handle (spec §3.4)
@@ -4221,7 +4238,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// The pressed slider's open edit and its `onEditingChanged` (ruling
     /// `LK-Q`): set by a press on a track, ended by `endSliderEdit()`. On
     /// `Window`, never in `StateTable`, so no id path or reserved slot moves.
-    private var sliderEdit: (id: GlobalElementID, end: @MainActor () -> Void)?
+    private var sliderEdit: (id: GlobalElementID, end: @MainActor () -> Void, grab: Double)?
 
     /// The open thumb drag or track press (record 455, `XS-W`, `XS-X`): set by a press on a scroller's thumb or track, ended by the
     /// release, a lost release, the window leaving key, or its close. On `Window`, never in `StateTable`, so no id path moves.
@@ -4258,22 +4275,28 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                   let track = lastHitboxes[index].handlers.valueTrack else { return false }
             // The slider's own local point under a render effect (`GX-P` item 3).
             let local = lastHitboxes[index].localPoint(mouse.position)
+            // On a touch device a press away from the thumb is not the slider's (`UC-L`): its list scrolls.
+            guard track.takesPress(atWindowX: Double(local.x.value)) else { return false }
             let id = lastHitboxes[index].id
             // `LK-B` item 2 (S1): the edit begins before the press's write, and
-            // the window keeps its end for the release (`LK-Q`).
+            // the window keeps its end for the release (`LK-Q`). A touch press writes nothing and remembers how far the
+            // finger is from the thumb's centre, so the thumb does not jump to it (`IOS-SL1`).
             StateDispatch.dispatching(to: id) {   // ID-F: the pressed slider
                 track.edit(.begin)
-                track.track(toWindowX: Double(local.x.value))
+                if !track.thumbOnly { track.track(toWindowX: Double(local.x.value)) }
             }
             let edit = track.edit
-            sliderEdit = (id, { edit(.end) })
+            sliderEdit = (id, { edit(.end) }, track.thumbOnly ? Double(local.x.value) - track.thumbCentre : 0)
             return true
         case .mouseDragged(let mouse):
             guard let id = active,
                   let region = lastHitboxes.last(where: { $0.id == id && $0.handlers.valueTrack != nil }),
                   let track = region.handlers.valueTrack else { return false }
+            // A touch drag that began off the thumb has no edit open and writes nothing (`UC-L`).
+            if track.thumbOnly && sliderEdit?.id != id { return false }
             let local = region.localPoint(mouse.position)
-            StateDispatch.dispatching(to: id) { track.track(toWindowX: Double(local.x.value)) }
+            let grab = sliderEdit?.grab ?? 0
+            StateDispatch.dispatching(to: id) { track.track(toWindowX: Double(local.x.value) - grab) }
             return true
         default:
             return false

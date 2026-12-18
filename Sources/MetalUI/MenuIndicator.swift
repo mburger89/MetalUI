@@ -14,8 +14,9 @@ extension EnvironmentValues {
         set { self[MenuIndicatorKey.self] = newValue }
     }
 
-    /// The text a menu's label is followed by: the indicator, or nothing under `.hidden` (`MN-AV` item 2).
-    var menuIndicatorText: String { menuIndicator == .hidden ? "" : " \u{2304}" }
+    /// The text a menu's label is followed by: the indicator, or nothing under `.hidden` (`MN-AV` item 2) and on a touch window,
+    /// where a `Menu`'s label has no chevron (`UC-F`, `IOS-M1`).
+    var menuIndicatorText: String { menuIndicator == .hidden || usesTouchStyles ? "" : " \u{2304}" }
 }
 
 extension ElementGroup {

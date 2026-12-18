@@ -14,6 +14,9 @@ import MetalUILayout
 /// is consumed (`MN-Y` item 2 for a popover; never for an overlay, `OV-A`
 /// item 3). Frame-scoped, never `StateTable`.
 struct OpenPopover {
+    /// Whether `point` is on the popover: its panel, or an iPad bubble's arrow (`UC-I`).
+    func holds(_ point: Point<Pixels>) -> Bool { bounds.contains(point) || arrow?.contains(point) == true }
+
     let id: GlobalElementID
     let bounds: Bounds<Pixels>
     let anchor: Bounds<Pixels>
@@ -22,6 +25,10 @@ struct OpenPopover {
     /// A sheet (`SV-AU`): it takes every press outside it, and the keys and focus of the window are its own while it is
     /// the topmost one. `false` for a popover and an overlay.
     var isModal = false
+    /// A popover drawn as a compact-width page sheet (`UC-I`): a downward drag on it closes it.
+    var isCompactSheet = false
+    /// An iPad bubble's arrow, as a rectangle: a press on it is the popover's own (`UC-I`); `nil` for every other presentation.
+    var arrow: Bounds<Pixels>?
     /// The presentation's content root: a modal sheet's focusables, shortcuts and key handlers are the ones at or under
     /// it (`FocusRegistry.restrict(toDescendantsOf:)`). Meaningful for a modal entry only.
     var contentRoot: GlobalElementID?
@@ -41,6 +48,8 @@ enum PresentationPlacement {
     case suggestion(anchor: Bounds<Pixels>, edge: VerticalEdge, alignment: HorizontalAlignment, spacing: Float)
     /// A sheet (`SV-AV`): centred in the window at its content's size, over a dimmed window that takes every press.
     case sheet
+    /// A popover at compact width on a touch window (`UC-I`): a page sheet from the top safe inset to the window's bottom.
+    case compactSheet
 }
 
 /// A popover's chrome hoisted above everything and placed against `anchor`
@@ -79,6 +88,8 @@ struct AnchoredPresentation<Content: Element>: Element {
     /// A sheet's modality and what runs after it closes (`SV-AU`, `SV-AW`).
     var isModal = false
     var onDismiss: (@MainActor () -> Void)?
+    /// The popover's look (`UC-I`): the desktop's unless the window is a touch window's.
+    var look = PopoverLook.desktop
 
     struct LayoutState {
         var content: Content.GroupLayout
@@ -120,7 +131,18 @@ struct AnchoredPresentation<Content: Element>: Element {
             placed = frame.requestNativeLayout(SheetFrame(), children: [placed])
             panel = placed
         }
-        let root = pass.lowerAnchoredPresentation(placed, placement: placement)
+        switch placement {   // a touch window's popover (`UC-I`); a desktop one's placement takes neither branch
+        case .popover where look.isTouch:
+            placed = frame.requestNativeLayout(TouchPopoverFrame(minimum: Double(look.minimum)), children: [placed])
+            panel = placed
+        case .compactSheet:
+            let bottom = frame.rootEnvironment.safeAreaWindowInsets?.bottom.value ?? 0
+            placed = frame.requestNativeLayout(CompactSheetFrame(bottomInset: Double(bottom)), children: [placed])
+            panel = placed
+        default:
+            break
+        }
+        let root = pass.lowerAnchoredPresentation(placed, placement: placement, look: look)
         let placeholder = frame.requestNativeLeaf { _ in LayoutMeasurement(size: SizeD(width: 0, height: 0)) }
         frame.lowering.alias(placeholder, to: frame.lowering.alias(panel))
         frame.lowering.presentations.append((placeholder: placeholder, root: root))
@@ -140,14 +162,20 @@ struct AnchoredPresentation<Content: Element>: Element {
                                        id: SheetChrome.scrimID(owner), opaque: true)
             }
             _ = frame.insertHitbox(bounds, id: id, opaque: true)   // `MN-Z`
+            var arrow: Bounds<Pixels>?
+            if look.isTouch, case .popover(let attached, _) = placement,
+               let rect = Self.arrowBounds(panel: bounds, anchor: attached, look: look) {   // `UC-I`: the arrow is the popover's too
+                arrow = rect
+                _ = frame.insertHitbox(rect, id: GlobalElementID.child(of: owner, at: 0, name: ElementID("$popover-arrow")), opaque: true)
+            }
             // A suggestion overlay is not in the dismissal stack: nothing dismisses it from input
             // (`SOC-B`); its opaque hitbox above is all it needs to be a layer.
             if case .suggestion = placement {} else {
                 frame.registerOpenPopover(OpenPopover(id: owner, bounds: bounds,
                                                       anchor: frame.presentationAnchors[owner] ?? anchor,
                                                       consumesAnchorPress: consumesAnchorPress, dismiss: dismiss,
-                                                      isModal: isModal, contentRoot: isModal ? id : nil,
-                                                      onDismiss: onDismiss))
+                                                      isModal: isModal, isCompactSheet: isCompactSheet, arrow: arrow,
+                                                      contentRoot: isModal ? id : nil, onDismiss: onDismiss))
             }
             if var background = layout.backgroundContent {
                 let backgroundBounds = frame.bounds(of: background.node)
@@ -167,12 +195,18 @@ struct AnchoredPresentation<Content: Element>: Element {
             // default shadow, then the content on it. An overlay has none
             // (`OV-A` item 1).
             let frame = pass.frame
-            if isModal {   // the dimmed window behind a sheet (`SV-AU`)
+            if isModal || isCompactSheet {   // the dimmed window behind a sheet (`SV-AU`), a compact popover's too (`UC-I`)
                 frame.fill(Bounds(origin: Point(x: Pixels(0), y: Pixels(0)), size: frame.contentSize),
                            color: SheetChrome.scrim)
             }
             if chrome {
                 paintPanel(bounds, background: layout.background, pass: pass)
+                if look.isTouch, case .popover(let anchor, _) = placement,
+                   let arrow = Self.arrowPath(panel: bounds, anchor: anchor, look: look) {   // `UC-I`: one fill with the panel
+                    var color = frame.theme[.surface]
+                    if case .color(let reported)? = layout.background?.kind { color = frame.resolve(reported) }
+                    pass.drawPath(arrow, fill: FillStyle(), color: color)
+                }
                 if var background = layout.backgroundContent {
                     let radii = Corners(all: Pixels(panelRadius))
                     frame.pushClip(bounds, offset: Point(x: Pixels(0), y: Pixels(0)), radii: radii)
@@ -181,14 +215,26 @@ struct AnchoredPresentation<Content: Element>: Element {
                     layout.backgroundContent = background
                 }
             }
-            content.paintGroup(layout: &layout.content, prepaint: &prepaint, pass: &pass)
+            if isCompactSheet {   // the sheet clips what overflows it, as UIKit's does (`IOS-C1`: its clipping view)
+                frame.pushClip(bounds, offset: Point(x: Pixels(0), y: Pixels(0)), radii: Self.compactSheetRadii)
+                content.paintGroup(layout: &layout.content, prepaint: &prepaint, pass: &pass)
+                frame.popClip()
+            } else {
+                content.paintGroup(layout: &layout.content, prepaint: &prepaint, pass: &pass)
+            }
         }
     }
 }
 
 extension AnchoredPresentation {
-    /// The panel's corner radius: a popover's 10, a sheet's (`SV-AV`).
-    var panelRadius: Float { isModal ? SheetChrome.cornerRadius : PopoverChrome.cornerRadius }
+    /// The panel's corner radius: a popover's 10, an iPad bubble's 34 (`UC-I`), a sheet's (`SV-AV`).
+    var panelRadius: Float { isModal ? SheetChrome.cornerRadius : look.radius }
+
+    /// Whether this is a popover drawn as a compact-width page sheet (`UC-I`).
+    var isCompactSheet: Bool {
+        if case .compactSheet = placement { return true }
+        return false
+    }
 
     /// The panel (`MN-M` item 5, `BG-C`): one bordered rounded rect under the default shadow, its fill
     /// `.surface` or what a `.presentationBackground` reported. The border, the radius and the shadow stay
@@ -197,9 +243,10 @@ extension AnchoredPresentation {
     /// goes through the gradient path inside the shadow scope with the border stroked over it.
     func paintPanel(_ bounds: Bounds<Pixels>, background: PresentationBackgroundSpec?, pass: PaintPass) {
         let frame = pass.frame
-        let radii = Corners(all: Pixels(panelRadius))
-        let border = Edges(all: Pixels(1))
+        let radii = isCompactSheet ? Self.compactSheetRadii : Corners(all: Pixels(panelRadius))
+        let border = Edges(all: Pixels(look.isTouch || isCompactSheet ? 0 : 1))   // iOS's panels have no outline (`UC-I`)
         func shadowed(_ draw: () -> Void) {
+            if isCompactSheet { return draw() }   // a page sheet casts none (`IOS-C1`: its shadow view is 1 by 1)
             frame.paintWithShadow(color: frame.theme[.shadow], radius: Pixels(PopoverChrome.shadowRadius),
                                   x: Pixels(0), y: Pixels(PopoverChrome.shadowY), draw)
         }
@@ -241,13 +288,20 @@ extension LayoutPass {
     /// less 16) and placed against `anchor` in the same pass — or, for an
     /// overlay, a window-sized `OverlayPlacement` (capped at the window,
     /// `OV-A` item 2).
-    func lowerAnchoredPresentation(_ node: LayoutNodeID, placement: PresentationPlacement) -> LayoutNodeID {
+    func lowerAnchoredPresentation(_ node: LayoutNodeID, placement: PresentationPlacement,
+                                   look: PopoverLook = .desktop) -> LayoutNodeID {
         let window = frame.contentSize
         let keyboard = frame.rootEnvironment.keyboardOverlap?.value ?? 0   // `UT-H`: a presentation is placed above the keyboard
         switch placement {
         case .popover(let anchor, let edge):
-            return frame.requestNativeLayout(PopoverPlacement(anchor: anchor, edge: edge, window: window, keyboard: keyboard),
+            return frame.requestNativeLayout(PopoverPlacement(anchor: anchor, edge: edge, window: window, keyboard: keyboard, look: look,
+                                                              bottomInset: look.isTouch
+                                                              ? frame.rootEnvironment.safeAreaWindowInsets?.bottom.value ?? 0 : 0),
                                              children: [node])
+        case .compactSheet:   // `UC-I`
+            return frame.requestNativeLayout(
+                CompactSheetPlacement(window: window, top: Double(frame.rootEnvironment.safeAreaWindowInsets?.top.value ?? 0),
+                                      drag: Double(frame.rootEnvironment.compactSheetOffset)), children: [node])
         case .overlay(let point, let anchor):
             return frame.requestNativeLayout(OverlayPlacement(point: point, anchor: anchor, window: window, keyboard: keyboard),
                                              children: [node])
@@ -274,6 +328,10 @@ struct PopoverPlacement: ProposalLayout {
     let window: Size<Pixels>
     /// The keyboard's overlap: the placement rule runs in the window less it (`UT-H`).
     var keyboard: Float = 0
+    /// The look: the desktop's, or an iPad bubble's whose room rules `touchPlacement` applies (`UC-I`).
+    var look = PopoverLook.desktop
+    /// The window's bottom safe inset, read only by a touch look.
+    var bottomInset: Float = 0
 
     /// The window: a presentation root is window-sized.
     func sizeThatFits(proposal: ProposedSize, subviews: MeasurementSubviews) -> LayoutMeasurement {
@@ -283,6 +341,20 @@ struct PopoverPlacement: ProposalLayout {
     func placeSubviews(in bounds: LayoutRect, proposal: ProposedSize, subviews: PlacementSubviews) {
         guard let child = subviews.first else { return }
         let usable = window.lessKeyboard(keyboard)
+        if look.isTouch {
+            let (ideal, _) = Self.measure(child, maxWidth: Double(usable.width.value - 2 * look.margin),
+                                          maxHeight: Double(usable.height.value - 2 * look.margin))
+            let placed = Self.touchPlacement(anchor: anchor, size: ideal, edge: edge, window: usable, look: look,
+                                             bottomInset: bottomInset)
+            let (size, capped) = Self.measure(child, maxWidth: Double(placed.size.width.value),
+                                              maxHeight: Double(placed.size.height.value))
+            // Measured again at the room it has, then placed: the panel keeps its (shortened) size, the content inside it.
+            let origin = Self.touchPlacement(anchor: anchor, size: size, edge: edge, window: usable, look: look,
+                                             bottomInset: bottomInset).origin
+            child.place(at: Point(x: bounds.x + Double(origin.x.value), y: bounds.y + Double(origin.y.value)),
+                        anchor: .topLeading, proposal: capped)
+            return
+        }
         let (size, capped) = Self.measure(child, maxWidth: Double(usable.width.value - 2 * Self.margin),
                                           maxHeight: Double(usable.height.value - 2 * Self.margin))
         let origin = Self.origin(anchor: anchor, size: size, edge: edge, window: usable)

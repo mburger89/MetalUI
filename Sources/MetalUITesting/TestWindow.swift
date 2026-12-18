@@ -311,6 +311,12 @@ public final class TestWindow {
         tick()
     }
 
+    /// Changes the interface traits (idiom, size class, text size), then draws (`UC-A`).
+    public func setInterfaceTraits(_ traits: PlatformInterfaceTraits) {
+        platformWindow.simulateInterfaceTraits(traits)
+        tick()
+    }
+
     /// Changes the window's safe-area insets (the iPhone's status bar and home indicator), then draws (ruling `UK-H`).
     public func setSafeAreaInsets(_ insets: Edges<Pixels>) {
         platformWindow.simulateSafeAreaInsets(insets)

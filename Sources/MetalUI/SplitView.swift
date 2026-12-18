@@ -257,6 +257,8 @@ struct SplitLayout: ProposalLayout {
 struct SplitDividerStyle: Hashable, Sendable {
     var hidden = false
     var thickness: Double = SplitDivider.thickness
+    /// The drag area's width: 6, or 20 on a touch window (`UC-H`).
+    var hitExtent: Float = SplitDivider.hitExtent
 }
 
 private struct SplitDividerStyleKey: EnvironmentKey {
@@ -316,7 +318,7 @@ struct SplitDivider: Component, ProposalElementGroup {
         let drag = DragGesture(minimumDistance: Pixels(0))
             .onChanged(onChanged).onEnded(onEnded).onCancelled(onCancelled)
         let thickness = Pixels(Float(style.thickness))
-        let hit = Pixels(Swift.max(Self.hitExtent, Float(style.thickness)))
+        let hit = Pixels(Swift.max(style.hitExtent, Float(style.thickness)))
         let line: Color = style.hidden ? .clear : Color(.separator)
         return line
             .frame(width: vertical ? thickness : nil,
@@ -409,7 +411,8 @@ struct SplitEngine<Content: ProposalElementGroup> {
         let name = autosaveName
         let store = effectiveStore
         let axis = self.axis
-        let style = pass.frame.environmentTop.splitDividerStyle
+        var style = pass.frame.environmentTop.splitDividerStyle
+        if pass.frame.environmentTop.usesTouchStyles { style.hitExtent = TouchSmallControls.dividerHitExtent }   // `UC-H`
         let prefix = dividerIdentifier
         dividers = ArrayGroup((0..<Swift.max(0, paneNodes.count - 1)).map { index in
             SplitDivider(axis: axis, style: style,

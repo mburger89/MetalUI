@@ -166,10 +166,13 @@ public struct PrimitiveButtonStyleConfiguration {
 /// The chrome a built-in style draws (internal): the old closed struct's `Kind`, plus `.borderedProminent` and
 /// `.link` (`BY-G`).
 enum ButtonLook: Equatable, Sendable {
+    /// No style was written (`DefaultButtonStyle`): bordered on a desktop window, the borderless accent label on a touch one
+    /// (`UC-F`). `Button` resolves it at the top of its layout; it answers as `.bordered` to a reader that does not.
+    case automatic
     case bordered, borderless, plain, glass, glassProminent, borderedProminent, link
 
     /// Whether this look draws the bordered chrome (the pressed wash, the padded metrics).
-    var isBordered: Bool { self == .bordered || self == .borderedProminent }
+    var isBordered: Bool { self == .bordered || self == .borderedProminent || self == .automatic }
 
     /// Whether this look draws a Liquid Glass capsule (`LG-M`).
     var isGlass: Bool { self == .glass || self == .glassProminent }
@@ -202,7 +205,7 @@ enum ButtonLook: Equatable, Sendable {
 public struct DefaultButtonStyle: PrimitiveButtonStyle, BuiltInButtonStyle, Hashable, Sendable {
     /// The default style.
     public init() {}
-    var look: ButtonLook { .bordered }
+    var look: ButtonLook { .automatic }
     /// The bare label: `Button` draws the chrome itself.
     public func makeBody(configuration: Configuration) -> some ElementGroup { configuration.label }
 }
@@ -332,7 +335,7 @@ struct ResolvedButtonStyle {
     var reading: EnvironmentReading
 
     static var automatic: ResolvedButtonStyle {
-        ResolvedButtonStyle(storage: .look(.bordered), reading: .value(ButtonLook.bordered))
+        ResolvedButtonStyle(storage: .look(.automatic), reading: .value(ButtonLook.automatic))
     }
 
     @MainActor init<S: ButtonStyle>(_ style: S) {

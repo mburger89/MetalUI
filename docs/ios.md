@@ -14,6 +14,15 @@ iPad's trackpad, mouse and hardware keyboard, the clipboard, file pickers and al
 `UITextInput`); 3 control styles (`UC-`, touch-sized controls and native menus); 4 VoiceOver (below; rulings `UV-`, record 509). Stages
 2 and 3 are on their own branches. Multiple windows and Dynamic Type come later.
 
+**Stage 3 is SwiftUI's iOS look, control by control** (`UC-A`..`UC-L`, record 508): on a touch window a control with no style
+written looks and measures as SwiftUI's iPad does. It covers the text styles at all twelve Dynamic Type sizes and the default
+font `.body`; buttons (automatic, bordered, prominent, plain, destructive, disabled, the control sizes); the switch and the
+button-style toggle; the segmented and menu `Picker`s; text fields (bare plain, a radius-5 bordered field, no focus ring); content
+`List` rows with a capsule selection and a trailing chevron; the slider (a 37 by 24 thumb that is grabbed, never jumped to), the
+stepper and the colour well; the split divider's 20-point hit area; the iPad's popover bubble and the compact page sheet; and
+native `UIMenu`s for every menu. The accent is `.tint`, else the theme's (divergence 1175). On macOS, Linux and Windows nothing
+changes (`touchStylesNeverReachADesktopWindow`). The look's differences are divergences 1175 to 1194.
+
 ## Run the demo on a simulator
 
 `Examples/iOSDemo` runs `MetalUIDemoContent`'s default demo and is also the iOS test host.
@@ -28,6 +37,11 @@ xcrun simctl launch booted com.example.iOSDemo
 
 `METALUI_SERVICES_DEMO=alert` or `=folder` shows the services demo with an alert or the folder picker raised (pass the
 variable to `simctl launch` as `SIMCTL_CHILD_METALUI_SERVICES_DEMO=alert xcrun simctl launch ...`).
+
+`METALUI_TOUCH_CONTROLS_DEMO=1` shows the touch controls page (the controls of the SwiftUI gallery's `controls` page, in its order)
+at 820 by 1180: `SIMCTL_CHILD_METALUI_TOUCH_CONTROLS_DEMO=1 xcrun simctl launch ...`, or `METALUI_TOUCH_CONTROLS_DEMO=1 swift run
+MetalUIDemo` on a desktop, where it draws the desktop's controls. `docs/probes/ios/screenshot-probe.sh` photographs the SwiftUI
+gallery beside it (a device name or a UDID).
 
 The simulator's trackpad, hardware keyboard and Stage Manager are under its I/O and Device menus. A simulator reports no
 present times (`UK-A` item 5).
@@ -196,5 +210,7 @@ one object and two observers.
 
 ## Not yet
 
-Multiple scenes; `UIMenu` context menus with a preview lift; `hoverEffect`; Dynamic Type; presentations inset by the safe area. See the divergences rows
+The on-screen keyboard and `UITextInput` (stage 2); `SafeAreaRegions.keyboard` (accepted, no effect); multiple scenes; a context menu's
+lift preview; `hoverEffect`; a custom font's Dynamic Type scaling; presentations inset by the safe area; SF symbols outside the
+bundled table. See the divergences rows
 1155 to 1164 for each (1161 is retired by stage 2).

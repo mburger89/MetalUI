@@ -80,6 +80,8 @@ public final class HeadlessPlatformWindow: PlatformWindow {
         /// a text-input runtime and gives this window a client for the focused text. `false`, AppKit's and SDL's answer, makes no
         /// runtime.
         public var hostsTextInput: Bool
+        /// The traits the window opens with (`UC-A`): a desktop's; `.touch` shows iOS styles on any host.
+        public var interfaceTraits: PlatformInterfaceTraits
 
         /// SDL's answers under `.hiddenTitleBar` (`CW-B`…`CW-F`): the style applies, drag regions are used,
         /// there are no native window buttons, and the insets are the band, 32, and the three-button
@@ -101,8 +103,10 @@ public final class HeadlessPlatformWindow: PlatformWindow {
                     usesWindowDragRegions: Bool = false, hasNativeWindowControls: Bool = true,
                     isZoomed: Bool = false, hiddenTitleBarInsets: Edges<Pixels>? = nil,
                     clipboardExportsLazily: Bool = true, appliesTitleBarMetrics: Bool = true,
-                    appliesWindowBackdrop: Bool = true, hostsTextInput: Bool = false) {
+                    appliesWindowBackdrop: Bool = true, hostsTextInput: Bool = false,
+                    interfaceTraits: PlatformInterfaceTraits = .desktop) {
             self.hostsTextInput = hostsTextInput
+            self.interfaceTraits = interfaceTraits
             self.appliesTitleBarMetrics = appliesTitleBarMetrics
             self.appliesWindowBackdrop = appliesWindowBackdrop
             self.appearance = appearance
@@ -140,6 +144,7 @@ public final class HeadlessPlatformWindow: PlatformWindow {
         self.accessibilityReduceTransparency = options.accessibilityReduceTransparency
         self.accessibilityDisplaySettings = options.accessibilityDisplaySettings
         self.isZoomed = options.isZoomed
+        self.interfaceTraits = options.interfaceTraits
         self.headlessRenderer = HeadlessWindowRenderer(scaleFactor: options.scaleFactor)
         self.title = title
         self.titleWrites = []
@@ -618,6 +623,17 @@ public final class HeadlessPlatformWindow: PlatformWindow {
     public private(set) var scenePhase: PlatformScenePhase = .active
     /// Installed by `Window`; ``simulateScenePhase(_:)`` calls it.
     public var onScenePhaseChange: ((PlatformScenePhase) -> Void)?
+
+    /// The interface traits; the options' until ``simulateInterfaceTraits(_:)`` (`UC-A`).
+    public private(set) var interfaceTraits: PlatformInterfaceTraits = .desktop
+    /// Installed by `Window`; ``simulateInterfaceTraits(_:)`` calls it.
+    public var onInterfaceTraitsChange: ((PlatformInterfaceTraits) -> Void)?
+
+    /// Changes the interface traits and notifies (`UC-A`).
+    public func simulateInterfaceTraits(_ traits: PlatformInterfaceTraits) {
+        interfaceTraits = traits
+        onInterfaceTraitsChange?(traits)
+    }
 
     /// The safe-area insets; zero until ``simulateSafeAreaInsets(_:)`` (ruling `UK-H`).
     public private(set) var safeAreaInsets = Edges<Pixels>(all: Pixels(0))

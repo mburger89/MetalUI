@@ -172,9 +172,15 @@ public struct Picker<SelectionValue: Hashable, Content: ElementGroup>: Element, 
         options.flexDirection = pickerStyle.kind == .segmented ? .row : .column
         switch pickerStyle.kind {
         case .segmented:
-            let radii = Self.segmentRadii(pass.frame.environmentTop.segmentedPickerShape)
+            let environment = pass.frame.environmentTop
+            // `UC-K`: a touch window's segmented picker is UIKit's — taller, a padded track and a greedy width.
+            let metrics = environment.usesTouchStyles ? SegmentMetrics.touch(environment.controlSize) : SegmentMetrics.desktop
+            scope.touchSize = environment.usesTouchStyles ? environment.controlSize : nil
+            let radii = Self.segmentRadii(environment.segmentedPickerShape, metrics: metrics)
             scope.thumbRadius = radii.thumb
-            box.content.content.second.decoration = Decoration(background: .surfaceSecondary, cornerRadius: Pixels(radii.track))
+            box.content.content.second.decoration = Decoration(background: metrics.trackFill, cornerRadius: Pixels(radii.track))
+            if metrics.touch { options.padding = Edges(all: .pixels(Pixels(metrics.inset))) }
+            box.content.content.second.content.fillsOffer = metrics.touch
         case .radioGroup:
             options.gap = Axes(both: .pixels(Pixels(6)))
             options.alignItems = .flexStart
@@ -190,8 +196,9 @@ public struct Picker<SelectionValue: Hashable, Content: ElementGroup>: Element, 
         let environment = pass.frame.environmentTop
         // The focus ring (`IX-H` item 2), unless the caller declared one.
         if box.decoration.focusBorder == nil { box.decoration.focusBorder = controlRing(environment) }
-        // `labelsHidden()` (`LB-A`): no title row, so no gap; the slot stays reserved.
-        box.content.content.first.wrapped = environment.labelsHidden ? nil : label
+        // `labelsHidden()` (`LB-A`): no title row, so no gap; the slot stays reserved. A touch window's segmented picker shows
+        // no title either (`UC-K`); it stays the group's accessibility label.
+        box.content.content.first.wrapped = environment.labelsHidden || hidesTitle(environment) ? nil : label
         scope.kind = pickerStyle.kind
         scope.accent = controlAccent(environment)
         scope.tags.removeAll()
@@ -206,15 +213,20 @@ public struct Picker<SelectionValue: Hashable, Content: ElementGroup>: Element, 
     /// The segmented track's and selected segment's corner radii for `shape` (`SD-E`): 6 and 5 for `.automatic`; a
     /// capsule is half the segment row's 24 points; a rounded rectangle's radius for the track and one less for the
     /// segment, as the default's.
-    static func segmentRadii(_ shape: ButtonBorderShape) -> (track: Float, thumb: Float) {
-        let height = PickerScope.segmentHeight
+    static func segmentRadii(_ shape: ButtonBorderShape, metrics: SegmentMetrics = .desktop) -> (track: Float, thumb: Float) {
+        let height = metrics.height
         switch shape.kind {
-        case .automatic: return (6, 5)
-        case .capsule, .circle: return (height / 2, height / 2)
+        case .automatic: return (metrics.trackRadius, metrics.thumbRadius)
+        case .capsule, .circle: return (height / 2, metrics.cellHeight / 2)
         case .roundedRectangle(let radius):
             let track = min(radius ?? ButtonBorderShape.defaultRadius, height / 2)
-            return (track, max(track - 1, 0))
+            return (track, max(track - (metrics.inset > 0 ? metrics.inset : 1), 0))
         }
+    }
+
+    /// Whether this picker draws no title row on `environment`: a touch window's segmented picker (`UC-K`).
+    private func hidesTitle(_ environment: EnvironmentValues) -> Bool {
+        pickerStyle.kind == .segmented && environment.usesTouchStyles
     }
 
     /// The menu style (`SV-P` items 2–3): the title, 8, a `PickerMenuButton`
@@ -226,7 +238,7 @@ public struct Picker<SelectionValue: Hashable, Content: ElementGroup>: Element, 
         scope.identifier = handlers.axNode.declarations.identifier   // `DA-F`: the pop-up button's, not the title's
         scope.options.removeAll(keepingCapacity: true)
         scope.tags.removeAll()
-        let labelHidden = pass.frame.environmentTop.labelsHidden   // `LB-A`
+        let labelHidden = pass.frame.environmentTop.labelsHidden || pass.frame.environmentTop.usesTouchStyles   // `LB-A`, `UC-K`
         let state = makeMenuState(id, labelHidden: labelHidden)
         PickerScope.stack.append(scope)
         defer { PickerScope.stack.removeLast() }
@@ -272,7 +284,9 @@ public struct Picker<SelectionValue: Hashable, Content: ElementGroup>: Element, 
         }
         if composed.axNode.role == .generic { composed.axNode.role = .radioGroup }
         // The title row is not laid out when hidden: the label moves onto the group (`LB-A` item 3).
-        if pass.frame.environmentTop.labelsHidden, composed.axNode.label == nil { composed.axNode.label = title }
+        if pass.frame.environmentTop.labelsHidden || hidesTitle(pass.frame.environmentTop), composed.axNode.label == nil {
+            composed.axNode.label = title
+        }
         box.handlers = composed
         let prepaint = box.prepaint(id, bounds: bounds, layout: &optionsLayout, pass: &pass)
         layout.inner = .options(optionsLayout)
@@ -344,8 +358,12 @@ final class PickerScope {
     let matches: @MainActor (AnyHashable) -> Bool
     let write: @MainActor (AnyHashable) -> Void
     var kind: PickerStyle.Kind = .segmented
-    /// A segmented picker's row height, and the selected segment's corner radius (`SD-E`; 5 unless `.segmentedPickerShape`).
-    static let segmentHeight: Float = 24
+    /// The control size of a touch window's segmented picker (`UC-K`), `nil` on a desktop window. One byte beside `kind`,
+    /// where `SegmentMetrics` (20 bytes) as a field made every desktop frame's scope bigger (`aDesktopFrameCostsWhatItDid`).
+    var touchSize: ControlSize?
+    /// A segmented picker's measures (`UC-K`).
+    var metrics: SegmentMetrics { touchSize.map(SegmentMetrics.touch) ?? .desktop }
+    /// The selected segment's corner radius (`SD-E`; 5 unless `.segmentedPickerShape`).
     var thumbRadius: Float = 5
     /// The selected radio's fill: `.accent` in the key window, `.separator`
     /// otherwise (`controlAccent(_:)`, `IX-H` item 1). A segmented picker's
@@ -406,6 +424,8 @@ struct OptionRow<Content: ElementGroup>: ElementGroup {
         _modify { yield &heap.content }
     }
     var equalWidth: Bool
+    /// A touch window's segmented picker takes the whole offer (`UC-K`).
+    var fillsOffer = false
 
     init(content: Content, equalWidth: Bool) {
         heap = HeapContent(content)
@@ -425,7 +445,7 @@ struct OptionRow<Content: ElementGroup>: ElementGroup {
                                          parentSite: .box, fields: &fields)
         let node: LayoutNodeID
         if fields.isEmpty {
-            node = pass.frame.requestNativeLayout(EqualWidthRow(),
+            node = pass.frame.requestNativeLayout(EqualWidthRow(fillsOffer: fillsOffer),
                                                   children: pass.registerLegacyItems(nodes, plans))
         } else {
             for field in fields.dropLast() { pass.frame.noteUnlowerable(field) }
@@ -551,6 +571,8 @@ struct PickerTitleLayout: ProposalLayout {
 /// SG2; PA1: Alpha, Beta, Gamma all 70). `widths(natural:available:)` is the one rule `sizeThatFits` and
 /// `placeSubviews` share. Side by side from the leading edge, as tall as the tallest.
 struct EqualWidthRow: ProposalLayout {
+    /// Every segment an equal share of the offer, when it holds them all (`UC-K`).
+    var fillsOffer = false
     private func naturals(_ subviews: MeasurementSubviews) -> [Double] {
         var out: [Double] = []
         for index in subviews.indices { out.append(subviews[index].sizeThatFits(ProposedSize(width: nil, height: nil)).size.width) }
@@ -561,8 +583,11 @@ struct EqualWidthRow: ProposalLayout {
         for index in subviews.indices { out.append(subviews[index].sizeThatFits(ProposedSize(width: nil, height: nil)).size.width) }
         return out
     }
-    static func widths(natural: [Double], available: Double?) -> [Double] {
+    static func widths(natural: [Double], available: Double?, fillsOffer: Bool = false) -> [Double] {
         let widest = natural.max() ?? 0
+        if fillsOffer, let available, available.isFinite, available >= widest * Double(natural.count) {
+            return natural.map { _ in available / Double(natural.count) }
+        }
         guard let available, available < widest * Double(natural.count) else { return natural.map { _ in widest } }
         var fixed = Array(repeating: false, count: natural.count)
         var remaining = available, open = natural.count
@@ -580,7 +605,7 @@ struct EqualWidthRow: ProposalLayout {
 
     func sizeThatFits(proposal: ProposedSize, subviews: MeasurementSubviews) -> LayoutMeasurement {
         let finite = proposal.width.flatMap { $0.isFinite ? $0 : nil }
-        let widths = Self.widths(natural: naturals(subviews), available: finite)
+        let widths = Self.widths(natural: naturals(subviews), available: finite, fillsOffer: fillsOffer)
         var tallest = 0.0
         for index in subviews.indices {
             tallest = Swift.max(tallest, subviews[index].sizeThatFits(ProposedSize(width: widths[index], height: nil)).size.height)
@@ -589,7 +614,7 @@ struct EqualWidthRow: ProposalLayout {
     }
 
     func placeSubviews(in bounds: LayoutRect, proposal: ProposedSize, subviews: PlacementSubviews) {
-        let widths = Self.widths(natural: naturals(subviews), available: bounds.width)
+        let widths = Self.widths(natural: naturals(subviews), available: bounds.width, fillsOffer: fillsOffer)
         var x = bounds.x
         for index in subviews.indices {
             subviews[index].place(at: Point(x: x, y: bounds.y), anchor: .topLeading,
@@ -662,8 +687,16 @@ public struct TaggedElement<Content: Element>: Element {
         scope.tags.append(tag)
     }
 
+    /// A touch segment's label font (`UC-K`), written into the environment around its chrome; `nil` on a desktop window and
+    /// for a radio. Read off the chrome (a segment is centred, only the selected one has a fill) and not stored: a field
+    /// here made every option of every desktop picker bigger (`aDesktopFrameCostsWhatItDid`).
+    private func segmentLabel(of chrome: Chrome, in environment: EnvironmentValues) -> TouchSegmentLabel? {
+        guard environment.usesTouchStyles, chrome.style.justifyContent == .center else { return nil }
+        return chrome.decoration.background == nil ? .regular : .selected
+    }
+
     /// The option chrome for `scope`, or `nil` outside a picker.
-    private func makeChrome(_ scope: PickerScope) -> Chrome {
+    private mutating func makeChrome(_ scope: PickerScope) -> Chrome {
         let selected = scope.matches(tag)
         scope.tags.append(tag)
         var row = Style()
@@ -676,10 +709,14 @@ public struct TaggedElement<Content: Element>: Element {
             row.justifyContent = .center
             row.padding.left = .pixels(Pixels(12))
             row.padding.right = .pixels(Pixels(12))
-            lead.size = Size(width: .length(.pixels(Pixels(0))), height: .length(.pixels(Pixels(PickerScope.segmentHeight))))
+            lead.size = Size(width: .length(.pixels(Pixels(0))), height: .length(.pixels(Pixels(scope.metrics.cellHeight))))
+            // `UC-K`: a touch segment's thumb is `selectedSegment` with no edge; the track's padding insets it. Both
+            // are built only for the selected segment, as before: a desktop picker costs what it did.
+            let touch = scope.metrics.touch
             chrome = Box(style: row,
-                         decoration: Decoration(background: selected ? PickerScope.selectedSegmentFill : nil, cornerRadius: Pixels(scope.thumbRadius),
-                                                    border: selected ? BorderStyle(PickerScope.selectedSegmentEdge, width: Pixels(1)) : nil),
+                         decoration: Decoration(background: selected ? (touch ? TouchPalette.selectedSegment : PickerScope.selectedSegmentFill) : nil,
+                                                    cornerRadius: Pixels(scope.thumbRadius),
+                                                    border: selected && !touch ? BorderStyle(PickerScope.selectedSegmentEdge, width: Pixels(1)) : nil),
                          content: Pair(Box(style: lead), content))
         case .menu:
             // Unreachable: a menu option records itself before any chrome.
@@ -731,8 +768,12 @@ public struct TaggedElement<Content: Element>: Element {
             return ([], GroupLayout(state: .recorded))
         }
         var built = makeChrome(scope)
+        let label = segmentLabel(of: built, in: pass.frame.environmentTop)
         let (nodes, layout) = Self.behindBarrier {
-            built.requestGroupLayout(under: parent, at: &cursor, pass: &pass)
+            if let label {   // a desktop segment takes no closure (the cost twin, `UC-K`)
+                return pass.frame.withSegmentLabel(label) { built.requestGroupLayout(under: parent, at: &cursor, pass: &pass) }
+            }
+            return built.requestGroupLayout(under: parent, at: &cursor, pass: &pass)
         }
         chrome = built
         return (nodes, GroupLayout(state: .option(layout)))
@@ -746,7 +787,11 @@ public struct TaggedElement<Content: Element>: Element {
             return GroupPrepaint(state: .bare(prepaint))
         case .option(var inner):
             guard var built = chrome else { preconditionFailure(Self.mismatch) }
-            let prepaint = built.prepaintGroup(layout: &inner, pass: &pass)
+            let prepaint = if let label = segmentLabel(of: built, in: pass.frame.environmentTop) {
+                pass.frame.withSegmentLabel(label) { built.prepaintGroup(layout: &inner, pass: &pass) }
+            } else {
+                built.prepaintGroup(layout: &inner, pass: &pass)
+            }
             chrome = built
             layout.state = .option(inner)
             return GroupPrepaint(state: .option(prepaint))
@@ -764,7 +809,11 @@ public struct TaggedElement<Content: Element>: Element {
             prepaint.state = .bare(innerPrepaint)
         case (.option(var inner), .option(var innerPrepaint)):
             guard var built = chrome else { preconditionFailure(Self.mismatch) }
-            built.paintGroup(layout: &inner, prepaint: &innerPrepaint, pass: &pass)
+            if let label = segmentLabel(of: built, in: pass.frame.environmentTop) {
+                pass.frame.withSegmentLabel(label) { built.paintGroup(layout: &inner, prepaint: &innerPrepaint, pass: &pass) }
+            } else {
+                built.paintGroup(layout: &inner, prepaint: &innerPrepaint, pass: &pass)
+            }
             chrome = built
             layout.state = .option(inner)
             prepaint.state = .option(innerPrepaint)
@@ -789,7 +838,11 @@ public struct TaggedElement<Content: Element>: Element {
             return (node, LayoutState(state: .recorded))
         }
         var built = makeChrome(scope)
-        let (node, state) = Self.behindBarrier { built.requestLayout(id, pass: &pass) }
+        let label = segmentLabel(of: built, in: pass.frame.environmentTop)
+        let (node, state) = Self.behindBarrier {
+            if let label { return pass.frame.withSegmentLabel(label) { built.requestLayout(id, pass: &pass) } }
+            return built.requestLayout(id, pass: &pass)
+        }
         chrome = built
         return (node, LayoutState(state: .option(state)))
     }
@@ -803,7 +856,11 @@ public struct TaggedElement<Content: Element>: Element {
             return PrepaintState(state: .bare(prepaint))
         case .option(var inner):
             guard var built = chrome else { preconditionFailure(Self.mismatch) }
-            let prepaint = built.prepaint(id, bounds: bounds, layout: &inner, pass: &pass)
+            let prepaint = if let label = segmentLabel(of: built, in: pass.frame.environmentTop) {
+                pass.frame.withSegmentLabel(label) { built.prepaint(id, bounds: bounds, layout: &inner, pass: &pass) }
+            } else {
+                built.prepaint(id, bounds: bounds, layout: &inner, pass: &pass)
+            }
             chrome = built
             layout.state = .option(inner)
             return PrepaintState(state: .option(prepaint))
@@ -821,7 +878,11 @@ public struct TaggedElement<Content: Element>: Element {
             prepaint.state = .bare(innerPrepaint)
         case (.option(var inner), .option(var innerPrepaint)):
             guard var built = chrome else { preconditionFailure(Self.mismatch) }
-            built.paint(id, bounds: bounds, layout: &inner, prepaint: &innerPrepaint, pass: &pass)
+            if let label = segmentLabel(of: built, in: pass.frame.environmentTop) {
+                pass.frame.withSegmentLabel(label) { built.paint(id, bounds: bounds, layout: &inner, prepaint: &innerPrepaint, pass: &pass) }
+            } else {
+                built.paint(id, bounds: bounds, layout: &inner, prepaint: &innerPrepaint, pass: &pass)
+            }
             chrome = built
             layout.state = .option(inner)
             prepaint.state = .option(innerPrepaint)

@@ -320,13 +320,17 @@ public struct TextField: Element, StyledElement {
     /// The style this field draws in: its own, else the environment's
     /// (`MD-B` item 2).
     func resolvedStyle(in environment: EnvironmentValues) -> TextFieldStyle {
-        fieldStyle ?? environment.textFieldStyle
+        let style = fieldStyle ?? environment.textFieldStyle
+        // `UC-G`: on a touch window an automatic field is the bare text (`IOS-F1`).
+        return environment.usesTouchStyles && style.kind == .automatic ? .plain : style
     }
 
     /// The chrome's content insets in `environment` (`MD-D`): 6 by 4 (3.5 at
     /// `.small`) for a bordered style, none for `.plain`.
     func chromeInsets(in environment: EnvironmentValues) -> (horizontal: Double, vertical: Double) {
-        FieldChrome.insets(resolvedStyle(in: environment), environment.controlSize)
+        let style = resolvedStyle(in: environment)
+        if environment.usesTouchStyles && style.isBordered { return FieldChrome.touchInsets }   // `UC-G` (`IOS-F2`)
+        return FieldChrome.insets(style, environment.controlSize)
     }
 
     /// Runs on return; without it return is not claimed and keeps bubbling.

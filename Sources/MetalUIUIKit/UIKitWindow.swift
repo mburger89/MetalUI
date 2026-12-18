@@ -29,6 +29,7 @@ final class UIKitWindow: NSObject, PlatformWindow {
         hostView.onInput = { [weak self] e in self?.onInput?(e) ?? false }
         hostView.textInputIsActive = { [weak self] in self?.textInput.view?.isFirstResponder == true }   // `UT-F`
         hostView.onLayout = { [weak self] in self?.syncSurfaceGeometry() }
+        hostView.onTouchesEnded = { [weak self] in self?.retryUndisplayedMenu() }
         hostView.onSafeAreaInsetsChange = { [weak self] in
             guard let self else { return }
             self.onSafeAreaInsetsChange?(self.safeAreaInsets)
@@ -48,8 +49,16 @@ final class UIKitWindow: NSObject, PlatformWindow {
 
     /// The user interface style and the display scale drive `onAppearanceChange` and a geometry report (`UK-C`).
     private func observeTraits() {
-        hostView.registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { [weak self] (_: UIKitHostView, previous: UITraitCollection) in
+        reportedInterfaceTraits = interfaceTraits
+        hostView.registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self,
+                                          UITraitHorizontalSizeClass.self,
+                                          UITraitPreferredContentSizeCategory.self]) { [weak self] (_: UIKitHostView, previous: UITraitCollection) in
             guard let self else { return }
+            let traits = self.interfaceTraits
+            if traits != self.reportedInterfaceTraits {   // `UC-A`: reported once per change, whichever trait moved
+                self.reportedInterfaceTraits = traits
+                self.onInterfaceTraitsChange?(traits)
+            }
             if previous.userInterfaceStyle != self.hostView.traitCollection.userInterfaceStyle {
                 self.onAppearanceChange?(self.appearance)
             }
@@ -87,7 +96,37 @@ final class UIKitWindow: NSObject, PlatformWindow {
         scenePhase = phase
         surface.isSuspended = phase == .background
         displayLink?.isPaused = linkPaused || phase == .background
+        if phase == .background { closeOpenMenu(answering: true) }   // `UC-D`: the menu is gone, so the core is told
         onScenePhaseChange?(phase)
+    }
+
+    /// A touch device (`UC-A`): the size class and the system text size come from the host view's traits.
+    var interfaceTraits: PlatformInterfaceTraits {
+        let traits = hostView.traitCollection
+        return PlatformInterfaceTraits(idiom: .touch, isHorizontallyCompact: traits.horizontalSizeClass == .compact,
+                                       textSize: Self.textSize(of: traits.preferredContentSizeCategory))
+    }
+    var onInterfaceTraitsChange: ((PlatformInterfaceTraits) -> Void)?
+    /// What a trait change last reported, so a trait the window does not read reports nothing.
+    private var reportedInterfaceTraits: PlatformInterfaceTraits?
+
+    /// The text size a content-size category names; an unspecified one is the default, `.large`.
+    static func textSize(of category: UIContentSizeCategory) -> PlatformInterfaceTraits.TextSize {
+        switch category {
+        case .extraSmall: return .xSmall
+        case .small: return .small
+        case .medium: return .medium
+        case .large: return .large
+        case .extraLarge: return .xLarge
+        case .extraExtraLarge: return .xxLarge
+        case .extraExtraExtraLarge: return .xxxLarge
+        case .accessibilityMedium: return .accessibility1
+        case .accessibilityLarge: return .accessibility2
+        case .accessibilityExtraLarge: return .accessibility3
+        case .accessibilityExtraExtraLarge: return .accessibility4
+        case .accessibilityExtraExtraExtraLarge: return .accessibility5
+        default: return .large
+        }
     }
 
     /// The host view's safe-area insets in points (`UK-H`), reported through `UIKitHostView.onSafeAreaInsetsChange`.
@@ -176,7 +215,6 @@ final class UIKitWindow: NSObject, PlatformWindow {
 
     func beginExternalDrag(_ representations: [DragRepresentation], at position: Point<Pixels>) -> Bool { false }
     func setDropOperation(_ operation: PlatformDropOperation) {}
-    func presentMenu(_ menu: PlatformMenu, at position: Point<Pixels>) -> Bool { false }
     func setContentSizeLimits(minimum: Size<Pixels>?, maximum: Size<Pixels>?) {}
     func setToolbar(_ toolbar: PlatformToolbar?) -> Bool { false }
     func setPointerStyle(_ style: PlatformPointerStyle) { hostView.setPointerStyle(style) }
@@ -189,6 +227,7 @@ final class UIKitWindow: NSObject, PlatformWindow {
     /// Set by the platform: removes this window from its list once it has closed.
     var onDidClose: (() -> Void)?
     func close() {
+        closeOpenMenu(answering: false)
         onClose?()
         onDidClose?()
     }

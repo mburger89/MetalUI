@@ -16,7 +16,7 @@ import Metal
 // the keys.
 
 @MainActor
-func runDemo() throws { // swiftlint:disable:this function_body_length - the demo is a single top-to-bottom scene description
+func runDemo() throws { // swiftlint:disable:this function_body_length cyclomatic_complexity - the demo is a single top-to-bottom scene description
     let app = try App()
     // The demo's generated icon (ruling `AI-G`; human check O1): the Dock shows
     // it for a bare `swift run`, which has no bundle.
@@ -144,10 +144,18 @@ func runDemo() throws { // swiftlint:disable:this function_body_length - the dem
     // page, a popover and an alert over it. macOS only; elsewhere the window says so.
     let nativeViewDemo = ProcessInfo.processInfo.environment["METALUI_NATIVE_VIEW_DEMO"] == "1"
 
+    // Touch controls (`UC-A`..`UC-L`, record 508, human checks group IOS3): the controls of the SwiftUI gallery's `controls` page in
+    // the same order. On a desktop window they are the desktop's; on iOS (`Examples/iOSDemo`) they take SwiftUI's iOS look.
+    let touchControlsDemo = ProcessInfo.processInfo.environment["METALUI_TOUCH_CONTROLS_DEMO"] == "1"
+
     // Non-square on purpose, and wider than tall: a square window cannot show a
     // width/height transposition.
     let window: Window
-    if nativeViewDemo {
+    if touchControlsDemo {
+        window = try app.openWindow(title: "MetalUI — Touch Controls",
+                                    size: Size(width: Pixels(820), height: Pixels(900)),
+                                    content: touchControlsDemoContent)
+    } else if nativeViewDemo {
         window = try app.openWindow(title: "MetalUI — Native View",
                                     size: Size(width: Pixels(980), height: Pixels(620)),
                                     content: nativeViewDemoContent)
