@@ -24,11 +24,19 @@ import UIKit
     return (w, Answers(w))
 }
 
+/// Waits for `condition`, polling every 50 ms. The budget counts only time the main actor was free to answer: Swift Testing
+/// runs suites in parallel but the main actor serialises their synchronous work, and one such test (the accessibility
+/// end-to-end demo, a whole demo frame in a debug build) holds it for 9 to 20 seconds, which is longer than the budget on a
+/// slower simulator. A poll that comes back late by more than a second adds the lateness to the deadline; a menu that
+/// really never answers still times out after `seconds` of a free main actor.
 @MainActor private func waitUntil(_ seconds: Double = 10, _ condition: @MainActor () -> Bool) async -> Bool {
-    let end = Date().addingTimeInterval(seconds)
+    var end = Date().addingTimeInterval(seconds)
     while Date() < end {
         if condition() { return true }
+        let before = Date()
         try? await Task.sleep(nanoseconds: 50_000_000)
+        let late = Date().timeIntervalSince(before) - 0.05
+        if late > 1 { end.addTimeInterval(late) }
     }
     return condition()
 }

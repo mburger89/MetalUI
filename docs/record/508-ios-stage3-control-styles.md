@@ -214,3 +214,17 @@ Nothing was allocated more often; four stored fields made desktop allocations bi
 Result: 584,002 bytes, 5339 allocations, 37 requests, the pin as it was. Mutation: with the four changes reverted the test reads 584,068
 and fails. Not the cause (measured, no change): `ValueTrackTarget`, `MenuNode.isDestructive`, `PlatformMenuItem.isDestructive`,
 `OptionRow.fillsOffer`, the `PrepaintState` enum.
+
+## Fix after integration: `UIKitMenuTests` timed out on one iPad simulator
+
+Five or six `UIKitMenuTests` (`aDismissalAnswersNil`, `anEndWhoseAnimationNeverCompletesStillAnswersNil`, `removingTheWindowAnswersNil`,
+`aMenuThatDoesNotDisplayAnswersNil`, `theRetryWaitsForTheTouchToEnd`, sometimes `aChoiceAnswersOnceWithItsItem`) failed on every full
+`iOSBackendTests` run on iPad (A16) `C234D2BD` and passed on iPad (A16) `258C480E` and iPhone 17e. Not a setting: the two iPads' accessibility,
+keyboard and UIKit preferences match (C234D2BD only has the keys VoiceOver work wrote, all `false` or 0) and `UIKitMenuTests` alone passes on
+C234D2BD. Not a menu bug: a log in `presentMenu`, `onDisplay`, `menuWillEnd` and `answerMenu` showed every menu displayed and ended, then the main
+thread silent for 20 s (a `sample` of the process: `AccessibilityEndToEndTests.theDemoIsReadableEndToEnd` building the whole demo's first frame
+synchronously, 8.6 s on 258C480E, 12.3 s on C234D2BD, both in isolation), and each answer logged at once when it ended. The suites run in
+parallel but one main actor serialises their synchronous work, so the test's `waitUntil` 10 s wall-clock budget ran out while the main actor
+was held. Fix: `waitUntil` adds to its deadline any poll that came back more than a second late (it counts only time the main actor was free);
+nothing asserted changed. Mutation: with the old `waitUntil` the six tests fail on C234D2BD (before and after the change, 134 tests in 19 suites,
+all three simulators green). The core's answer path was right.
