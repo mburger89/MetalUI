@@ -4,7 +4,7 @@ Rulings for [`specs/2026-09-28-text-semantics-design.md`](specs/2026-09-28-text-
 on `feat/text-semantics` from `169d166` (part 1, `TE-A`…`TE-AB`), and for
 [`specs/2026-09-28-shapes-and-rendering-design.md`](specs/2026-09-28-shapes-and-rendering-design.md),
 on `feat/shapes-and-rendering` from `ff2ae92` (part 2, `TE-AC` onward). Ids
-are **lettered**, `TE-A`…`TE-AX`; next unused is **`TE-AY`**. A bare `TE-3` is
+are **lettered**, `TE-A`…`TE-AY`; next unused is **`TE-AZ`**. A bare `TE-3` is
 a typo, not a citation. **A round that appends a ruling moves this line in the
 same commit.**
 
@@ -2331,3 +2331,18 @@ until the parity job or a real multi-window image consumer finds it.
 **Carried, not changed.** SwiftUI counts a wrapped line's trailing space in its width and in its fit test (`N7`: `Text("Pyright not installed")` answers 51 below 75 pt and 75 from 75, MetalUI 51 and about 71), so in Alloy's stack the priority text is a few points narrower in MetalUI and the path a few points wider (e.g. 46 vs 43 at HStack 120 with no spacing, 27 vs 11 at 110 with the default spacing, where SwiftUI draws the token alone). That is a text-wrapping measurement difference over every wrapped `Text`; it moves no truncation rule and is not changed here.
 
 **Tests.** `TruncationNarrowTests`: `aClusterWiderThanItsFrameIsClippedAtTheFrame` (Alloy's repro, 130 pt), `aNarrowFrameClipsItsClusterInBothSystems` (three modes, CoreText and portable), `aTextThatFitsItsFrameIsNotClipped`, `aTextThatNeverTruncatesToAClusterCostsWhatItCost` (6 element requests, 888 allocations on an idle frame, equal to the frame with the clip forced off).
+
+## TE-AY — A shape background on a legacy element keeps the modifier chain open (MetalFlow gap, record 506; class A; no divergence)
+
+**Bug as reported.** After `Text("Needs you 3").padding(..).background(Palette.warn, in: Capsule())` nothing could follow: `.accessibilityIdentifier`, `.onTapGesture`, `.overlay`. MetalFlow wrote the capsule last.
+
+**What SwiftUI does.** `background(_:in:)` returns an ordinary view; every modifier follows (class A, so no probe beyond the documented signature).
+
+**Cause.** `ElementGroup.background(_:in:)` returned `BackgroundModifier<Self, ShapeView<S>>`. `BackgroundModifier` is a `ProposalElementGroup` only when its content is; over a legacy primary (a `Text`, a `Box`, any `ModifiedElement` chain) it is an `Element` of neither vocabulary, so no `StyledElement` modifier (`accessibilityIdentifier`, `onTapGesture`, `onHover`, `help`) and no `ProposalElementGroup` modifier (`padding`, `opacity`, `clipShape`, `accessibilityLabel`) had a receiver. `overlay`, `frame` and a second `.background(_:in:)` sit on `ElementGroup` and already compiled.
+
+**Ruling.** `extension StyledElement` carries the six shape forms (`Color`, `ColorToken`, no style, `LinearGradient`, `RadialGradient`, `Material`) and returns `BackgroundModifier<LegacyContent<Self>, ShapeView<S>>`: the legacy receiver is adopted as `LegacyContent` (`PE-C`, identity- and layout-transparent), so the result is a proposal element and every proposal modifier follows. A proposal receiver keeps the `ElementGroup` forms, so a proposal chain is unchanged byte for byte.
+
+**Item 4, a `Color` ternary in a modifier argument.** Not a MetalUI overload fault: `Text(..).foregroundColor(cond ? Palette.a : Palette.b)` with both operands `Color` compiles, alone and in MetalFlow's `CandidateCard` and `DiffViewer` shapes (nested ternary included), pinned by `theChainsCompileAndBuild`. MetalFlow's failure was the type checker's complexity limit on a long chain inside an `@ElementBuilder` body; `let c: Color = ...` is the right workaround, nothing to change in MetalUI.
+
+**Tests.** `ShapeBackgroundChainTests` (`MetalUITestingTests`): `theChainsCompileAndBuild`, `theTapTheIdentifierAndTheOverlayTakeEffectAndTheBackgroundStillDraws`.
+
