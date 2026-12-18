@@ -13,6 +13,9 @@ class UIKitAccessibilityElement: UIAccessibilityElement {
     /// Overrides the locale a percent value is formatted in; a test's seam.
     static var localeOverride: Locale?
 
+    /// `UIAccessibilityTraitIsEditing` (0x200000), which UIKit's own fields carry while they have the keyboard; the Swift overlay has no name for it.
+    static let isEditingTrait = UIAccessibilityTraits(rawValue: 0x0020_0000)
+
     enum TextKind { case field, secureField, view }
 
     /// The system's own traits for a text kind, asked of a fresh `UITextField` or `UITextView`. UIKit returns `[]` for them until
@@ -190,6 +193,11 @@ class UIKitAccessibilityElement: UIAccessibilityElement {
                 result.formUnion(Self.textTraits(.field))
             }
             if traits.contains(.textArea) { result.formUnion(Self.textTraits(.view)) }
+            // The field that has the keyboard is "editing": XCUITest's `typeText` looks for the element with keyboard focus, and
+            // UIKit's own text views say it with this trait (iOS stage 2, Task 13).
+            if traits.contains(.textEntry) || traits.contains(.textArea), bridge?.tree.focused == key.id {
+                result.insert(Self.isEditingTrait)
+            }
             return result
         }
         set {}

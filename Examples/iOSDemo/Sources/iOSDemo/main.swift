@@ -5,7 +5,6 @@ import Foundation
 // The default demo (`MetalUIDemoContent.demoContent()`), as `swift run MetalUIDemo` shows it
 // on macOS. On iOS the window fills the scene, so the size here is only the first guess.
 #if os(iOS)
-@MainActor let textInputWatcher = TextInputWatcher()
 MainActor.assumeIsolated {
     do {
         let app = try App()
@@ -35,20 +34,20 @@ MainActor.assumeIsolated {
             case "text": _ = try app.openWindow(title: "MetalUI", size: size, content: textInputDemoContent)
             case "blocks": _ = try app.openWindow(title: "MetalUI", size: size, content: { blockEditorDemoContent() })
             case "code": _ = try app.openWindow(title: "MetalUI", size: size, content: { codeViewDemoContent() })
-            case "fields": _ = try app.openWindow(title: "MetalUI", size: size, content: { FieldsPage() })
-            case "bottom": _ = try app.openWindow(title: "MetalUI", size: size, content: { BottomFieldPage() })
-            case "bar": _ = try app.openWindow(title: "MetalUI", size: size, content: { BarPage() })
-            case "sheet": _ = try app.openWindow(title: "MetalUI", size: size, content: { SheetPage() })
+            case "fields": _ = try app.openWindow(title: "MetalUI", size: size, content: { flowRoot { FieldsPage() } })
+            case "bottom": _ = try app.openWindow(title: "MetalUI", size: size, content: { flowRoot { BottomFieldPage() } })
+            case "bar": _ = try app.openWindow(title: "MetalUI", size: size, content: { flowRoot { BarPage() } })
+            case "sheet": _ = try app.openWindow(title: "MetalUI", size: size, content: { flowRoot { SheetPage() } })
             case "p1":
-                _ = try app.openWindow(title: "MetalUI", size: size, content: { P1Page(text: environment["TEXT"] ?? "hello wonderful world") })
+                _ = try app.openWindow(title: "MetalUI", size: size, content: { flowRoot { P1Page(text: environment["TEXT"] ?? "hello wonderful world") } })
             case "p6":
                 FrameReports.shared.mode = environment["CASE"] ?? "plain"
                 FrameReports.shared.install()
-                _ = try app.openWindow(title: "MetalUI", size: size, content: { P6Page(mode: FrameReports.shared.mode) })
+                _ = try app.openWindow(title: "MetalUI", size: size, content: { flowRoot { P6Page(mode: FrameReports.shared.mode) } })
             default: _ = try app.openWindow(title: "MetalUI", size: size, content: demoContent)
             }
         }
-        if environment["PROBE_LOG"] != nil { textInputWatcher.start() }
+        if environment["PROBE_LOG"] != nil { TextInputWatcher.shared.start() }
         app.run()
     } catch {
         fatalError("iOSDemo could not start: \(error)")

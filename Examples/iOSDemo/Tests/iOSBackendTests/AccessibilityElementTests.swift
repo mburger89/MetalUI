@@ -207,6 +207,27 @@ private func tree(_ nodes: [(String, AccessibilityGeometry)], children: [String:
         #expect(rig.element("a").accessibilityTraits == UITextView().accessibilityTraits.union(.notEnabled))
     }
 
+    /// **The text field that has the focus says it is editing, so XCUITest's `typeText` finds the keyboard's owner (iOS stage 2, Task 13).**
+    /// Without the trait `typeText` fails with "Neither element nor any descendant has keyboard focus". Only the focused text node has
+    /// it, never a button. Mutation: insert the trait for every text node, or never.
+    @Test func theFocusedTextFieldCarriesTheEditingTrait() throws {
+        let rig = try Rig()
+        let items = ["f": element { $0.traits = [.textEntry] }, "g": element { $0.traits = [.textEntry] },
+                     "b": element { $0.traits = [.button] }]
+        let nodes = tree([("f", shape(0, 0, 100, 20)), ("g", shape(0, 30, 100, 20)), ("b", shape(0, 60, 100, 20))])
+        rig.set(items, roots: ["f", "g", "b"], tree: nodes)
+        #expect(!rig.element("f").accessibilityTraits.contains(UIKitAccessibilityElement.isEditingTrait), "nothing is focused")
+        var focused = nodes
+        focused.focused = AccessibilityNodeID("f")
+        rig.set(items, roots: ["f", "g", "b"], tree: focused)
+        #expect(rig.element("f").accessibilityTraits.contains(UIKitAccessibilityElement.isEditingTrait), "the focused field is editing")
+        #expect(!rig.element("g").accessibilityTraits.contains(UIKitAccessibilityElement.isEditingTrait), "another field is not")
+        focused.focused = AccessibilityNodeID("b")
+        rig.set(items, roots: ["f", "g", "b"], tree: focused)
+        #expect(!rig.element("b").accessibilityTraits.contains(UIKitAccessibilityElement.isEditingTrait), "a button is never editing")
+        #expect(!rig.element("f").accessibilityTraits.contains(UIKitAccessibilityElement.isEditingTrait), "focus moved away")
+    }
+
     /// **An empty answer from the system is not kept (Task 6, note 1).** UIKit returns `[]` for a text field's traits until an
     /// accessibility client has loaded its support; a first read before that (XCUITest, Voice Control) must not leave the process
     /// with `[]` for good. The first ask is empty, the second real, and the real one is then kept without asking again.

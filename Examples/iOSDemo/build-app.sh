@@ -7,7 +7,7 @@ set -e
 cd "${0:A:h}"
 [[ "$1" == "simulator" ]] || { echo "usage: build-app.sh simulator" >&2; exit 2; }
 SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
-swift build --triple arm64-apple-ios18.0-simulator --sdk $SDK ${SWIFT_JOBS:+--jobs $SWIFT_JOBS}
+swift build --triple arm64-apple-ios18.0-simulator --sdk $SDK ${SWIFT_JOBS:+--jobs=$SWIFT_JOBS}
 B=.build/debug
 APP=build/iOSDemo.app
 rm -rf build; mkdir -p $APP

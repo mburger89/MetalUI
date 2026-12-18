@@ -27,6 +27,7 @@ enum FlowLog {
 /// last line instead of querying accessibility (no wait for the app to idle).
 @MainActor
 final class TextInputWatcher {
+    static let shared = TextInputWatcher()
     private var last = ""
     private var timer: Timer?
 
@@ -127,19 +128,24 @@ final class FrameReports {
 
 extension ElementGroup {
     /// Reports this group's frame in the window (global) and its safe-area insets under `name`.
-    @MainActor func reportFrame(_ name: String) -> some ElementGroup {
+    @MainActor func reportFrame(_ name: String) -> GeometryChangeScope<Self> {
         onGeometryChange(for: String.self, of: { proxy in
             let f = proxy.frame(in: .global)
             let i = proxy.safeAreaInsets
-            return String(format: "%.2f %.2f %.2f %.2f insets t%.2f l%.2f b%.2f r%.2f", f.minX, f.minY, f.width, f.height,
-                          i.top, i.leading, i.bottom, i.trailing)
+            func n(_ p: Pixels) -> String { String(format: "%.2f", Double(p.value)) }
+            return "\(n(f.origin.x)) \(n(f.origin.y)) \(n(f.size.width)) \(n(f.size.height)) insets t\(n(i.top)) l\(n(i.leading)) b\(n(i.bottom)) r\(n(i.trailing))"
         }, action: { value in FrameReports.shared.frames[name] = value })
     }
 }
 
+/// A component as a window root, filling the window.
+@MainActor func flowRoot<G: ElementGroup>(@ElementBuilder _ page: () -> G) -> some Element {
+    VStack(spacing: Pixels(0)) { page() }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(.background)
+}
+
 // MARK: P6 layouts
 
-private struct P6Page: Component {
+struct P6Page: Component {
     let mode: String
     @State var text = "field"
 
@@ -147,16 +153,17 @@ private struct P6Page: Component {
         TextField("", text: $text).accessibilityIdentifier("field").reportFrame("field")
     }
 
-    var stack: some ElementGroup {
+    var stack: some ProposalElementGroup {
         VStack(spacing: Pixels(0)) {
-            field.padding(Edges(top: Pixels(["container", "all"].contains(mode) ? 72 : 10), leading: Pixels(20), bottom: Pixels(0), trailing: Pixels(20)))
+            Spacer().frame(height: Pixels(["container", "all"].contains(mode) ? 72 : 10))
+            field
             Spacer()
             Text("marker").frame(maxWidth: .infinity).frame(height: Pixels(40)).background(.orange).reportFrame("marker")
         }
         .reportFrame("stack")
     }
 
-    var content: some ElementGroup {
+    var content: some ProposalElementGroup {
         switch mode {
         case "container": stack.ignoresSafeArea(.container)
         case "keyboard": stack.ignoresSafeArea(.keyboard)
