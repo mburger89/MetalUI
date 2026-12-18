@@ -177,6 +177,46 @@ private func point(_ x: Float, _ y: Float) -> Point<Pixels> { Point(x: Pixels(x)
         #expect(view.autocapitalizationType == .none)
     }
 
+    /// **The five flags a `SecureField` sets reach UIKit, each on its own trait, and `autocorrectionDisabled` is a tri-state** (true
+    /// no, false yes, nil UIKit's default). Mutations: drop any one of the five lines in `apply` (each reddens its own expectation); map
+    /// `autocorrectionDisabled == false` to `.default`.
+    @Test func theSecureFlagsAndTheCorrectionTriStateMapOntoUIKit() throws {
+        let window = try hostedWindow()
+        let client = UIKitFakeTextClient("x")
+        window.setTestClient(client)
+        let view = try #require(window.textInputView)
+        #expect(view.spellCheckingType == .default && view.smartQuotesType == .default && view.smartDashesType == .default)
+        #expect(view.smartInsertDeleteType == .default && view.inlinePredictionType == .default)
+        client.spellCheckingOff = true
+        view.apply(client.traits)
+        #expect(view.spellCheckingType == .no && view.smartQuotesType == .default && view.smartDashesType == .default)
+        #expect(view.smartInsertDeleteType == .default && view.inlinePredictionType == .default && view.autocorrectionType == .default)
+        client.spellCheckingOff = false
+        client.smartQuotesOff = true
+        view.apply(client.traits)
+        #expect(view.smartQuotesType == .no && view.spellCheckingType == .default && view.smartDashesType == .default)
+        client.smartQuotesOff = false
+        client.smartDashesOff = true
+        view.apply(client.traits)
+        #expect(view.smartDashesType == .no && view.smartQuotesType == .default && view.smartInsertDeleteType == .default)
+        client.smartDashesOff = false
+        client.smartInsertDeleteOff = true
+        view.apply(client.traits)
+        #expect(view.smartInsertDeleteType == .no && view.smartDashesType == .default && view.inlinePredictionType == .default)
+        client.smartInsertDeleteOff = false
+        client.inlinePredictionOff = true
+        view.apply(client.traits)
+        #expect(view.inlinePredictionType == .no && view.smartInsertDeleteType == .default)
+        client.inlinePredictionOff = false
+        view.apply(client.traits)
+        #expect(view.inlinePredictionType == .default)
+        for (disabled, expected) in [(true, UITextAutocorrectionType.no), (false, .yes), (nil, .default)] as [(Bool?, UITextAutocorrectionType)] {
+            client.correctionDisabled = disabled
+            view.apply(client.traits)
+            #expect(view.autocorrectionType == expected, "autocorrectionDisabled \(String(describing: disabled))")
+        }
+    }
+
     @Test func theHighlightIsEmptyAndTheHandlesStay() throws {
         let window = try hostedWindow()
         window.setTestClient(UIKitFakeTextClient("hello world", caret: 0))

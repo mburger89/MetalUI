@@ -281,6 +281,7 @@ final class UIKitTextInputView: UIView, UITextInput {
     var smartQuotesType: UITextSmartQuotesType = .default
     var smartDashesType: UITextSmartDashesType = .default
     var smartInsertDeleteType: UITextSmartInsertDeleteType = .default
+    var inlinePredictionType: UITextInlinePredictionType = .default
     var isSecureTextEntry = false
     var enablesReturnKeyAutomatically = false
 
@@ -291,12 +292,15 @@ final class UIKitTextInputView: UIView, UITextInput {
         keyboardType = Self.keyboardType(traits.keyboardType)
         returnKeyType = traits.submitLabel.map(Self.returnKey) ?? .default
         autocapitalizationType = traits.autocapitalization.map(Self.capitalization) ?? (traits.isPlain ? .none : .sentences)
+        // `autocorrectionDisabled` is a tri-state: true is no, false is yes, nil is UIKit's own default (SwiftUI's `autocorrectionDisabled(false)`
+        // sets the trait to yes). The flags below are the ones a `SecureField` sets (`IOS-P10`); a plain text turns every one off.
         let noCorrection = traits.isPlain || traits.autocorrectionDisabled == true
         autocorrectionType = noCorrection ? .no : (traits.autocorrectionDisabled == false ? .yes : .default)
-        spellCheckingType = noCorrection ? .no : .default
-        smartQuotesType = traits.isPlain ? .no : .default
-        smartDashesType = traits.isPlain ? .no : .default
-        smartInsertDeleteType = traits.isPlain ? .no : .default
+        spellCheckingType = noCorrection || traits.spellCheckingDisabled ? .no : .default
+        smartQuotesType = traits.isPlain || traits.smartQuotesDisabled ? .no : .default
+        smartDashesType = traits.isPlain || traits.smartDashesDisabled ? .no : .default
+        smartInsertDeleteType = traits.isPlain || traits.smartInsertDeleteDisabled ? .no : .default
+        inlinePredictionType = traits.inlinePredictionDisabled ? .no : .default
         isSecureTextEntry = traits.isSecure
         tintColor = traits.tint.map(UIColor.init(hsla:))
     }

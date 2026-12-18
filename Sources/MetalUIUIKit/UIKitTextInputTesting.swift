@@ -16,6 +16,11 @@ final class UIKitFakeTextClient: TextInputClient {
     var correctionDisabled: Bool?
     var secure = false
     var plain = false
+    var spellCheckingOff = false
+    var smartQuotesOff = false
+    var smartDashesOff = false
+    var smartInsertDeleteOff = false
+    var inlinePredictionOff = false
     var tint: Hsla?
     /// The text's top-left corner in window points.
     var origin = Point(x: Pixels(20), y: Pixels(100))
@@ -63,6 +68,11 @@ final class UIKitFakeTextClient: TextInputClient {
         traits.autocorrectionDisabled = correctionDisabled
         traits.isSecure = secure
         traits.isPlain = plain
+        traits.spellCheckingDisabled = spellCheckingOff
+        traits.smartQuotesDisabled = smartQuotesOff
+        traits.smartDashesDisabled = smartDashesOff
+        traits.smartInsertDeleteDisabled = smartInsertDeleteOff
+        traits.inlinePredictionDisabled = inlinePredictionOff
         traits.tint = tint
         return traits
     }
