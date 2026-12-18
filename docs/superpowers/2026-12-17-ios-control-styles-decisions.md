@@ -194,7 +194,47 @@ check (pressed buttons beside SwiftUI's); an iPhone's compact numbers are the iP
 
 ## UC-J — toggle (spec §3.8)
 
-## UC-K — picker (spec §3.9)
+## UC-K — picker (class A for the numbers `IOS-P1` to `P6` measured, class M for the edges they could not read; spec §3.9)
+
+On a touch window `Picker` reads `usesTouchStyles` where it lays out and hands its measures to a value, so the desktop path is
+the same code with the old numbers (`theDesktopPickersCostWhatTheyDid`).
+
+1. **Segmented.** `SegmentMetrics` (`.desktop`: 24, inset 0, radii 6 and 5; `.touch(controlSize)`: 31, or 48 at `.large` and
+   `.extraLarge`, inset 2, radii 16 and 14) is carried by `PickerScope`; `segmentRadii(_:metrics:)` and the segment's strut read it.
+   The track is `TouchPalette.trackFill` with its padding set to the inset, so the selected segment (`selectedSegment`, no edge) is
+   the thumb at 2 inside it, 27 tall in 31, as UIKit's 28 in 32; `.segmentedPickerShape` still decides the radii (a capsule is half
+   the height, a rounded rectangle's radius for the track and the inset less for the thumb). The segments share the offer equally
+   (`EqualWidthRow.fillsOffer`), so the control is as wide as its offer and `.fixedSize()` is the labels' natural width. Labels are
+   `.footnote` (13), the selected one `.medium`, written into the environment around each segment's chrome
+   (`Frame.withSegmentLabel`, in all three phases, from a one-byte `TouchSegmentLabel` stored on `TaggedElement`).
+2. **No title row on touch.** A segmented or menu `Picker` draws no title (`IOS-P1`, `P2` probed with an empty title, so this is inferred;
+   `IOS-P6` shows the title in a `LabeledContent`), so the touch window treats the title as `labelsHidden()`
+   does: the title is the accessibility label of the group or the pop-up button, nothing is drawn, no gap. A radio group keeps
+   its title.
+3. **Menu.** `PickerMenuLabel` has a second layout state, `.touch(AnyElement)`: a row of the selected title in a box as wide as
+   the widest option, 4.5 points, and the 12 by 15 `chevron.up.chevron.down` (`IOS-P1`), padded 12 by 7 round it. The title is the
+   accent (`environment.tint`, else the theme's), written onto the `Text` itself: a `.tint` recolours it and a `.foregroundStyle`
+   does not. Under `.buttonStyle(.bordered)` it is the plain label colour (`textPrimary`) on the button's `controlFill` capsule,
+   under `.borderedProminent` white, disabled `TouchPalette.disabledLabel`; a bordered button adds the 12 by 7 itself, so the
+   picker's own padding is left out there and the size is the same either way. It opens the native menu (`UC-D`), the selected
+   option on.
+4. **Not measured.** The segmented track is drawn 31 where UIKit draws 32 in a 31-point layout (half a point each side); a
+   bordered or prominent menu picker's size and its tint under `.bordered` are inferred from the plain one's and the spec's
+   sentence; the chevron's weight and size (a 13-point semibold symbol in a 12 by 15 frame); the pressed look (the button's, 12 %
+   wash, divergence 1179); the `.small` segmented control's label size (`IOS-P3` shows the same 31 tall).
+5. **A touch button takes its handlers at prepaint.** `UC-F` gave every built-in button look the custom-style path, whose `Box`
+   snapshots `Button.handlers` at layout; `Menu` and the menu picker write their click, role, label and value in prepaint, so on
+   touch neither opened nor published a pop-up button (`aMenuPickerShowsItsValueAndNoTitle`, `choosingFromTheNativeMenuWrites`).
+   `Button.prepaint` now hands a touch look's body (`fades == false`) the handlers as they stand then
+   (`AnyElement.replaceHandlers`); a desktop button and a user's own style are untouched.
+6. **Cost.** A window with no touch traits: 41 element requests, at most 6780 allocations and 11 rects for a segmented, a menu,
+   a radio and a labels-hidden segmented picker, as on `e12574e6` (`SWIFT_DETERMINISTIC_HASHING=1`).
+
+**Owes:** divergence wording (Task 12): "On iOS the segmented track is drawn 31 points tall, not 32; a bordered menu picker's
+colours and the label sizes at `.small` are inferred, not measured; a touch `Picker` draws no title (inferred: the probe's
+titles were empty), the title staying its accessibility label." Human checks: a segmented control and a menu
+picker beside SwiftUI's (screenshots at 1x and 2x, light and dark); a menu picker under `.bordered` and `.tint`; the double
+chevron's size.
 
 ## UC-L — slider, stepper, colour well (spec §3.10)
 

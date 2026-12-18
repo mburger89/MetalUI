@@ -250,3 +250,24 @@ public struct AnyElement {
         box.paint(id, bounds: bounds, pass: &pass)
     }
 }
+
+/// An erased element whose handlers can be replaced after layout (internal). `Button`'s custom-style path lays its body out
+/// inside one `Box` that carries the handlers the button had **at layout**; a `Menu` or a menu `Picker` writes its own
+/// (the click that opens the menu, its accessibility role and value) in prepaint, as the built-in chrome's `Box` takes them
+/// (`UC-F`: a touch window gives every button the custom path, so a pull-down no longer opened).
+@MainActor protocol HandlerReplacing {
+    mutating func replaceHandlers(_ handlers: Handlers)
+}
+
+extension AnyElementBox: HandlerReplacing where E: StyledElement {
+    mutating func replaceHandlers(_ handlers: Handlers) { element.handlers = handlers }
+}
+
+extension AnyElement {
+    /// Replaces the wrapped element's handlers when it has any; nothing otherwise.
+    mutating func replaceHandlers(_ handlers: Handlers) {
+        guard var replaceable = box as? any HandlerReplacing else { return }
+        replaceable.replaceHandlers(handlers)
+        if let boxed = replaceable as? any ElementObject { box = boxed }
+    }
+}
