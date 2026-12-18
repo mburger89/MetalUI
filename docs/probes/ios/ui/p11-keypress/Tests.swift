@@ -18,7 +18,7 @@ import XCTest
         let app = Probe.launch(["CASE": mode])
         XCTAssertTrue(Probe.wait(5) { app.descendants(matching: .any)["A"].exists })
         Probe.log("P11 ===== case \(mode)")
-        app.descendants(matching: .any)["A"].tap(); Probe.sleep(1.0)
+        if mode == "view" { app.buttons["focusbtn"].tap() } else { app.descendants(matching: .any)["A"].tap() }; Probe.sleep(1.0)
         if mode != "view" {
             step(app, "software letter a") { app.typeText("a") }
             step(app, "software space") { app.typeText(" ") }
@@ -30,6 +30,7 @@ import XCTest
         step(app, "hardware shift-A") { app.typeKey("A", modifierFlags: .shift) }
         step(app, "hardware return (.return, CR)") { app.typeKey(.return, modifierFlags: []) }
         step(app, "hardware return (LF)") { app.typeKey("\n", modifierFlags: []) }
+        app.descendants(matching: .any)["A"].tap(); Probe.sleep(0.8)   // Return resigned the field: focus it again
         step(app, "hardware delete") { app.typeKey(.delete, modifierFlags: []) }
         step(app, "hardware left arrow") { app.typeKey(.leftArrow, modifierFlags: []) }
         step(app, "hardware tab") { app.typeKey(.tab, modifierFlags: []) }
