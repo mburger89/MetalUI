@@ -947,3 +947,6 @@ M	MetalUI	JoinedTextSource.swift	(FieldTextPosition|FieldTextSelection)	.*	.*	jo
 M	MetalUI	JoinedTextSource.swift	-	(FieldTextPosition|FieldTextSelection|JoinedTextSource)	.*	joined-text-selection
 M	MetalUI	JoinedTextModifiers.swift	(ElementGroup|ProposalElementGroup)	(joinedTextField|joinedTextSelection)	.*	joined-text-selection
 F	joined-text-selection	M	-	-	-	-	UT-J	joinedTextSelection(_:source:) and joinedTextField(_:): one selection binding across the text fields of a lazy stack, an app-owned JoinedTextSource that orders and edits them; the binding moves the focus, the container holds it while the selection spans fields or its field is not shown; FieldTextPosition, FieldTextSelection (MetalUI-only, every platform)
+M	MetalUI	TextInputTraitModifiers.swift	(ElementGroup|ScrollDismissesKeyboardMode)	.*	.*	text-input-trait-modifiers
+M	MetalUI	TextInputTraitModifiers.swift	-	ScrollDismissesKeyboardMode	.*	text-input-trait-modifiers
+F	text-input-trait-modifiers	M	-	-	-	-	UT-G	keyboardType, submitLabel, textInputAutocapitalization, autocorrectionDisabled and scrollDismissesKeyboard under SwiftUI's names and ScrollDismissesKeyboardMode: custom environment keys joined into a hosted field's TextInputTraits; compiled on every platform, shown only where a platform hosts a keyboard (SwiftUI probe IOS-P10 not yet landed, so the family is M, not A)

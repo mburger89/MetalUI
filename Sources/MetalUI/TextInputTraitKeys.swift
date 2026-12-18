@@ -1,13 +1,18 @@
+import MetalUICore
 import MetalUIPlatform
 
-// iOS stage 2, Task 8 (`UT-G`, record 507): the environment keys behind `keyboardType(_:)`, `submitLabel(_:)` and the other trait
-// modifiers. Task 1 holds the join the prepaint calls; Task 8 reads the keys in it.
+// iOS stage 2, Task 8 (`UT-G`, record 507): the join of the trait modifiers' environment keys (`TextInputTraitModifiers.swift`)
+// into what a focused text's keyboard asks for. Read by a field's prepaint only while its window hosts text input.
 
 extension EnvironmentValues {
-    /// The traits the keyboard of a text field here asks for: the modifiers' environment keys joined (Task 8), with the kinds that
-    /// fix a trait (`SecureField` is secure, `CodeView` plain) applied.
+    /// The traits the keyboard of a text field here asks for: the modifiers' environment keys joined, with the kinds that fix a trait
+    /// (`SecureField` is secure, `CodeView` plain) applied. A trait no modifier wrote is `nil`: the platform's own default.
     func textInputTraits(secure: Bool, plain: Bool) -> TextInputTraits {
         var traits = TextInputTraits()
+        traits.keyboardType = keyboardType
+        traits.submitLabel = submitLabel
+        traits.autocapitalization = textInputAutocapitalization
+        traits.autocorrectionDisabled = autocorrectionDisabledOverride
         traits.isSecure = secure
         traits.isPlain = plain
         return traits
