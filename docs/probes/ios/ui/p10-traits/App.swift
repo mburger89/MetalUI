@@ -1,4 +1,68 @@
-// App of probe IOS-P10: a column of SwiftUI text fields, each with one trait modifier (and the defaults), and a walk of the
+// SwiftUI probe P10: the UITextInputTraits SwiftUI's text fields carry on iOS (iOS stage 2, Task 2, 2026-12-17).
+// Evidence for spec S9 (traits and their defaults); T8 takes the table.
+//
+// HOW TO RUN: docs/probes/ios/run-ui-probe.sh docs/probes/ios/ui/p10-traits "UT-T2"
+//   One column of fields, each with one modifier; the app walks the view tree and prints the traits of the UITextField or
+//   UITextView behind each, first unfocused, then focused one at a time (36 cases). Run twice, identical.
+//
+// FINDINGS (iPhone 17, iOS 27.2): the lines below list, per case, only the traits that differ from the plain
+// `TextField` (the "base" line). Focusing changes nothing but isFirstResponder (every focused row equals its unfocused row).
+// - Defaults: keyboardType default, returnKeyType default, autocapitalizationType sentences, autocorrectionType default,
+//   spellCheckingType default, smart quotes, dashes and insert/delete default, not secure, enablesReturnKeyAutomatically false,
+//   keyboardAppearance default, textContentType nil, inlinePredictionType default.
+// - `textInputAutocapitalization(.sentences)` and `submitLabel(.return)` and `keyboardType(.default)` equal the base.
+//   `.characters` is autocapitalizationType allCharacters. `autocorrectionDisabled(true)` is autocorrectionType no, and
+//   `autocorrectionDisabled(false)` is yes (not default), and neither touches the spell-checking trait.
+// - A `SecureField` is a UITextField with spellChecking, smartQuotes, smartDashes, smartInsertDelete and inlinePrediction
+//   all `no` and isSecureTextEntry true; the autocapitalization and autocorrection modifiers still apply on top of it.
+// - A `TextEditor` is a UITextView with the base traits; `TextField(axis: .vertical)` is also a UITextView.
+// - `.textContentType(.emailAddress)` / `.password` are textContentType email / password with no other trait changed (so
+//   no keyboard type is implied).
+// - Not measured: the trait values after the modifier is removed, `.textInputAutocapitalization` on a SecureField alone,
+//   `.keyboardType` on a SecureField, `.scrollContentBackground`, a focused field whose trait changes while focused.
+//
+// RECORDED: 2026-12-17, iPhone 17 simulator (UT-T2), iOS 27.2, Xcode 27; loads 60..250.
+//
+// OUTPUT (c1, differences from the base; the full lines are what the app prints):
+// base (TextField default): kind=UITextField keyboardType=default returnKeyType=default autocapitalizationType=sentences autocorrectionType=default spellCheckingType=default smartQuotesType=default smartDashesType=default smartInsertDeleteType=default isSecureTextEntry=false enablesReturnKeyAutomatically=false keyboardAppearance=default textContentType=nil inlinePredictionType=default
+// TextField default: (same as base)
+// keyboardType(.default): (same as base)
+// keyboardType(.asciiCapable): keyboardType=asciiCapable
+// keyboardType(.numbersAndPunctuation): keyboardType=numbersAndPunctuation
+// keyboardType(.URL): keyboardType=URL
+// keyboardType(.numberPad): keyboardType=numberPad
+// keyboardType(.phonePad): keyboardType=phonePad
+// keyboardType(.namePhonePad): keyboardType=namePhonePad
+// keyboardType(.emailAddress): keyboardType=emailAddress
+// keyboardType(.decimalPad): keyboardType=decimalPad
+// keyboardType(.twitter): keyboardType=twitter
+// keyboardType(.webSearch): keyboardType=webSearch
+// keyboardType(.asciiCapableNumberPad): keyboardType=asciiCapableNumberPad
+// submitLabel(.done): returnKeyType=done
+// submitLabel(.go): returnKeyType=go
+// submitLabel(.send): returnKeyType=send
+// submitLabel(.join): returnKeyType=join
+// submitLabel(.route): returnKeyType=route
+// submitLabel(.search): returnKeyType=search
+// submitLabel(.return): (same as base)
+// submitLabel(.next): returnKeyType=next
+// submitLabel(.continue): returnKeyType=continue
+// textInputAutocapitalization(.never): autocapitalizationType=none
+// textInputAutocapitalization(.words): autocapitalizationType=words
+// textInputAutocapitalization(.sentences): (same as base)
+// textInputAutocapitalization(.characters): autocapitalizationType=allCharacters
+// autocorrectionDisabled(true): autocorrectionType=no
+// autocorrectionDisabled(false): autocorrectionType=yes
+// SecureField: spellCheckingType=no smartQuotesType=no smartDashesType=no smartInsertDeleteType=no isSecureTextEntry=true inlinePredictionType=no
+// SecureField autocapitalization(.words) autocorrectionDisabled(false): autocapitalizationType=words autocorrectionType=yes spellCheckingType=no smartQuotesType=no smartDashesType=no smartInsertDeleteType=no isSecureTextEntry=true inlinePredictionType=no
+// TextEditor default: kind=UITextView
+// TextEditor autocorrectionDisabled(true) autocapitalization(.never) keyboardType(.URL): kind=UITextView keyboardType=URL autocapitalizationType=none autocorrectionType=no
+// TextField axis vertical default: kind=UITextView
+// TextField axis vertical submitLabel(.done) keyboardType(.emailAddress): kind=UITextView keyboardType=emailAddress returnKeyType=done
+// TextField with .textContentType(.emailAddress): textContentType=email
+// TextField with .textContentType(.password): textContentType=password
+
+// App of probe P10: a column of SwiftUI text fields, each with one trait modifier (and the defaults), and a walk of the
 // view tree that prints the UITextInputTraits of the UITextField or UITextView behind each, first unfocused, then
 // focused one at a time. Lines: `P10 <label> <unfocused|focused> k=v ...`. The app ends with `P10 done`.
 import SwiftUI
