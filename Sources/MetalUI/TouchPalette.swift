@@ -19,6 +19,8 @@ enum TouchPalette {
     static let disabledLabel = switchOff
     /// The selected segment (`IOS-K10`).
     static let selectedSegment = Color(light: Color(hex: 0xFFFFFF), dark: Color(hex: 0x5A5A5F))
+    /// A bordered text field's edge (`IOS-K13`, the iPad's reading).
+    static let fieldEdge = Color(light: Color(hex: 0xCCCCCC), dark: Color(hex: 0x333333))
     /// A destructive button's label.
     static let destructive = Color(light: Color(hex: 0xFF383C), dark: Color(hex: 0xFF4245))
 
