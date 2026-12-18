@@ -22,7 +22,9 @@ let package = Package(
             name: "iOSDemo",
             dependencies: [
                 .product(name: "MetalUI", package: "MetalUI"),
-                .product(name: "MetalUIDemoContent", package: "MetalUI")
+                .product(name: "MetalUIDemoContent", package: "MetalUI"),
+                .product(name: "MetalUITerminal", package: "MetalUI"),
+                .product(name: "MetalUITerminalUI", package: "MetalUI")
             ]
         ),
         .testTarget(

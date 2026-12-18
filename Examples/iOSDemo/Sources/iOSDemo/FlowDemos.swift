@@ -5,6 +5,8 @@
 import Foundation
 import MetalUI
 import MetalUIDemoContent
+import MetalUITerminal
+import MetalUITerminalUI
 import UIKit
 
 /// Appends a line to `PROBE_LOG` (the test's file), as the SwiftUI probes' `ProbeLog` does.
@@ -60,8 +62,10 @@ final class TextInputWatcher {
         var caret = ""
         if let range = input.selectedTextRange {
             sel = "\(input.offset(from: begin, to: range.start)),\(input.offset(from: begin, to: range.end))"
-            let rect = input.caretRect(for: range.end)
-            caret = String(format: " caret=%.1f,%.1f,%.1f,%.1f", rect.minX, rect.minY, rect.width, rect.height)
+            let rect = input.convert(input.caretRect(for: range.end), to: nil)   // window points
+            let first = input.convert(input.caretRect(for: range.start), to: nil)
+            caret = String(format: " caret=%.1f,%.1f,%.1f,%.1f start=%.1f,%.1f,%.1f,%.1f", rect.minX, rect.minY, rect.width, rect.height,
+                           first.minX, first.minY, first.width, first.height)
         }
         var marked = "-"
         if let range = input.markedTextRange {
@@ -258,6 +262,57 @@ struct FieldsPage: Component {
             TextEditor("", text: $editor).frame(height: Pixels(120)).accessibilityIdentifier("editor")
             Text("editor: \(editor.count)").accessibilityIdentifier("editor-echo")
         }.padding(Edges(all: Pixels(20)))
+    }
+}
+
+/// A terminal with no shell (a pty cannot run on iOS): what is typed comes back, Return starts a new prompt and Backspace erases. The
+/// bytes the view sends are logged as `TERM in=<hex>`.
+@MainActor
+final class LoopbackTerminal {
+    static let shared = LoopbackTerminal()
+    let source: TerminalSnapshotSource
+
+    init() {
+        source = TerminalSnapshotSource(emulator: TerminalEmulator(cols: 40, rows: 20), queue: DispatchQueue(label: "loopback.terminal"))
+        feed(Array("loopback terminal\r\n$ ".utf8))
+    }
+
+    func feed(_ bytes: [UInt8]) { bytes.withUnsafeBytes { source.feed($0) } }
+
+    func send(_ bytes: [UInt8]) {
+        FlowLog.write("TERM in=" + bytes.map { String(format: "%02x", $0) }.joined())
+        var out: [UInt8] = []
+        for byte in bytes {
+            switch byte {
+            case 13: out += Array("\r\n$ ".utf8)
+            case 127: out += [8, 32, 8]
+            default: out.append(byte)
+            }
+        }
+        feed(out)
+    }
+}
+
+@MainActor
+func loopbackTerminalContent() -> some Element {
+    VStack(spacing: Pixels(0)) {
+        TerminalView(snapshotSource: LoopbackTerminal.shared.source, theme: .xterm, accessibilityLabel: "Loopback terminal",
+                     onInput: { LoopbackTerminal.shared.send($0) }, onResize: { _ in }, onLink: { _ in nil })
+            .font(.system(size: 13, design: .monospaced))
+    }
+}
+
+/// `METALUI_FLOW_TIMING=1`: every frame's `FrameTiming` sample is logged as `FT idx=<n> input=<kind> ms: total=.. drawable=.. layout=.. prepaint=..
+/// paint=.. skips=<n>` (iOS stage 2, Task 13; the platform reports no presentation time, so the committed time ends a frame).
+@MainActor
+func installFlowTiming(on window: Window) {
+    let timing = FrameTiming(capacity: 4096)
+    window.frameTiming = timing
+    timing.onFrame = { s in
+        func ms(_ a: UInt64, _ b: UInt64) -> String { String(format: "%.2f", b >= a ? Double(b - a) / 1e6 : 0) }
+        FlowLog.write("FT idx=\(s.frameIndex) input=\(s.inputKind.map { "\($0)" } ?? "-") ms: total=\(ms(s.buildStart, s.commit)) "
+                      + "drawable=\(ms(s.buildStart, s.drawableAcquired)) layout=\(ms(s.drawableAcquired, s.layoutEnd)) "
+                      + "prepaint=\(ms(s.layoutEnd, s.prepaintEnd)) paint=\(ms(s.prepaintEnd, s.paintEnd)) skips=\(s.drawableSkips)")
     }
 }
 #endif

@@ -50,7 +50,7 @@ import XCTest
     static func drag(_ app: XCUIApplication, from: (Double, Double), to: (Double, Double), hold: TimeInterval = 0.05) {
         let a = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: from.0, dy: from.1))
         let b = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: to.0, dy: to.1))
-        a.press(forDuration: hold, thenDragTo: b)
+        a.press(forDuration: hold, thenDragTo: b, withVelocity: .slow, thenHoldForDuration: 0.3)
     }
     @discardableResult static func shot(_ name: String) -> XCUIScreenshot {
         let s = XCUIScreen.main.screenshot()
@@ -66,4 +66,11 @@ import XCTest
         return cond()
     }
     static func sleep(_ t: TimeInterval) { Thread.sleep(forTimeInterval: t) }
+}
+
+extension Flow {
+    /// A screenshot from a background thread (taken while a blocking gesture holds the main thread).
+    nonisolated static func shotAsync(_ name: String) {
+        DispatchQueue.main.async { MainActor.assumeIsolated { _ = Flow.shot(name) } }
+    }
 }

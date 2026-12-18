@@ -26,6 +26,7 @@ public final class BlockEditorModel: JoinedTextSource {
         var nextID: Int
     }
 
+    /// A block's identity: the key `JoinedTextSource` and `joinedTextField(_:)` use.
     public typealias ID = Int
 
     /// The blocks, in document order.
