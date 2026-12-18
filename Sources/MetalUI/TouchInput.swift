@@ -234,7 +234,10 @@ extension Window {
         touchSession = session
         session.targetID = acquired.target?.id
         session.targetLayer = acquired.target?.layer ?? 0
-        session.blocksScroll = acquired.target?.handlers.valueTrack != nil
+        // A slider holds the scroll only when the press is the slider's (`UC-L`): a touch off its thumb scrolls the list.
+        session.blocksScroll = acquired.target.map { box in
+            box.handlers.valueTrack.map { $0.takesPress(atWindowX: Double(box.localPoint(session.delivered(touch.position)).x.value)) } ?? false
+        } ?? false
         session.caught = caught && acquired.insideScroller
         if acquired.insideScroller {
             // Held back, and the display link must tick to deliver it (`IOS-S2`).

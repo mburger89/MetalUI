@@ -133,3 +133,33 @@ menu open: the app is not left in a menu session.
 
 ## UC-L — slider, stepper, colour well (spec §3.10)
 
+**The slider** (Task 11; the stepper and the colour well are Task 10's and are written beside it) (class A for what SwiftUI does,
+class M for the drawing's unmeasured edges):
+
+1. **Size and drawing.** On touch a `Slider` is 31 tall and greedy, as before (`IOS-S1`), with a 37 by 24 white capsule thumb
+   (a half-point hairline edge, black at 0.08, which the probe could not read) over a 6-point capsule track: the accent (`.tint`,
+   else the theme's, `UC-B`) up to the thumb's centre, `TouchPalette.sliderTrack` beyond it (`IOS-K11`). The track runs the
+   whole width under the thumb; a probe has not measured whether UIKit's stops half a thumb short, as the desktop's does.
+   The disabled look, the focus ring and the accessibility node are the desktop's.
+2. **A drag starts only on the thumb, and the value does not jump** (`IOS-SL1`: a press on the thumb at 182, 200 and 218 tracks
+   and leaves the value alone, a press 22 points off its edge starts nothing). `ValueTrackTarget` gains `thumbOnly` and the
+   thumb's `fraction`, declared after `step`, in its padding, so the target stays 72 bytes and `Handlers` 480
+   (`handlersKeepTheirSize`). `takesPress(atWindowX:)` is true anywhere for a desktop slider and within 22 points of the thumb's
+   centre for a touch one (the thumb's own half-width is 18.5). A press that is not taken makes `dispatchValueTrack` answer
+   `false`, begins no edit, writes nothing and arms nothing; a touch drag that began off the thumb finds no open edit and
+   writes nothing.
+3. **The thumb keeps its distance to the finger.** A taken touch press begins the edit, writes nothing and remembers how far the
+   finger is from the thumb's centre (`sliderEdit`'s third member); each drag writes the value under the finger less that
+   distance. SwiftUI's `UISlider` was inspected by a faked press that moves nothing, so this is *inferred* from the press that
+   does not jump (`IOS-SL1`'s note), not read: a human check.
+4. **A press off the thumb scrolls the list.** `TouchSession.blocksScroll` is true only when the press is the slider's
+   (`takesPress`), so a finger that goes down on the track and drags is a scroll, and a list of sliders can be scrolled.
+5. **Desktop.** `thumbOnly` is false, `fraction` unread, the press writes the value under the pointer and a drag writes it
+   again, as `DD-W` ruled: `aDesktopPressStillJumps`, and the idle and clicked frame cost what they did
+   (`aDesktopSliderCostsWhatItDid`: 2 element requests, at most 282 and 698 allocations; the layout's measuring closure is two
+   closures that capture nothing, since one capturing the `Bool` cost the desktop frame an allocation).
+
+**Owes:** a divergence (the touch slider has no thumb shadow and the finger-to-thumb distance is inferred; the track's ends
+are unmeasured); the human checks: (a) drag a slider on an iPad and see the thumb stay under the finger at the distance it was
+grabbed; (b) the feel of a press on the track in a scrolling list; (c) the thumb's look against SwiftUI's (shadow, edge).
+
