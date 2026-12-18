@@ -113,6 +113,26 @@ Cost: a desktop popover reads no look, no safe area and no arrow (cost twin: the
 
 ## UC-J — toggle (spec §3.8)
 
+On a touch window `Toggle`'s automatic and `.switch` styles are one `TouchSwitchStyle`, `.button` is `TouchButtonToggleStyle`, and
+`.checkbox` stays the checkbox (SwiftUI's iOS has none and an explicit request is honoured); a desktop window resolves
+`.automatic` to the checkbox as before (`ToggleLook.automatic` is the new default look, resolved at the top of
+`Toggle.requestLayout`, so `ResolvedToggleStyle.automatic` and `DefaultToggleStyle` are unchanged for a custom reader). Both iOS
+styles go through `Toggle.requestCustomLayout`, so the click, Space and the accessibility press are the toggle's own.
+
+**Switch** (probe `swiftui-ios-controls.swift` `IOS-T1`, `T2`, `T5`, `T6`, `K1`, `K2`): a 61 by 28 track (radius 14) and a white 37 by 24
+knob inset 2, the label leading and the switch at the trailing edge, a row as wide as the offer (the body is a row with a
+`Spacer`, least 8, so 110.5 is 41.5 + 8 + 61 at an infinite proposal), `controlSize` and the label's font changing nothing. On is
+the tint when one is written, else `TouchPalette.switchOn`; off is `switchOff`. The knob slides on `Toggle.knobSpring` through
+`animatedNumbers` (the desktop switch's own track, reduced motion and a no-animation transaction snap it) and is mirrored under
+right-to-left. A disabled toggle fades its switch by half and leaves its label as it was (`paintControl(disabled:)` is applied to
+the switch alone; the desktop custom-style fade over the whole row is unchanged). `labelsHidden` removes the label from layout
+(only the switch remains) and passes it on as the accessibility label.
+
+**Button** (`IOS-T3`, `T4`, `K8`, `K9`): a bordered button built here on `TouchPalette.borderedMetrics` (12 by 7 padding for regular,
+10 by 5 with a 15-point label for mini and small, 20 by 15 for large), capsule, `tintedFill` of the tint (or the accent) while on and
+no fill while off, the label in the accent. It does not use Task 3's `Button` style, which was being written beside this one, so
+the two may differ by a point until `UC-F` and this ruling are reconciled.
+
 ## UC-K — picker (spec §3.9)
 
 ## UC-L — slider, stepper, colour well (spec §3.10)
