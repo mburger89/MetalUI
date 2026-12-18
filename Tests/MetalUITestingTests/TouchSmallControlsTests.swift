@@ -212,8 +212,9 @@ private func compact() -> PlatformInterfaceTraits { PlatformInterfaceTraits(idio
 }
 
 /// **A desktop frame of a split view, a stepper and a colour well is what it was; the same frame on a touch window asks the same
-/// element requests.** The desktop literals were measured on this branch with every touch branch reading `usesTouchStyles`
-/// (the base was not built; the stepper alone is also pinned by `aDesktopFrameCostsWhatItDid`, which holds at the base's 5339).
+/// element requests.** The desktop literals are the base's (2d9ab9c9), measured on a detached checkout of it with this frame: 23 element
+/// requests and 2435 allocations (a capture of the touch test in the well's measure closure had made it 2436; the closure is
+/// split so the desktop one captures nothing).
 /// Mutation: read the traits without the touch test (the desktop allocates differently).
 @Test(.enabled(if: !rsVerifying, "METALUI_VERIFY_RETAINED=1 builds a replayed frame twice")) @MainActor
 func theSmallControlsCostTheDesktopWhatItDid() throws {
@@ -222,7 +223,7 @@ func theSmallControlsCostTheDesktopWhatItDid() throws {
     let touch = try costWindow(regular())
     #if canImport(Darwin)
     let seen = try #require(countAllocatedBytes { desktop.window.setNeedsRedraw(); desktop.tick() })
-    #expect(seen.allocations <= 2436, "desktop allocations \(seen.allocations)")
+    #expect(seen.allocations <= 2435, "desktop allocations \(seen.allocations)")
     #endif
     #expect(desktop.lastFrameWork.elementRequests == 23, "desktop requests \(desktop.lastFrameWork.elementRequests)")
     #expect(touch.lastFrameWork.elementRequests == 23, "touch requests \(touch.lastFrameWork.elementRequests)")

@@ -169,13 +169,16 @@ struct ColorWell: Element, StyledElement {
 
     mutating func requestLayout(_ id: GlobalElementID, pass: inout LayoutPass) -> (LayoutNodeID, Layout) {
         let environment = pass.frame.environmentTop
-        let touch = environment.usesTouchStyles   // `UC-L`: a round well, 36 points, 28 at compact width
-        let side = touch ? Double(Self.touchSide(environment)) : 0
-        let node = pass.lowerLegacyLeaf(style, declared: style, site: .colorPicker) {
-            pass.frame.requestNativeLeaf { _ in
-                touch ? LayoutMeasurement(size: SizeD(width: side, height: side))
-                    : LayoutMeasurement(size: SizeD(width: Self.width, height: Self.height))
+        if environment.usesTouchStyles {   // `UC-L`: a round well, 36 points, 28 at compact width
+            let side = Double(Self.touchSide(environment))
+            let node = pass.lowerLegacyLeaf(style, declared: style, site: .colorPicker) {
+                pass.frame.requestNativeLeaf { _ in LayoutMeasurement(size: SizeD(width: side, height: side)) }
             }
+            return (node, Layout(node: node))
+        }
+        // Not one closure over the touch test: a capture the desktop does not need is an allocation a frame (the base's count).
+        let node = pass.lowerLegacyLeaf(style, declared: style, site: .colorPicker) {
+            pass.frame.requestNativeLeaf { _ in LayoutMeasurement(size: SizeD(width: Self.width, height: Self.height)) }
         }
         return (node, Layout(node: node))
     }
