@@ -8,8 +8,7 @@ is in [`superpowers/2026-12-05-ios-backend-decisions.md`](superpowers/2026-12-05
 tvOS, watchOS and visionOS stay out of scope.
 
 **Stage 1 is the backend**: touch, touch scrolling with iOS physics, two-finger pinch, safe areas, scene phase, the
-iPad's trackpad, mouse and hardware keyboard, the clipboard, file pickers and alerts. The soft keyboard and `UITextInput`
-(a text field you can type into with the on-screen keyboard), menus as `UIMenu` and multiple windows are later stages. What stage 1 leaves different from SwiftUI is `docs/divergences.md` rows 1155 to 1164.
+iPad's trackpad, mouse and hardware keyboard, the clipboard, file pickers and alerts. Menus as `UIMenu` and multiple windows are later stages; the soft keyboard and `UITextInput` are stage 2 (below). What stage 1 leaves different from SwiftUI is `docs/divergences.md` rows 1155 to 1164.
 
 **The stages.** 1 the backend (this page's first paragraph; rulings `UK-`); 2 text input (`UT-`, the on-screen keyboard and
 `UITextInput`); 3 control styles (`UC-`, touch-sized controls and native menus); 4 VoiceOver (below; rulings `UV-`, record 509). Stages
@@ -144,6 +143,26 @@ follows the finger, a fling decelerates at 0.998 per millisecond, overscroll rub
 hardware keyboard is key events (`UK-G`). Safe areas follow SwiftUI's model (`UK-H`): a root view is laid out inside the
 safe area, `ignoresSafeArea` and shape-style backgrounds go under the bars, scrollers clip to the whole window.
 
+## Text input and the keyboard (stage 2)
+
+A focused `TextField`, `SecureField`, `TextEditor`, `CodeView` or terminal is shown to UIKit as one `UITextInput` view
+(`UIKitTextInputView`, `UT-A`..`UT-C`) over a `package` `TextInputClient`: the system caret, selection handles, loupe, edit menu,
+autocorrect, marked text and dictation work, MetalUI draws the text and the selection. A finger never presses text in the core: a tap
+focuses and places the caret by UIKit's rule (`UT-E`), a drag that starts on text scrolls the editor or the page, a long press in text
+opens no context menu. Edits arrive as the keys and input a Mac would send (`UT-D`), so `onKeyPress`, bindings and undo behave alike;
+a software Return and Backspace reach `onKeyPress` (divergence 1165). `keyboardType`, `submitLabel`, `textInputAutocapitalization`,
+`autocorrectionDisabled` and `scrollDismissesKeyboard` are SwiftUI's modifiers (`UT-G`, `UT-I`). The keyboard is a safe area (`UT-H`):
+the root's bottom line is `max(inset, keyboard)`, `ignoresSafeArea(.keyboard)` works, a focused field behind the keyboard is revealed
+112 points above it. `joinedTextSelection(_:source:)` gives a lazy stack of fields one selection (Foil's block editor, `UT-J`, `UT-K`,
+`METALUI_BLOCK_EDITOR_DEMO=1`). A hardware keyboard types through the same path (`UT-F`).
+
+**XCUITest flows.** `Examples/iOSDemo/UITests/run-flows.sh <simulator UDID> [FlowUITests names]` (developer-only, never CI) installs
+`build/iOSDemo.app` (`build-app.sh simulator` first), generates a project with `xcodegen` in a temporary directory with its own DerivedData
+(set `TMPDIR` to put it elsewhere), runs the flows with the software keyboard on and prints what the app and the tests logged; with
+`FLOW_SHOTS_OUT` it keeps screenshots, with `FLOW_OUT` the log. The probes behind the rules are `docs/probes/ios/ui/` run with
+`docs/probes/ios/run-ui-probe.sh`. What cannot be tested in a simulator is group `IOST` in
+[`verification/human-checks.md`](verification/human-checks.md).
+
 ## Accessibility: VoiceOver, Switch Control, Voice Control, Full Keyboard Access and XCUITest
 
 An app needs no code: the window builds its accessibility tree and the UIKit backend vends it (`UV-A`..`UV-F`,
@@ -168,12 +187,12 @@ one object and two observers.
   [`verification/voiceover-ios-script.md`](verification/voiceover-ios-script.md); the checks are group `IOSVO` in
   [`verification/human-checks.md`](verification/human-checks.md).
 - **XCUITest** finds a button by its label, taps it, reads a toggle's value and the tree's text (`debugDescription`). **Known:**
-  `typeText` into a text field fails today (there is no keyboard-focus element to type into); stage 2 should fix it. Not a divergence.
-- Not built: text navigation in a focused field (character, word and line rotors) until stage 2 (`UV-F`, plan Task 8), a link rotor,
+  `typeText` into a MetalUI text field works since stage 2: the focused text element carries `UIAccessibilityTraitIsEditing`
+  (`UT-M`), which is the element XCUITest looks for. It still fails into the terminal, whose element reports no keyboard focus. Not a divergence.
+- Not built: text navigation in a focused field (character, word and line rotors) until stage 4's Task 8 (`UV-F`), which builds on stage 2's `TextInputClient`, a link rotor,
   custom rotors, magic tap, localised words.
 
 ## Not yet
 
-The on-screen keyboard and `UITextInput` (stage 2); `SafeAreaRegions.keyboard` (accepted, no effect); multiple scenes; `UIMenu`
-context menus with a preview lift; `hoverEffect`; Dynamic Type; presentations inset by the safe area. See the divergences rows
-1155 to 1164 for each.
+Multiple scenes; `UIMenu` context menus with a preview lift; `hoverEffect`; Dynamic Type; presentations inset by the safe area. See the divergences rows
+1155 to 1164 for each (1161 is retired by stage 2).
