@@ -427,6 +427,8 @@ func aScriptedSessionOnThePanelsArmEqualsAFreshWindowEveryFrame() throws {
         "JoinedText.swift": (1, 0, 0, 0),
         // A finger's scroll of a code view (`UT-E`, record 507): the touch reads the view's pending offsets once per event to know its room (input only, never a phase).
         "TextTouch.swift": (0, 0, 1, 0),
+        // The reveal of a focused field (`UT-I`, record 507): one plain write of the scroller's offset after a frame, never a phase.
+        "TextReveal.swift": (1, 0, 0, 0),
         "Code/CodeEditSession.swift": (1, 0, 1, 0), "Code/CodeTextHover.swift": (1, 0, 1, 0), "Code/CodeView.swift": (2, 1, 2, 0), "Code/CodeViewPlan.swift": (0, 0, 2, 0), "TextEditor.swift": (1, 1, 2, 0), "TextField.swift": (1, 2, 3, 0), "Window.swift": (7, 0, 0, 0)
     ]
     let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

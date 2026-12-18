@@ -81,6 +81,6 @@ private struct Counts: Equatable, CustomStringConvertible {
     app.commands { CommandMenu("T") { @FocusedValue(\.cost) var cost; Button("v=\(cost ?? "nil")") {} } }
     _ = app.menuBarContent()
     let reading = try #require(countAllocations { _ = app.evaluateMenuBar() })
-    #expect(without == 166, "master's evaluation, no resolution: \(without)")
-    #expect(reading == 186, "a declared read resolves once, 20 over master's 166: \(reading)")
+    #expect(without == 165, "master's evaluation less one allocation the iOS stages saved, no resolution: \(without)")
+    #expect(reading == 185, "a declared read resolves once, 20 over the no-read 165: \(reading)")
 }
