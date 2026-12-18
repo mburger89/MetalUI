@@ -29,6 +29,7 @@ let package = Package(
             name: "iOSBackendTests",
             dependencies: [
                 .product(name: "MetalUI", package: "MetalUI"),
+                .product(name: "MetalUIDemoContent", package: "MetalUI"),
                 .product(name: "MetalUIUIKit", package: "MetalUI", condition: .when(platforms: [.iOS]))
             ]
         )

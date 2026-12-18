@@ -209,6 +209,7 @@ import MetalUIPlatform
     /// VoiceOver's focus arrived: the core brings the element on screen (`UV-D`).
     func reveal(_ key: TouchAccessibilityKey) {
         guard onScroll?(.reveal(key.id)) != nil else { return }
+        UIKitAccessibilityTrace.log("REVEAL moved the page for \(key.id.base)")
         notifier.revealDidScroll()
     }
 
@@ -226,10 +227,12 @@ import MetalUIPlatform
         }
         for side in sides {
             if let status = onScroll?(.page(key?.id, side)) {
+                UIKitAccessibilityTrace.log("SCROLL \(direction.rawValue) \(side) -> page \(status.page) of \(status.pageCount) offset \(status.offset)")
                 notifier.pageDidScroll(status)
                 return true
             }
         }
+        UIKitAccessibilityTrace.log("SCROLL \(direction.rawValue) -> false")
         return false
     }
 
@@ -240,6 +243,7 @@ import MetalUIPlatform
         let event = KeyEvent(charactersIgnoringModifiers: "\u{1B}", characters: "\u{1B}", timestamp: time)
         let handled = onInput(.keyDown(event))
         _ = onInput(.keyUp(event))
+        UIKitAccessibilityTrace.log("ESCAPE -> \(handled)")
         return handled
     }
 }
