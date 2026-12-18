@@ -109,6 +109,31 @@ final class Probe: XCTestCase {
             else if step == "dump" { note("TREE\n" + a.debugDescription) }
         } }
 
+    /// XCUITest alone (CLIENTS=none) over the walk demo: find a button by label and tap it, see its result, toggle a switch, read the
+    /// tree's text. Prints `3F CHECK <name> <ok|FAIL> <detail>` lines.
+    func testXCUITestDemo() { let a = launch(4)
+        func check(_ name: String, _ ok: Bool, _ detail: String = "") { note("CHECK \(name) \(ok ? "ok" : "FAIL") \(detail)") }
+        func el(_ label: String) -> XCUIElement { a.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch }
+        let sheetButton = el("Open sheet")
+        check("button found by label", sheetButton.waitForExistence(timeout: 4))
+        let dump = a.debugDescription
+        for text in ["VoiceOver walk", "Open sheet", "Delete…", "Wi-Fi", "Quantity 2, Increment", "status idle"] {
+            check("debugDescription has \"\(text)\"", dump.contains(text)) }
+        sheetButton.tap(); sleep(2)
+        check("tap opened the sheet", el("A sheet").exists)
+        el("Close sheet").tap(); sleep(2)
+        check("tap on the sheet's button closed it and set the status", el("status Sheet closed").exists && !el("A sheet").exists)
+        let toggle = el("Wi-Fi")
+        let before = String(describing: toggle.value ?? "nil"); toggle.tap(); sleep(1)
+        let after = String(describing: el("Wi-Fi").value ?? "nil")
+        check("toggle flips", before != after, "\(before) -> \(after)")
+        el("Quantity 2, Increment").tap(); sleep(1)
+        check("stepper increments", el("Quantity 3, Increment").exists)
+        let field = el("Name"); field.tap(); sleep(1)
+        for k in ["M", "a", "x"] { a.typeKey(k, modifierFlags: []) }
+        sleep(1)
+        check("text field takes key events", String(describing: el("Name").value ?? "").contains("Max"), String(describing: el("Name").value ?? "nil")) }
+
     /// N next-element commands, the way the plan's forty-step walk goes (WALK, default 40).
     func testDemoWalk() { let a = launch(4); let n = Int(env["WALK"] ?? "40") ?? 40; let us = UInt32(env["STEP_US"] ?? "1200000") ?? 1_200_000
         for i in 0..<n { note("next \(i)"); vo(a, .rightArrow); usleep(us) } }

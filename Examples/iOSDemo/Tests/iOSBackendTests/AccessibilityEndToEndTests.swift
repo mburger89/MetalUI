@@ -110,5 +110,33 @@ private let phone = CGSize(width: 390, height: 844)
         let frame = below.accessibilityFrame
         #expect(frame.minY >= 0 && frame.maxY <= phone.height, "inside the window: \(frame)")
     }
+
+    /// **With no accessibility client, Tab on a hardware keyboard still moves MetalUI's own focus (spec 12, risk 4).** Tab, Tab, then
+    /// Space presses the second button; the bridge never activates and nothing is published. Mutation: make the first Tab a no-op
+    /// (nothing is pressed).
+    @Test func tabWithNoClientStillMovesMetalUIsFocus() throws {
+        final class Counts { var first = 0, second = 0 }
+        let counts = Counts()
+        let rig = try UIKitTestSupport.app(points: phone, scale: 2) {
+            Column(gap: Pixels(8)) {
+                Button("First") { counts.first += 1 }
+                Button("Second") { counts.second += 1 }
+            }.padding(Pixels(20))
+        }
+        draw(rig)
+        func press(_ characters: String, shift: Bool = false) {
+            let event = KeyEvent(charactersIgnoringModifiers: characters, characters: characters, modifiers: shift ? [.shift] : [],
+                                 timestamp: CACurrentMediaTime())
+            _ = rig.uikit.hostView.onInput?(.keyDown(event))
+            _ = rig.uikit.hostView.onInput?(.keyUp(event))
+            draw(rig, frames: 2)
+        }
+        press("\t"); press("\t"); press(" ")
+        #expect(counts.first == 0 && counts.second == 1, "Tab, Tab, Space pressed the second button: \(counts.first), \(counts.second)")
+        press("\u{19}"); press(" ")
+        #expect(counts.first == 1, "Shift-Tab went back")
+        let bridge = rig.uikit.accessibilityBridge
+        #expect(!bridge.isActive && bridge.publishCount == 0 && bridge.createdElementCount == 0)
+    }
 }
 #endif
