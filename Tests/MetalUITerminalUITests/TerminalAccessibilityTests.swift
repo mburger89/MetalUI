@@ -258,3 +258,36 @@ private struct SiblingCounter: Component {
         #expect(focused == (hosted ? node.id : nil), "hosted \(hosted): the focused terminal's tree focus is \(String(describing: focused))")
     }
 }
+
+/// **11** (`UT-N`) The adoption needs exactly one node directly under the focused element. Two or more (a dictionary's order would pick one
+/// and the focus would flip between builds) adopt none; one adopts it on every call; a node under another element is not a child. The
+/// build is made by hand (a node-less focus with several child nodes is not a shape the public views make).
+/// Mutation: restore "the first match wins" in `adoptFocusedChildNode` (the two- and three-child arms read a node).
+@MainActor @Test func aFocusedElementWithSeveralChildNodesAdoptsNone() async throws {
+    let window = try TestWindow(size: Size(width: Pixels(100), height: Pixels(50)),
+                                options: .init(accessibilityClientActive: true, hostsTextInput: true), textSystem: { portableSystem() }) {
+        Text("host")
+    }
+    for _ in 0..<2 { window.tick(); window.advance(by: 0.05) }
+    let focus = GlobalElementID(component: .positional(7), parent: GlobalElementID(component: .positional(0), parent: nil))
+    let elsewhere = GlobalElementID(component: .positional(9), parent: nil)
+    func node(_ parent: GlobalElementID, _ n: Int) -> AccessibilityNodeID {
+        AccessibilityNodeID(GlobalElementID(component: .positional(n), parent: parent))
+    }
+    func adopted(children: Int, strangers: Int = 0) -> AccessibilityNodeID? {
+        var nodes: [AccessibilityNodeID: AccessibilityNode] = [:]
+        for n in 0..<children { nodes[node(focus, n)] = AccessibilityNode(role: .staticText) }
+        for n in 0..<strangers { nodes[node(elsewhere, n)] = AccessibilityNode(role: .staticText) }
+        var build = AccessibilityBuild(tree: AccessibilityTree(roots: [], nodes: nodes, geometry: [:], focused: nil))
+        window.window.adoptFocusedChildNode(into: &build)
+        return build.tree.focused
+    }
+    window.window.focus(focus)
+    #expect(adopted(children: 0) == nil, "no child node adopts none")
+    #expect(adopted(children: 1) == node(focus, 0), "exactly one child node is the focus")
+    #expect(adopted(children: 1, strangers: 3) == node(focus, 0), "nodes under other elements do not count")
+    #expect(adopted(children: 0, strangers: 2) == nil, "only strangers adopt none")
+    for count in [2, 3, 8] {
+        for _ in 0..<10 { #expect(adopted(children: count) == nil, "\(count) child nodes adopt none") }
+    }
+}

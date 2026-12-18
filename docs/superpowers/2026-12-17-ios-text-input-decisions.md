@@ -319,7 +319,7 @@ nil`. The element had the `.textArea` trait, but `UT-M` adds the editing trait o
 `TermRig` focused by a press, the node's id chain one component longer than the focus's.
 
 **Decision.** `Window.adoptFocusedChildNode(into:)` runs after the tree is built and **only on a window that hosts text input** (`stateTable.textInput != nil`: iOS):
-when the focused element has no node and a node sits directly under it, that node is the tree's `focused`. A published focus is never
+when the focused element has no node and **exactly one** node sits directly under it, that node is the tree's `focused` (with two or more, a dictionary's order would pick one and the focus would flip between builds, so none is adopted: `focused` stays nil, as before `UT-N`). A published focus is never
 replaced; every other window (AppKit, SDL, an unhosted headless window) keeps `focused == nil` for a terminal as before, so desktop
 behaviour is unchanged. `UT-M`'s trait and the bridge then follow with no iOS change: the terminal's element is editing while it has the
 focus, and XCUITest's `typeText` types into it (the flows' loopback terminal, the iPhone Air and iPad (A16) runs). The terminal is not vended as the

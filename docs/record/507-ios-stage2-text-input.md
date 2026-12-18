@@ -331,7 +331,7 @@ old six is within the nine.
 **4. The terminal (`UT-N`).** Measured first: a focused `TerminalView` on a text-hosting window had `focusedElement` set and
 `AccessibilityTree.focused == nil`, because the focus is the `.focusable()` layer's id and the node is declared by the leaf one component
 below it. `Window.adoptFocusedChildNode(into:)` (`TextInputSync.swift`, called from `Window.swift` after the tree is built) makes that node the
-tree's focus on a window that hosts text input only; `UT-M`'s trait follows. Tests: `aFocusedTerminalIsTheTreesFocusOnATextHostOnly` (root:
+tree's focus when it is the only node directly under the focus (several adopt none) on a window that hosts text input only; `UT-M`'s trait follows. Tests: `aFocusedElementWithSeveralChildNodesAdoptsNone` (a hand-built node set under a focus: none, one, one with strangers, two, three and eight children; mutation "first match wins" reddens the two-, three- and eight-child arms), `aFocusedTerminalIsTheTreesFocusOnATextHostOnly` (root:
 hosted and not, before and after a press), `aFocusedTerminalCarriesTheEditingTrait` (`iOSBackendTests`, a real `UIKitWindow` with a
 `TerminalView`; `iOSBackendTests` now depends on `MetalUITerminal` and `MetalUITerminalUI`); the flow `testTerminalLoopback` types with
 `typeText("ls\n")` instead of tapping keys and asserts the bytes `6c 73 0d`. Mutations: the call removed (root test red on the hosted arm;
