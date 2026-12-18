@@ -163,7 +163,7 @@ import Testing
             "H0 \(String(describing: top(window, "H0", extent: 20))) F1 \(String(describing: top(window, "F1", extent: 20)))")
 }
 
-/// **SP-J, divergence 915.** A lazy stack made eager by an `if` member lays its sections out in sequence and
+/// **SP-J, divergence 915.** A lazy stack made eager by an `if` inside a `Section` (an `if` at the stack's own level is windowed since `LZ-AA`) lays its sections out in sequence and
 /// pins nothing: header 0 is where the scroll left it, -200 at offset 200, though `pinnedViews` is set.
 /// Mutation: pins computed for an unbounded plan (`plan.mode == .bounded` dropped; header 0 reads 0).
 @Test @MainActor func anEagerLazyStackLaysItsSectionsOutInSequenceAndPinsNothing() throws {
@@ -173,9 +173,9 @@ import Testing
                 ForEach(0..<3) { s in
                     Section {
                         ForEach(0..<20) { r in ProposalText("r\(s)-\(r)").frame(height: Pixels(20)) }
+                        if s3 { ProposalText("tail\(s)").frame(height: Pixels(20)) }
                     } header: { ProposalText("H\(s)").frame(height: Pixels(20)) }
                 }
-                if s3 { ProposalText("tail").frame(height: Pixels(20)) }
             }
         }
     }
