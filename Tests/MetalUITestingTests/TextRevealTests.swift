@@ -274,17 +274,18 @@ private let keyboard = KeyboardOverlap(height: Pixels(200), isMoving: false)
     w.platformWindow.setKeyboardOverlap(keyboard)
     w.advance(by: 1.0 / 60.0)
     w.advance(by: 0.05)
-    // the finger takes the scroller mid-glide and drags it back up
-    w.touchDown(at: pt(150, 150))
+    // the finger takes the scroller mid-glide (the reveal asks for 250) and drags it up by 48, then rests
+    w.touchDown(at: pt(150, 300))
     for step in 1...6 {
         w.advance(by: 0.016)
-        w.touchMove(to: pt(150, 150 + Float(step) * 8))
+        w.touchMove(to: pt(150, 300 - Float(step) * 8))
     }
+    w.advance(by: 0.3)
     let held = offset(w)
-    w.advance(by: 0.016)
-    w.touchUp(at: pt(150, 198))
+    #expect(held > 20 && held < 100, "the finger moved the scroller: \(held)")
+    w.touchUp(at: pt(150, 252))
     settle(w, frames: 120)
-    #expect(offset(w) <= held + 1, "the reveal did not take the scroller back: \(offset(w)) after \(held)")
+    #expect(abs(offset(w) - held) < 5, "the reveal did not take the scroller back: \(offset(w)) after \(held)")
     #expect(w.window.stateTable.textInput?.reveal?.pending == false)
 }
 
