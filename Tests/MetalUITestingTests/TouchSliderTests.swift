@@ -214,12 +214,21 @@ private struct Counts: Equatable, CustomStringConvertible {
 }
 
 /// **A desktop slider costs what it did**: an idle frame and a frame after a click, the literals measured on this task's base
-/// commit by the same bodies. Mutation: the touch branch read without the `usesTouchStyles` condition (a touch look drawn
-/// always) changes the allocations.
+/// commit by the same bodies. Mutation: the touch branch read without the `usesTouchStyles` condition (`let touch = true` in
+/// `requestLayout`, `prepaint` and `paint`): the two counts stay inside their bounds, so the frame's height and the thumb's rect
+/// are pinned too and redden it (recorded: the counts-only version stayed green under the mutation, run alone).
 @Test @MainActor func aDesktopSliderCostsWhatItDid() throws {
     let idle = try idleCounts(touch: false, drag: false)
     let click = try idleCounts(touch: false, drag: true)
     #expect(idle.requests == 2 && idle.allocations <= 282, "base 2 and 282: \(idle)")
     // A click's count depends on what earlier tests of the process warmed (639 after them, 698 alone): the larger is the bound.
     #expect(click.requests == 2 && click.allocations <= 698, "base 2 and 698 alone: \(click)")
+    // The drawing: counts alone do not see a touch look drawn in a desktop window (a mutation reading the touch branch
+    // without the idiom left both counts inside their bounds, run alone), so the thumb's drawn rect and the frame are pinned as well.
+    let log = SliderLog()
+    let w = try sliderWindow(touch: false) { SliderRow(log: log) }
+    let frame = try w.elements(role: .slider)[0].frame
+    #expect(frame.size.height.value == 16, "a desktop slider is 16 tall: \(frame)")
+    let widths = w.allRects.map { $0.bounds.size.width }
+    #expect(widths.contains(20) && !widths.contains(37), "the desktop thumb is 20 wide, never the touch 37: \(widths)")
 }
