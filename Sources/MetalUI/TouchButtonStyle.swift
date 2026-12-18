@@ -67,8 +67,11 @@ struct TouchButtonStyle: ButtonStyle {
         let color = labelColor(destructive: destructive)
         let metrics = TouchPalette.borderedMetrics(controlSize)
         let small = metrics.smallLabel && !hasFont
+        // The label's own box a row, its items centred, as the chrome path's is (a wrapper `Box` or `HStack` around it did not help: the label's box is the one that stretched): a label of several elements (a `Menu`'s is the title and an empty indicator `Text`) laid out
+        // straight into the button's box was as tall as the offer (the screenshot finding of record 508).
+        let label = Self.rowLabel(configuration.label)
         if let fill = fill(destructive: destructive) {
-            let padded = configuration.label
+            let padded = label
                 .padding(Edges(top: Pixels(metrics.vertical), right: Pixels(metrics.horizontal),
                                bottom: Pixels(metrics.vertical), left: Pixels(metrics.horizontal)))
                 .transformEnvironment(\.foregroundStyle) { if let color { $0 = color } }
@@ -86,10 +89,17 @@ struct TouchButtonStyle: ButtonStyle {
                 padded.background(fill, in: Capsule())
             }
         } else if configuration.isPressed {
-            configuration.label.opacity(0.6).transformEnvironment(\.foregroundStyle) { if let color { $0 = color } }
+            label.opacity(0.6).transformEnvironment(\.foregroundStyle) { if let color { $0 = color } }
         } else {
-            configuration.label.transformEnvironment(\.foregroundStyle) { if let color { $0 = color } }
+            label.transformEnvironment(\.foregroundStyle) { if let color { $0 = color } }
         }
+    }
+
+    private static func rowLabel(_ label: StyleLabel) -> StyleLabel {
+        var label = label
+        label.style.flexDirection = .row
+        label.style.alignItems = .center
+        return label
     }
 
     /// A pressed bordered button: MetalUI's own 12 % wash over the fill (divergence 1179; no program can hold SwiftUI's down).

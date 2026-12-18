@@ -144,3 +144,22 @@ private struct RoleMenu: Component {
     #expect(w.window.lastMousePosition == before, "the pointer moved to \(w.window.lastMousePosition)")
     w.touchUp(at: far)
 }
+
+/// **A touch `Menu` is as tall as its label, and so is a button whose label is several elements** (the screenshot finding of record
+/// 508: a `Menu`'s label is its title and an empty indicator `Text`, and laid straight into the touch button's box it was as tall as
+/// the offer, 576 points in a 600-point window). The sibling below it sits one label and one gap further down. Mutation: the label
+/// back into the box without its own row (`configuration.label` for `label` in `TouchButtonStyle.makeBody`).
+@Test @MainActor func aTouchMenuIsAsTallAsItsLabel() throws {
+    let options = HeadlessPlatformWindow.Options(interfaceTraits: PlatformInterfaceTraits(idiom: .touch, isHorizontallyCompact: false))
+    @MainActor func belowY(@ElementBuilder _ top: @escaping @MainActor () -> some ElementGroup) throws -> Float {
+        let w = try harnessWindow(size: sz(400, 600), options: options) {
+            VStack(spacing: Pixels(14)) { top(); Text("below") }.frame(maxHeight: .infinity, alignment: .top)
+        }
+        for _ in 0..<3 { w.window.setNeedsRedraw(); w.advance(by: 0.05) }
+        return try w.element(label: "below").frame.origin.y.value
+    }
+    let menu = try belowY { Menu("Menu") { Button("A") {} } }
+    let button = try belowY { Button("Menu") {} }
+    let two = try belowY { Button(action: {}) { Text("Menu"); Text("") } }
+    #expect(abs(menu - button) < 1 && abs(two - button) < 1, "below a menu \(menu), a button \(button), a two-element label \(two)")
+}
