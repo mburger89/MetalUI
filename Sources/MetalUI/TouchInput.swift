@@ -60,6 +60,8 @@ final class TouchSession {
         case scrolling
         /// A second finger joined (`UK-F`): the two drive a pinch; after either lifts the rest do nothing.
         case pinching
+        /// Text that scrolls itself took the touch (`UT-E`): the press is cancelled and the finger drives that text.
+        case scrollingText
     }
 
     /// The touch's id, `TouchEvent.id`.
@@ -88,6 +90,8 @@ final class TouchSession {
     var caught = false
     /// Whether the delivered press could still become a long press, which keeps the display link ticking.
     var longPressArmed = false
+    /// Whether the press landed on text the host owns (`UT-E`): a lift within the slop taps it, and no long press opens a menu.
+    var onText = false
     /// Where the finger was, raw, when a long press opened a menu (`.menu`): a menu follows the finger only once it has
     /// travelled past the slop from here, so a jittery lift chooses no row.
     var menuOpenedAt: Point<Pixels>?
@@ -106,7 +110,7 @@ final class TouchSession {
         switch state {
         case .pending: return !movedPastSlop && !caught
         case .pressed: return longPressArmed && !movedPastSlop
-        case .menu, .spent, .scrolling, .pinching: return false
+        case .menu, .spent, .scrolling, .pinching, .scrollingText: return false
         }
     }
 
@@ -228,14 +232,15 @@ extension Window {
         }
         guard touchSession == nil else { return false }   // a second finger is Task 6's
         let acquired = acquireTouchTarget(at: touch.position)
-        let caught = catchTouchScroll(target: acquired.target)   // a touch on a coasting scroller stops it and is no tap (`UK-E`)
+        let caughtText = catchTextScroll(target: acquired.target)   // so does one on coasting text (`UT-E`)
+        let caught = catchTouchScroll(target: acquired.target) || caughtText   // a touch on a coasting scroller stops it and is no tap (`UK-E`)
         let session = TouchSession(id: touch.id, state: acquired.insideScroller ? .pending : .pressed, position: touch.position,
                                    offset: acquired.offset, time: time, tapCount: max(touch.tapCount, 1))
         touchSession = session
         session.targetID = acquired.target?.id
         session.targetLayer = acquired.target?.layer ?? 0
         session.blocksScroll = acquired.target?.handlers.valueTrack != nil
-        session.caught = caught && acquired.insideScroller
+        session.caught = caught && (acquired.insideScroller || caughtText)
         if acquired.insideScroller {
             // Held back, and the display link must tick to deliver it (`IOS-S2`).
             setNeedsRedraw()
@@ -252,7 +257,7 @@ extension Window {
         sendTouchPointer({ .mouseMoved($0) }, at: point, time: time)
         let claimed = sendTouchPointer({ .mouseDown($0) }, at: point, clickCount: session.tapCount, time: time)
         // A long press can only follow where there is a menu to open and no `LongPressGesture` of its own to race it.
-        session.longPressArmed = contextMenuTarget(at: point) != nil && !gestureArenaHasLongPress && !dragIsLive
+        session.longPressArmed = !session.onText && contextMenuTarget(at: point) != nil && !gestureArenaHasLongPress && !dragIsLive
         if session.longPressArmed { setNeedsRedraw() }
         return claimed
     }
@@ -267,7 +272,8 @@ extension Window {
         if travel > TouchConstants.slop { session.movedPastSlop = true }
         let point = session.delivered(touch.position)
         // A scroller takes the touch at the move that passes the slop (`UK-E`), from a held-back press or a delivered one.
-        if crossed, session.state == .pending || session.state == .pressed, beginTouchScroll(session, at: time) { return true }
+        if crossed, session.state == .pending || session.state == .pressed,
+           beginTextTouchScroll(session, at: time) || beginTouchScroll(session, at: time) { return true }   // text's own scroll first (`UT-E`)
         switch session.state {
         case .pending:
             guard session.movedPastSlop else { return false }
@@ -289,6 +295,9 @@ extension Window {
             return false
         case .scrolling:
             moveTouchScroll(to: touch.position, at: time)
+            return true
+        case .scrollingText:
+            moveTextTouchScroll(to: touch.position, at: time)
             return true
         }
     }
@@ -314,7 +323,12 @@ extension Window {
             moveTouchScroll(to: touch.position, at: time)
             releaseTouchScroll(at: time)
             claimed = true
+        case .scrollingText:
+            moveTextTouchScroll(to: touch.position, at: time)
+            endTextTouchScroll(at: time, coast: true)
+            claimed = true
         }
+        if session.onText, !session.movedPastSlop { textTapped(at: point) }   // a finger that lifted within the slop taps the text (`UT-E`)
         if session.caught { resumeHeldTouchScroll(at: time) }   // a caught spring the touch did not scroll goes on back (`UK-E`)
         touchSession = nil
         // The finger is gone: nothing is under it, and no hover callback hears of it.
@@ -332,6 +346,7 @@ extension Window {
         dirtyContext = .input
         defer { dirtyContext = outerContext }
         if session.pinch != nil { cancelPinchArena() }
+        if session.state == .scrollingText { endTextTouchScroll(at: lastTick, coast: false) }
         if session.state == .scrolling { releaseTouchScroll(at: lastTick, velocityScale: 0) } else { cancelPress() }
         if session.caught { resumeHeldTouchScroll(at: lastTick) }
     }
@@ -340,6 +355,7 @@ extension Window {
         guard let session = touchSession, session.id == touch.id else { return false }
         touchSession = nil
         if session.caught { resumeHeldTouchScroll(at: lastTick) }
+        if session.state == .scrollingText { endTextTouchScroll(at: lastTick, coast: false) }
         if session.state == .scrolling { releaseTouchScroll(at: lastTick, velocityScale: 0) }   // settles where it is, no click (`UK-E`)
         if session.state == .pressed || session.state == .pending || session.state == .spent { cancelPress() }
         return false
@@ -358,7 +374,7 @@ extension Window {
             guard session.longPressArmed, !session.movedPastSlop,
                   time - session.downTime >= TouchConstants.longPressDuration else { return }
             openLongPressMenu(session, at: time)
-        case .menu, .spent, .scrolling, .pinching:
+        case .menu, .spent, .scrolling, .pinching, .scrollingText:
             break
         }
     }
