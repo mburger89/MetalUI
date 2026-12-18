@@ -151,7 +151,7 @@ extension PrepaintPass {
         // Recorded where the field's hitbox is (the scroll translation applied), as the target's own origins are (`UT-D`).
         let metrics = table.textInput == nil ? nil : TextInputMetrics(
             content: frame.scrolled(content), bounds: frame.scrolled(bounds), font: font, system: system, wrapWidth: wrapWidth,
-            traits: environment.textInputTraits(secure: secure, plain: plain))
+            traits: environment.textInputTraits(secure: secure, plain: plain), dismissal: environment.scrollDismissesKeyboard.kind)
         return HostedTextExtras(metrics: metrics, joined: joinedMember(in: environment))
     }
 }

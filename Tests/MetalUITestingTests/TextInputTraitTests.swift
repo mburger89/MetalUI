@@ -58,7 +58,8 @@ import Testing
     return traits
 }
 
-/// **Mutation:** drop one key from the join in `textInputTraits(secure:plain:)` (each of the four reddens its own line below).
+/// Each modifier reaches the traits as probe `P10` found it on SwiftUI's own fields. **Mutation:** drop one key from the join in
+/// `textInputTraits(secure:plain:)` (each of the four reddens its own line below).
 @Test @MainActor func eachModifierReachesTheFieldsTraits() throws {
     let w = try hosted {
         VStack(spacing: 0) {
@@ -73,7 +74,9 @@ import Testing
     #expect(traits(w, at: pt(100, 45)).submitLabel == .search)
     #expect(traits(w, at: pt(100, 75)).autocapitalization == .words)
     #expect(traits(w, at: pt(100, 105)).autocorrectionDisabled == true)
-    #expect(traits(w, at: pt(100, 135)) == TextInputTraits(), "a field none of them wraps asks for the platform's defaults")
+    var plain = TextInputTraits()
+    plain.autocapitalization = .sentences
+    #expect(traits(w, at: pt(100, 135)) == plain, "a field none of them wraps asks for SwiftUI's own defaults (probe `IOS-P10`): sentences")
 }
 
 @Test @MainActor func theNearestWriterWinsAndANilCapitalizationOverridesAnOuterOne() throws {
@@ -139,4 +142,62 @@ import Testing
     }
     let with = try await requests(true), without = try await requests(false)
     #expect(with == without, "\(with) against \(without)")
+}
+
+// MARK: Defaults (probe `IOS-P10`, `P10`)
+
+/// **A plain `TextField` capitalizes sentences, and writing `nil` asks for the platform's default instead; `.characters` is all
+/// characters** (`P10`: `textInputAutocapitalization(.sentences)` equals the base, `.characters` is `allCharacters`). Mutation: the key's
+/// default back to `nil`.
+@Test @MainActor func aPlainFieldCapitalizesSentencesAndTheModifierOverridesIt() throws {
+    let w = try hosted(height: 90) {
+        VStack(spacing: 0) {
+            TextField("a", text: .constant("x")).frame(width: Pixels(300), height: Pixels(30))
+            TextField("b", text: .constant("x")).frame(width: Pixels(300), height: Pixels(30)).textInputAutocapitalization(.characters)
+            TextField("c", text: .constant("x")).frame(width: Pixels(300), height: Pixels(30)).textInputAutocapitalization(nil)
+        }
+    }
+    #expect(traits(w, at: pt(100, 15)).autocapitalization == .sentences)
+    #expect(traits(w, at: pt(100, 45)).autocapitalization == .characters)
+    #expect(traits(w, at: pt(100, 75)).autocapitalization == nil)
+}
+
+/// **`autocorrectionDisabled(false)` is autocorrection yes, not the default** (`P10`: `autocorrectionType` yes against default), and
+/// `true` is no. Mutation: write `nil` for `false` in `textInputTraits`.
+@Test @MainActor func autocorrectionDisabledFalseIsNotTheDefault() throws {
+    let w = try hosted(height: 90) {
+        VStack(spacing: 0) {
+            TextField("a", text: .constant("x")).frame(width: Pixels(300), height: Pixels(30))
+            TextField("b", text: .constant("x")).frame(width: Pixels(300), height: Pixels(30)).autocorrectionDisabled(false)
+            TextField("c", text: .constant("x")).frame(width: Pixels(300), height: Pixels(30)).autocorrectionDisabled(true)
+        }
+    }
+    #expect(traits(w, at: pt(100, 15)).autocorrectionDisabled == nil)
+    #expect(traits(w, at: pt(100, 45)).autocorrectionDisabled == false)
+    #expect(traits(w, at: pt(100, 75)).autocorrectionDisabled == true)
+}
+
+/// **A `SecureField` turns spell checking, smart quotes, smart dashes, smart insert and delete and inline prediction off, and the
+/// modifiers still apply on top of it** (`P10`); a plain field leaves each on. Mutation: drop one of the five from the secure branch
+/// (each of the five lines below reddens).
+@Test @MainActor func aSecureFieldTurnsOffTheSmartTraits() throws {
+    let w = try hosted(height: 90) {
+        VStack(spacing: 0) {
+            SecureField("p", text: .constant("x")).frame(width: Pixels(300), height: Pixels(30))
+            TextField("t", text: .constant("x")).frame(width: Pixels(300), height: Pixels(30))
+            SecureField("q", text: .constant("x")).frame(width: Pixels(300), height: Pixels(30))
+                .textInputAutocapitalization(.words).autocorrectionDisabled(false)
+        }
+    }
+    let secure = traits(w, at: pt(100, 15))
+    #expect(secure.isSecure && secure.spellCheckingDisabled, "spell checking")
+    #expect(secure.smartQuotesDisabled, "smart quotes")
+    #expect(secure.smartDashesDisabled, "smart dashes")
+    #expect(secure.smartInsertDeleteDisabled, "smart insert and delete")
+    #expect(secure.inlinePredictionDisabled, "inline prediction")
+    let text = traits(w, at: pt(100, 45))
+    #expect(!text.spellCheckingDisabled && !text.smartQuotesDisabled && !text.smartDashesDisabled
+            && !text.smartInsertDeleteDisabled && !text.inlinePredictionDisabled, "a plain field keeps them on: \(text)")
+    let layered = traits(w, at: pt(100, 75))
+    #expect(layered.autocapitalization == .words && layered.autocorrectionDisabled == false && layered.spellCheckingDisabled, "\(layered)")
 }

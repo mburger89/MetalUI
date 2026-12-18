@@ -4488,7 +4488,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         let outcome = TextEditing.key(key, text: currentText(id, target), state: editState(id),
                                       clipboard: { [platformWindow] in platformWindow.readClipboard() },
                                       lines: target.lines,
-                                      mode: target.lines == nil ? .singleLine : target.verticalField && stateTable.textInput == nil ? .verticalField : .editor,   // `UT-D`: a hosted vertical field's Return is a line break (S3)
+                                      mode: target.lines == nil ? .singleLine : target.verticalField && !textKeyIsFromTheSoftwareKeyboard ? .verticalField : .editor,   // `UT-I`: a software Return is a line break, a hardware one submits (`IOS-P5`)
                                       secure: target.secure)
         guard outcome.handled else { return false }
         if target.secure { secureEdited.insert(id) }
@@ -4496,8 +4496,11 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         if let copied = outcome.copied { platformWindow.writeClipboard(copied) }
         if let text = outcome.text { applyEdit(id, target, text) }
         if outcome.submitted {
-            guard let onSubmit = target.onSubmit else { return false }
-            StateDispatch.dispatching(to: id) { onSubmit() }   // ID-F: the submitting field
+            if let onSubmit = target.onSubmit {
+                StateDispatch.dispatching(to: id) { onSubmit() }   // ID-F: the submitting field
+            } else if stateTable.textInput == nil {
+                return false
+            }
             endEditingAfterSubmit(focusBefore: id)   // `UT-I`: nothing without a text host
         }
         return true

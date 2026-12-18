@@ -941,12 +941,15 @@ F	menu-indicator	D	swiftui-menu-indicator.swift	I0	hiddenRemovesTheIndicatorAndT
 M	MetalUI	MenuIndicator.swift	ElementGroup	menuIndicator	.*	menu-indicator
 
 # iOS stage 2, text input (record 507): the keyboard's traits and the headless host option. Task 8 adds the modifiers' rows.
-F	text-input-traits	M	-	-	-	-	UT-G UT-A	KeyboardType, SubmitLabel and TextInputAutocapitalization: the trait vocabulary of the keyboard modifiers, compiled on every platform and shown only where a platform hosts text input
+F	text-input-traits	A	ios/ui/p10-traits/App.swift	P10	eachModifierReachesTheFieldsTraits	-	UT-G UT-A	KeyboardType, SubmitLabel and TextInputAutocapitalization: the trait vocabulary of the keyboard modifiers, compiled on every platform and shown only where a platform hosts text input
 F	text-input-host-headless	M	-	-	-	-	UT-A	HeadlessPlatformWindow.Options.hostsTextInput: a headless window answering as a host of text input, as the iOS backend does
 M	MetalUI	JoinedTextSource.swift	(FieldTextPosition|FieldTextSelection)	.*	.*	joined-text-selection
 M	MetalUI	JoinedTextSource.swift	-	(FieldTextPosition|FieldTextSelection|JoinedTextSource)	.*	joined-text-selection
 M	MetalUI	JoinedTextModifiers.swift	(ElementGroup|ProposalElementGroup)	(joinedTextField|joinedTextSelection)	.*	joined-text-selection
 F	joined-text-selection	M	-	-	-	-	UT-J	joinedTextSelection(_:source:) and joinedTextField(_:): one selection binding across the text fields of a lazy stack, an app-owned JoinedTextSource that orders and edits them; the binding moves the focus, the container holds it while the selection spans fields or its field is not shown; FieldTextPosition, FieldTextSelection (MetalUI-only, every platform)
-M	MetalUI	TextInputTraitModifiers.swift	(ElementGroup|ScrollDismissesKeyboardMode)	.*	.*	text-input-trait-modifiers
-M	MetalUI	TextInputTraitModifiers.swift	-	ScrollDismissesKeyboardMode	.*	text-input-trait-modifiers
-F	text-input-trait-modifiers	M	-	-	-	-	UT-G	keyboardType, submitLabel, textInputAutocapitalization, autocorrectionDisabled and scrollDismissesKeyboard under SwiftUI's names and ScrollDismissesKeyboardMode: custom environment keys joined into a hosted field's TextInputTraits; compiled on every platform, shown only where a platform hosts a keyboard (SwiftUI probe IOS-P10 not yet landed, so the family is M, not A)
+M	MetalUI	TextInputTraitModifiers.swift	ElementGroup	scrollDismissesKeyboard	.*	scroll-dismisses-keyboard
+M	MetalUI	TextInputTraitModifiers.swift	-	ScrollDismissesKeyboardMode	.*	scroll-dismisses-keyboard
+M	MetalUI	TextInputTraitModifiers.swift	ScrollDismissesKeyboardMode	.*	.*	scroll-dismisses-keyboard
+M	MetalUI	TextInputTraitModifiers.swift	ElementGroup	.*	.*	text-input-trait-modifiers
+F	text-input-trait-modifiers	A	ios/ui/p10-traits/App.swift	P10	eachModifierReachesTheFieldsTraits	-	UT-G	keyboardType, submitLabel, textInputAutocapitalization and autocorrectionDisabled under SwiftUI's names: custom environment keys joined into a hosted field's TextInputTraits; compiled on every platform, shown only where a platform hosts a keyboard (SwiftUI probe IOS-P10 not yet landed, so the family is M, not A)
+F	scroll-dismisses-keyboard	A	ios/ui/p8-dismiss/App.swift	P8	aScrollerDismissesTheKeyboardAsTheProbeSays	-	UT-I	scrollDismissesKeyboard(_:) and ScrollDismissesKeyboardMode: a finger's drag in a scroller ends editing at once (immediately), when it lifts over the keyboard (interactively) or never (never; automatic in a scroller of fields); a TextEditor takes automatic as interactively
