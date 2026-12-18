@@ -308,7 +308,12 @@ import Testing
         }
     }
     for _ in 0..<3 { w.window.setNeedsRedraw(); w.tick() }
+    w.clearTheFirstDrawSeat()
     let v = try fieldBox(w, editor: true)
-    swipe(w, from: pt(150, 50), to: pt(150, 5), dt: 0.5)
+    #expect(w.window.focusedElement == nil)
+    #expect(try #require(v.handlers.textInput).maxScrollY > 0, "the field has room, so only its focus keeps it from scrolling")
+    swipe(w, from: pt(150, 50), to: pt(150, 5), dt: 0.5, lift: false)
+    #expect(w.window.stateTable.overscroll?.active != nil, "the page's own touch scroll took the finger, not text and its wheel")
+    w.touchUp(at: pt(150, 5))
     #expect(w.window.editState(v.id).scrollY == 0 && pageOffset(w) > 20, "the page took it: \(pageOffset(w))")
 }

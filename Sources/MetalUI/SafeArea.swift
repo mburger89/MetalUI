@@ -26,7 +26,8 @@ public struct SafeAreaRegions: OptionSet, Sendable, Hashable {
 
     /// The areas the system's bars and the device's shape cover (the status bar, the home indicator, a notch).
     public static let container = SafeAreaRegions(rawValue: 1 << 0)
-    /// The area the software keyboard covers. **Accepted and without effect until iOS stage 2** (a divergence).
+    /// The area the software keyboard covers (`UT-H`): a root view ends at the keyboard's top, `ignoresSafeArea(.keyboard)` lets it
+    /// stay at the container's line. Without a keyboard (every desktop window) it has no effect.
     public static let keyboard = SafeAreaRegions(rawValue: 1 << 1)
     /// Every region.
     public static let all: SafeAreaRegions = [.container, .keyboard]
@@ -64,7 +65,7 @@ private func points(_ insets: Edges<Pixels>) -> Edges<Double> {
 
 /// The element behind `ignoresSafeArea` and `safeAreaPadding`: one layout node over its content (ruling `UK-H`).
 struct SafeAreaScope<Content: ProposalElementGroup>: Element {
-    enum Kind { case ignoring(Edge.Set), padding(EdgeInsets) }
+    enum Kind { case ignoring(Edge.Set, SafeAreaRegions), padding(EdgeInsets) }
     var kind: Kind
     var content: Content
 
@@ -79,12 +80,14 @@ struct SafeAreaScope<Content: ProposalElementGroup>: Element {
         let rightToLeft = pass.frame.environmentTop.layoutDirection.isRightToLeft
         let node: ProposalNodeID
         switch kind {
-        case .ignoring(let edges):
-            // Nothing to ignore without window insets: the node is the content's own.
-            if pass.frame.rootEnvironment.safeAreaWindowInsets == nil {
+        case .ignoring(let edges, let regions):
+            // Nothing to ignore without window insets or a keyboard: the node is the content's own.
+            if !pass.frame.rootEnvironment.hasSafeArea {
                 node = single(children, pass: &pass)
             } else {
-                node = pass.requestNativeLayout(IgnoringSafeAreaLayout(edges: edges.physical(rightToLeft: rightToLeft), rightToLeft: rightToLeft),
+                node = pass.requestNativeLayout(IgnoringSafeAreaLayout(edges: edges.physical(rightToLeft: rightToLeft),
+                                                                       container: regions.contains(.container),
+                                                                       keyboard: regions.contains(.keyboard), rightToLeft: rightToLeft),
                                                 children: [single(children, pass: &pass)])
             }
         case .padding(let insets):
@@ -161,9 +164,9 @@ extension ProposalElementGroup {
     /// system's bars cover on the edges in `edges`: a flexible view fills it, a fixed one is placed against the edge it
     /// grew toward. The parent's layout never sees the growth (a sibling below stays where it was), and a view that
     /// does not touch the edge changes nothing. Without window insets (every desktop window) it does nothing. The
-    /// regions other than `.container` are accepted and have no effect until iOS stage 2 (a divergence).
+    /// `.keyboard` ignores the keyboard's region (`UT-H`).
     public func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> some ProposalElementGroup {
-        SafeAreaScope(kind: .ignoring(regions.contains(.container) ? edges : []), content: self)
+        SafeAreaScope(kind: .ignoring(edges, regions), content: self)
     }
 
     /// Insets the safe area of this view's content by `insets` — SwiftUI's `safeAreaPadding(_:)` (ruling `UK-H`, probe

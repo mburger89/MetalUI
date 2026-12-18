@@ -243,18 +243,19 @@ extension LayoutPass {
     /// `OV-A` item 2).
     func lowerAnchoredPresentation(_ node: LayoutNodeID, placement: PresentationPlacement) -> LayoutNodeID {
         let window = frame.contentSize
+        let keyboard = frame.rootEnvironment.keyboardOverlap?.value ?? 0   // `UT-H`: a presentation is placed above the keyboard
         switch placement {
         case .popover(let anchor, let edge):
-            return frame.requestNativeLayout(PopoverPlacement(anchor: anchor, edge: edge, window: window),
+            return frame.requestNativeLayout(PopoverPlacement(anchor: anchor, edge: edge, window: window, keyboard: keyboard),
                                              children: [node])
         case .overlay(let point, let anchor):
-            return frame.requestNativeLayout(OverlayPlacement(point: point, anchor: anchor, window: window),
+            return frame.requestNativeLayout(OverlayPlacement(point: point, anchor: anchor, window: window, keyboard: keyboard),
                                              children: [node])
         case .sheet:
-            return frame.requestNativeLayout(SheetPlacement(window: window), children: [node])
+            return frame.requestNativeLayout(SheetPlacement(window: window, keyboard: keyboard), children: [node])
         case .suggestion(let anchor, let edge, let alignment, let spacing):
             return frame.requestNativeLayout(SuggestionPlacement(anchor: anchor, edge: edge, alignment: alignment,
-                                                                 spacing: spacing, window: window),
+                                                                 spacing: spacing, window: window, keyboard: keyboard),
                                              children: [node])
         }
     }
@@ -271,6 +272,8 @@ struct PopoverPlacement: ProposalLayout {
     let anchor: Bounds<Pixels>
     let edge: Edge
     let window: Size<Pixels>
+    /// The keyboard's overlap: the placement rule runs in the window less it (`UT-H`).
+    var keyboard: Float = 0
 
     /// The window: a presentation root is window-sized.
     func sizeThatFits(proposal: ProposedSize, subviews: MeasurementSubviews) -> LayoutMeasurement {
@@ -279,9 +282,10 @@ struct PopoverPlacement: ProposalLayout {
 
     func placeSubviews(in bounds: LayoutRect, proposal: ProposedSize, subviews: PlacementSubviews) {
         guard let child = subviews.first else { return }
-        let (size, capped) = Self.measure(child, maxWidth: Double(window.width.value - 2 * Self.margin),
-                                          maxHeight: Double(window.height.value - 2 * Self.margin))
-        let origin = Self.origin(anchor: anchor, size: size, edge: edge, window: window)
+        let usable = window.lessKeyboard(keyboard)
+        let (size, capped) = Self.measure(child, maxWidth: Double(usable.width.value - 2 * Self.margin),
+                                          maxHeight: Double(usable.height.value - 2 * Self.margin))
+        let origin = Self.origin(anchor: anchor, size: size, edge: edge, window: usable)
         child.place(at: Point(x: bounds.x + Double(origin.x.value), y: bounds.y + Double(origin.y.value)),
                     anchor: .topLeading, proposal: capped)
     }
@@ -346,6 +350,8 @@ struct OverlayPlacement: ProposalLayout {
     let point: Point<Pixels>
     let anchor: UnitPoint
     let window: Size<Pixels>
+    /// The keyboard's overlap: the placement rule runs in the window less it (`UT-H`).
+    var keyboard: Float = 0
 
     /// The window: a presentation root is window-sized.
     func sizeThatFits(proposal: ProposedSize, subviews: MeasurementSubviews) -> LayoutMeasurement {
@@ -354,9 +360,10 @@ struct OverlayPlacement: ProposalLayout {
 
     func placeSubviews(in bounds: LayoutRect, proposal: ProposedSize, subviews: PlacementSubviews) {
         guard let child = subviews.first else { return }
-        let (size, capped) = PopoverPlacement.measure(child, maxWidth: Double(window.width.value),
-                                                      maxHeight: Double(window.height.value))
-        let origin = Self.origin(point: point, size: size, anchor: anchor, window: window)
+        let usable = window.lessKeyboard(keyboard)
+        let (size, capped) = PopoverPlacement.measure(child, maxWidth: Double(usable.width.value),
+                                                      maxHeight: Double(usable.height.value))
+        let origin = Self.origin(point: point, size: size, anchor: anchor, window: usable)
         child.place(at: Point(x: bounds.x + Double(origin.x.value), y: bounds.y + Double(origin.y.value)),
                     anchor: .topLeading, proposal: capped)
     }

@@ -85,6 +85,8 @@ struct SuggestionPlacement: ProposalLayout {
     let alignment: HorizontalAlignment
     let spacing: Float
     let window: Size<Pixels>
+    /// The keyboard's overlap: the placement rule runs in the window less it (`UT-H`).
+    var keyboard: Float = 0
 
     /// The window: a presentation root is window-sized.
     func sizeThatFits(proposal: ProposedSize, subviews: MeasurementSubviews) -> LayoutMeasurement {
@@ -93,10 +95,11 @@ struct SuggestionPlacement: ProposalLayout {
 
     func placeSubviews(in bounds: LayoutRect, proposal: ProposedSize, subviews: PlacementSubviews) {
         guard let child = subviews.first else { return }
-        let (size, capped) = PopoverPlacement.measure(child, maxWidth: Double(window.width.value),
-                                                      maxHeight: Double(window.height.value))
+        let usable = window.lessKeyboard(keyboard)
+        let (size, capped) = PopoverPlacement.measure(child, maxWidth: Double(usable.width.value),
+                                                      maxHeight: Double(usable.height.value))
         let placed = Self.place(anchor: anchor, size: size, edge: edge, alignment: alignment,
-                                spacing: spacing, window: window)
+                                spacing: spacing, window: usable)
         var proposed = capped
         if placed.size.height.value < size.height.value {
             // Neither side held it: re-measured at the room the better side has.
