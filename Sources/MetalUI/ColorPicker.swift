@@ -168,9 +168,13 @@ struct ColorWell: Element, StyledElement {
     struct Layout { var node: LayoutNodeID }
 
     mutating func requestLayout(_ id: GlobalElementID, pass: inout LayoutPass) -> (LayoutNodeID, Layout) {
+        let environment = pass.frame.environmentTop
+        let touch = environment.usesTouchStyles   // `UC-L`: a round well, 36 points, 28 at compact width
+        let side = touch ? Double(Self.touchSide(environment)) : 0
         let node = pass.lowerLegacyLeaf(style, declared: style, site: .colorPicker) {
             pass.frame.requestNativeLeaf { _ in
-                LayoutMeasurement(size: SizeD(width: Self.width, height: Self.height))
+                touch ? LayoutMeasurement(size: SizeD(width: side, height: side))
+                    : LayoutMeasurement(size: SizeD(width: Self.width, height: Self.height))
             }
         }
         return (node, Layout(node: node))
@@ -202,6 +206,7 @@ struct ColorWell: Element, StyledElement {
         var decorated = decoration
         // The focus ring (`IX-H` item 2), unless the caller declared one.
         if decorated.focusBorder == nil { decorated.focusBorder = controlRing(pass.frame.environmentTop) }
+        if pass.frame.environmentTop.usesTouchStyles { return paintTouchWell(decorated, in: bounds, id: id, pass: &pass) }   // `UC-L`
         let color = color
         pass.paintDecoration(decorated, in: bounds, for: id) {
             pass.fill(bounds, color: pass.theme[.surface], cornerRadii: Corners(all: Pixels(5)),

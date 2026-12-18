@@ -75,6 +75,12 @@ nothing else.
 
 ## UC-H — the split view divider (spec §3.6)
 
+On a touch window the divider's drag area is 20 points wide, centred on the line, instead of 6 (class M; SwiftUI's iPad has no
+`HSplitView`, so there is nothing to measure: 20 is MetalUI's choice, the order of a finger's pad). The drawn line is unchanged.
+It is a field of `SplitDividerStyle` (`hitExtent`, 6 by default) written in `SplitView.requestLayout` when `usesTouchStyles` holds,
+so a desktop window reads the same constant it did and does no new work. A press 10 points from the line is taken, 11 is not; a
+row beside the divider keeps its own tap past the 10th point.
+
 ## UC-I — popovers (spec §3.7)
 
 Two looks, chosen in `Popover.layOutPopover` from the root environment's `interfaceTraits` (a desktop window never reads them
@@ -110,4 +116,15 @@ Cost: a desktop popover reads no look, no safe area and no arrow (cost twin: the
 ## UC-K — picker (spec §3.9)
 
 ## UC-L — slider, stepper, colour well (spec §3.10)
+
+**Stepper** (probe `swiftui-ios-controls.swift` `IOS-S2`, `K12`): on a touch window the same boxes take other styles (`Stepper.applyTouchStyle`), so the public
+`Layout` type does not change: the control is 94 by 32 (the probe's 41.5 + 7 + 94 = 142.5 ideal), a capsule on `trackFill` with two
+47-point halves, the minus left and the plus right (the increment is the first child of a `rowReverse` control), a 0.5-point
+hairline between them, the title leading and the control trailing, the row as wide as the offer unless `labelsHidden`. A direction
+with no action draws its mark in `disabledLabel`; no new stored property. The marks are two thin bars (iOS draws glyphs; human check).
+
+**Colour well** (probe `swiftui-ios-controls.swift` `IOS-W1`): on a touch window it is round, 36 points (28 in compact width, 18-point swatch), a 3-point hue ring
+(a cached `ImageBitmap`, `TouchColorRing`, one per size and scale, drawn as one quad) round a circular swatch inset 5 (a
+translucent colour shows the checkerboard on its right half). It still opens MetalUI's own colour panel, not iOS's (divergence 1183,
+owed to Task 12); the gap to its label (8) is kept.
 
