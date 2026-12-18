@@ -1,13 +1,13 @@
-# 509 — iOS stage 4: VoiceOver (`UV-A`..`UV-F`)
+# 509 — iOS stage 4: VoiceOver (`UV-A`..`UV-E`, `UV-F` reserved)
 
 Branch `ios/voiceover` (tasks 1 to 6 merged from the task branches, on `mobile` `8826425a`). A MetalUI app on iPhone and iPad works with
 VoiceOver, Switch Control, Voice Control, Full Keyboard Access and XCUITest. Design `docs/superpowers/specs/2026-12-17-ios-stage4-voiceover.md`,
 plan `docs/superpowers/plans/2026-12-17-ios-stage4-voiceover.md`, rulings `docs/superpowers/2026-12-17-ios-voiceover-decisions.md`
-(`UV-A`..`UV-F`, next `UV-G`), the iOS script `docs/verification/voiceover-ios-script.md`, run instructions `docs/ios.md`.
+(`UV-A`..`UV-E`, `UV-F` reserved for Task 8, next `UV-G`), the iOS script `docs/verification/voiceover-ios-script.md`, run instructions `docs/ios.md`.
 
 **Closeout scope.** This record, the decisions, the divergences, the script and the human checks are Task 7 without the full run and the
 `CLAUDE.md` Counts line: stages 2, 3 and 4 share one Counts line and one full run, made when the three are integrated. Task 8 (text
-navigation, `UV-F`'s second half) waits for stage 2 and amends this record.
+navigation, `UV-F`) waits for stage 2 and amends this record.
 
 ## What was built
 
@@ -108,10 +108,11 @@ Each new test was reddened by a reverted mutation (the task reports; the mutatio
 | `aModalGoingReturnsTheCursorToWhatOpenedIt` | post `nil` |
 | `theBridgeTurnsFingersIntoSides` | swap left and right |
 
-Tests with no mutation line in their doc comment (`escapeClosesAPopoverAndASheetAndAnUnhandledOneAnswersFalse`,
-`nestedScrollersEachMoveWhatIsLeft`, `anInnerScrollerAtItsEndPassesThePageToTheOuterOne`, `aContextMenuIsACustomActionUnlessItIsTheOnlyOne`,
-`aTextFieldPressesToFocusAndASecureOneNeverSaysItsText`, `aSheetIsModalAndAPopoverIsNot`, the modal and table map tests) were reddened
-in their task's report; the Task 6 reports are not in the repository, so their lists are not reproduced here.
+Counts per task: Task 1 seven tests, each red under its mutation; Task 3 eighteen map tests; Task 4 twelve scroll tests (two guards
+survived on synthetic trees, see L1 and L2); Tasks 5A and 5B twenty-one rows. Task 6 reported its mutations as R1 to R4 and M1 to M4 (these labels are the report's; the doc comments of the Task 6 tests, in the table above, name what each mutated: the row's self element allowed again, custom actions in declared order, the outline's `.header` dropped, the first text-trait answer kept, the layout limit left alone for a cursor move, the modal's return target posted as `nil`, a page `.above` taken as `.below`, `bridge.reveal` dropped, Tab a no-op), and as L1 (the layer test
+dropped in `scrollerIndex`: reddens `theMenusDemosPopoverDoesNotScrollItsPage`, so the guard is now shown on a real tree) and L2 (the
+published-parent walk: no real demo tree, out of a census of ten, needs it; it stays for `OG-F`'s `List`-row shape and is pinned only
+by `revealingTheLastRealisedRowRealisesMore` on synthetic trees). Each reddened its named tests (the pairings are those of the doc comments above, except that R1 to R4 and M1 to M4 are not mapped one by one here).
 
 ## Harness log
 
@@ -121,6 +122,27 @@ have an "iPhone Air"). `STEPS="next;next;tap:Open sheet;prev;swipe3:up;swipe3:do
 `AX` lines (`AXFOCUS`, `AXPOST`, `AXSCROLL`) are what counts. `testXCUITestDemo` (CLIENTS=none) finds a button by label, taps it,
 sees its result, flips a switch and reads the tree's text, as XCUITest does. The simulator cannot post Switch Control without leaving
 an alert that needs a reboot (`ALLOW_SWITCH_CONTROL=1`), so Switch Control is a human check.
+
+## Task 6: the end-to-end log
+
+Real VoiceOver and XCUITest on the simulator, iPhone Air (iOS 27.2) unless said.
+
+- **Walk demo:** ten elements in reading order, none skipped or repeated, every frame inside the 402 x 874 window; traits right (the
+  toggle `1<<53|1`, the slider adjustable, the field 262144).
+- **Forty-five "next" steps through the lazy demo:** in order, none skipped or repeated, every frame inside the window; a reveal about
+  every fourth row, each followed by a `layoutChanged`.
+- **Page swipes:** down worked ("Page 2 of 2418", the count an estimate for lazy content); a page up from a title outside any scroller
+  answers false. The real list's viewport reads 18 points shorter once scrolled, so a page back is not the exact reverse.
+- **Sheet:** `screenChanged`, VoiceOver focus to "A sheet", "Type here", "Close sheet" only; after closing, the cursor returns to
+  what opened it (found with real VoiceOver: before, it went to the top of the page).
+- **XCUITest alone:** find by label, tap, toggle, stepper, `debugDescription` and `typeKey` work; `typeText` into a field fails.
+- **Tab with no client** moves MetalUI's focus (`tabWithNoClientStillMovesMetalUIsFocus`).
+- **iPad Air 11-inch (iOS 27.3):** a sheet posts and the XCUITest tree reads; VoiceOver key commands produced no focus lines there, so
+  there is **no iPad walk and no split view** (human check `IOSVO10`).
+- **Streaming** (markdown demo, about 16 s, machine load 400 to 600): the same frame work with and without VoiceOver (retained-trace
+  lines 51,873 both); with VoiceOver 17 `layoutChanged` and one `screenChanged`, spaced 0.52 s. No `FrameTiming` count (no hook in the
+  app): a person measures on a device (`IOSVO9`).
+- **Final filtered gate** `Accessibility|Cost|RedoneWork`: 553 tests, 0 failures, no number moved; the iOS demo tests 75 in 13 suites.
 
 ## Carried
 

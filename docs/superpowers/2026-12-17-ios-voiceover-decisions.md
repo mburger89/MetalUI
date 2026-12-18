@@ -7,7 +7,7 @@ Rulings for the touch accessibility bridge, designed in
 [`specs/2026-12-05-ios-ipados-design.md`](specs/2026-12-05-ios-ipados-design.md) §6; stage 1's rulings are
 [`2026-12-05-ios-backend-decisions.md`](2026-12-05-ios-backend-decisions.md) (`UK-`).
 
-Prefix **`UV-`**, lettered. **Next unused: `UV-G`.** (`UV-A`..`UV-F` are below, in order; this line moves in the commit that
+Prefix **`UV-`**, lettered. **Next unused: `UV-G`.** (`UV-A`..`UV-E` are below, in order, and `UV-F` is reserved for Task 8; this line moves in the commit that
 appends a ruling; read the last `## UV-` heading.) Divergence labels 1195 to 1202 are used, 1203 and 1204 are unused
 (`docs/rules/divergence-labels.md`).
 
@@ -42,7 +42,7 @@ element table, `IOS-A5` and `IOS-A6` the three-finger page and the next-element 
    for thirty frames). With Tab on a hardware keyboard and no client, MetalUI's own focus still moves and the bridge stays inactive
    (`tabWithNoClientStillMovesMetalUIsFocus`; spec risk 4 closed). **Cost with a client:** a publish whose structure is unchanged
    builds no map (`anUnchangedStructureRebuildsNothing`, `AB-K`).
-5. `METALUI_TRACE_ACCESSIBILITY=1` writes one `AX` line per thing a client makes the backend do (focus, post, scroll). Read once, at
+5. **Text traits are asked afresh until the system answers non-empty** (Task 6; the real field answer with VoiceOver running is 262144, text entry); see UV-C item 5. `METALUI_TRACE_ACCESSIBILITY=1` is a debug variable that writes one `AX` line per thing a client makes the backend do (focus, post, scroll). Read once, at
    the first line a client causes, so an app with no client never looks at the environment.
 
 **What the probes changed in the spec's section 2.1.**
@@ -51,7 +51,7 @@ element table, `IOS-A5` and `IOS-A6` the three-finger page and the next-element 
   first focus update, not the switching on.
 - **V5 Voice Control did not reproduce.** It reads only when `ApplicationAccessibilityEnabled` is already true when the app starts.
   The first-read rule is unaffected.
-- V2's first read came 1.9 s after the status flag (the spec said 3 s); V9's focus within 0.6 s.
+- V2's first read came 1.9 s after the status flag (the spec said 3 s); V9's focus within 0.6 s (the spec said 0.8 s).
 - V3 Switch Control: the signal was measured, its reads were not (its alert covers the app and survives in SpringBoard;
   `run.sh` refuses it without `ALLOW_SWITCH_CONTROL=1`). Unsettled, human check `IOSVO`.
 - `accessibilityActivate()`: called, with the technology nil, for an `AXElement` client (`-press`, `-_performActivate`); on `false`
@@ -67,7 +67,7 @@ Full Keyboard Access would see an empty window); drawing a frame inside the firs
 
 ## UV-B — the map from the tree to what iOS sees
 
-**Class A for the roles, D for 1195 to 1198, 1200.** Probe `IOS-A1`, `IOS-A7`.
+**Class A where it follows SwiftUI's iOS tree (every row of spec §2.3 reproduced by `IOS-A1`; also a `DatePicker` is a static text plus a button "Date Picker", a `ProgressView(value:)` a percent), D for 1195 to 1198 and 1200.** Probe `IOS-A1`, `IOS-A7`.
 
 **Decision.** `TouchAccessibilityMap` (`MetalUIPlatform`, `package`, pure, tested on macOS) is built once per structural publish and
 read lazily. Spec §5 is the table; the items below are what it settled or corrected.
@@ -94,7 +94,11 @@ read lazily. Spec §5 is the table; the items below are what it settled or corre
    links is the sentence and then each link as an element (1198); a segmented or radio picker's group keeps its title and a context
    menu is the custom action `Show Menu` (1200). Roles and traits otherwise follow spec §5.2; a press on a role with no button trait
    adds button, as SwiftUI does.
-7. The map is a value: tested on macOS against hand-made trees and against the real demo trees (`AccessibilityDemoMapTests`: the
+7. **Judgement calls.** A press adds `.button` only when the traits have none of button, link, staticText, image, textEntry or
+   adjustable (spec §2.3 measured a text with `onTapGesture` as static text only). An alert's self element is a static text whose
+   label is the title and whose value is the message. A stepper's halves are keyed by the two button children's ids, decrement first;
+   a half with no action, or on a disabled stepper, is notEnabled.
+8. The map is a value: tested on macOS against hand-made trees and against the real demo trees (`AccessibilityDemoMapTests`: the
    default demo, controls, table, lazy, menus, overlays, text input, display, an outline in a scroller, a selectable list). Every
    reachable key is read once, a self element's parent is its node, an element has no children.
 
@@ -108,7 +112,7 @@ context menu), `AccessibilityDemoMapTests`.
 
 ## UV-C — identity, elements, frames and hit testing
 
-**Class M.** Probe `IOS-A3` (V10), `IOS-A4`.
+**Class M.** Probe `IOS-A3` (V10), `IOS-A4`. A node that changes shape keeps its object, but its class is fixed at creation, so a table that appears later is not given the table protocol.
 
 **Decision.**
 
@@ -125,7 +129,7 @@ context menu), `AccessibilityDemoMapTests`.
 4. A **modal** (a `.menu` or `.alert` last root) is the only root the host exposes; a sheet and `.isModal` are isolated by the
    builder.
 5. **Text traits are the system's own** (UIKit's `UITextField`, secure field and `UITextView` answers, which include private bits),
-   read once the system returns them. **`systemTextTraits` is not cached while empty**: UIKit answers `[]` until an accessibility
+   asked afresh until the system returns them non-empty (the real answer for a field with VoiceOver running is 262144, text entry). **`systemTextTraits` is not cached while empty**: UIKit answers `[]` until an accessibility
    client has loaded its support, so a first read from XCUITest or Voice Control would otherwise leave the process with `[]` for
    good (`anEmptySystemAnswerForTextTraitsIsNotKept`, `textTraitsAreTheSystemsOwn`).
 6. Values: a percent in the user's locale, a colour as its `accessibilityName`, a secure field one bullet per character.
@@ -142,7 +146,7 @@ every child's container.
 
 ## UV-D — scrolling and escape
 
-**Class D (1201, 1202).** Probe `IOS-A5`, `IOS-A6`, `IOS-A3` (V10..V12).
+**Class A (follows the measured SwiftUI behaviour; 1201 and 1202 are the exceptions).** Probe `IOS-A5`, `IOS-A6`, `IOS-A3` (V10..V12).
 
 **Decision.** VoiceOver does not scroll a custom view (V10). The core gains `Window.handleAccessibilityScroll`
 (`Sources/MetalUI/AccessibilityScroll.swift`, found through a `package protocol` the window looks for once; a desktop window does
@@ -165,10 +169,12 @@ not conform, so no desktop frame runs any of it). The measurements replaced two 
    (`thePageCountRoundsUpAndTheEndIsTheLastPage`).
 3. **Finding the scroller.** From the node's id up its parents, then up its published parents (a `List` row's content does not hang
    under the row's id, `OG-F`), taking hitboxes with a scroll axis, some content and **the node's own layer**. The layer test keeps a
-   popover inside a scroller from moving the page under it; the published-parent walk makes the lazy walk continue. Both guards have
-   a test that reddens them (`aPopoversContentDoesNotScrollThePageUnderIt` and, on the real menus demo,
-   `theMenusDemosPopoverDoesNotScrollItsPage`; `revealingTheLastRealisedRowRealisesMore` over a `LazyVStack`, a `List` and an outline
-   `List`). A node outside every scroller (a section title) pages nothing and answers nil
+   popover inside a scroller from moving the page under it; the published-parent walk is for `OG-F`'s `List`-row shape. The layer test
+   is shown on a real tree by `theMenusDemosPopoverDoesNotScrollItsPage` (mutation L1: dropping the test reddened it) and on a
+   synthetic one by `aPopoversContentDoesNotScrollThePageUnderIt`. **No real demo tree needs the published-parent walk** (a census of
+   ten trees, L2): it stays for `OG-F` and is pinned only by `revealingTheLastRealisedRowRealisesMore` over synthetic trees. The real
+   list's viewport reads 18 points shorter once scrolled, so a page back is not the exact reverse of a page forward.
+   A node outside every scroller (a section title) pages nothing and answers nil
    (`aPageBelowThenAboveReturnsTheRealListAndATitleOutsideAScrollerPagesNothing`).
 4. **Escape.** A two-finger scrub sends the Escape key through `onInput`, down then up; menus, popovers, sheets and alerts already
    close on it, and the answer is whether the key was handled (`escapeClosesAPopoverAndASheetAndAnUnhandledOneAnswersFalse`).
@@ -181,7 +187,7 @@ frame would lag; divergence 1201); the least-distance reveal (SwiftUI leaves 150
 
 ## UV-E — notifications
 
-**Class M.** Probe `IOS-A2` (V8, V9), real VoiceOver and XCUITest on the demo (Task 6).
+**Class M.** Probe `IOS-A2` (V8, V9), real VoiceOver and XCUITest on the demo (Task 6). Task 6 streamed the markdown demo for about 16 s on the iPhone Air simulator (machine load 400 to 600): the same frame work with and without VoiceOver (retained-trace lines 51,873 both); with VoiceOver 17 `layoutChanged` and one `screenChanged` posts, spaced 0.52 s. The app has no `FrameTiming` hook, so a person should measure on a device (`IOSVO9`).
 
 **Decision.** After a publish while a client is active, `UIKitAccessibilityNotifier` posts at most one of, in this order:
 
@@ -206,23 +212,11 @@ up. **0.5 s is a choice, not a measurement;** a human check listens to a stream.
 
 **Tests.** `AccessibilityNotifierTests` (eleven).
 
-## UV-F — text
+## UV-F — text (reserved)
 
-**Class D (1195).** Probe `IOS-A3` (trait bits), stage 2's `P10`.
-
-**Decision, built in stage 4.** A text field, a secure field and a text area are ordinary elements: they read their title and
-value (a title is kept as the label, 1195), carry the system's own text traits (UV-C item 5), a secure field says one bullet per
-character and never its text, and activating one sends `.focus` (`aTextFieldPressesToFocusAndASecureOneNeverSaysItsText`). When
-keyboard focus moves to one without VoiceOver asking, the cursor follows it (UV-E item 3).
-
-**Decided, not built (plan Task 8, which needs stage 2 merged and appends to this ruling).** The focused field is vended as stage 2's
-`UIKitTextInputView` with label, hint, value, traits and frame from the map, so VoiceOver uses its `UITextInput` for the cursor,
-selection, typing echo and the character, word and line rotors; blur gives the plain element back and the notifier treats the
-change of object as a focus move. An unfocused `textArea` answers `UIAccessibilityReadingContent` from the text input client so
-VoiceOver reads by line. `accessibilityTextInputResponder` (iOS 18.1) is the fallback if the view confuses VoiceOver. A joined
-selection keeps each block its own element. Spec §9.
-
-**Rejected.** A text field's value in a label (SwiftUI gives the field no label of its own; MetalUI keeps the title, 1195).
+Reserved for plan Task 8 (text navigation in a focused field, spec §9), which waits for stage 2 to merge, and which appends the
+ruling. Nothing of it is built. What stage 4 does for a text field is in UV-B (a title kept as the label, 1195), UV-C item 5 (the
+system's text traits) and UV-E item 3 (the cursor follows keyboard focus to a field).
 
 ---
 
