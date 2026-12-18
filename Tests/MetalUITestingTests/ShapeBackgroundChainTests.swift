@@ -166,8 +166,8 @@ extension ShapeBackgroundChainTests {
         #expect(new.idleRequests == old.idleRequests && new.changedRequests == old.changedRequests, "\(new) against \(old)")
         #expect(new.idle <= old.idle && new.changed <= old.changed, "\(new) against \(old)")
         // Master `90fa8285`'s numbers, measured in a detached worktree under `SWIFT_DETERMINISTIC_HASHING=1`: 44 requests and 2911 / 2916 allocations.
+        // Allocations are compared with the same-process control only: CI's runner counts differently (record 501).
         #expect(new.idleRequests == 44 && new.changedRequests == 44, "\(new)")
-        #expect(new.idle <= 2911 && new.changed <= 2916, "\(new)")
     }
 }
 #endif
