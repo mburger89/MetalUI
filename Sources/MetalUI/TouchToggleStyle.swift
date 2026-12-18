@@ -98,17 +98,18 @@ private struct TouchButtonToggleBody: Component {
     @Environment(\.controlSize) private var controlSize
     @Environment(\.tint) private var tint
 
-    var content: some ElementGroup {
+    @ElementBuilder var content: some ElementGroup {
         let metrics = TouchPalette.borderedMetrics(controlSize)
         let accent = tint ?? Color(.accent)
-        var style = Style()
-        style.flexDirection = .row
-        style.alignItems = .center
-        style.justifyContent = .center
-        style.padding = Edges(top: .pixels(Pixels(metrics.vertical)), right: .pixels(Pixels(metrics.horizontal)),
-                              bottom: .pixels(Pixels(metrics.vertical)), left: .pixels(Pixels(metrics.horizontal)))
-        let fill: Color? = isOn ? TouchPalette.tintedFill(accent) : nil
-        return Box(style: style, decoration: Decoration(background: fill, cornerRadius: Pixels(1000)),
-                   content: label.foregroundStyle(accent).font(metrics.smallLabel ? .system(size: 15) : nil))
+        let padded = label.foregroundStyle(accent).font(metrics.smallLabel ? .system(size: 15) : nil)
+            .padding(Edges(top: Pixels(metrics.vertical), right: Pixels(metrics.horizontal),
+                           bottom: Pixels(metrics.vertical), left: Pixels(metrics.horizontal)))
+        // The fill is a `Capsule` background, as the bordered `Button`'s is: a `Decoration` radius of 1000, which this was, drew
+        // nothing on a device (record 508).
+        if isOn {
+            padded.background(TouchPalette.tintedFill(accent), in: Capsule())
+        } else {
+            padded
+        }
     }
 }

@@ -120,7 +120,7 @@ private func regular() -> PlatformInterfaceTraits { PlatformInterfaceTraits(idio
 }
 
 /// **`.button` is a bordered button: filled with the tint at 0.18 while on, no fill while off** (`IOS-K8`, `K9`, `IOS-T3`: 65.5 by
-/// 34.5 at 17 pt). Built on `TouchPalette.borderedMetrics`, which the bordered `Button` shares (`theButtonStyleIsTheBorderedButtonsLook`). Mutation: the off state fills.
+/// 34.5 at 17 pt). Built on `TouchPalette.borderedMetrics`, which the bordered `Button` shares (`theButtonStyleIsTheBorderedButtonsLook`). Mutations: the off state fills; the fill's corner radius 1000 (`Decoration(cornerRadius:)`, the screenshot finding: nothing drawn on a device) instead of the capsule.
 @Test @MainActor func theButtonStyleFillsOnlyWhenOn() throws {
     func fills(on: Bool) throws -> [MUIRect] {
         let flag = Flag(); flag.on = on
@@ -130,7 +130,9 @@ private func regular() -> PlatformInterfaceTraits { PlatformInterfaceTraits(idio
     let on = try fills(on: true), off = try fills(on: false)
     #expect(on.count == 1 && off.isEmpty, "on \(on.count), off \(off.count)")
     let fill = try #require(on.first)
-    #expect(abs(fill.background.a - 0.18) < 0.01 && fill.cornerRadii.topLeft >= fill.bounds.size.height / 2, "a tinted capsule: \(fill.background)")
+    #expect(abs(fill.background.a - 0.18) < 0.01 && fill.cornerRadii.topLeft >= fill.bounds.size.height / 2 - 0.01
+            && fill.cornerRadii.topLeft <= fill.bounds.size.height / 2 + 0.01,
+            "a tinted capsule, its radius half the height and no more (a radius of 1000 drew nothing on a device: record 508): \(fill.background) \(fill.cornerRadii)")
 }
 
 private func numbers(_ b: MUIBounds) -> [Float] { [b.origin.x, b.origin.y, b.size.width, b.size.height] }
