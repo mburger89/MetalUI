@@ -10,8 +10,8 @@ import MetalUIPlatform
 // base `d4d9ee3f` (before `Button.requestLayout` read `usesTouchStyles`) with `SWIFT_DETERMINISTIC_HASHING=1`.
 
 private struct Counts: Equatable, CustomStringConvertible {
-    var requests = 0, allocations = 0
-    var description: String { "requests \(requests), allocations \(allocations)" }
+    var requests = 0, allocations = 0, rects = 0
+    var description: String { "requests \(requests), allocations \(allocations), rects \(rects)" }
 }
 
 private struct Wash: ButtonStyle {
@@ -39,13 +39,17 @@ private struct Wash: ButtonStyle {
     defer { withExtendedLifetime(w) {} }
     for _ in 0..<5 { w.window.setNeedsRedraw(); w.advance(by: 0.05) }
     let allocations = try #require(countAllocations { w.window.setNeedsRedraw(); w.advance(by: 0.05) })
-    return Counts(requests: w.lastFrameWork.elementRequests, allocations: allocations)
+    return Counts(requests: w.lastFrameWork.elementRequests, allocations: allocations, rects: w.allRects.count)
 }
 
 /// **The desktop twin**: ten buttons in a window with no touch traits ask the requests and allocate what they did before
-/// `Button` read the idiom. Mutation: resolve `.automatic` to the touch look whatever the idiom (the sizes and the count move).
+/// `Button` read the idiom. Mutations: resolve `.automatic` to the touch look whatever the idiom (rects 11 to 3; the counts alone do not move, found by
+/// running it); add an allocation or an element request to a desktop button (the two literal arms).
 @MainActor @Test func theDesktopButtonsCostWhatTheyDid() throws {
     let idle = try idleFrame()
     #expect(idle.requests == 31, "base d4d9ee3f: 31: \(idle)")
     #expect(idle.allocations <= 4194, "base d4d9ee3f: 4194: \(idle)")
+    // The drawn chrome: a count and an allocation ceiling alone let a desktop button take the bare touch label (3 rects, 4101
+    // allocations), so the rects are pinned as well (11 at 4194 allocations, the same count the base measured).
+    #expect(idle.rects == 11, "the desktop buttons keep their chrome: \(idle)")
 }
