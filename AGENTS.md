@@ -45,7 +45,7 @@ one or two sentences, not a summary.
 - **Practices:** `docs/practices/verifying-tests-can-fail.md` — read before
   writing tests.
 - **Public documents:** `docs/api-overview.md`, `docs/divergences.md` (every
-  live SwiftUI difference — **266 live, next label 263** (255 is retired; 1135–1154 are native view hosting's block, 1137, 1146 and 1147 used, 1148–1154 unused); which labels each milestone reserved, used or
+  live SwiftUI difference — **267 live, next label 263** (255 is retired; 1135–1154 are native view hosting's block, 1137, 1146 and 1147 used, 1148–1154 unused); which labels each milestone reserved, used or
   retired: `docs/rules/divergence-labels.md`; retired labels are never reused), `docs/migration.md`, `THIRD-PARTY-NOTICES.md` (licences of the vendored C code, the bundled Lucide icons and SDL3/AccessKit, per product), `docs/verification/human-checks.md`
   (one group per milestone, each headed in the file; **not run — an agent cannot**), `docs/verification/voiceover-script.md`.
 - **Public-API inventory:** `docs/probes/closeout-public-api.sh` censuses every
