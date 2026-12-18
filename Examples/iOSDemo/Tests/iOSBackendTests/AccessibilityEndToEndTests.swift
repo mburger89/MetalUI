@@ -93,11 +93,19 @@ private let phone = CGSize(width: 390, height: 844)
         }
     }
 
-    /// **A focused element below the fold is revealed through `accessibilityElementDidBecomeFocused()` (`UV-D`).** The last realised
-    /// row of the demo's list lies below the window; when it takes the cursor the core scrolls and its frame is inside the window.
+    /// **A focused element below the fold is revealed through `accessibilityElementDidBecomeFocused()` (`UV-D`).** The last button of
+    /// a page of forty lies wholly below the window; when it takes the cursor the core scrolls and its frame is inside the window.
+    /// (Not the demo's lazy list: its last realised row straddles the window's edge on the phone and a node that is partly inside is
+    /// not scrolled to, so whether a row was wholly below depended on the device's row heights.)
     /// Mutation: drop `bridge.reveal` from `accessibilityElementDidBecomeFocused` (the frame stays below).
     @Test func aFocusedElementBelowTheFoldIsRevealed() throws {
-        let rig = try UIKitTestSupport.app(points: phone, scale: 2) { demoContent() }
+        let rig = try UIKitTestSupport.app(points: phone, scale: 2) {
+            ProposalScrollView {
+                Column(gap: Pixels(8)) {
+                    ForEach(Array(0..<40), id: \.self) { Button("Item \($0)") { } }
+                }.padding(Pixels(20))
+            }
+        }
         let bridge = rig.uikit.accessibilityBridge
         bridge.convertToScreen = { rect, _ in rect }
         _ = rig.uikit.hostView.accessibilityElements
