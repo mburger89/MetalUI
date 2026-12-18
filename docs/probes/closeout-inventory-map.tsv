@@ -943,3 +943,7 @@ M	MetalUI	MenuIndicator.swift	ElementGroup	menuIndicator	.*	menu-indicator
 # iOS stage 2, text input (record 507): the keyboard's traits and the headless host option. Task 8 adds the modifiers' rows.
 F	text-input-traits	M	-	-	-	-	UT-G UT-A	KeyboardType, SubmitLabel and TextInputAutocapitalization: the trait vocabulary of the keyboard modifiers, compiled on every platform and shown only where a platform hosts text input
 F	text-input-host-headless	M	-	-	-	-	UT-A	HeadlessPlatformWindow.Options.hostsTextInput: a headless window answering as a host of text input, as the iOS backend does
+M	MetalUI	JoinedTextSource.swift	(FieldTextPosition|FieldTextSelection)	.*	.*	joined-text-selection
+M	MetalUI	JoinedTextSource.swift	-	(FieldTextPosition|FieldTextSelection|JoinedTextSource)	.*	joined-text-selection
+M	MetalUI	JoinedTextModifiers.swift	(ElementGroup|ProposalElementGroup)	(joinedTextField|joinedTextSelection)	.*	joined-text-selection
+F	joined-text-selection	M	-	-	-	-	UT-J	joinedTextSelection(_:source:) and joinedTextField(_:): one selection binding across the text fields of a lazy stack, an app-owned JoinedTextSource that orders and edits them; the binding moves the focus, the container holds it while the selection spans fields or its field is not shown; FieldTextPosition, FieldTextSelection (MetalUI-only, every platform)
