@@ -232,3 +232,7 @@ all three simulators green). The core's answer path was right.
 ## Fix after integration (CI, second run)
 
 `TouchPopoverTests` (`UC-I`) built its `TestWindow`s without a text system, which off Apple platforms throws `HT-J` ("a text system is required off Apple platforms"): Linux failed every test. Both window makers now pass `textSystem: harnessTextSystem` like every other cross-platform harness test; macOS is unchanged (the 49 tests of this file and its neighbours pass). Not run on Linux (disk full, Docker down); whether the numbers hold under the portable text system is for the next CI run.
+
+### CI, third run
+
+`touchStylesNeverReachADesktopWindow` failed on Linux and Windows at rects 21 to 30: the two chevron buttons (`Image(systemName: "chevron.left")`) are 24 wide with the portable icon metrics and 34 with SF Symbols, and the row they centre moves 10 points; the base's literal was measured on macOS. No touch style reaches the desktop window (the rest of the page is equal rect for rect). Off Apple (`!(canImport(AppKit) || canImport(UIKit))`) the expected rects are the macOS literal with those ten entries replaced by the values CI measured, identical on Linux and Windows; the comparison is exact everywhere. Not run on Linux; the macOS arm is unchanged and passes, and its documented mutation still applies.

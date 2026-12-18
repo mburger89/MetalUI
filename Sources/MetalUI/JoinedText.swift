@@ -385,7 +385,7 @@ extension Window {
         let name = key.charactersIgnoringModifiers
         let count = hooks.text(field).count
         let state = stored.clamped(to: count)
-        if key.modifiers == .command, name.lowercased() == "a" {
+        if key.modifiers == .primary, name.lowercased() == "a" {
             guard state.selection == 0..<count else { return false }   // the first ⌘A is the field's
             return selectAllJoined(registry, hooks)
         }

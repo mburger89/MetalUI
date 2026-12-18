@@ -26,8 +26,25 @@ import Testing
     return w
 }
 
-/// What the page drew at the base `d4d9ee3f` in a desktop window.
-private let baseRects: [String] = [
+/// What the page drew at the base `d4d9ee3f` in a desktop window (measured on macOS). Off Apple the two chevron buttons
+/// (`Image(systemName: "chevron.left")`) use the portable icon's metrics, 24 wide where SF Symbols make them 34, and the row of
+/// indexes 21 to 30 they centre moves with them; CI measured the same ten rects on Linux and on Windows.
+private let baseRects: [String] = macOSRects.enumerated().map { index, line in
+    #if canImport(AppKit) || canImport(UIKit)
+    line
+    #else
+    portableRow[index] ?? line
+    #endif
+}
+
+#if !(canImport(AppKit) || canImport(UIKit))
+private let portableRow: [Int: String] = [
+    21: "297 204 35 13", 22: "297 204 35 13", 23: "340 200 48 20", 24: "340 200 48 20", 25: "396 196 63 28",
+    26: "396 196 63 28", 27: "467 198 24 24", 28: "467 198 24 24", 29: "499 198 24 24", 30: "499 198 24 24"
+]
+#endif
+
+private let macOSRects: [String] = [
     "0 0 820 900",
     "369 26 14 14",
     "369 58 14 14",
