@@ -9,8 +9,11 @@ tvOS, watchOS and visionOS stay out of scope.
 
 **Stage 1 is the backend**: touch, touch scrolling with iOS physics, two-finger pinch, safe areas, scene phase, the
 iPad's trackpad, mouse and hardware keyboard, the clipboard, file pickers and alerts. The soft keyboard and `UITextInput`
-(a text field you can type into with the on-screen keyboard), menus as `UIMenu`, accessibility through `UIAccessibility`
-and multiple windows are later stages. What stage 1 leaves different from SwiftUI is `docs/divergences.md` rows 1155 to 1164.
+(a text field you can type into with the on-screen keyboard), menus as `UIMenu` and multiple windows are later stages. What stage 1 leaves different from SwiftUI is `docs/divergences.md` rows 1155 to 1164.
+
+**The stages.** 1 the backend (this page's first paragraph; rulings `UK-`); 2 text input (`UT-`, the on-screen keyboard and
+`UITextInput`); 3 control styles (`UC-`, touch-sized controls and native menus); 4 VoiceOver (below; rulings `UV-`, record 509). Stages
+2 and 3 are on their own branches. Multiple windows and Dynamic Type come later.
 
 ## Run the demo on a simulator
 
@@ -141,8 +144,36 @@ follows the finger, a fling decelerates at 0.998 per millisecond, overscroll rub
 hardware keyboard is key events (`UK-G`). Safe areas follow SwiftUI's model (`UK-H`): a root view is laid out inside the
 safe area, `ignoresSafeArea` and shape-style backgrounds go under the bars, scrollers clip to the whole window.
 
+## Accessibility: VoiceOver, Switch Control, Voice Control, Full Keyboard Access and XCUITest
+
+An app needs no code: the window builds its accessibility tree and the UIKit backend vends it (`UV-A`..`UV-F`,
+[`superpowers/2026-12-17-ios-voiceover-decisions.md`](superpowers/2026-12-17-ios-voiceover-decisions.md)). **Nothing runs until a
+client asks**: the bridge activates when VoiceOver or Switch Control is running, or on the first read of the host view's elements
+(which Voice Control, Full Keyboard Access and XCUITest make), and never turns off; with no client an app pays one weak reference,
+one object and two observers.
+
+- **What VoiceOver hears** is `TouchAccessibilityMap`'s reading of the tree: a control is one element with SwiftUI's traits; a
+  list row is its content, once; a stepper is "Decrement" then "Increment"; a menu, alert or sheet hides the page behind it. The
+  differences from SwiftUI on iOS are divergences 1195 to 1202 (a text field keeps its title, a slider says its number, the bridge's
+  few words are English).
+- **Scrolling.** Moving the cursor onto an element below the edge scrolls it into view with 150 points to spare; a three-finger
+  swipe pages by a whole viewport and says "Page n of m"; the scrub gesture is Escape. All instant (`UV-D`, divergence 1201).
+- **Put a content `List` inside a `ScrollView` for VoiceOver.** A content `List` with no enclosing vertical scroller publishes no
+  rows (`AB-X` rule 1, on the Mac too), so VoiceOver sees it empty. Known, carried.
+- **Walk it:** `docs/probes/ios/voiceover/run.sh <UDID> app:Examples/iOSDemo/build/iOSDemo.app testDemoFlow` runs real VoiceOver on a
+  simulator over `METALUI_DEMO=a11y` (also `controls`, `menus`, `markdown`, `table`, `outline`, `lazy`, `text`), with
+  `METALUI_TRACE_ACCESSIBILITY=1` writing an `AX` line for each focus, post and scroll. Always pass the simulator's UDID: iOS 27.2 and
+  27.3 both have an "iPhone Air". `STEPS="next;tap:Open sheet;swipe3:up;escape;dump"` sets the sequence; `testXCUITestDemo` is XCUITest alone.
+  The harness uses private calls and works in the simulator only. The script for a person with a device is
+  [`verification/voiceover-ios-script.md`](verification/voiceover-ios-script.md); the checks are group `IOSVO` in
+  [`verification/human-checks.md`](verification/human-checks.md).
+- **XCUITest** finds a button by its label, taps it, reads a toggle's value and the tree's text (`debugDescription`). **Known:**
+  `typeText` into a text field fails today (there is no keyboard-focus element to type into); stage 2 should fix it. Not a divergence.
+- Not built: text navigation in a focused field (character, word and line rotors) until stage 2 (`UV-F`, plan Task 8), a link rotor,
+  custom rotors, magic tap, localised words.
+
 ## Not yet
 
-The on-screen keyboard and `UITextInput`; `SafeAreaRegions.keyboard` (accepted, no effect); multiple scenes; `UIMenu`
+The on-screen keyboard and `UITextInput` (stage 2); `SafeAreaRegions.keyboard` (accepted, no effect); multiple scenes; `UIMenu`
 context menus with a preview lift; `hoverEffect`; Dynamic Type; presentations inset by the safe area. See the divergences rows
 1155 to 1164 for each.
