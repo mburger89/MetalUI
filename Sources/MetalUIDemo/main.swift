@@ -25,6 +25,8 @@ func runDemo() throws { // swiftlint:disable:this function_body_length - the dem
     let nativeLayoutPreview = ProcessInfo.processInfo.environment["METALUI_NATIVE_LAYOUT_PREVIEW"] == "1"
     // Roadmap item 14's human look (TI-F): two text fields.
     let textInputDemo = ProcessInfo.processInfo.environment["METALUI_TEXT_INPUT_DEMO"] == "1"
+    // iOS stage 2's block editor (Task 13): 200 blocks under one joined selection; Return splits, Backspace at 0 joins, undo.
+    let blockEditorDemo = ProcessInfo.processInfo.environment["METALUI_BLOCK_EDITOR_DEMO"] == "1"
     // Plan task 10 part 2's human look (record §58): every control, a
     // selectable list, a `ForEach` over a binding.
     let controlsDemo = ProcessInfo.processInfo.environment["METALUI_CONTROLS_DEMO"] == "1"
@@ -284,6 +286,10 @@ func runDemo() throws { // swiftlint:disable:this function_body_length - the dem
         window = try app.openWindow(title: "MetalUI — Controls",
                                     size: Size(width: Pixels(920), height: Pixels(560)),
                                     content: controlsDemoContent)
+    } else if blockEditorDemo {
+        window = try app.openWindow(title: "MetalUI — Block Editor",
+                                    size: Size(width: Pixels(520), height: Pixels(640)),
+                                    content: { blockEditorDemoContent() })
     } else if textInputDemo {
         window = try app.openWindow(title: "MetalUI — Text Input",
                                     size: Size(width: Pixels(920), height: Pixels(560)),
