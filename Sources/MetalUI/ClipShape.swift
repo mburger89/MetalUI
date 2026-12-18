@@ -122,3 +122,46 @@ extension ElementGroup {
         BackgroundModifier(content: self) { shape.fill(material) }
     }
 }
+
+// A shape background on a legacy element (ruling `BG-A`, record 506). `BackgroundModifier` over a legacy primary is an
+// `Element` of neither vocabulary, so nothing could follow `.background(color, in: Capsule())` on a `Text` or a styled
+// chain: no `.padding`, `.opacity`, `.accessibilityIdentifier`, `.onTapGesture`, `.clipShape`, `.onHover`. SwiftUI chains.
+// A `StyledElement` receiver adopts itself as `LegacyContent` (`PE-C`, identity- and layout-transparent), so the result is
+// a proposal element and every proposal modifier follows; a proposal receiver keeps the `ElementGroup` forms above.
+extension StyledElement {
+    /// Places `shape`, filled with `color`, behind this view and keeps the chain open: a proposal element.
+    public func background<S: Shape>(_ color: Color, in shape: S)
+        -> BackgroundModifier<LegacyContent<Self>, ShapeView<S>> {
+        BackgroundModifier(content: LegacyContent(self)) { shape.fill(color) }
+    }
+
+    /// The `ColorToken` spelling of ``background(_:in:)-(Color,_)``, on a legacy element.
+    @_disfavoredOverload
+    public func background<S: Shape>(_ token: ColorToken, in shape: S)
+        -> BackgroundModifier<LegacyContent<Self>, ShapeView<S>> {
+        background(Color(token), in: shape)
+    }
+
+    /// The window's canvas `.background` token in `shape`, on a legacy element.
+    public func background<S: Shape>(in shape: S) -> BackgroundModifier<LegacyContent<Self>, ShapeView<S>> {
+        BackgroundModifier(content: LegacyContent(self)) { shape.fill(.background) }
+    }
+
+    /// `gradient` in `shape`, on a legacy element.
+    public func background<S: Shape>(_ gradient: LinearGradient, in shape: S)
+        -> BackgroundModifier<LegacyContent<Self>, ShapeView<S>> {
+        BackgroundModifier(content: LegacyContent(self)) { shape.fill(gradient) }
+    }
+
+    /// `gradient` in `shape`, on a legacy element.
+    public func background<S: Shape>(_ gradient: RadialGradient, in shape: S)
+        -> BackgroundModifier<LegacyContent<Self>, ShapeView<S>> {
+        BackgroundModifier(content: LegacyContent(self)) { shape.fill(gradient) }
+    }
+
+    /// `material`'s flat tint in `shape`, on a legacy element.
+    public func background<S: Shape>(_ material: Material, in shape: S)
+        -> BackgroundModifier<LegacyContent<Self>, ShapeView<S>> {
+        BackgroundModifier(content: LegacyContent(self)) { shape.fill(material) }
+    }
+}
