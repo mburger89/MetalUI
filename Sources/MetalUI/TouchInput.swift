@@ -273,7 +273,10 @@ extension Window {
         let point = session.delivered(touch.position)
         // A scroller takes the touch at the move that passes the slop (`UK-E`), from a held-back press or a delivered one.
         if crossed, session.state == .pending || session.state == .pressed,
-           beginTextTouchScroll(session, at: time) || beginTouchScroll(session, at: time) { return true }   // text's own scroll first (`UT-E`)
+           beginTextTouchScroll(session, at: time) || beginTouchScroll(session, at: time) {   // text's own scroll first (`UT-E`)
+            beginKeyboardDrag(session)   // `UT-I`
+            return true
+        }
         switch session.state {
         case .pending:
             guard session.movedPastSlop else { return false }
@@ -305,6 +308,7 @@ extension Window {
     private func touchEnded(_ touch: TouchEvent, at time: Double) -> Bool {
         guard let session = touchSession, session.id == touch.id else { return false }
         session.position = touch.position
+        endKeyboardDrag(session)   // `UT-I`
         let point = session.delivered(touch.position)
         var claimed = false
         switch session.state {

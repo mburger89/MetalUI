@@ -145,7 +145,7 @@ extension PrepaintPass {
         guard table.textInput != nil || table.joinedText != nil else { return nil }
         let metrics = table.textInput == nil ? nil : TextInputMetrics(
             content: content, bounds: bounds, font: font, system: system, wrapWidth: wrapWidth,
-            traits: environment.textInputTraits(secure: secure, plain: plain))
+            traits: environment.textInputTraits(secure: secure, plain: plain), dismissal: environment.scrollDismissesKeyboard.kind)
         return HostedTextExtras(metrics: metrics, joined: joinedMember(in: environment))
     }
 }

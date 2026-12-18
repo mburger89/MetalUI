@@ -4496,8 +4496,11 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         if let copied = outcome.copied { platformWindow.writeClipboard(copied) }
         if let text = outcome.text { applyEdit(id, target, text) }
         if outcome.submitted {
-            guard let onSubmit = target.onSubmit else { return false }
-            StateDispatch.dispatching(to: id) { onSubmit() }   // ID-F: the submitting field
+            if let onSubmit = target.onSubmit {
+                StateDispatch.dispatching(to: id) { onSubmit() }   // ID-F: the submitting field
+            } else if stateTable.textInput == nil {
+                return false
+            }
             endEditingAfterSubmit(focusBefore: id)   // `UT-I`: nothing without a text host
         }
         return true

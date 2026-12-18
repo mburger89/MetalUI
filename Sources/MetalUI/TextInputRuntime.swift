@@ -63,4 +63,6 @@ struct TextInputMetrics {
     /// nil: one line.
     var wrapWidth: Double?
     var traits: TextInputTraits
+    /// The `scrollDismissesKeyboard` mode here, for a text that scrolls itself (`UT-I`).
+    var dismissal: ScrollDismissesKeyboardMode.Kind = .automatic
 }

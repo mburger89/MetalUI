@@ -271,6 +271,7 @@ struct ScrollChrome {
         let scale = pass.frame.scaleFactor
         var gliding = false
         // A compared write (`RW-H`): a settled scroller re-stores what is there, which bumps no version and taints nothing.
+        pass.frame.stateTable.textInput?.noteDismissMode(id, pass.environment.scrollDismissesKeyboard)   // `UT-I`: nothing without a text host
         let facts = indicatorFacts   // `XS-Z`: what a press reads of the indicator, from the same margins paint uses
         pass.withState(id, initial: ScrollState(), unchanged: Self.sameScrollState) {
             $0.indicator = facts
