@@ -58,12 +58,14 @@ func defaultFont(for controlSize: ControlSize) -> Font {
 /// environment asks for it. The colour is the element's own token, else the
 /// environment's `foregroundStyle`, else `.textPrimary`.
 func resolveTextStyle(_ own: TextStyleRequest, in environment: EnvironmentValues) -> ResolvedTextStyle {
-    let font: Font
+    var font: Font
+    let touch = environment.usesTouchStyles   // `UC-C`: on a touch window the default font is `.body` and styles take iOS's sizes
     switch own.font {
     case .explicit(let explicit): font = explicit
-    case .defaultFont: font = defaultFont(for: environment.controlSize)
-    case .inherit: font = environment.font ?? defaultFont(for: environment.controlSize)
+    case .defaultFont: font = touch ? .body : defaultFont(for: environment.controlSize)
+    case .inherit: font = environment.font ?? (touch ? .body : defaultFont(for: environment.controlSize))
     }
+    if touch { font = touchFont(font, in: environment) }
     // A view-level `bold()` (`TM-F`) is the last resort: an own weight, an environment weight or a
     // weight the font names beat it (probe `W`: `.light` stays light under `.bold()`, either order).
     let bold: Font.Weight? = environment.isBold && font.weightOverride == nil ? .bold : nil
