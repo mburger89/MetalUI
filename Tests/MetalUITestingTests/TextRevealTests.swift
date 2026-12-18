@@ -133,6 +133,43 @@ private let keyboard = KeyboardOverlap(height: Pixels(200), isMoving: false)
     #expect(offset(w) > 200, "scrolled by \(offset(w))")
 }
 
+/// **The reveal agrees with the keyboard as a safe area** (`UT-H` with `UT-I`): the scroller either ignores the keyboard region and
+/// runs behind it, or ends at the keyboard's top, and in both the field lands 112 points above the keyboard's top, not 224 (the margin
+/// taken twice) and not under it. The window has a 34-point bottom inset, as a phone has. Mutations: `viewBottom` ignores the keyboard
+/// (the `min` in `revealDelta` is dropped: the ignoring scroller reveals nothing), or `keyboardTop` is taken from the scroller's own
+/// bottom less the overlap (the margin doubles for the scroller that ends at the keyboard).
+@Test(arguments: [false, true]) @MainActor func aRevealLandsOneHundredTwelveAboveTheKeyboardWhetherOrNotTheScrollerIgnoresIt(ignores: Bool) throws {
+    let w = try harnessWindow(size: sz(300, 400), options: .init(accessibilityClientActive: false, hostsTextInput: true)) {
+        VStack(spacing: Pixels(0)) { RevealArm(ignores: ignores) }
+    }
+    w.setSafeAreaInsets(Edges(top: Pixels(0), right: Pixels(0), bottom: Pixels(34), left: Pixels(0)))
+    w.window.testingDisablesScrollThumb = true
+    install(w)
+    settle(w, frames: 3)
+    w.window.focus(try #require(w.window.lastHitboxes.first { $0.handlers.textInput != nil && $0.bounds.origin.y.value > 290 }).id)
+    settle(w, frames: 3)
+    w.platformWindow.setKeyboardOverlap(keyboard)
+    settle(w)
+    let region = try scroller(w)
+    let bottom = Double(region.bounds.maxY.value)
+    #expect(ignores ? bottom > 300 : abs(bottom - 200) < 1.5, "ignores \(ignores): the scroller ends at \(bottom)")
+    let box = try focusedBox(w)
+    #expect(abs(Double(box.bounds.maxY.value) - 88) < 1.5, "ignores \(ignores): the row's bottom is \(box.bounds.maxY.value), expected 88")
+}
+
+private struct RevealArm: Component {
+    let ignores: Bool
+    var content: some ElementGroup {
+        ProposalScrollView {
+            VStack(spacing: Pixels(0)) {
+                ForEach(0..<20, id: \.self) { i in
+                    TextField("r\(i)", text: Binding<String>(get: { "" }, set: { _ in })).frame(width: Pixels(300), height: Pixels(50))
+                }
+            }
+        }.ignoresSafeArea(ignores ? .keyboard : [])
+    }
+}
+
 /// **A field already above the keyboard scrolls nothing** (`IOS-P7`, row 3). Mutation: serve every request (drop the `return 0` for a
 /// visible field, so the field is moved to the line).
 @Test @MainActor func aFieldAlreadyAboveTheKeyboardScrollsNothing() throws {
@@ -274,16 +311,17 @@ private let keyboard = KeyboardOverlap(height: Pixels(200), isMoving: false)
     w.platformWindow.setKeyboardOverlap(keyboard)
     w.advance(by: 1.0 / 60.0)
     w.advance(by: 0.05)
-    // the finger takes the scroller mid-glide (the reveal asks for 250) and drags it up by 48, then rests
-    w.touchDown(at: pt(150, 300))
+    // the finger takes the scroller mid-glide (the reveal asks for 250) and drags it up by 48, then rests; the scroller now ends at the
+    // keyboard's top (`UT-H`), so the finger is above 200
+    w.touchDown(at: pt(150, 150))
     for step in 1...6 {
         w.advance(by: 0.016)
-        w.touchMove(to: pt(150, 300 - Float(step) * 8))
+        w.touchMove(to: pt(150, 150 - Float(step) * 8))
     }
     w.advance(by: 0.3)
     let held = offset(w)
     #expect(held > 20 && held < 100, "the finger moved the scroller: \(held)")
-    w.touchUp(at: pt(150, 252))
+    w.touchUp(at: pt(150, 102))
     settle(w, frames: 120)
     #expect(abs(offset(w) - held) < 5, "the reveal did not take the scroller back: \(offset(w)) after \(held)")
     #expect(w.window.stateTable.textInput?.reveal?.pending == false)
