@@ -283,7 +283,7 @@ extension Window {
     }
 
     /// The smallest `DragGesture` minimum among the gestures on the chain of `id` (hitboxes of that layer containing `point`).
-    private func dragMinimum(onChainOf id: GlobalElementID, layer: Int, at point: Point<Pixels>) -> Float? {
+    func dragMinimum(onChainOf id: GlobalElementID, layer: Int, at point: Point<Pixels>) -> Float? {
         var smallest: Float?
         var cursor: GlobalElementID? = id
         while let current = cursor {

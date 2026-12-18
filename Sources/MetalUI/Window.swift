@@ -617,6 +617,8 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// The primary touch while it is down (ruling `UK-D`); `nil` until the first touch and again once it lifts. A
     /// desktop window never holds one: the cost is this one optional reference.
     var touchSession: TouchSession?
+    /// A finger pulling a compact popover sheet down, or the sheet springing back (`UC-I`); `nil` otherwise.
+    var compactSheetDrag: CompactSheetDrag?
     /// Where the input being handled came from: `.touch` while a touch is being turned into pointer events, so hover
     /// callbacks, tooltips, pointer styles and the scroll thumb's pointer-only paths stand aside (ruling `UK-D`).
     var inputSource: InputSource = .pointer
@@ -1894,7 +1896,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// Read live, not latched at the end of a frame: a timer that starts after
     /// the frame (a hover's tooltip, set in `updateHover`) counts at the next tick.
     var awaitsATimer: Bool { gestureArena?.needsTicks == true || tooltipTracker.isPending || scrollThumbSession?.needsTicks == true || touchSession?.needsTicks == true
-        || stateTable.overscroll?.active?.needsTicks == true }
+        || stateTable.overscroll?.active?.needsTicks == true || compactSheetDrag?.needsTicks == true }
 
     /// Immediate input (`FP-M`): whether `event`, arriving now, may draw its frame at the end of its handler: a
     /// key, text (composition included) or button event, to a window that is idle (clean, nothing animating, no
@@ -2462,6 +2464,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         if scenePhase != .active { environment.scenePhase = ScenePhase(scenePhase) }
         if safeAreaInsets != Edges(all: Pixels(0)) { environment.safeAreaWindowInsets = safeAreaInsets }
         if interfaceTraits != .desktop { environment.stampInterfaceTraits(interfaceTraits) }
+        if let drag = compactSheetDrag { environment.setCustom(CompactSheetOffsetKey.self, drag.offset, reading: .value(drag.offset)) }   // `UC-I`: only while a drag lasts
     }
 
     /// The build-and-adopt half of `drawFrameIfNeeded` (ruling `CR-Q`): builds

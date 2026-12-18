@@ -77,6 +77,34 @@ nothing else.
 
 ## UC-I — popovers (spec §3.7)
 
+Two looks, chosen in `Popover.layOutPopover` from the root environment's `interfaceTraits` (a desktop window never reads them
+for an open popover and a closed one does not look: the cost twin pins it).
+
+**Regular width (iPad): a bubble with an arrow** (`PopoverLook.touch`, probe `swiftui-ios-list-popover.swift` `IOS-P1`..`P6`): radius
+34, no padding and no outline, at least 68 by 68 (`P1`: a 39.5 by 20.5 text sits in a 68 by 68 panel, centred), 13 points from the
+anchor with a 13-point-tall, 26-wide arrow whose rounded tip is on the anchor's edge at its centre (kept where the panel's straight
+edge begins, so an anchor near a corner still gets its arrow). The panel keeps a 20-point margin from the window and, at the bottom,
+the safe area's bottom inset when that is more (`PopoverLook.touch.margin` is the one constant; `P5`'s output shows 8 clear of the
+bottom edge while its header says 20: a human check). A popover that fits neither above nor below goes where there is more room and
+is cut to it (`P5`: 900 asked, 553.5 given), never over the anchor. The fill is the theme's surface (SwiftUI's is a glass material,
+divergence 1182); the arrow is the same fill, unshadowed. The arrow is part of the popover for input: a press on it neither
+dismisses nor reaches the window (`OpenPopover.arrow`, `holds(_:)`).
+
+`arrowEdge` is read as MetalUI reads it everywhere (the popover on that edge's side of the anchor); iOS puts the popover on the
+opposite side for `.top` (`P4`), which is not remapped (divergence 1182).
+
+**Compact width (iPhone, Slide Over): a page sheet** (`swiftui-ios-popover-compact.swift` `IOS-C1`..`C4`, `PresentationPlacement.compactSheet`): from the top safe
+inset to the window's bottom, whatever the content's size (402 by 812 on an iPhone with a 62-point inset), the content centred at
+its own size in the safe region, radius 38 on the top corners, black at 0.2 behind it, no grabber, no shadow, no outline. It is
+not modal: a tap above it closes it through the binding. A downward drag closes it (`TouchPopover.swift`, `CompactSheetDrag`): it
+starts on a vertical-dominant downward move that no scroller or `DragGesture` of the content wants (`dragMinimum(onChainOf:)`, a
+scroller's own drag wins), the sheet follows the finger (an environment value, `compactSheetOffset`, so the layout moves it and no
+state is written), and on release it closes when it was pulled past a quarter of its height or left at over 800 points a second,
+else springs back in 0.25 s. Those two numbers are MetalUI's, not measured (human check). Turning the window regular unfolds the sheet
+into the bubble with the content's state kept.
+
+Cost: a desktop popover reads no look, no safe area and no arrow (cost twin: the chain test's 7 / 492, 7 / 498 and 12 / 851 hold).
+
 ## UC-J — toggle (spec §3.8)
 
 ## UC-K — picker (spec §3.9)
