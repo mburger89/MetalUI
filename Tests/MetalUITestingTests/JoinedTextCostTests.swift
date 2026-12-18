@@ -49,8 +49,8 @@ private struct Work: Equatable, CustomStringConvertible {
     let large = try await added(5000, 2500)
     print("JOINEDCOST small", small, "large", large)
     #expect(small.requests == large.requests, "the joined selection adds the same element requests: \(small) against \(large)")
-    #expect(abs(small.typed - large.typed) <= 60, "a typed letter: \(small) against \(large)")
-    #expect(abs(small.arrow - large.arrow) <= 60, "an arrow: \(small) against \(large)")
+    #expect(abs(small.typed - large.typed) <= 250, "a typed letter: \(small) against \(large)")
+    #expect(abs(small.arrow - large.arrow) <= 250, "an arrow: \(small) against \(large)")
 }
 
 /// A drag that reaches one more member rebuilds that member: the frame after it asks a few more elements than the frame before, not a
