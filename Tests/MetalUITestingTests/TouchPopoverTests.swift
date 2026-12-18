@@ -113,22 +113,32 @@ private typealias Presentation = AnchoredPresentation<Box<EmptyGroup>>
     let shown = Shown()
     let w = try open(regularWindow, shown: shown, top: 500) { Box().frame(width: px(300), height: px(900)) }
     let p = edges(try panel(w))
-    // Above the anchor: 500 - 13 (arrow) - 20 (margin) = 467 tall, from y = 20.
-    #expect(abs(p.maxY - (500 - 13)) < 0.01 && abs(p.minY - 20) < 0.01, "panel \(p)")
+    // Above the anchor: 500 - 13 (arrow) - 8 (margin) = 479 tall, from y = 8.
+    #expect(abs(p.maxY - (500 - 13)) < 0.01 && abs(p.minY - 8) < 0.01, "panel \(p)")
     #expect(p.maxY <= 500, "off the anchor")
 }
 
 /// **A popover with no room above goes below, and its bottom keeps the margin and the safe area** (`IOS-P5`). Mutation: drop
-/// the bottom inset from the limit (the panel then ends 20 points above a 40-point inset only by luck: the test uses 40).
+/// the bottom inset from the limit (the panel then ends 8 points above a 40-point inset only by luck: the test uses 40).
 @Test @MainActor func aPopoverKeepsClearOfTheBottomSafeArea() throws {
     let shown = Shown()
     let insets = Edges(top: px(0), right: px(0), bottom: px(40), left: px(0))
     let w = try open(regularWindow, insets: insets, shown: shown, top: 100) { Box().frame(width: px(300), height: px(900)) }
     let p = edges(try panel(w))
-    #expect(abs(p.maxY - (800 - 40)) < 0.01, "bottom \(p.maxY)")   // the window less the safe inset (it is more than the 20 margin)
+    #expect(abs(p.maxY - (800 - 40)) < 0.01, "bottom \(p.maxY)")   // the window less the safe inset (it is more than the 8 margin)
     // The root shrinks by the inset, so the anchor sits a little above 100: the arrow's tip is on its bottom edge.
     let tip = try #require(w.window.lastOpenPopovers.last?.arrow).origin.y.value
     #expect(abs(p.minY - (tip + 13)) < 0.01 && p.minY > 100, "top \(p.minY), tip \(tip)")
+}
+
+/// **A popover's bottom keeps 8 points from the window's bottom edge** (`IOS-P5`: a 900-tall popover under a centred anchor ends
+/// at 1172 in a 1180-tall window). Mutation: `PopoverLook.touch.margin` back to 20 (the panel ends at 780).
+@Test @MainActor func aTallPopoversBottomIsEightPointsFromTheWindow() throws {
+    let shown = Shown()
+    let w = try open(regularWindow, shown: shown, top: 100) { Box().frame(width: px(300), height: px(900)) }
+    #expect(PopoverLook.touch.margin == 8)
+    let bottom = edges(try panel(w)).maxY
+    #expect(abs(bottom - (800 - 8)) < 0.01, "bottom \(bottom)")
 }
 
 /// **A panel pushed from its anchor by the window's edge keeps its arrow on the anchor** (the tip stays where the straight
@@ -138,7 +148,7 @@ private typealias Presentation = AnchoredPresentation<Box<EmptyGroup>>
     let w = try open(regularWindow, shown: shown, top: 400, left: 5) { Box().frame(width: px(300), height: px(100)) }
     let panelBounds = try panel(w)
     let p = edges(panelBounds)
-    #expect(p.minX == 20, "clamped to the margin: \(p)")
+    #expect(p.minX == 8, "clamped to the margin: \(p)")
     let anchor = Bounds<Pixels>(origin: pnt(5, 400), size: Size(width: px(55), height: px(20)))
     let arrow = try #require(Presentation.arrowPoints(panel: panelBounds, anchor: anchor, look: .touch))
     #expect(arrow.tip.x.value >= 5 && arrow.tip.x.value <= 60, "the tip \(arrow.tip.x.value) is in front of the anchor")

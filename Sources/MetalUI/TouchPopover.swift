@@ -26,9 +26,9 @@ struct PopoverLook: Equatable {
     /// A desktop popover: radius 10, padded 12, 8 from the anchor and the edges, no arrow (`MN-M` item 5).
     static let desktop = PopoverLook(radius: PopoverChrome.cornerRadius, padding: PopoverChrome.padding, minimum: 0,
                                      gap: 8, margin: 8, arrow: 0)
-    /// An iPad popover (`IOS-P1`..`P6`): radius 34, no padding, at least 68, the 13-point arrow touching the anchor, 20 points
-    /// clear of the window's bottom.
-    static let touch = PopoverLook(radius: 34, padding: 0, minimum: 68, gap: 13, margin: 20, arrow: 13)
+    /// An iPad popover (`IOS-P1`..`P6`): radius 34, no padding, at least 68, the 13-point arrow touching the anchor, 8 points
+    /// clear of the window's bottom (`IOS-P5`: 1172 in a 1180-tall window; the other edges' margin was not measured and is the same 8).
+    static let touch = PopoverLook(radius: 34, padding: 0, minimum: 68, gap: 13, margin: 8, arrow: 13)
 
     /// Whether this is the iPad's.
     var isTouch: Bool { arrow > 0 }

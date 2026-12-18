@@ -15,7 +15,9 @@
 //   (gallery `side`); a `.plain` or grouped list with no split view selects in systemGray4 (gallery `lists`).
 // - IOS-P1 to P5. With no `arrowEdge` the popover sits above its anchor (UIKit arrow direction 2, down); the arrow is 13
 //   points and its tip touches the anchor; content is as asked, at least 68 tall; a popover taller than the room beside the
-//   anchor is shortened to it (553.5 tall for 900), 20 points from the window's bottom (the safe area), never over the anchor.
+//   anchor is shortened to it (IOS-P5: frame 565.5 tall for 900, arrow included, its bottom at 1172 in the 1180-tall window, so 8 points
+//   from the window's bottom edge, measured), never over the anchor. Only the bottom margin is measured: every other frame here is
+//   placed by its anchor and clear of its edge (P2 at x 27 and y 112.5, P3 ending at x 792 of 820), so a top, left or right margin is not known.
 // - IOS-P6. The outline is a circle of radius 34 to within half a point (34 - sqrt(34^2 - (34 - k)^2) at k = 4, 10, 20 is
 //   18, 9.9, 3.0; measured 17.5, 9.5, 3). The arrow itself is glass and falls under the scan's threshold.
 //
