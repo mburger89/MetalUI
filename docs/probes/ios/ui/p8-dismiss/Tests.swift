@@ -6,8 +6,8 @@ import XCTest
     func hud(_ app: XCUIApplication) -> String { Probe.label(app, "hud") }
     func focusAny(_ app: XCUIApplication, _ container: String) {
         if container == "editor" { app.textViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap() }
-        else { app.textFields.matching(NSPredicate(format: "isHittable == true")).firstMatch.tap() }
-        _ = Probe.wait(3) { app.keyboards.count > 0 }
+        else { app.textFields.allElementsBoundByIndex.first(where: { $0.isHittable })?.tap() }
+        _ = Probe.wait(6) { hud(app).contains("kb=546") }   // the keyboard really shows (its top edge from the notifications)
         Probe.sleep(1.0)
     }
     func run(_ container: String, _ mode: String) {
