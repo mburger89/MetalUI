@@ -88,12 +88,15 @@ extension Window {
             }
             return
         }
-        let kind = textInputKind(of: target)
-        if runtime.clientField != id || runtime.clientKind != kind {
-            runtime.clientField = id
+        // A joined selection is one document whichever of its members, or the container, holds the focus (`UT-K`).
+        let joinedKey = joinedTextInputKey()
+        let key = joinedKey ?? id
+        let kind: TextInputKind = joinedKey == nil ? textInputKind(of: target) : .joined
+        if runtime.clientField != key || runtime.clientKind != kind {
+            runtime.clientField = key
             runtime.clientKind = kind
             let client = makeTextInputClient(for: id, target)
-            runtime.reported = client.map { TextInputSnapshot($0, id: id) }
+            runtime.reported = client.map { TextInputSnapshot($0, id: key) }
             if client != nil || runtime.client != nil {
                 runtime.client = client
                 runtime.host.setTextInputClient(client)
@@ -101,7 +104,8 @@ extension Window {
             return
         }
         guard let client = runtime.client else { return }
-        let snapshot = TextInputSnapshot(client, id: id)
+        if let joined = client as? JoinedTextClient, joined.holdsReport() { return }   // `UT-K`: not while the run scrolls or text is marked
+        let snapshot = TextInputSnapshot(client, id: key)
         defer { runtime.reported = snapshot }
         guard !runtime.isServingHost, let old = runtime.reported else { return }
         let change = snapshot.changes(from: old)
@@ -156,6 +160,7 @@ extension PaintPass {
     /// for. One optional check on a window with no host.
     func hostDrawsCaret(for id: GlobalElementID) -> Bool {
         guard let runtime = frame.stateTable.textInput else { return false }
+        if runtime.clientKind == .joined { return runtime.client != nil && frame.stateTable.joinedText?.members[id] != nil }   // `UT-K`
         return runtime.client != nil && runtime.clientField == id
     }
 }
