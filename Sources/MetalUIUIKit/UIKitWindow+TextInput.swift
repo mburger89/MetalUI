@@ -31,6 +31,8 @@ extension UIKitWindow: TextInputHosting {
             view = UIKitTextInputView(host: hostView)
             hostView.addSubview(view)
             textInput.view = view
+            hostView.textInputView = view
+            accessibilityBridge.keyboardIsUp = { [weak self] in (self?.textInput.tracker?.overlap.height.value ?? 0) > 0 }
         } else {
             return
         }
@@ -40,6 +42,7 @@ extension UIKitWindow: TextInputHosting {
             textInput.tracker = tracker
         }
         view.setClient(client)
+        hostView.accessibilityBridge?.textClientDidChange()   // `UV-F`: a change of object is a focus move; nothing runs without a client
     }
 
     func textInputClientDidChange(_ change: TextInputChange) {

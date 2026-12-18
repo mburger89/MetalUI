@@ -7,7 +7,7 @@ import MetalUIPlatform
 @MainActor
 class UIKitAccessibilityElement: UIAccessibilityElement {
     let key: TouchAccessibilityKey
-    fileprivate weak var bridge: UIKitAccessibilityBridge?
+    weak var bridge: UIKitAccessibilityBridge?
     private(set) var isDetached = false
 
     /// Overrides the locale a percent value is formatted in; a test's seam.
@@ -55,6 +55,7 @@ class UIKitAccessibilityElement: UIAccessibilityElement {
         if let item = bridge.map.item(key) {
             if item.rowCount != nil || item.columnCount != nil { return UIKitAccessibilityTableElement(key: key, bridge: bridge) }
             if item.rowIndex != nil || item.columnIndex != nil { return UIKitAccessibilityCellElement(key: key, bridge: bridge) }
+            if item.traits.contains(.textArea) { return UIKitAccessibilityTextAreaElement(key: key, bridge: bridge) }
         }
         return UIKitAccessibilityElement(key: key, bridge: bridge)
     }
@@ -100,7 +101,7 @@ class UIKitAccessibilityElement: UIAccessibilityElement {
     override var accessibilityElements: [Any]? {
         get {
             guard let bridge, item?.isElement == false else { return nil }
-            return childKeys().map { bridge.element(for: $0) }
+            return childKeys().map { bridge.object(for: $0) }
         }
         set {}
     }
@@ -115,12 +116,12 @@ class UIKitAccessibilityElement: UIAccessibilityElement {
     override func accessibilityElement(at index: Int) -> Any? {
         let keys = childKeys()
         guard let bridge, keys.indices.contains(index) else { return nil }
-        return bridge.element(for: keys[index])
+        return bridge.object(for: keys[index])
     }
 
     override func index(ofAccessibilityElement element: Any) -> Int {
-        guard let element = element as? UIKitAccessibilityElement else { return NSNotFound }
-        return childKeys().firstIndex(of: element.key) ?? NSNotFound
+        guard let bridge, let key = bridge.key(of: element) else { return NSNotFound }
+        return childKeys().firstIndex(of: key) ?? NSNotFound
     }
 
     override var accessibilityContainerType: UIAccessibilityContainerType {

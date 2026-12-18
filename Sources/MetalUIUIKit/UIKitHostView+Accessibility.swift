@@ -30,8 +30,8 @@ extension UIKitHostView {
     override func index(ofAccessibilityElement element: Any) -> Int {
         guard let bridge = accessibilityBridge else { return NSNotFound }
         bridge.clientDidRead()
-        guard let element = element as? UIKitAccessibilityElement else { return NSNotFound }
-        return bridge.rootElements().firstIndex { ($0 as? UIKitAccessibilityElement) === element } ?? NSNotFound
+        guard let key = bridge.key(of: element) else { return NSNotFound }
+        return bridge.map.roots.firstIndex(of: key) ?? NSNotFound
     }
 
     override var automationElements: [Any]? {

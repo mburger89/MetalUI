@@ -33,4 +33,6 @@ package struct AccessibilityScrollStatus: Equatable, Sendable {
 @MainActor package protocol AccessibilityScrollHosting: AnyObject {
     /// nil: nothing moved.
     var onAccessibilityScroll: ((AccessibilityScrollRequest) -> AccessibilityScrollStatus?)? { get set }
+    /// The core's client for a text node, focused or not, so an unfocused editor can be read by line (`UV-F`). nil: not a text node.
+    var onAccessibilityTextClient: ((AccessibilityNodeID) -> (any TextInputClient)?)? { get set }
 }

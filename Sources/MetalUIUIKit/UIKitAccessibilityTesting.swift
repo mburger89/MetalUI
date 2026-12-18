@@ -102,6 +102,16 @@ extension UIKitAccessibilityBridge {
     }
 }
 
+extension UIKitAccessibilityBridge {
+    /// The object UIKit is given for a node name (`UV-F`): the text input view or the element.
+    func testObject(_ name: String) -> AnyObject { object(for: UIKitAccessibilityTestItem.key(name)) }
+
+    /// Installs the core's client entry for an unfocused text node: `handler` answers the node's name.
+    func testTextClient(_ handler: @escaping (String) -> UIKitFakeTextClient?) {
+        onTextClient = { handler("\($0.base)") }
+    }
+}
+
 /// The scroll entry's request and answer in plain values.
 enum UIKitAccessibilityTestScroll: Equatable {
     enum Side { case below, above, right, left }

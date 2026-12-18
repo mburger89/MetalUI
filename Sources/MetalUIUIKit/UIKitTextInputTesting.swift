@@ -48,7 +48,9 @@ final class UIKitFakeTextClient: TextInputClient {
 
     // MARK: TextInputClient
 
-    var elementID: AccessibilityNodeID { AccessibilityNodeID("fake") }
+    /// The tree node the client is for (`elementID`).
+    var nodeName = "fake"
+    var elementID: AccessibilityNodeID { AccessibilityNodeID(nodeName) }
     var kind: TextInputKind {
         switch fakeKind {
         case .field: .field

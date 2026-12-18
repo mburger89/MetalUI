@@ -49,7 +49,7 @@ final class UIKitAccessibilityNotifier {
             var argument: Any?
             if before != nil, after == nil, let target = returnTarget, new.nodes[target.id] != nil,
                bridge.map.item(target)?.isElement == true {
-                argument = bridge.element(for: target)
+                argument = bridge.object(for: target)
             }
             if after == nil { returnTarget = nil }
             post(.screenChanged, argument, resetsLimit: true)
@@ -58,7 +58,7 @@ final class UIKitAccessibilityNotifier {
         if postPendingPage() { return }
         if new.focused != old.focused, let focused = new.focused, focused != asked, Self.isText(new.nodes[focused]),
            let key = bridge.map.element(for: focused) {
-            post(.layoutChanged, bridge.element(for: key), resetsLimit: true)
+            post(.layoutChanged, bridge.object(for: key), resetsLimit: true)
             return
         }
         let structural = AccessibilityTreeChanges(from: old, to: new).structureChanged
@@ -69,6 +69,12 @@ final class UIKitAccessibilityNotifier {
     func geometryDidChange() {
         if postPendingPage() { return }
         if pendingReveal { requestLayoutPost() }
+    }
+
+    /// The object for the focused field changed hands (the text input view took or gave back the field, `UV-F`): a focus move,
+    /// told at once and counted toward the layout limit like the move to a field.
+    func textObjectDidChange(to object: AnyObject) {
+        post(.layoutChanged, object, resetsLimit: true)
     }
 
     /// Posts at the next publish.

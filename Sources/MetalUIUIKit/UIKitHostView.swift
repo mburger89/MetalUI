@@ -18,6 +18,8 @@ final class UIKitHostView: UIView {
     var textInputIsActive: () -> Bool = { false }
     /// The window's accessibility bridge, answering the container calls (`UV-A`); weak, the window owns it.
     weak var accessibilityBridge: UIKitAccessibilityBridge?
+    /// The window's text input view once there is one (set with it, `UV-F`); the bridge vends it for the focused field.
+    weak var textInputView: UIKitTextInputView?
 
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()

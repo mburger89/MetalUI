@@ -5,7 +5,9 @@ extension Window {
     /// Hands a platform window that scrolls for its accessibility client (`UV-D`) the core's entry. A desktop window does not
     /// conform, so nothing is installed and nothing runs there.
     func installAccessibilityScrolling() {
-        (platformWindow as? any AccessibilityScrollHosting)?.onAccessibilityScroll = { [weak self] in self?.handleAccessibilityScroll($0) }
+        guard let host = platformWindow as? any AccessibilityScrollHosting else { return }
+        host.onAccessibilityScroll = { [weak self] in self?.handleAccessibilityScroll($0) }
+        host.onAccessibilityTextClient = { [weak self] in self?.textInputClient(for: $0) }   // `UV-F`: asked only by a reading client
     }
 
     /// A touch accessibility client scrolls (`UV-D`): the least distance that shows a node, or a page. Answers where the

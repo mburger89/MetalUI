@@ -59,6 +59,12 @@ import MetalUIPlatform
         }
     }
     var onScroll: ((AccessibilityScrollRequest) -> AccessibilityScrollStatus?)?
+    /// The core's client for a text node that is not focused, for reading it by line (`UV-F`); set by `Window`.
+    var onTextClient: ((AccessibilityNodeID) -> (any TextInputClient)?)?
+    /// Whether the keyboard is up; the window sets it with its keyboard tracker. A focused field is then left to stage 2's reveal (`UV-F`).
+    var keyboardIsUp: () -> Bool = { false }
+    /// The key whose object was last the text input view, so a change of object is told (`UV-F`).
+    private var lastVendedTextKey: TouchAccessibilityKey?
     /// Set by the first trigger and never cleared (`AB-B`).
     private(set) var isActive = false
     private var activationIsPending = false
@@ -115,6 +121,7 @@ import MetalUIPlatform
         tree = new
         guard !old.hasSameStructure(as: new) else {
             notifier.geometryDidChange()
+            if isActive { lastVendedTextKey = currentVendedTextKey() }
             return
         }
         cachedMap = nil
@@ -127,6 +134,7 @@ import MetalUIPlatform
             }
         }
         notifier.treeDidChange(from: old, to: new, bridge: self)
+        lastVendedTextKey = isActive ? currentVendedTextKey() : nil
     }
 
     func setMapForTesting(_ map: TouchAccessibilityMap, tree: AccessibilityTree) {
@@ -146,7 +154,70 @@ import MetalUIPlatform
 
     func existingElement(for key: TouchAccessibilityKey) -> UIKitAccessibilityElement? { elements[key] }
 
-    func rootElements() -> [Any] { map.roots.map { element(for: $0) } }
+    func rootElements() -> [Any] { map.roots.map { object(for: $0) } }
+
+    // MARK: The focused text (`UV-F`)
+
+    /// The object UIKit is given for `key`: the text input view while it stands for the focused field, else the element. The element
+    /// is kept either way, so a blur gives it back and the view reads its properties from it.
+    func object(for key: TouchAccessibilityKey) -> AnyObject {
+        vendedTextView(for: key) ?? element(for: key)
+    }
+
+    /// The text input view when it is the object for `key`: the field has the focus, the view's client is for it and the map says it
+    /// is a text element. A joined selection that spans fields reports the container's id, so no member is vended then.
+    func vendedTextView(for key: TouchAccessibilityKey) -> UIKitTextInputView? {
+        guard key.facet == .node, tree.focused == key.id, let view = hostView?.textInputView, let client = view.client,
+              client.elementID == key.id, let item = map.item(key), item.isElement,
+              !item.traits.isDisjoint(with: [.textEntry, .secureTextEntry, .textArea]) else { return nil }
+        return view
+    }
+
+    /// The key the view stands for now, nil when it is not vended.
+    func vendedKey(of view: UIKitTextInputView) -> TouchAccessibilityKey? {
+        guard let focused = tree.focused else { return nil }
+        let key = TouchAccessibilityKey(focused)
+        return vendedTextView(for: key) === view ? key : nil
+    }
+
+    private func currentVendedTextKey() -> TouchAccessibilityKey? {
+        guard let view = hostView?.textInputView else { return nil }
+        return vendedKey(of: view)
+    }
+
+    /// The key an object UIKit handed back stands for: an element's own, or the text input view's.
+    func key(of object: Any) -> TouchAccessibilityKey? {
+        if let element = object as? UIKitAccessibilityElement { return element.key }
+        if let view = object as? UIKitTextInputView { return vendedKey(of: view) }
+        return nil
+    }
+
+    /// The text input view took or lost its document: the object for the focused field changed hands, which is a focus move
+    /// (`UV-F`). Nothing runs while no client is there.
+    func textClientDidChange() {
+        guard isActive else { return }
+        let now = currentVendedTextKey()
+        let before = lastVendedTextKey
+        guard now != before else { return }
+        lastVendedTextKey = now
+        if let now {
+            notifier.textObjectDidChange(to: object(for: now))
+        } else if let before, hostView?.textInputView?.client == nil, map.item(before) != nil {
+            notifier.textObjectDidChange(to: element(for: before))   // a blur: the cursor goes back to the plain element
+        }
+    }
+
+    /// A window point from a screen point, for a point VoiceOver gives; the window's origin on the screen is a translation.
+    func windowPoint(fromScreen point: CGPoint) -> CGPoint {
+        guard let hostView else { return point }
+        let origin = convertToScreen(CGRect(origin: .zero, size: .zero), hostView).origin
+        return CGPoint(x: point.x - origin.x, y: point.y - origin.y)
+    }
+
+    func screenRect(fromWindow rect: CGRect) -> CGRect {
+        guard let hostView, hostView.window != nil else { return .zero }
+        return convertToScreen(rect, hostView)
+    }
 
     // MARK: Geometry
 
@@ -167,7 +238,7 @@ import MetalUIPlatform
         while let current = id {
             for facet in [TouchAccessibilityKey.Facet.node, .itself] {
                 let key = TouchAccessibilityKey(current, facet)
-                if let item = map.item(key), item.isElement { return element(for: key) }
+                if let item = map.item(key), item.isElement { return object(for: key) }
             }
             id = treeParents[current]
         }
@@ -208,6 +279,10 @@ import MetalUIPlatform
 
     /// VoiceOver's focus arrived: the core brings the element on screen (`UV-D`).
     func reveal(_ key: TouchAccessibilityKey) {
+        if keyboardIsUp(), vendedTextView(for: key) != nil {
+            UIKitAccessibilityTrace.log("REVEAL left to the keyboard's own for \(key.id.base)")
+            return   // stage 2's reveal (`TextReveal.swift`) keeps the field above the keyboard; two scrolls would fight (`UV-F`)
+        }
         guard onScroll?(.reveal(key.id)) != nil else { return }
         UIKitAccessibilityTrace.log("REVEAL moved the page for \(key.id.base)")
         notifier.revealDidScroll()
@@ -252,6 +327,11 @@ extension UIKitWindow: AccessibilityScrollHosting {
     var onAccessibilityScroll: ((AccessibilityScrollRequest) -> AccessibilityScrollStatus?)? {
         get { accessibilityBridge.onScroll }
         set { accessibilityBridge.onScroll = newValue }
+    }
+
+    var onAccessibilityTextClient: ((AccessibilityNodeID) -> (any TextInputClient)?)? {
+        get { accessibilityBridge.onTextClient }
+        set { accessibilityBridge.onTextClient = newValue }
     }
 }
 #endif
