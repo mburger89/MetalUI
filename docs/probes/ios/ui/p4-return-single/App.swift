@@ -18,7 +18,8 @@
 //   f2, f3, f4 submitted. Counted as delivery loss of `typeKey`, not as behaviour (load at f1 start was about 30..110).
 // - `hardware-x` rows prove a hardware letter reaches the field (alpha -> alphax) so typeKey works here.
 //
-// RECORDED: 2026-12-17, iPhone 17 simulator (UT-T2), iOS 27.2, Xcode 27; loads 40..110.
+// RECORDED: 2026-12-17, iPhone 17 simulator (UT-T2), iOS 27.2, Xcode 27; loads 40..110. Re-run on a fresh simulator
+// (c1, c2) after an earlier run had left the device without a software keyboard: same rows as below.
 //
 // OUTPUT (f2):
 // P4 case=clear software returnKeyLabel=return [fr=A focus=1 submits=0 a="alpha"] -> fr=- focus=nil submits=1 a="alpha" keyboard=0

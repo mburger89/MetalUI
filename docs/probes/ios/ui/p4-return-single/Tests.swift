@@ -1,4 +1,4 @@
-// Test of probe P4: Return in a single-line field, per CASE. Software Return when the software keyboard shows (default), hardware Return (typeKey) under PROBE_HWKB=1.
+// Test of probe P4: Return in a single-line field, per CASE. Software Return is typeText("\n"), hardware Return typeKey("\n").
 import XCTest
 
 @MainActor final class P4Tests: XCTestCase {

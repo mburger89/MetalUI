@@ -1,4 +1,4 @@
-// Test of probe P5: Return in a vertical field, per CASE. Software Return when the software keyboard shows (default), hardware Return (typeKey) under PROBE_HWKB=1.
+// Test of probe P5: Return in a vertical field, per CASE. Software Return is typeText("\n"), hardware Return typeKey("\n").
 import XCTest
 
 @MainActor final class P5Tests: XCTestCase {

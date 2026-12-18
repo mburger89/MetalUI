@@ -15,7 +15,8 @@
 //   (autocapitalization at the start of the text: not a rule).
 // - (The tap that focused the editor put the caret at the start; vertical fields kept it at the end.)
 //
-// RECORDED: 2026-12-17, iPhone 17 simulator (UT-T2), iOS 27.2, Xcode 27; loads 40..110.
+// RECORDED: 2026-12-17, iPhone 17 simulator (UT-T2), iOS 27.2, Xcode 27; loads 40..110. Re-run on a fresh simulator
+// (c1, c2) after an earlier run had left the device without a software keyboard: same rows as below.
 //
 // OUTPUT (fr1):
 // P5 case=done software returnKeyLabel=done [fr=A focus=1 submits=0 a="alpha"] -> fr=A focus=1 submits=0 a="alpha\n" keyboard=1
