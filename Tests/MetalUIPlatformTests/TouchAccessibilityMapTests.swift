@@ -343,10 +343,10 @@ private func only(_ name: String, _ item: AccessibilityNode, extra: [String: Acc
         #expect(both.customActions == [.init(name: "Show Menu", request: .showMenu(id("n")))])
         let menuOnly = only("n", node(.group, "Doc", actions: .showMenu))
         #expect(menuOnly.activation == .showMenu(id("n")) && menuOnly.customActions.isEmpty)
-        // declared actions keep their order and come before the menu
+        // declared actions come before the menu, last declared first (as SwiftUI lists them); the request keeps its index
         let several = only("n", node(.button, "Doc", actions: [.press, .showMenu]) { $0.customActions = ["A", "B"] })
-        #expect(several.customActions.map(\.name) == ["A", "B", "Show Menu"])
-        #expect(several.customActions[1].request == .customAction(id("n"), 1))
+        #expect(several.customActions.map(\.name) == ["B", "A", "Show Menu"])
+        #expect(several.customActions[0].request == .customAction(id("n"), 1))
     }
 
     @Test func aTextFieldPressesToFocusAndASecureOneNeverSaysItsText() {
@@ -364,5 +364,67 @@ private func only(_ name: String, _ item: AccessibilityNode, extra: [String: Acc
         #expect(made.element(for: id("missing")) == nil)
         let hidden = map(["g"], ["g": node(.group, nil, ["e"]), "e": node(.group)])
         #expect(hidden.element(for: id("g")) == nil && hidden.element(for: id("e")) == nil)
+    }
+
+    // MARK: Task 6, found on the real demo trees
+
+    /// **A list row with a press is its content, not an extra element (`UV-B` 5.1 item 3, 5.3).** The real `List` tree
+    /// (`controls` and the outline demo) has a press on each row; the row's content already carries it, so a self element
+    /// read the row twice ("Row 0, button", then "Row 0"). SwiftUI exposes a row's content elements only. A data table's row
+    /// keeps its element: its cells take no actions, so the row's custom actions need a carrier.
+    /// Mutation: allow the self element for `.row` again (the first assertion).
+    @Test func aListRowWithAPressIsItsContentNotAnExtraElement() {
+        let nodes: [String: AccessibilityNode] = [
+            "row": node(.row, nil, ["t"], actions: .press) { $0.isSelectable = true; $0.customActions = ["Archive"] },
+            "t": node(.staticText, "Row 0")
+        ]
+        let made = map(["row"], nodes)
+        #expect(made.item(key("row", .itself)) == nil, "no self element")
+        let all = elements(made)
+        #expect(all.map { $0.0 } == [key("t")] && all[0].1.activation == .press(id("row")))
+        #expect(all[0].1.customActions.map(\.name) == ["Archive"])
+        // a row of a data table still has its element
+        let table = map(["t"], ["t": node(.table, nil, ["r"]) { $0.rowCount = 1; $0.columnCount = 1 },
+                                "r": node(.row, nil, ["c"], actions: .press) { $0.rowIndex = 0; $0.customActions = ["Archive"] },
+                                "c": node(.cell, "Cell") { $0.rowIndex = 0; $0.columnIndex = 0 }])
+        #expect(table.item(key("r", .itself))?.customActions.map(\.name) == ["Archive"])
+    }
+
+    /// **Named actions are listed last declared first, as SwiftUI lists them (spec 2.3).** The request keeps the declared
+    /// index. Mutation: list them in declared order.
+    @Test func customActionsAreListedLastDeclaredFirst() {
+        let item = only("n", node(.button, "Doc", actions: [.press, .showMenu]) { $0.customActions = ["A", "B", "C"] })
+        #expect(item.customActions.map(\.name) == ["C", "B", "A", "Show Menu"])
+        #expect(item.customActions.map(\.request) == [.customAction(id("n"), 2), .customAction(id("n"), 1), .customAction(id("n"), 0),
+                                                       .showMenu(id("n"))])
+        // a row's own actions are reversed too, after the element's own
+        let nodes: [String: AccessibilityNode] = [
+            "row": node(.row, nil, ["t"]) { $0.isSelectable = true; $0.customActions = ["X", "Y"] },
+            "t": node(.staticText, "T") { $0.customActions = ["P", "Q"] }
+        ]
+        let content = map(["row"], nodes).item(key("t"))
+        #expect(content?.customActions.map(\.name) == ["Q", "P", "Y", "X"])
+    }
+
+    /// **An outline row's content is a header as well as a button (spec 2.3: SwiftUI gives button and header).** The first
+    /// element only, with the expanded status; a plain row's content is no header. Mutation: drop `.header`.
+    @Test func anOutlineRowsFirstElementIsAHeader() {
+        let nodes: [String: AccessibilityNode] = [
+            "row": node(.row, nil, ["cell"], actions: .collapse) { $0.outlineLevel = 0; $0.isExpanded = true },
+            "cell": node(.cell, nil, ["tri", "t1", "t2"]),
+            "tri": node(.disclosureTriangle, nil, value: "1", actions: .press),
+            "t1": node(.staticText, "Folder"), "t2": node(.staticText, "3 items")
+        ]
+        let all = elements(map(["row"], nodes))
+        #expect(all[0].1.traits == [.staticText, .button, .header])
+        #expect(all[1].1.traits == [.staticText, .button], "no header on the second")
+        // a row whose press is a plain press (the real outline demo's) gets the button too
+        let pressed = map(["row"], ["row": node(.row, nil, ["t"], actions: [.press, .collapse]) { $0.outlineLevel = 0; $0.isExpanded = true; $0.isSelectable = true },
+                                    "t": node(.staticText, "Folder")])
+        #expect(pressed.item(key("t"))?.traits == [.staticText, .button, .header] && pressed.item(key("t"))?.activation == .press(id("row")))
+        let leaf = map(["row"], ["row": node(.row, "File") { $0.outlineLevel = 1; $0.isSelectable = true }])
+        #expect(leaf.item(key("row"))?.traits.contains(.header) == false, "a leaf outline row has nothing to expand")
+        let plain = map(["row"], ["row": node(.row, nil, ["t"]) { $0.isSelectable = true }, "t": node(.staticText, "T")])
+        #expect(plain.item(key("t"))?.traits == .staticText)
     }
 }

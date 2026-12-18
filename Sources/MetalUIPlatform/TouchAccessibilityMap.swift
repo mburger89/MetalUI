@@ -162,10 +162,12 @@ private final class TouchRowScope {
     let actions: [TouchAccessibilityAction]
     let extraAction: TouchAccessibilityAction?
     let expanded: Bool?
+    /// An outline row's first element is a header (spec 2.3: SwiftUI gives button and header).
+    let isOutline: Bool
     var expandedTaken = false
 
     init(selected: Bool, disabled: Bool, press: AccessibilityRequest?, pressIsExpansion: Bool,
-         actions: [TouchAccessibilityAction], extraAction: TouchAccessibilityAction?, expanded: Bool?) {
+         actions: [TouchAccessibilityAction], extraAction: TouchAccessibilityAction?, expanded: Bool?, isOutline: Bool = false) {
         self.selected = selected
         self.disabled = disabled
         self.press = press
@@ -173,6 +175,7 @@ private final class TouchRowScope {
         self.actions = actions
         self.extraAction = extraAction
         self.expanded = expanded
+        self.isOutline = isOutline
     }
 }
 
@@ -344,9 +347,10 @@ private struct TouchAccessibilityBuilder {
         if item.increment != nil || item.decrement != nil || node.role == .slider || node.role == .splitter {
             item.traits.insert(.adjustable)
         }
+        // SwiftUI lists the last declared first (spec 2.3); the request keeps the declared index.
         item.customActions = node.customActions.enumerated().map {
             TouchAccessibilityAction(name: $0.element, request: .customAction(id, $0.offset))
-        }
+        }.reversed()
         if node.actions.contains(.showMenu) {
             if item.activation == nil {
                 item.activation = .showMenu(id)
@@ -458,6 +462,9 @@ private struct TouchAccessibilityBuilder {
             item.value = node.label == nil ? nil : node.value.map(TouchAccessibilityValue.text)
             item.identifier = node.identifier
             return item
+        case .row where !scope.dataTable:
+            // A list row's content carries its press, selection and actions (5.3); an element of its own read it twice.
+            return nil
         case .group, .row, .cell:
             guard node.actions.contains(.press) else { return nil }
         case .table, .menu, .popover, .sheet, .radioGroup:
@@ -503,9 +510,9 @@ private struct TouchAccessibilityBuilder {
         }
         let declared = node.customActions.enumerated().map {
             TouchAccessibilityAction(name: $0.element, request: .customAction(id, $0.offset))
-        }
+        }.reversed() as [TouchAccessibilityAction]
         return TouchRowScope(selected: node.isSelected, disabled: !node.isEnabled, press: press, pressIsExpansion: isExpansion,
-                             actions: declared, extraAction: extra, expanded: node.isExpanded)
+                             actions: declared, extraAction: extra, expanded: node.isExpanded, isOutline: node.outlineLevel != nil)
     }
 
     /// 5.3. `own`: the element is the row itself, which has its own selection and actions already.
@@ -522,6 +529,7 @@ private struct TouchAccessibilityBuilder {
         }
         if !row.expandedTaken, let expanded = row.expanded {
             item.isExpanded = expanded
+            if row.isOutline { item.traits.formUnion([.button, .header]) }   // SwiftUI: button and header (spec 2.3)
             row.expandedTaken = true
         }
     }
