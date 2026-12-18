@@ -73,6 +73,71 @@ final class Probe: XCTestCase {
         for i in 0..<n("SWIPES", "3") { note("three fingers up #\(i)"); touch(3, from, to); sleep(1) }
         for i in 0..<n("NEXTS", "0") { note("next \(i)"); vo(a, .rightArrow); usleep(1_200_000) } }
 
+    // MARK: Task 6: real VoiceOver on Examples/iOSDemo (run.sh <UDID> app:<iOSDemo.app> <test> [METALUI_DEMO=<name>] [METALUI_TRACE_ACCESSIBILITY=1] ...)
+
+    /// The centre of the first element with this label (a query through the app's own elements, as XCUITest sees them), or nil.
+    func centre(_ a: XCUIApplication, _ label: String) -> CGPoint? {
+        let e = a.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+        guard e.waitForExistence(timeout: 4) else { return nil }
+        let f = e.frame; return CGPoint(x: f.midX, y: f.midY)
+    }
+
+    /// STEPS="next;next;tap:Open sheet;prev;swipe3:up;swipe3:down;sleep:2;dump" run one after another. The app's own log
+    /// (METALUI_TRACE_ACCESSIBILITY=1: AXFOCUS, AXPOST, AXSCROLL lines) is what counts; this side logs the step it is on.
+    ///   next, prev        VoiceOver's next and previous element key commands (ctrl+opt+right and left), then STEP_US (default 1.2 s)
+    ///   tap:<label>       a synthesized single tap at the centre of the element XCUITest finds by that label
+    ///   dtap:<label>      a synthesized double tap there (under VoiceOver: activates the focused element, if the harness's taps count)
+    ///   tap@x,y           the same at a point
+    ///   swipe3:<dir>      a three-finger swipe (up, down, left, right) from FROM (default 120,300), 120 points long
+    ///   escape            VoiceOver's escape key command (ctrl+opt+escape) and the plain escape key
+    ///   sleep:<s>, dump   wait; log the app's debugDescription
+    func testDemoFlow() { let a = launch(Int(env["LAUNCH_WAIT"] ?? "4").map { UInt32($0) } ?? 4)
+        let us = UInt32(env["STEP_US"] ?? "1200000") ?? 1_200_000
+        for raw in (env["STEPS"] ?? "next").split(separator: ";") {
+            let step = raw.trimmingCharacters(in: .whitespaces); note("step \(step)")
+            if step == "next" { vo(a, .rightArrow); usleep(us) }
+            else if step == "prev" { vo(a, .leftArrow); usleep(us) }
+            else if step.hasPrefix("tap:") { if let c = centre(a, String(step.dropFirst(4))) { touch(1, c, c, 0) } else { note("NOT FOUND \(step)") } ; usleep(us) }
+            else if step.hasPrefix("dtap:") { if let c = centre(a, String(step.dropFirst(5))) { touch(1, c, c, 0, taps: 2, gap: 0.15) } else { note("NOT FOUND \(step)") } ; usleep(us) }
+            else if step.hasPrefix("tap@") { let p = step.dropFirst(4).split(separator: ",").compactMap { Double($0) }; if p.count == 2 { let c = CGPoint(x: p[0], y: p[1]); touch(1, c, c, 0) }; usleep(us) }
+            else if step.hasPrefix("swipe3:") {
+                let f = (env["FROM"] ?? "120,300").split(separator: ",").compactMap { Double($0) }; let from = CGPoint(x: f[0], y: f[1])
+                let d = ["up": CGPoint(x: 0, y: -120), "down": CGPoint(x: 0, y: 120), "left": CGPoint(x: -100, y: 0), "right": CGPoint(x: 100, y: 0)][String(step.dropFirst(7))] ?? .zero
+                touch(3, from, CGPoint(x: from.x + d.x, y: from.y + d.y)); usleep(us) }
+            else if step == "escape" { vo(a, .escape); usleep(us); a.typeKey(.escape, modifierFlags: []); usleep(us) }
+            else if step.hasPrefix("sleep:") { sleep(UInt32(step.dropFirst(6)) ?? 1) }
+            else if step == "dump" { note("TREE\n" + a.debugDescription) }
+        } }
+
+    /// XCUITest alone (CLIENTS=none) over the walk demo: find a button by label and tap it, see its result, toggle a switch, read the
+    /// tree's text. Prints `3F CHECK <name> <ok|FAIL> <detail>` lines.
+    func testXCUITestDemo() { let a = launch(4)
+        func check(_ name: String, _ ok: Bool, _ detail: String = "") { note("CHECK \(name) \(ok ? "ok" : "FAIL") \(detail)") }
+        func el(_ label: String) -> XCUIElement { a.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch }
+        let sheetButton = el("Open sheet")
+        check("button found by label", sheetButton.waitForExistence(timeout: 4))
+        let dump = a.debugDescription
+        for text in ["VoiceOver walk", "Open sheet", "Delete…", "Wi-Fi", "Quantity 2, Increment", "status idle"] {
+            check("debugDescription has \"\(text)\"", dump.contains(text)) }
+        sheetButton.tap(); sleep(2)
+        check("tap opened the sheet", el("A sheet").exists)
+        el("Close sheet").tap(); sleep(2)
+        check("tap on the sheet's button closed it and set the status", el("status Sheet closed").exists && !el("A sheet").exists)
+        let toggle = el("Wi-Fi")
+        let before = String(describing: toggle.value ?? "nil"); toggle.tap(); sleep(1)
+        let after = String(describing: el("Wi-Fi").value ?? "nil")
+        check("toggle flips", before != after, "\(before) -> \(after)")
+        el("Quantity 2, Increment").tap(); sleep(1)
+        check("stepper increments", el("Quantity 3, Increment").exists)
+        let field = el("Name"); field.tap(); sleep(1)
+        for k in ["M", "a", "x"] { a.typeKey(k, modifierFlags: []) }
+        sleep(1)
+        check("text field takes key events", String(describing: el("Name").value ?? "").contains("Max"), String(describing: el("Name").value ?? "nil")) }
+
+    /// N next-element commands, the way the plan's forty-step walk goes (WALK, default 40).
+    func testDemoWalk() { let a = launch(4); let n = Int(env["WALK"] ?? "40") ?? 40; let us = UInt32(env["STEP_US"] ?? "1200000") ?? 1_200_000
+        for i in 0..<n { note("next \(i)"); vo(a, .rightArrow); usleep(us) } }
+
     // Clears Switch Control's alert if it was left up (tap Cancel in SpringBoard).
     func testDismissAlert() { let s = XCUIApplication(bundleIdentifier: "com.apple.springboard"); let b = s.alerts.buttons["Cancel"]; if b.waitForExistence(timeout: 4) { b.tap() }; sleep(2); note("alerts left \(s.alerts.count)") }
 }

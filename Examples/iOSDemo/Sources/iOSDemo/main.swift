@@ -8,17 +8,29 @@ import Foundation
 MainActor.assumeIsolated {
     do {
         let app = try App()
+        let environment = ProcessInfo.processInfo.environment
+        let size = Size(width: Pixels(390), height: Pixels(844))
         // METALUI_SERVICES_DEMO=alert|folder shows the services demo with that presentation raised
-        // (the platform services of ruling UK-I); otherwise the default demo.
-        let services = ProcessInfo.processInfo.environment["METALUI_SERVICES_DEMO"]
-        if let services {
-            _ = try app.openWindow(title: "MetalUI", size: Size(width: Pixels(390), height: Pixels(844)),
-                                   content: servicesDemoContent)
+        // (the platform services of ruling UK-I). METALUI_DEMO=<name> shows another demo, for the VoiceOver harness
+        // (docs/probes/ios/voiceover): a11y, controls, menus, markdown, table, outline, lazy, text; otherwise the default demo.
+        if let services = environment["METALUI_SERVICES_DEMO"] {
+            _ = try app.openWindow(title: "MetalUI", size: size, content: servicesDemoContent)
             if services == "alert" { servicesDemoModel.confirmingDelete = true }
             if services == "folder" { servicesDemoModel.importingFolder = true }
         } else {
-            _ = try app.openWindow(title: "MetalUI", size: Size(width: Pixels(390), height: Pixels(844)),
-                                   content: demoContent)
+            switch environment["METALUI_DEMO"] {
+            case "a11y":
+                _ = try app.openWindow(title: "MetalUI", size: size, content: accessibilityWalkContent)
+                raiseWalkPresentationFromTheEnvironment()
+            case "controls": _ = try app.openWindow(title: "MetalUI", size: size, content: controlsDemoContent)
+            case "menus": _ = try app.openWindow(title: "MetalUI", size: size, content: menusDemoContent)
+            case "markdown": _ = try app.openWindow(title: "MetalUI", size: size, content: markdownDemoContent)
+            case "table": _ = try app.openWindow(title: "MetalUI", size: size, content: tableDemoContent)
+            case "outline": _ = try app.openWindow(title: "MetalUI", size: size, content: outlineDemoContent)
+            case "lazy": _ = try app.openWindow(title: "MetalUI", size: size, content: lazyContainersDemoContent)
+            case "text": _ = try app.openWindow(title: "MetalUI", size: size, content: textInputDemoContent)
+            default: _ = try app.openWindow(title: "MetalUI", size: size, content: demoContent)
+            }
         }
         app.run()
     } catch {

@@ -253,6 +253,58 @@ private func page(_ names: [String], x: Float = 0, label: String = "") -> Access
         #expect(rig.poster.posts[0].argument as AnyObject === rig.bridge.testElement("field"))
     }
 
+    /// **A cursor move to a text field counts toward the 0.5 s layout limit (Task 6, note 7).** It is a `.layoutChanged` post; a
+    /// structural change just after it would speak over the field being announced, so it waits for the interval's end like any
+    /// second layout post. The move itself is never held. Mutation: leave the limit alone for it (the change posts at once).
+    @Test func aCursorMoveToAFieldCountsTowardTheLayoutLimit() throws {
+        let rig = try Rig()
+        rig.announced(tree([("field", .textField, "Name"), ("go", .button, "Go")]))
+        rig.clock.advance(to: 10)
+        rig.bridge.clientDidRead()
+        rig.bridge.publish(tree([("field", .textField, "Name"), ("go", .button, "Go")], focused: "field"))
+        #expect(rig.poster.layoutPosts.count == 1, "the move is posted at once")
+        #expect(rig.poster.layoutPosts[0].argument as AnyObject === rig.bridge.testElement("field"))
+        rig.clock.advance(to: 10.1)
+        rig.bridge.clientDidRead()
+        rig.bridge.publish(tree([("field", .textField, "Name"), ("go", .button, "Go"), ("new", .button, "New")], focused: "field"))
+        #expect(rig.poster.layoutPosts.count == 1, "a change 0.1 s later waits")
+        rig.clock.advance(to: 10.5)
+        #expect(rig.poster.layoutPosts.count == 2 && rig.poster.layoutPosts[1].argument == nil, "and is told at the end of the interval")
+        #expect(rig.poster.layoutPosts[1].time == 10.5)
+    }
+
+    /// **When a menu, alert or sheet goes, the screen change names the element the cursor was on when it came up (Task 6).** Real
+    /// VoiceOver took the cursor to the top of the page after a sheet closed; a user who opened the sheet from a button wants that
+    /// button. The cursor moving inside the modal does not change the target; a modal that goes with the cursor never having been
+    /// on the page is the plain screen change. Mutation: post `nil` (the first assertion).
+    @Test func aModalGoingReturnsTheCursorToWhatOpenedIt() throws {
+        let main = tree([("main", .button, "main"), ("other", .button, "other")])
+        let over = tree([("main", .button, "main"), ("other", .button, "other"), ("sheet", .sheet, "sheet")])
+        let items: [String: UIKitAccessibilityTestItem] = ["main": .element("main"), "other": .element("other"), "sheet": .element("sheet")]
+        func change(_ rig: Rig, from old: AccessibilityTree, to new: AccessibilityTree, roots: [String]) {
+            rig.clock.advance(to: rig.clock.time + 10)
+            rig.bridge.clientDidRead()
+            Item.install(items, roots: roots, tree: new, on: rig.bridge)
+            rig.bridge.notifier.treeDidChange(from: old, to: new, bridge: rig.bridge)
+        }
+        let rig = try Rig()
+        rig.announced(main)
+        Item.install(items, roots: ["main", "other"], tree: main, on: rig.bridge)
+        rig.bridge.testElement("other").accessibilityElementDidBecomeFocused()
+        change(rig, from: main, to: over, roots: ["main", "other", "sheet"])
+        #expect(rig.poster.screenPosts.count == 1 && rig.poster.screenPosts[0].argument == nil, "coming up: the plain screen change")
+        rig.bridge.testElement("sheet").accessibilityElementDidBecomeFocused()
+        change(rig, from: over, to: main, roots: ["main", "other"])
+        #expect(rig.poster.screenPosts.count == 2)
+        #expect(rig.poster.screenPosts[1].argument as AnyObject === rig.bridge.testElement("other"), "going: the element it came from")
+        // The cursor nowhere on the page: nothing is named.
+        let fresh = try Rig()
+        fresh.announced(main)
+        change(fresh, from: main, to: over, roots: ["main", "other", "sheet"])
+        change(fresh, from: over, to: main, roots: ["main", "other"])
+        #expect(fresh.poster.screenPosts.count == 2 && fresh.poster.screenPosts[1].argument == nil)
+    }
+
     /// **UIKit's three-finger directions become sides of the content, and a direction with no scroll answers `false`.**
     /// Mutation: swap left and right.
     @Test func theBridgeTurnsFingersIntoSides() throws {

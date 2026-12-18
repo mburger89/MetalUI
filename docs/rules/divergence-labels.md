@@ -1,13 +1,13 @@
 # Divergence labels: reservations and use
 
-`docs/divergences.md` labels are stable ids: a retired label is never reused. **276 live, next label 263** (263 and 264 are unused; 265 and 266 are `SL`'s; the iOS blocks 1155–1204 are below, so the next block starts at 1205)
+`docs/divergences.md` labels are stable ids: a retired label is never reused. **284 live, next label 263** (263 and 264 are unused; 265 and 266 are `SL`'s; the iOS blocks 1155–1204 are below, so the next block starts at 1205)
 (also in `CLAUDE.md`). A milestone that expects divergences reserves a block of ten; a new divergence takes the
 next sequential label or the next unused label of its milestone's block. Update this list and `CLAUDE.md`'s
 "next label" in the commit that adds the row.
 
 Moved verbatim from `CLAUDE.md` on 2026-11-18, one entry per item:
 
-- 1195–1204 reserved by UV (iOS VoiceOver, `docs/superpowers/2026-12-17-ios-voiceover-decisions.md`): unused
+- 1195–1204 reserved by UV (iOS VoiceOver, record 509, `docs/superpowers/2026-12-17-ios-voiceover-decisions.md`): 1195–1202 used (1195 a text field keeps its title as its label, 1196 a slider says its plain number, 1197 a menu or menu picker is a plain button, 1198 a link inside a text is an element after the sentence, 1199 the bridge's words are English constants, 1200 a segmented or radio group keeps its title and a context menu is the custom action `Show Menu`, 1201 scrolling by VoiceOver is instant, 1202 no scroll bar element); 1203–1204 unused
 - 1175–1194 reserved by UC (iOS control styles, `docs/superpowers/2026-12-17-ios-control-styles-decisions.md`): unused
 - 1165–1174 reserved by UT (iOS text input, `docs/superpowers/2026-12-17-ios-text-input-decisions.md`): unused
 - 1155–1164 used by `UK` (iOS stage 1, record 506, renumbered from 259–264 and 267–270 at the merge of master 2026-12-17, taken sequentially: 1155 one scene (was 259), 1156 drawn context menu on iOS (260), 1157 approximated touch constants (261), 1158 `DragGesture` against scroll (262), 1159 which scroller takes a drag and the first 10 points (263), 1160 no `scrollBounceBehavior` (264), 1161 `SafeAreaRegions.keyboard` without effect (267), 1162 no Dynamic Type (268), 1163 presentations not inset (269), 1164 the iOS platform services (270))

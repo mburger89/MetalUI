@@ -207,6 +207,30 @@ private func tree(_ nodes: [(String, AccessibilityGeometry)], children: [String:
         #expect(rig.element("a").accessibilityTraits == UITextView().accessibilityTraits.union(.notEnabled))
     }
 
+    /// **An empty answer from the system is not kept (Task 6, note 1).** UIKit returns `[]` for a text field's traits until an
+    /// accessibility client has loaded its support; a first read before that (XCUITest, Voice Control) must not leave the process
+    /// with `[]` for good. The first ask is empty, the second real, and the real one is then kept without asking again.
+    /// Mutation: keep whatever was asked first (the second assertion reads `[]`).
+    @Test func anEmptySystemAnswerForTextTraitsIsNotKept() throws {
+        let original = UIKitAccessibilityElement.systemTextTraits
+        UIKitAccessibilityElement.forgetKeptTextTraits()
+        defer {
+            UIKitAccessibilityElement.systemTextTraits = original
+            UIKitAccessibilityElement.forgetKeptTextTraits()
+        }
+        let real = UIAccessibilityTraits(rawValue: 1 << 50)
+        var asked = 0
+        UIKitAccessibilityElement.systemTextTraits = { _ in
+            asked += 1
+            return asked == 1 ? [] : real
+        }
+        let traits = UIKitAccessibilityElement.textTraits
+        #expect(traits(.field).isEmpty, "before UIKit's support is loaded")
+        #expect(traits(.field) == real, "after it is")
+        #expect(traits(.field) == real && asked == 2, "kept once it is not empty")
+        #expect(traits(.view) == real && asked == 3, "each kind on its own")
+    }
+
     /// **Activation sends the item's request and answers the window's answer; no request or no handler answers `false`, and a
     /// disabled element sends nothing.** Mutation: always answer `true`.
     @Test func activationSendsItsRequestAndAnswersTheWindowsAnswer() throws {

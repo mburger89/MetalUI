@@ -1,0 +1,180 @@
+# 509 — iOS stage 4: VoiceOver (`UV-A`..`UV-E`, `UV-F` reserved)
+
+Branch `ios/voiceover` (tasks 1 to 6 merged from the task branches, on `mobile` `8826425a`). A MetalUI app on iPhone and iPad works with
+VoiceOver, Switch Control, Voice Control, Full Keyboard Access and XCUITest. Design `docs/superpowers/specs/2026-12-17-ios-stage4-voiceover.md`,
+plan `docs/superpowers/plans/2026-12-17-ios-stage4-voiceover.md`, rulings `docs/superpowers/2026-12-17-ios-voiceover-decisions.md`
+(`UV-A`..`UV-E`, `UV-F` reserved for Task 8, next `UV-G`), the iOS script `docs/verification/voiceover-ios-script.md`, run instructions `docs/ios.md`.
+
+**Closeout scope.** This record, the decisions, the divergences, the script and the human checks are Task 7 without the full run and the
+`CLAUDE.md` Counts line: stages 2, 3 and 4 share one Counts line and one full run, made when the three are integrated. Task 8 (text
+navigation, `UV-F`) waits for stage 2 and amends this record.
+
+## What was built
+
+| Task | Ruling | What |
+|---|---|---|
+| 1 | `UV-A` | the seam: `UIKitAccessibilityBridge` (activation on a running client or the first read, a kept activation delivered when the handler arrives, the published tree, a lazy map), `UIKitHostView+Accessibility` (the host's container calls), stubs for the map, elements, notifier and the core's scroll entry; `Window` stamps scene phase and safe area through one helper to stay under `function_body_length` |
+| 2 | probes | `swiftui-ios-accessibility.swift` (`IOS-A1`, `A5`, `A6`, `A7`), `uikit-ios-accessibility-clients.swift` (`IOS-A2`..`A4`) and the harness `docs/probes/ios/voiceover/` (`run.sh`, `run-app-probe.sh`, `client.swift` switching VoiceOver and the other clients on in the simulator, `axpress.swift`, `T/Probe.swift`) |
+| 3 | `UV-B` | `TouchAccessibilityMap` in `MetalUIPlatform`: element or container, self elements, the role table, a row's hand-over, outline folding, steppers, modals, data tables; pure, tested on macOS |
+| 4 | `UV-D` | `Window.handleAccessibilityScroll` (`Sources/MetalUI/AccessibilityScroll.swift`): reveal (150 to spare) and page (a whole viewport), found through a `package protocol`; one row in the state-write census (`RetainedWithStatePanelTests`); `isOfferedUnderIsolation` loses `private` |
+| 5A | `UV-C` | `UIKitAccessibilityElement` and the data-table classes: one object per key, lazy, live, detached on removal, frames converted when asked, hit test, the system's text traits |
+| 5B | `UV-E` | `UIKitAccessibilityNotifier`: screen change, page status, cursor to a field, a layout change under a 0.5 s limit with a trailing post |
+| 6 | all | integration on the real demo trees and with real VoiceOver and XCUITest on the simulator: a list row is its content once, custom actions last declared first, an outline folder is a header, text traits not cached while empty, a cursor move counts toward the layout limit, a modal going returns the cursor to what opened it, a page back in the real lazy list, Tab with no client; the `METALUI_DEMO=a11y` walk demo (`AccessibilityWalkDemo`) and `METALUI_TRACE_ACCESSIBILITY=1` |
+| 7 | | the decisions, this record, divergences 1195 to 1202, the iOS script, the human-check group `IOSVO`, `docs/ios.md`, the rule shards |
+
+## What the probes changed in the spec
+
+- **Page step:** a whole viewport, no overlap (`IOS-A5`, ScrollView and List alike), not the viewport less 20.
+- **Reveal:** only for an element wholly beyond an edge, with a flat 150 to spare (`IOS-A6`: the first scroll saw 155.17, the rest 150).
+- **Slider:** `N%` when the range is exactly `0...1` or `0...100`, the number otherwise, whatever the step (`IOS-A7`); MetalUI says the
+  number (1196).
+- **Voice Control (V5) did not reproduce;** Full Keyboard Access reads only after Tab (V4); VoiceOver's first read came 1.9 s after its flag (V2).
+- **`accessibilityActivate()` is called** for an `AXElement` client, with the technology nil, and UIKit simulates a touch at the activation
+  point on `false` (`IOS-A4`); it was **not** seen from VoiceOver's own double tap in the simulator.
+- **Custom actions** list the last declared first, and an **outline row** is a button, a header and expanded, as SwiftUI's.
+
+## Divergences
+
+Eight live, 1195 to 1202 (a text field keeps its title as its label, a slider says its number, a menu is a plain button, a link in a text
+is an element, the English constants, a segmented group's title and `Show Menu`, instant scrolling, no scroll bar element); 276 live
+before, 284 after this stage alone, next label 263 (1203 and 1204 unused). The other stages' rows add to the count at the integration.
+
+## Costs
+
+**A desktop window pays nothing.** No field was added to `Frame`, `Hitbox`, `Handlers`, `AXNode`, `AccessibilityNode`,
+`AccessibilityTree` or `AccessibilityRequest`; `Platform.swift` is not edited; no public API is added (no inventory row, no migration
+row); the one census row (`everyStateWriteSiteIsClassified` in `RetainedWithStatePanelTests`) lists `AccessibilityScroll.swift` as `(1, 0, 0, 0)`, the plain input write. The core's scroll entry exists only where the
+platform window conforms to the `package` protocol, which no desktop window does. On iOS, with no client: one weak reference, one bridge
+and two observers per window; thirty frames of the default demo with a moving scroller publish nothing, build no map and post nothing
+(`anIdleAppWithNoClientPublishesNothing`). With a client, an unchanged structure builds no map (`anUnchangedStructureRebuildsNothing`).
+The full-run pin check (`--filter "Accessibility|Cost|RedoneWork"`, then the whole run) is made once at the integration.
+
+## Mutations
+
+Each new test was reddened by a reverted mutation (the task reports; the mutation is also in each test's doc comment). By test:
+
+| Test | Mutation that reddened it |
+|---|---|
+| `noClientMeansNoWork`, `anIdleAppWithNoClientPublishesNothing` | activate in the bridge's `init` |
+| `theFirstReadActivatesOnce` (six cases) | drop `clientDidRead()` in one entry point |
+| `aRunningClientActivatesBeforeTheHandlerIsInstalled` | drop the delivery in `onRequest`'s `didSet` |
+| `aClientThatStartsLaterActivates` | read the flag only in `init` |
+| `anUnchangedStructureRebuildsNothing` | drop the map on every publish |
+| `anElementIsTheSameObjectAcrossPublishes` | a new object on every `element(for:)` |
+| `aRemovedElementIsDetached` | do not call `detach()` in `publish` |
+| `onlyReadElementsAreMade` | make every child in `accessibilityElementCount()` |
+| `traitsValuesAndStatesReachUIKit` | drop `.toggleButton` from the mapping |
+| `textTraitsAreTheSystemsOwn` | answer `[]` for the text traits |
+| `anEmptySystemAnswerForTextTraitsIsNotKept` | keep whatever was asked first |
+| `activationSendsItsRequestAndAnswersTheWindowsAnswer` | always answer `true` |
+| `customActionsSendTheirRequests` | do not check detachment |
+| `framesAreConvertedWhenAsked` | cache the converted frame at first read |
+| `aHitFindsTheTopmostElement` | test `frame` instead of `visibleFrame` |
+| `theContainersTalkBothWays` | answer the host view as every child's container |
+| `aDataTableAnswersForRealisedCellsOnly` | answer the row count as the number of realised rows |
+| `thePageCountRoundsUpAndTheEndIsTheLastPage` | round the page count down |
+| `everyRoleMapsAsTheTableSays` | swap label and value for static text; drop `toggleButton`; drop the percent |
+| `noElementHidesAnActionableDescendant`, `aButtonAroundAButtonGivesBoth` | a container with a press an element only; drop the self element |
+| `aRowHandsItsSelectionActionsAndPressToItsContent` | give the row's press to the button; leak into the nested list |
+| `anOutlineRowSaysExpandedOnceAndHidesItsTriangle` | keep the cell |
+| `aStepperIsDecrementThenIncrement` | swap them |
+| `aDisabledElementOffersNothing` | ignore `isEnabled` |
+| `aListRowWithAPressIsItsContentNotAnExtraElement`, `aSelectableListRowIsItsContentOnce`, `theRealMapIsOneTreeAndEachNodeIsReadOnce` | allow the row's self element again |
+| `customActionsAreListedLastDeclaredFirst` | list them in declared order |
+| `anOutlineRowsFirstElementIsAHeader`, `anOutlineFolderIsAHeaderThatSaysExpanded` | drop `.header` |
+| `everyElementOfTheDefaultDemoHasALabelOrAValue` | drop a label in the map |
+| `theRealTableIsADataTable` | drop a column index |
+| `aRevealScrollsOnlyForANodeBeyondTheEdgeAndWithRoomToSpare` | scroll for a partly visible row; no slack |
+| `revealingTheLastRealisedRowRealisesMore` | skip the published-parent walk |
+| `aRowTallerThanTheViewportShowsItsFarEdge` | align the near edge |
+| `aRightToLeftRowRevealsTheRightWay` | drop the mirrored sign |
+| `aScaledScrollerRevealsInItsOwnPoints` | use window points |
+| `aPopoversContentDoesNotScrollThePageUnderIt`, `theMenusDemosPopoverDoesNotScrollItsPage` | drop the layer test |
+| `theSafeAreaIsNotCountedAsVisible` | drop the cut |
+| `aPageMovesByTheStepAndStopsAtTheEnd` | no clamp |
+| `aPageEndsACoastAndReportsItsPhases` | do not yield the coast and the phase |
+| `aPageBelowThenAboveReturnsTheRealListAndATitleOutsideAScrollerPagesNothing` | page `.above` as `.below` |
+| `aFocusedElementBelowTheFoldIsRevealed` | drop `bridge.reveal` from `accessibilityElementDidBecomeFocused` |
+| `tabWithNoClientStillMovesMetalUIsFocus` | make the first Tab a no-op |
+| `theFirstTreeIsAScreenChange` | post `.layoutChanged` for it |
+| `aMenuAnAlertOrASheetComingAndGoingIsAScreenChange` | drop the modal comparison |
+| `structuralChangesAreRateLimitedAndTheLastIsTold` | no limit; no trailing post |
+| `nothingIsPostedWhenNobodyReadSinceTheLastPost` | drop the read flag |
+| `movingOrRelabellingPostsNothing` | treat a label change as structure |
+| `aPageScrollSaysWhereItIsOnceTheFrameIsDrawn` | post from `pageDidScroll` itself |
+| `aRevealAsksForALayoutCheck` | `revealDidScroll` does nothing |
+| `focusMovingToAFieldMovesTheCursor` | `clientAskedForFocus` does nothing |
+| `aCursorMoveToAFieldCountsTowardTheLayoutLimit` | leave the limit alone for it |
+| `aModalGoingReturnsTheCursorToWhatOpenedIt` | post `nil` |
+| `theBridgeTurnsFingersIntoSides` | swap left and right |
+
+Task 6's mutations, from its report:
+
+| Label | Mutation | Red in |
+|---|---|---|
+| R1 | restore a self element for a `.row` outside data tables | `aListRowWithAPressIsItsContentNotAnExtraElement`, `aSelectableListRowIsItsContentOnce`, `anOutlineFolderIsAHeaderThatSaysExpanded` |
+| R2 | no header trait on an outline row's first element | `anOutlineRowsFirstElementIsAHeader`, `anOutlineFolderIsAHeaderThatSaysExpanded` |
+| R3 | custom actions in declared order | `customActionsAreListedLastDeclaredFirst`, `aContextMenuIsACustomActionUnlessItIsTheOnlyOne` |
+| R4 | declared order in the row scope only | `customActionsAreListedLastDeclaredFirst` |
+| M1 | keep whatever the system answers for text traits | `anEmptySystemAnswerForTextTraitsIsNotKept` |
+| M2 | a field cursor move does not count toward the layout limit | `aCursorMoveToAFieldCountsTowardTheLayoutLimit` |
+| M3 | activate in the bridge's `init` | `anIdleAppWithNoClientPublishesNothing`, `theDemoIsReadableEndToEnd` |
+| M4 | no reveal on focus | `aFocusedElementBelowTheFoldIsRevealed` |
+| (modal) | a modal going posts `nil` | `aModalGoingReturnsTheCursorToWhatOpenedIt` |
+| (Tab) | the Tab case broken in `Window.swift` | `tabWithNoClientStillMovesMetalUIsFocus` (2 issues) |
+| L1 | the layer test removed | `theMenusDemosPopoverDoesNotScrollItsPage` (2 issues) |
+| L2 | the published-parent walk replaced by nil | **no test red**: a census of ten real demo trees found the same nodes with and without it; the walk stays for `OG-F`'s `List`-row shape and is pinned only by `revealingTheLastRealisedRowRealisesMore` on synthetic trees |
+
+Counts per task: Task 1 seven tests, each red under its mutation; Task 3 eighteen map tests; Task 4 twelve scroll tests (two guards
+survived on synthetic trees; L1 later showed one on a real tree and L2 none); Tasks 5A and 5B twenty-one rows.
+
+
+## Harness log
+
+`docs/probes/ios/voiceover/run.sh <UDID> app:<iOSDemo.app> testDemoFlow|testDemoWalk|testXCUITestDemo` drives the iOSDemo build
+(`METALUI_DEMO=a11y`, `METALUI_TRACE_ACCESSIBILITY=1`) with real VoiceOver on the iOS 27.2 simulator, by UDID (iOS 27.2 and 27.3 both
+have an "iPhone Air"). `STEPS="next;next;tap:Open sheet;prev;swipe3:up;swipe3:down;escape;sleep:2;dump"` runs a sequence; the app's
+`AX` lines (`AXFOCUS`, `AXPOST`, `AXSCROLL`) are what counts. `testXCUITestDemo` (CLIENTS=none) finds a button by label, taps it,
+sees its result, flips a switch and reads the tree's text, as XCUITest does. The simulator cannot post Switch Control without leaving
+an alert that needs a reboot (`ALLOW_SWITCH_CONTROL=1`), so Switch Control is a human check.
+
+## Task 6: the end-to-end log
+
+Real VoiceOver and XCUITest on the simulator, iPhone Air (iOS 27.2) unless said.
+
+- **Walk demo:** ten elements in reading order, none skipped or repeated, every frame inside the 402 x 874 window; traits right (the
+  toggle `1<<53|1`, the slider adjustable, the field 262144).
+- **Forty-five "next" steps through the lazy demo:** in order, none skipped or repeated, every frame inside the window; a reveal about
+  every fourth row, each followed by a `layoutChanged`.
+- **Page swipes:** down worked ("Page 2 of 2418", the count an estimate for lazy content); a page up from a title outside any scroller
+  answers false. The real list's viewport reads 18 points shorter once scrolled, so a page back is not the exact reverse.
+- **Sheet:** `screenChanged`, VoiceOver focus to "A sheet", "Type here", "Close sheet" only; after closing, the cursor returns to
+  what opened it (found with real VoiceOver: before, it went to the top of the page).
+- **XCUITest alone:** find by label, tap, toggle, stepper, `debugDescription` and `typeKey` work; `typeText` into a field fails.
+- **Tab with no client** moves MetalUI's focus (`tabWithNoClientStillMovesMetalUIsFocus`).
+- **iPad Air 11-inch (iOS 27.3):** a sheet posts and the XCUITest tree reads; VoiceOver key commands produced no focus lines there, so
+  there is **no iPad walk and no split view** (human check `IOSVO10`).
+- **Streaming** (markdown demo, about 16 s, machine load 400 to 600): the same frame work with and without VoiceOver (retained-trace
+  lines 51,873 both); with VoiceOver 17 `layoutChanged` and one `screenChanged`, spaced 0.52 s. No `FrameTiming` count (no hook in the
+  app): a person measures on a device (`IOSVO9`).
+- **Final filtered gate** `Accessibility|Cost|RedoneWork`: 553 tests, 0 failures, no number moved; the iOS demo tests 75 in 13 suites.
+
+## Carried
+
+See the decisions document's "Carried". First: **a content `List` with no enclosing vertical scroller publishes no rows (`AB-X` rule 1),
+so VoiceOver sees an empty list there, on iOS and on the Mac**; the outline demo is a case (`aContentListWithNoScrollContextPublishesNoRowsAtAnyFrame`).
+Then the slider's percent rule (the slider node would publish its range), the English words, Task 8 and `typeText` into a field in
+XCUITest (stage 2), what the probes left unsettled, and the 0.5 s limit.
+
+## Tests
+
+iOS (`Examples/iOSDemo`, `scripts/ios-ci.sh`): `AccessibilityActivationTests`, `AccessibilityElementTests`, `AccessibilityNotifierTests`,
+`AccessibilityEndToEndTests`. macOS: `TouchAccessibilityMapTests` (`MetalUIPlatformTests`), `AccessibilityScrollTests`,
+`AccessibilityDemoMapTests` (`MetalUITestingTests`). The full-run total and the Counts line are made at the integration of stages 2, 3
+and 4.
+
+## Human checks
+
+`docs/verification/human-checks.md`, group `IOSVO`: a double tap reaching `accessibilityActivate()`, the two-finger scrub, Switch Control,
+Voice Control, Full Keyboard Access, what VoiceOver speaks (the script `docs/verification/voiceover-ios-script.md`), the iPad and split
+view, and a `FrameTiming` measurement of a streaming reply on a device.
