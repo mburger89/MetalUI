@@ -409,3 +409,34 @@ private func y(_ rect: Bounds<Pixels>) -> Float { rect.origin.y.value }
     for _ in 0..<3 { f.w.advance(by: 1.0 / 60.0) }
     #expect(top(lower) == stopped, "no scroll after the finger lifts")
 }
+
+// MARK: The caret
+
+/// The painted caret rectangles of the last frame: one point wide, in the text's colour.
+@MainActor private func caretRects(_ w: TestWindow) -> [MUIRect] {
+    let text = w.window.theme[.textPrimary]
+    return w.scene.rects.filter { $0.bounds.size.width == 1 && $0.background.a == text.a && $0.bounds.size.height > 8 }
+}
+
+/// **While the joined client is active the host draws the caret, so MetalUI draws none for any member** (`UT-C`, `UT-K`): the same
+/// page and caret on a window with no host draws one. **Mutation:** `hostDrawsCaret(for:)` answers false for a joined client (drop its
+/// `.joined` line): the hosted window then draws the member's caret as well as the host's.
+@Test @MainActor func theJoinedClientsMembersDrawNoCaretOfTheirOwn() throws {
+    let plain = try fixtureWindow(hosted: false)
+    #expect(caretRects(plain).count == 1, "a window with no host draws the caret: \(caretRects(plain).count)")
+    let f = try fixture(count: 8, caret: (1, 2))
+    #expect(f.runtime.clientKind == .joined && f.runtime.client != nil)
+    #expect(caretRects(f.w).isEmpty, "the host draws it: \(caretRects(f.w))")
+    f.doc.caret(3, 1)   // the caret moves to another member: still none
+    f.settle()
+    #expect(caretRects(f.w).isEmpty, "\(caretRects(f.w))")
+}
+
+@MainActor private func fixtureWindow(hosted isHosted: Bool) throws -> TestWindow {
+    let doc = JoinedDoc(count: 8)
+    let w = try joinedWindow(doc, options: .init(accessibilityClientActive: false, hostsTextInput: isHosted))
+    joinedSettle(w)
+    doc.caret(1, 2)
+    joinedSettle(w)
+    return w
+}
