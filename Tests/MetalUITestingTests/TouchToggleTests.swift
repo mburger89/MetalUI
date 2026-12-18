@@ -120,7 +120,7 @@ private func regular() -> PlatformInterfaceTraits { PlatformInterfaceTraits(idio
 }
 
 /// **`.button` is a bordered button: filled with the tint at 0.18 while on, no fill while off** (`IOS-K8`, `K9`, `IOS-T3`: 65.5 by
-/// 34.5 at 17 pt). Built on `TouchPalette.borderedMetrics`, not on the `Button` style of Task 3. Mutation: the off state fills.
+/// 34.5 at 17 pt). Built on `TouchPalette.borderedMetrics`, which the bordered `Button` shares (`theButtonStyleIsTheBorderedButtonsLook`). Mutation: the off state fills.
 @Test @MainActor func theButtonStyleFillsOnlyWhenOn() throws {
     func fills(on: Bool) throws -> [MUIRect] {
         let flag = Flag(); flag.on = on
@@ -131,6 +131,61 @@ private func regular() -> PlatformInterfaceTraits { PlatformInterfaceTraits(idio
     #expect(on.count == 1 && off.isEmpty, "on \(on.count), off \(off.count)")
     let fill = try #require(on.first)
     #expect(abs(fill.background.a - 0.18) < 0.01 && fill.cornerRadii.topLeft >= fill.bounds.size.height / 2, "a tinted capsule: \(fill.background)")
+}
+
+private func numbers(_ b: MUIBounds) -> [Float] { [b.origin.x, b.origin.y, b.size.width, b.size.height] }
+
+/// **An on `.button` toggle is a bordered `Button` of the same label, tint and control size: the same fill rectangle, the same
+/// capsule and colour, the same label frame; an off one keeps the label where it was, with no fill** (`UC-J` against Task 3's
+/// bordered look; the padding is `TouchPalette.borderedMetrics`, shared). Mutation: change one copy's padding (the toggle's
+/// `horizontal` by a point) and the on frame, the label frame and the off label frame all move.
+@Test @MainActor func theButtonStyleIsTheBorderedButtonsLook() throws {
+    for size in [ControlSize.regular, .small, .large] {
+        func shapes(_ content: @escaping @MainActor () -> some ElementGroup) throws -> (fill: MUIRect?, label: Bounds<Pixels>) {
+            let w = try window(regular()) { content().controlSize(size).tint(.orange) }
+            let fill = w.allRects.filter { $0.background.a > 0 && $0.bounds.size.height > 20 }
+            #expect(fill.count <= 1, "at most the one capsule: \(fill.count)")
+            return (fill.first, try w.element(label: "Wi-Fi").frame)
+        }
+        let flag = Flag(); flag.on = true
+        let button = try shapes { Button("Wi-Fi") {}.buttonStyle(.bordered) }
+        let on = try shapes { Toggle("Wi-Fi", isOn: binding(flag)).toggleStyle(.button) }
+        let off = try shapes { Toggle("Wi-Fi", isOn: binding(Flag())).toggleStyle(.button) }
+        let b = try #require(button.fill), t = try #require(on.fill)
+        #expect(numbers(t.bounds) == numbers(b.bounds), "\(size): the fill rectangle \(t.bounds) against the button's \(b.bounds)")
+        #expect(t.cornerRadii.topLeft >= t.bounds.size.height / 2 && b.cornerRadii.topLeft >= b.bounds.size.height / 2, "\(size): capsules")
+        #expect([t.background.h, t.background.s, t.background.l, t.background.a] == [b.background.h, b.background.s, b.background.l, b.background.a], "\(size): the tinted fill \(t.background) against \(b.background)")
+        #expect(on.label == button.label, "\(size): the label \(on.label) against \(button.label)")
+        #expect(off.fill == nil && off.label == on.label, "\(size): off keeps the label and drops the fill")
+    }
+}
+
+/// **A toggle in a context menu (a long press) on a touch window is the menu's item with its check state, not a switch** (the menu path reads the
+/// `Toggle` through `MenuContent`). The native request carries a plain item with `isOn`; the drawn menu draws no
+/// 61 by 28 track. Mutation: the touch branch of the item reports `isOn: false` (the native arm reddens).
+@Test @MainActor func aToggleInAMenuIsUnchanged() throws {
+    for native in [true, false] {
+        let flag = Flag(); flag.on = true
+        let options = HeadlessPlatformWindow.Options(presentsMenusNatively: native, interfaceTraits: regular())
+        let w = try harnessWindow(size: sz(400, 300), options: options) {
+            Text("Target").contextMenu {
+                Toggle("Wi-Fi", isOn: binding(flag)); Toggle("Air", isOn: binding(Flag()))
+            }
+        }
+        for _ in 0..<3 { w.window.setNeedsRedraw(); w.tick() }
+        let target = try w.element(label: "Target").frame
+        w.longPress(at: pt(target.origin.x.value + target.size.width.value / 2, target.origin.y.value + target.size.height.value / 2))
+        w.advance(by: 0.3)
+        for _ in 0..<3 { w.window.setNeedsRedraw(); w.tick() }
+        if native {
+            let items = try #require(w.platformWindow.presentedMenus.last, "a native menu").menu.items
+            #expect(items.map(\.title) == ["Wi-Fi", "Air"] && items.map(\.isOn) == [true, false], "items \(items.map(\.title)) \(items.map(\.isOn))")
+            #expect(items.allSatisfy { if case .action = $0.kind { true } else { false } }, "plain items, not switches")
+        } else {
+            #expect(track(w) == nil && knob(w) == nil, "no switch in the drawn menu")
+            #expect(try w.element(label: "Wi-Fi").frame.size.width.value > 0, "the drawn row is there")
+        }
+    }
 }
 
 /// **An explicit checkbox style stays the checkbox on a touch window.** Mutation: the touch branch takes every look.
