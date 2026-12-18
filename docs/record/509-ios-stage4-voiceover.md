@@ -108,11 +108,26 @@ Each new test was reddened by a reverted mutation (the task reports; the mutatio
 | `aModalGoingReturnsTheCursorToWhatOpenedIt` | post `nil` |
 | `theBridgeTurnsFingersIntoSides` | swap left and right |
 
+Task 6's mutations, from its report:
+
+| Label | Mutation | Red in |
+|---|---|---|
+| R1 | restore a self element for a `.row` outside data tables | `aListRowWithAPressIsItsContentNotAnExtraElement`, `aSelectableListRowIsItsContentOnce`, `anOutlineFolderIsAHeaderThatSaysExpanded` |
+| R2 | no header trait on an outline row's first element | `anOutlineRowsFirstElementIsAHeader`, `anOutlineFolderIsAHeaderThatSaysExpanded` |
+| R3 | custom actions in declared order | `customActionsAreListedLastDeclaredFirst`, `aContextMenuIsACustomActionUnlessItIsTheOnlyOne` |
+| R4 | declared order in the row scope only | `customActionsAreListedLastDeclaredFirst` |
+| M1 | keep whatever the system answers for text traits | `anEmptySystemAnswerForTextTraitsIsNotKept` |
+| M2 | a field cursor move does not count toward the layout limit | `aCursorMoveToAFieldCountsTowardTheLayoutLimit` |
+| M3 | activate in the bridge's `init` | `anIdleAppWithNoClientPublishesNothing`, `theDemoIsReadableEndToEnd` |
+| M4 | no reveal on focus | `aFocusedElementBelowTheFoldIsRevealed` |
+| (modal) | a modal going posts `nil` | `aModalGoingReturnsTheCursorToWhatOpenedIt` |
+| (Tab) | the Tab case broken in `Window.swift` | `tabWithNoClientStillMovesMetalUIsFocus` (2 issues) |
+| L1 | the layer test removed | `theMenusDemosPopoverDoesNotScrollItsPage` (2 issues) |
+| L2 | the published-parent walk replaced by nil | **no test red**: a census of ten real demo trees found the same nodes with and without it; the walk stays for `OG-F`'s `List`-row shape and is pinned only by `revealingTheLastRealisedRowRealisesMore` on synthetic trees |
+
 Counts per task: Task 1 seven tests, each red under its mutation; Task 3 eighteen map tests; Task 4 twelve scroll tests (two guards
-survived on synthetic trees, see L1 and L2); Tasks 5A and 5B twenty-one rows. Task 6 reported its mutations as R1 to R4 and M1 to M4 (these labels are the report's; the doc comments of the Task 6 tests, in the table above, name what each mutated: the row's self element allowed again, custom actions in declared order, the outline's `.header` dropped, the first text-trait answer kept, the layout limit left alone for a cursor move, the modal's return target posted as `nil`, a page `.above` taken as `.below`, `bridge.reveal` dropped, Tab a no-op), and as L1 (the layer test
-dropped in `scrollerIndex`: reddens `theMenusDemosPopoverDoesNotScrollItsPage`, so the guard is now shown on a real tree) and L2 (the
-published-parent walk: no real demo tree, out of a census of ten, needs it; it stays for `OG-F`'s `List`-row shape and is pinned only
-by `revealingTheLastRealisedRowRealisesMore` on synthetic trees). Each reddened its named tests (the pairings are those of the doc comments above, except that R1 to R4 and M1 to M4 are not mapped one by one here).
+survived on synthetic trees; L1 later showed one on a real tree and L2 none); Tasks 5A and 5B twenty-one rows.
+
 
 ## Harness log
 
