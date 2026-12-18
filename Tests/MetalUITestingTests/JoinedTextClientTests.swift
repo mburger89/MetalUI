@@ -318,6 +318,9 @@ private func y(_ rect: Bounds<Pixels>) -> Float { rect.origin.y.value }
 
 // MARK: Cost
 
+// The allocation counter is libmalloc's (`MetalUITestSupport`, Darwin only).
+#if canImport(Darwin)
+
 /// One scroll step with the client serving costs the same through 5,000 members as through 50: the work is the shown run's.
 /// **Mutation:** walk the source in `run` (`for i in 0..<hooks.count() { _ = hooks.text(hooks.field(i)) }`).
 @MainActor private func stepCost(count: Int, member: Int, hostsInput: Bool = true) throws -> (allocations: Int, requests: Int) {
@@ -357,6 +360,8 @@ private func y(_ rect: Bounds<Pixels>) -> Float { rect.origin.y.value }
     #expect(abs(addedSmall - addedLarge) <= 150, "the client's share of a step: \(addedSmall) against \(addedLarge)")
     #expect(addedLarge <= addedSmall + 150, "it does not grow with the document")
 }
+
+#endif
 
 // MARK: A handle held past the edge
 

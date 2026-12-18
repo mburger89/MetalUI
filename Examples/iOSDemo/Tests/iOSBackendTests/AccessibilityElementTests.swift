@@ -351,7 +351,7 @@ private func tree(_ nodes: [(String, AccessibilityGeometry)], children: [String:
         let rig = try Rig()
         rig.set(["root": group(["mid"]), "mid": group(["mid#self", "l1", "l2"]), "mid#self": element("mid"),
                  "l1": element("1"), "l2": element("2")], roots: ["root"])
-        #expect(rig.element("root").accessibilityContainer === rig.window.hostView)
+        #expect(isSame(rig.element("root").accessibilityContainer as AnyObject?, rig.window.hostView))
         for name in ["root", "mid"] {
             let parent = rig.element(name)
             let count = parent.accessibilityElementCount()
@@ -360,13 +360,13 @@ private func tree(_ nodes: [(String, AccessibilityGeometry)], children: [String:
             for index in 0..<count {
                 let child = try #require(parent.accessibilityElement(at: index) as? UIKitAccessibilityElement)
                 #expect(child === (listed[index] as AnyObject))
-                #expect(child.accessibilityContainer === parent)
+                #expect(isSame(child.accessibilityContainer as AnyObject?, parent))
                 #expect(parent.index(ofAccessibilityElement: child) == index)
             }
             #expect(parent.accessibilityElement(at: count) == nil)
         }
         #expect(rig.element("mid").accessibilityElementCount() == 3, "the self element first")
-        #expect(rig.element("mid#self").accessibilityContainer === rig.element("mid"))
+        #expect(isSame(rig.element("mid#self").accessibilityContainer as AnyObject?, rig.element("mid")))
         #expect(rig.element("mid").index(ofAccessibilityElement: NSObject()) == NSNotFound)
     }
 

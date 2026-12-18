@@ -86,9 +86,9 @@ private func field(_ label: String, value: String? = nil, hint: String? = nil, _
         rig.set(Self.items, roots: Self.roots, tree: Self.nodes(focused: "f"))
         rig.focus(UIKitFakeTextClient("Ada"), node: "f")
         let view = try #require(rig.view)
-        #expect(rig.bridge.testObject("f") === view)
-        #expect(rig.bridge.testObject("g") === rig.bridge.testElement("g"), "another field keeps its element")
-        #expect(rig.bridge.testObject("b") === rig.bridge.testElement("b"), "a button keeps its element")
+        #expect(isSame(rig.bridge.testObject("f"), view))
+        #expect(isSame(rig.bridge.testObject("g"), rig.bridge.testElement("g")), "another field keeps its element")
+        #expect(isSame(rig.bridge.testObject("b"), rig.bridge.testElement("b")), "a button keeps its element")
         let element = rig.bridge.testElement("f")
         #expect(view.isAccessibilityElement)
         #expect(view.accessibilityLabel == "Name" && view.accessibilityLabel == element.accessibilityLabel)
@@ -100,9 +100,9 @@ private func field(_ label: String, value: String? = nil, hint: String? = nil, _
         #expect(view.accessibilityActivationPoint == element.accessibilityActivationPoint)
         let host = rig.window.hostView
         let roots = try #require(host.accessibilityElements)
-        #expect(roots.count == 3 && (roots[0] as AnyObject) === view, "the root list carries the view")
+        #expect(roots.count == 3 && isSame(roots[0] as AnyObject, view), "the root list carries the view")
         #expect(host.index(ofAccessibilityElement: view) == 0)
-        #expect((host.accessibilityHitTest(CGPoint(x: 10, y: 10), event: nil) as AnyObject?) === view)
+        #expect(isSame((host.accessibilityHitTest(CGPoint(x: 10, y: 10), event: nil) as AnyObject?), view))
         #expect(host.index(ofAccessibilityElement: rig.bridge.testElement("g")) == 1)
     }
 
@@ -118,14 +118,14 @@ private func field(_ label: String, value: String? = nil, hint: String? = nil, _
         #expect(view.isAccessibilityElement)
         rig.window.setTestClient(nil)
         #expect(!view.isAccessibilityElement && view.accessibilityLabel == nil)
-        #expect(rig.bridge.testObject("f") === before, "the same element as before")
+        #expect(isSame(rig.bridge.testObject("f"), before), "the same element as before")
         rig.set(Self.items, roots: Self.roots, tree: Self.nodes(focused: "f"))
         rig.focus(UIKitFakeTextClient(""), node: "g")
-        #expect(rig.bridge.testObject("f") === before, "a client for another field vends no view for this one")
-        #expect(rig.bridge.testObject("g") === rig.bridge.testElement("g"), "and the other is not focused in the tree yet")
+        #expect(isSame(rig.bridge.testObject("f"), before), "a client for another field vends no view for this one")
+        #expect(isSame(rig.bridge.testObject("g"), rig.bridge.testElement("g")), "and the other is not focused in the tree yet")
         rig.set(Self.items, roots: Self.roots, tree: Self.nodes(focused: "g"))
-        #expect(rig.bridge.testObject("g") === view, "the tree catches up")
-        #expect(rig.bridge.testObject("f") === before)
+        #expect(isSame(rig.bridge.testObject("g"), view), "the tree catches up")
+        #expect(isSame(rig.bridge.testObject("f"), before))
     }
 
     /// **A secure field never gives its text, only bullets (`UV-F`).** The vended view's value is the map's bullets whatever the client
@@ -143,7 +143,7 @@ private func field(_ label: String, value: String? = nil, hint: String? = nil, _
         client.secure = true
         rig.focus(client, node: "p")
         let view = try #require(rig.view)
-        #expect(rig.bridge.testObject("p") === view)
+        #expect(isSame(rig.bridge.testObject("p"), view))
         #expect(view.accessibilityValue == "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}")
         #expect(view.accessibilityValue?.contains("hunter") == false)
         var asked = 0
@@ -202,13 +202,13 @@ private func field(_ label: String, value: String? = nil, hint: String? = nil, _
         joined.fakeKind = .joined
         rig.focus(joined, node: "doc")   // the selection spans: the container's id
         let view = try #require(rig.view)
-        #expect(rig.bridge.testObject("m1") === rig.bridge.testElement("m1"))
-        #expect(rig.bridge.testObject("m2") === rig.bridge.testElement("m2"))
+        #expect(isSame(rig.bridge.testObject("m1"), rig.bridge.testElement("m1")))
+        #expect(isSame(rig.bridge.testObject("m2"), rig.bridge.testElement("m2")))
         #expect(!view.isAccessibilityElement)
         joined.nodeName = "m2"   // narrowed to the second block
         rig.set(items, roots: ["m1", "m2"], tree: tree([("m1", .textField), ("m2", .textField)], focused: "m2"))
-        #expect(rig.bridge.testObject("m2") === view)
-        #expect(rig.bridge.testObject("m1") === rig.bridge.testElement("m1"), "the other block keeps its own")
+        #expect(isSame(rig.bridge.testObject("m2"), view))
+        #expect(isSame(rig.bridge.testObject("m1"), rig.bridge.testElement("m1")), "the other block keeps its own")
     }
 
     /// **Without a client nothing runs (`UV-F`).** A text focus with no VoiceOver, Switch Control or XCUITest builds no map, makes no
@@ -240,10 +240,10 @@ private func field(_ label: String, value: String? = nil, hint: String? = nil, _
         let client = rig.focus(UIKitFakeTextClient("Ada"), node: "f")
         let view = try #require(rig.view)
         #expect(rig.poster.layoutPosts.count == 1)
-        #expect(rig.poster.layoutPosts.first.map { $0.argument as AnyObject } === view)
+        #expect(isSame(rig.poster.layoutPosts.first.map { $0.argument as AnyObject }, view))
         rig.window.setTestClient(nil)
         #expect(rig.poster.layoutPosts.count == 2)
-        #expect(rig.poster.layoutPosts.last.map { $0.argument as AnyObject } === rig.bridge.testElement("f"))
+        #expect(isSame(rig.poster.layoutPosts.last.map { $0.argument as AnyObject }, rig.bridge.testElement("f")))
         rig.focus(client, node: "f")
         rig.poster.posts.removeAll()
         rig.focus(UIKitFakeTextClient(""), node: "g")   // the client moved on; the tree has not

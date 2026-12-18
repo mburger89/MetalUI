@@ -4,6 +4,11 @@ import MetalUI
 import UIKit
 @testable import MetalUIUIKit
 
+/// Whether two references are one object. Tests compare an `AnyObject` existential with a class through this and not through
+/// `#expect(a === b)`: Xcode 27.1's compiler (Swift 6.4.0.34.1) crashed in SILGen (`invalid conformance in SILGen`, a
+/// reabstraction thunk over `AnyObject` and `() -> UIKitTextInputView`) lowering the macro's autoclosures for that shape.
+func isSame(_ lhs: AnyObject?, _ rhs: AnyObject?) -> Bool { lhs === rhs }
+
 /// Hosts a `UIKitWindow`'s view in a `UIWindow` of a given size and display scale (a trait
 /// override), so a test needs neither an app nor a screen's real scale.
 @MainActor

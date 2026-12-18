@@ -206,10 +206,17 @@ private struct Counts: Equatable, CustomStringConvertible {
     for _ in 0..<5 { w.window.setNeedsRedraw(); w.advance(by: 0.05) }
     let g = try geometry(w)
     if drag { w.click(at: at(g.centre - 30, g.y)); w.window.setNeedsRedraw(); w.advance(by: 0.05) }   // warm, as the others are
+    #if canImport(Darwin)
     let allocations = try #require(countAllocations {
         if drag { w.click(at: at(g.centre + 30, g.y)) }
         w.window.setNeedsRedraw(); w.advance(by: 0.05)
     })
+    #else
+    // The allocation counter is libmalloc's: off Darwin only the element requests are measured and the allocation count reads 0.
+    if drag { w.click(at: at(g.centre + 30, g.y)) }
+    w.window.setNeedsRedraw(); w.advance(by: 0.05)
+    let allocations = 0
+    #endif
     return Counts(requests: w.lastFrameWork.elementRequests, allocations: allocations)
 }
 

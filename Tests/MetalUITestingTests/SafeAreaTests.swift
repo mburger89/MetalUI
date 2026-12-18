@@ -594,6 +594,7 @@ private struct TranscriptRow: Component, @MainActor Equatable {
     }
 }
 
+#if canImport(Darwin)   // the allocation counter is libmalloc's (`MetalUITestSupport`)
 /// **What the safe-area table costs a retained transcript (measuring, not a fix).** The same fixture, a scroller of 60 retained
 /// `.equatable()` rows, in a window with insets 68 / 34 and in one with none: an idle frame and one wheel step, element requests
 /// and allocations, each pinned as measured (`SA-COST` lines in the fix report and `UK-H`'s "Carried" note the ratio).
@@ -625,6 +626,7 @@ func anInsetWindowCostsWhatItCosts() async throws {
     #expect(inset.idle.0 == 1 && inset.idle.1 <= 21_548, "inset idle \(inset.idle)")
     #expect(inset.step.0 == 1 && inset.step.1 <= 26_274, "inset step \(inset.step)")
 }
+#endif
 
 /// **A row can grow under a scroller (across the scroll axis) and a scroll step keeps it grown without redoing it.** In
 /// landscape a row's left and right edges touch the 59-point side lines, so its background goes to the window's sides; a wheel

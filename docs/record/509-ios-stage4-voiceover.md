@@ -212,3 +212,7 @@ Done on `mobile` at `a3ab441b` (stage 2 merged, record 507). Ruling `UV-F`; no d
   rotor of an unfocused `TextEditor`, read-all), script steps 5.3 to 5.7.
 - **Carried:** what VoiceOver does with the vended view and the reading protocol is unmeasured; `accessibilityPageContent` is the whole
   text; a text of very many lines costs a walk of `lineRange` calls per ask; the screen-to-window point is a translation.
+
+## Fix after integration (CI)
+
+The `ios` job's compiler (Xcode 27.1, Swift 6.4.0.34.1) crashed in SILGen (`invalid conformance in SILGen`, a reabstraction thunk over `AnyObject` and `() -> UIKitTextInputView`) lowering `AccessibilityTextTests.theFocusedFieldIsTheTextInputView`: `#expect(existential === view)` builds autoclosures over the `AnyObject` and the class. Every such `#expect` in `AccessibilityTextTests`, `AccessibilityNotifierTests`, `AccessibilityElementTests` and `AccessibilityEndToEndTests` now goes through `isSame(_:_:)` (`UIKitTestSupport.swift`), which takes two `AnyObject?` and returns `Bool`; the meaning of each expectation is unchanged. `iOSBackendTests` 134 tests in 19 suites green on `iPhone 17e` (Xcode 27.3).

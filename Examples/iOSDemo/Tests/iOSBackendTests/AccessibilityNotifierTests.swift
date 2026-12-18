@@ -250,7 +250,7 @@ private func page(_ names: [String], x: Float = 0, label: String = "") -> Access
         focus("field")
         #expect(rig.poster.posts.count == 1)
         #expect(rig.poster.posts[0].notification == .layoutChanged)
-        #expect(rig.poster.posts[0].argument as AnyObject === rig.bridge.testElement("field"))
+        #expect(isSame(rig.poster.posts[0].argument as AnyObject, rig.bridge.testElement("field")))
     }
 
     /// **A cursor move to a text field counts toward the 0.5 s layout limit (Task 6, note 7).** It is a `.layoutChanged` post; a
@@ -263,7 +263,7 @@ private func page(_ names: [String], x: Float = 0, label: String = "") -> Access
         rig.bridge.clientDidRead()
         rig.bridge.publish(tree([("field", .textField, "Name"), ("go", .button, "Go")], focused: "field"))
         #expect(rig.poster.layoutPosts.count == 1, "the move is posted at once")
-        #expect(rig.poster.layoutPosts[0].argument as AnyObject === rig.bridge.testElement("field"))
+        #expect(isSame(rig.poster.layoutPosts[0].argument as AnyObject, rig.bridge.testElement("field")))
         rig.clock.advance(to: 10.1)
         rig.bridge.clientDidRead()
         rig.bridge.publish(tree([("field", .textField, "Name"), ("go", .button, "Go"), ("new", .button, "New")], focused: "field"))
@@ -296,7 +296,7 @@ private func page(_ names: [String], x: Float = 0, label: String = "") -> Access
         rig.bridge.testElement("sheet").accessibilityElementDidBecomeFocused()
         change(rig, from: over, to: main, roots: ["main", "other"])
         #expect(rig.poster.screenPosts.count == 2)
-        #expect(rig.poster.screenPosts[1].argument as AnyObject === rig.bridge.testElement("other"), "going: the element it came from")
+        #expect(isSame(rig.poster.screenPosts[1].argument as AnyObject, rig.bridge.testElement("other")), "going: the element it came from")
         // The cursor nowhere on the page: nothing is named.
         let fresh = try Rig()
         fresh.announced(main)

@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import MetalUI
 
 // The block-editor demo (iOS stage 2, Task 13; `METALUI_BLOCK_EDITOR_DEMO=1`), in the shape of Foil's editor: one `TextField`

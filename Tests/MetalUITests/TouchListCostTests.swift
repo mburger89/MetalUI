@@ -71,7 +71,11 @@ private struct Folder: Component {
     // Measured on this branch's base `d4d9ee3f` (28 / 17588 idle, 29 / 35631 a scroll step); both exact on requests, at most the
     // base's allocations.
     #expect(idle.requests == 28, "base d4d9ee3f: 28: \(idle)")
-    #expect(idle.allocations <= 17588, "base d4d9ee3f: 17588: \(idle)")
     #expect(step.requests == 29, "base d4d9ee3f: 29: \(step)")
-    #expect(step.allocations <= 35631, "base d4d9ee3f: 35631: \(step)")
+    // The allocation literals hold only under a fixed hash seed: CI's full run counted 17,615 and 35,688 with a random one (the same list on master
+    // fails the same pins unhashed here), and 17,588 and 35,631 with `SWIFT_DETERMINISTIC_HASHING=1`, base and branch alike.
+    if ProcessInfo.processInfo.environment["SWIFT_DETERMINISTIC_HASHING"] == "1" {
+        #expect(idle.allocations <= 17588, "base d4d9ee3f: 17588: \(idle)")
+        #expect(step.allocations <= 35631, "base d4d9ee3f: 35631: \(step)")
+    }
 }

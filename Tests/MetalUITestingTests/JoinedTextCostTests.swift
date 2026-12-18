@@ -9,6 +9,8 @@ import Testing
 // iOS stage 2, Task 11 (`UT-J`, record 507): what a joined selection costs. A keystroke and an arrow in a 5,000-block page cost what
 // they cost in a 50-block one; a window with no joined selection holds nothing and `TextInputDesktopCostTests` pins its frames.
 
+// The allocation counter is libmalloc's (`MetalUITestSupport`, Darwin only).
+#if canImport(Darwin)
 private struct Work: Equatable, CustomStringConvertible {
     var requests = 0, prepaints = 0, allocations = 0
     var description: String { "requests \(requests) prepaints \(prepaints) allocations \(allocations)" }
@@ -52,6 +54,7 @@ private struct Work: Equatable, CustomStringConvertible {
     #expect(abs(small.typed - large.typed) <= 250, "a typed letter: \(small) against \(large)")
     #expect(abs(small.arrow - large.arrow) <= 250, "an arrow: \(small) against \(large)")
 }
+#endif
 
 /// A drag that reaches one more member rebuilds that member: the frame after it asks a few more elements than the frame before, not a
 /// number that grows with the span. **Mutation:** write every shown member's part on every change (drop the comparison in `updateJoinedParts`).

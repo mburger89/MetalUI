@@ -77,7 +77,7 @@ private let phone = CGSize(width: 390, height: 844)
         }
         for element in found.all {
             let parent = found.parents[ObjectIdentifier(element)] ?? nil
-            #expect(parent === host || parent is UIKitAccessibilityElement, "\(element.accessibilityLabel ?? "?")'s container")
+            #expect(isSame(parent, host) || parent is UIKitAccessibilityElement, "\(element.accessibilityLabel ?? "?")'s container")
         }
         let count = host.accessibilityElementCount()
         for index in 0..<count {
