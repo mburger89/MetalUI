@@ -1,4 +1,4 @@
-// Test of probe IOS-P8: with a field focused and the keyboard up, three drags in the scroller: a short drag downward, a
+// Test of probe P8: with a field focused and the keyboard up, three drags in the scroller: a short drag downward, a
 // short drag upward, and a long drag downward that ends on the keyboard. After each: first responder and keyboard.
 import XCTest
 
@@ -28,7 +28,9 @@ import XCTest
         }
         app.terminate()
     }
-    func testAll() {
-        for c in ["scroll", "list", "editor", "form"] { for m in ["automatic", "immediately", "interactively", "never"] { run(c, m) } }
-    }
+    func modes(_ c: String) { for m in ["automatic", "immediately", "interactively", "never"] { run(c, m) } }
+    func testScroll() { modes("scroll") }
+    func testList() { modes("list") }
+    func testEditor() { modes("editor") }
+    func testForm() { modes("form") }
 }

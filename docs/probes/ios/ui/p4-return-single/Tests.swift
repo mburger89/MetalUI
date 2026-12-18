@@ -1,4 +1,4 @@
-// Test of probe IOS-P4: Return in a single-line field, software key and hardware key, per CASE.
+// Test of probe P4: Return in a single-line field, per CASE. Software Return when the software keyboard shows (default), hardware Return (typeKey) under PROBE_HWKB=1.
 import XCTest
 
 @MainActor final class P4Tests: XCTestCase {
@@ -12,13 +12,19 @@ import XCTest
             let app = Probe.launch(["CASE": mode])
             XCTAssertTrue(Probe.wait(5) { app.textFields["A"].exists })
             app.textFields["A"].tap(); Probe.sleep(1.0)
+            Probe.sleep(1.0)
             let k = returnKey(app)
             let keyLabel = k.exists ? k.label : "?"
+            if hardware {
+                // Does a hardware key reach the field at all? (typeKey with the software keyboard showing)
+                app.typeKey("x", modifierFlags: []); Probe.sleep(0.5)
+                Probe.log("P4 case=\(mode) hardware-x -> \(Probe.label(app, "status"))")
+            }
             let before = Probe.label(app, "status")
-            if hardware { app.typeKey(.return, modifierFlags: []) } else { k.tap() }
+            // a hardware Return is typeKey("\n"); XCUITest's `.return` and "\r" do nothing here; software: typeText("\n")
+            if hardware { app.typeKey("\n", modifierFlags: []) } else { app.typeText("\n") }
             Probe.sleep(1.0)
             Probe.log("P4 case=\(mode) \(hardware ? "hardware" : "software") returnKeyLabel=\(keyLabel) [\(before)] -> \(Probe.label(app, "status")) keyboard=\(app.keyboards.count)")
-            if !hardware && mode == "none" { Probe.shot("p4-none-after") }
             app.terminate()
         }
     }

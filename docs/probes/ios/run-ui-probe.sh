@@ -10,6 +10,7 @@
 # builds, runs `xcodebuild test`, prints the log the app and the test wrote to $PROBE_LOG, then removes the
 # app, the project and any simulator this script booted. Screenshots the test takes (Probe.shot) are kept in
 # $PROBE_SHOTS_OUT when that is set, else deleted with the work directory.
+# PROBE_HWKB=1 connects the hardware keyboard instead (no software keyboard; `typeKey` then reaches the app).
 # Software keyboard: the Simulator's "Connect Hardware Keyboard" preference (`defaults ... ConnectHardwareKeyboard`)
 # must be off, or the software keyboard never shows. This script sets it to 0 for the run and puts the old value back
 # (or deletes the key if there was none). A run that fails with the simulator service dropped is retried once.
@@ -63,7 +64,7 @@ import json,sys
 for ds in json.load(sys.stdin)["devices"].values():
     for d in ds:
         if d["udid"]==sys.argv[1]: print(d["state"])' "$UDID")
-defaults write $PREF ConnectHardwareKeyboard -bool false
+defaults write $PREF ConnectHardwareKeyboard -bool $( [[ ${PROBE_HWKB:-0} == 1 ]] && echo true || echo false )
 if [[ -n "$PROBE_REBOOT" && $STATE == Booted ]]; then xcrun simctl shutdown "$UDID" >&2; STATE=Shutdown; BOOTED_BY_US=0; fi
 if [[ $STATE != Booted && $STATE != Booting ]]; then
   BOOTED_BY_US=1
