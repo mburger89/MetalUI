@@ -135,13 +135,20 @@ struct PickerMenuLabel: Element {
     let scope: PickerScope
     let pickerID: GlobalElementID
 
-    struct LayoutState {
-        var inner: Inner
-        var layout: Inner.Layout
+    enum LayoutState {
+        case desktop(Inner, Inner.Layout)
+        /// A touch window's label (`UC-K`), erased: see `requestTouchLayout`.
+        case touch(AnyElement)
+    }
+
+    enum PrepaintState {
+        case desktop(Inner.PrepaintState)
+        case touch
     }
 
     mutating func requestLayout(_ id: GlobalElementID, pass: inout LayoutPass) -> (LayoutNodeID, LayoutState) {
         let frame = pass.frame
+        if frame.environmentTop.usesTouchStyles { return requestTouchLayout(id, pass: &pass) }
         let font = frame.textSystem.resolveFont(resolveTextStyle(TextStyleRequest(), in: frame.environmentTop)
             .descriptor)
         let titles = scope.options.map(\.title)
@@ -169,17 +176,36 @@ struct PickerMenuLabel: Element {
                                                     Box(style: chevronStyle,
                                                         content: Text(indicator).accessibilityHidden(true).lineLimit(1))))
         let (node, layout) = inner.requestLayout(id, pass: &pass)
-        return (node, LayoutState(inner: inner, layout: layout))
+        return (node, .desktop(inner, layout))
     }
 
     mutating func prepaint(_ id: GlobalElementID, bounds: Bounds<Pixels>, layout: inout LayoutState,
-                           pass: inout PrepaintPass) -> Inner.PrepaintState {
-        layout.inner.prepaint(id, bounds: bounds, layout: &layout.layout, pass: &pass)
+                           pass: inout PrepaintPass) -> PrepaintState {
+        switch layout {
+        case .desktop(var inner, var innerLayout):
+            let state = inner.prepaint(id, bounds: bounds, layout: &innerLayout, pass: &pass)
+            layout = .desktop(inner, innerLayout)
+            return .desktop(state)
+        case .touch(var element):
+            element.prepaint(id, bounds: bounds, pass: &pass)
+            layout = .touch(element)
+            return .touch
+        }
     }
 
     mutating func paint(_ id: GlobalElementID, bounds: Bounds<Pixels>, layout: inout LayoutState,
-                        prepaint: inout Inner.PrepaintState, pass: inout PaintPass) {
-        layout.inner.paint(id, bounds: bounds, layout: &layout.layout, prepaint: &prepaint, pass: &pass)
+                        prepaint: inout PrepaintState, pass: inout PaintPass) {
+        switch (layout, prepaint) {
+        case (.desktop(var inner, var innerLayout), .desktop(var state)):
+            inner.paint(id, bounds: bounds, layout: &innerLayout, prepaint: &state, pass: &pass)
+            layout = .desktop(inner, innerLayout)
+            prepaint = .desktop(state)
+        case (.touch(var element), .touch):
+            element.paint(id, bounds: bounds, pass: &pass)
+            layout = .touch(element)
+        default:
+            preconditionFailure("PickerMenuLabel: the phase states disagree about the idiom")
+        }
     }
 }
 

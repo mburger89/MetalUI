@@ -86,7 +86,57 @@ allocations on `d4d9ee3f`, equal with `dynamicTypeSize` at `.accessibility3`).
 
 **Owes:** divergence 1162 retired (Dynamic Type), 1176 (a custom font does not scale), 1177 (the readbacks give the macOS number).
 
-## UC-D — native menus (spec §3.2)
+## UC-D — native menus (spec §3.2) (class M)
+
+On iOS a menu is a `UIMenu`, whatever opened it: `Menu`, `contextMenu`, a menu `Picker` and a text selection's menu all reach
+`PlatformWindow.presentMenu` through the one call in `openContextMenu`, so `UIKitWindow.presentMenu` answers `true` (stage 1
+answered `false` and the core drew its own panel). The core's half is two fields and a guard; everything UIKit is in
+`MetalUIUIKit/UIKitMenu.swift`.
+
+1. **The seam.** `PlatformMenu.anchorWidth: Float?` is the button's width, set for a menu opened from an element's
+   rectangle (a `Menu`, a menu `Picker`, a keyboard or accessibility open) and `nil` for a menu at a press. With `anchorTop` it
+   gives UIKit the rectangle `(position.x, anchorTop, anchorWidth, position.y - anchorTop)`; a menu with no width is a 1 by 1
+   rectangle at the point, which centres the menu there (`IOS-M4`). `PlatformMenuItem.isDestructive` is `Button(role:
+   .destructive)`; only UIKit styles it (red). AppKit's own menus do not (`MN-AW`), and neither does the drawn panel or SDL. Both
+   fields default (`nil`, `false`) and are not read by any other platform, so a desktop menu is what it was.
+2. **`makeUIMenu(_:choose:)` is pure.** Separators split the items into `.displayInline` groups (a menu with none has no
+   group), submenus nest, `isOn` is `.on`, a disabled item or one carrying a `standardAction` (iOS has no Cut, Hide or Quit) is
+   disabled, `image` is the SF Symbol baked in its tint, `help` is the subtitle and the accessibility identifier is carried.
+   The shortcut is not: a touch device shows none.
+3. **Presenting.** A `UIKitMenuAnchor` (a `UIButton` with no picture, `showsMenuAsPrimaryAction`) is added to the host view
+   hidden and taking no touch, with `preferredMenuElementOrder = .fixed` (otherwise iOS reverses a menu that opens upward,
+   `IOS-M5`), and opened with `performPrimaryAction()` (`IOS-M1` to `M3`). A menu in a view with no window answers `false` and
+   the core draws it. A new menu replaces an open one without answering the old one.
+4. **The outcome is one answer.** A choice answers `.menuAction` with its item at once. The end of the menu (`willEnd`) answers
+   `nil`, but only after the menu is gone and a grace of 0.1 s, so a choice whose handler runs after the end still arrives first;
+   whichever comes first removes the open menu from `UIKitServiceState.menu`, so the other finds nothing and the answer is
+   never both. The anchor is removed when UIKit reports the end, or 1.5 s after `willEnd` if its animation never completes
+   (`menuEndTimeout`), so a window that is not drawing cannot hold the core's session open. The answers go through the run loop as `answerPresentation`'s do.
+   Whether UIKit runs the handler before or after `willEnd` is not measured (a probe cannot tap a row): the design does not
+   depend on it.
+5. **A finger that holds.** Whether `performPrimaryAction()` opens a menu while the finger that long-pressed is still down is not
+   measured (a probe cannot hold one). So nothing depends on it: the host view reports when the last touch ends
+   (`onTouchesEnded`) and a menu that has not displayed is presented once more then; after `menuDisplayTimeout` (1 s) with no
+   finger down it is presented once more too; a second miss answers `nil`, so the core's session cannot stay open for ever.
+6. **Closing.** The menu is held in its own property, `UIKitServiceState.menu`: its tokens are counted apart from alerts' and
+   dialogs', and `dismissPresentation(token:)` looks there first (`PullDownMenu.swift` calls it with the menu's token). A
+   dismissal the core asks for answers nothing (the `isSuppressed` rule). A scene going to the background closes the menu and
+   answers `nil`, since the core would otherwise keep a native session no one can end; closing the window answers nothing.
+   Cost: a menu token that equals an alert's is taken for the menu (an alert is not open under a menu in practice).
+7. **The touch under a menu.** A long press opens the menu at the finger (`UK-D`); in the core's `.menu` touch state a move does
+   nothing while the session is native (the menu is UIKit's, and the core has no row to follow), and the lift still sends
+   `.rightMouseUp`, which clears `menuClaimsRelease`. A light `UIImpactFeedbackGenerator` tap plays when a menu at a point opens
+   while a finger is down.
+
+Rejected: `UIContextMenuInteraction` on the host view (spec §3.2): its lift preview and its sliding to an item without lifting
+are lost, so choosing takes a second touch (divergence 1178, replacing 1156); nothing here has to be undone for it.
+
+**Owes:** divergence 1178 (no lift preview; choosing takes a second touch after a long press; replaces 1156); the inventory
+rows of `PlatformMenu.anchorWidth` and `PlatformMenuItem.isDestructive` (class M); a row in `docs/migration.md` for the two
+defaulted fields; the human checks below. **Human checks:** (a) long-press a row and keep the finger down: the menu should appear
+under it, or at the latest as the finger lifts; (b) lift and tap a row of the menu: its action runs once, and the next tap on the
+app works; (c) a `Menu` button's menu covers the button on an iPad; (d) a destructive item is red; (e) rotate the iPad with a
+menu open: the app is not left in a menu session.
 
 ## UC-E — list rows and disclosure groups (class A; spec §3.3)
 
@@ -236,7 +286,47 @@ the switch alone; the desktop custom-style fade over the whole row is unchanged)
 no fill while off, the label in the accent. It does not use Task 3's `Button` style, which was being written beside this one, so
 the two may differ by a point until `UC-F` and this ruling are reconciled.
 
-## UC-K — picker (spec §3.9)
+## UC-K — picker (class A for the numbers `IOS-P1` to `P6` measured, class M for the edges they could not read; spec §3.9)
+
+On a touch window `Picker` reads `usesTouchStyles` where it lays out and hands its measures to a value, so the desktop path is
+the same code with the old numbers (`theDesktopPickersCostWhatTheyDid`).
+
+1. **Segmented.** `SegmentMetrics` (`.desktop`: 24, inset 0, radii 6 and 5; `.touch(controlSize)`: 31, or 48 at `.large` and
+   `.extraLarge`, inset 2, radii 16 and 14) is carried by `PickerScope`; `segmentRadii(_:metrics:)` and the segment's strut read it.
+   The track is `TouchPalette.trackFill` with its padding set to the inset, so the selected segment (`selectedSegment`, no edge) is
+   the thumb at 2 inside it, 27 tall in 31, as UIKit's 28 in 32; `.segmentedPickerShape` still decides the radii (a capsule is half
+   the height, a rounded rectangle's radius for the track and the inset less for the thumb). The segments share the offer equally
+   (`EqualWidthRow.fillsOffer`), so the control is as wide as its offer and `.fixedSize()` is the labels' natural width. Labels are
+   `.footnote` (13), the selected one `.medium`, written into the environment around each segment's chrome
+   (`Frame.withSegmentLabel`, in all three phases, from a one-byte `TouchSegmentLabel` stored on `TaggedElement`).
+2. **No title row on touch.** A segmented or menu `Picker` draws no title (`IOS-P1`, `P2` probed with an empty title, so this is inferred;
+   `IOS-P6` shows the title in a `LabeledContent`), so the touch window treats the title as `labelsHidden()`
+   does: the title is the accessibility label of the group or the pop-up button, nothing is drawn, no gap. A radio group keeps
+   its title.
+3. **Menu.** `PickerMenuLabel` has a second layout state, `.touch(AnyElement)`: a row of the selected title in a box as wide as
+   the widest option, 4.5 points, and the 12 by 15 `chevron.up.chevron.down` (`IOS-P1`), padded 12 by 7 round it. The title is the
+   accent (`environment.tint`, else the theme's), written onto the `Text` itself: a `.tint` recolours it and a `.foregroundStyle`
+   does not. Under `.buttonStyle(.bordered)` it is the plain label colour (`textPrimary`) on the button's `controlFill` capsule,
+   under `.borderedProminent` white, disabled `TouchPalette.disabledLabel`; a bordered button adds the 12 by 7 itself, so the
+   picker's own padding is left out there and the size is the same either way. It opens the native menu (`UC-D`), the selected
+   option on.
+4. **Not measured.** The segmented track is drawn 31 where UIKit draws 32 in a 31-point layout (half a point each side); a
+   bordered or prominent menu picker's size and its tint under `.bordered` are inferred from the plain one's and the spec's
+   sentence; the chevron's weight and size (a 13-point semibold symbol in a 12 by 15 frame); the pressed look (the button's, 12 %
+   wash, divergence 1179); the `.small` segmented control's label size (`IOS-P3` shows the same 31 tall).
+5. **A touch button takes its handlers at prepaint.** `UC-F` gave every built-in button look the custom-style path, whose `Box`
+   snapshots `Button.handlers` at layout; `Menu` and the menu picker write their click, role, label and value in prepaint, so on
+   touch neither opened nor published a pop-up button (`aMenuPickerShowsItsValueAndNoTitle`, `choosingFromTheNativeMenuWrites`).
+   `Button.prepaint` now hands a touch look's body (`fades == false`) the handlers as they stand then
+   (`AnyElement.replaceHandlers`); a desktop button and a user's own style are untouched.
+6. **Cost.** A window with no touch traits: 41 element requests, at most 6780 allocations and 11 rects for a segmented, a menu,
+   a radio and a labels-hidden segmented picker, as on `e12574e6` (`SWIFT_DETERMINISTIC_HASHING=1`).
+
+**Owes:** divergence wording (Task 12): "On iOS the segmented track is drawn 31 points tall, not 32; a bordered menu picker's
+colours and the label sizes at `.small` are inferred, not measured; a touch `Picker` draws no title (inferred: the probe's
+titles were empty), the title staying its accessibility label." Human checks: a segmented control and a menu
+picker beside SwiftUI's (screenshots at 1x and 2x, light and dark); a menu picker under `.bordered` and `.tint`; the double
+chevron's size.
 
 ## UC-L — slider, stepper, colour well (spec §3.10)
 
@@ -250,4 +340,34 @@ with no action draws its mark in `disabledLabel`; no new stored property. The ma
 (a cached `ImageBitmap`, `TouchColorRing`, one per size and scale, drawn as one quad) round a circular swatch inset 5 (a
 translucent colour shows the checkerboard on its right half). It still opens MetalUI's own colour panel, not iOS's (divergence 1183,
 owed to Task 12); the gap to its label (8) is kept.
+
+**The slider** (Task 11) (class A for what SwiftUI does,
+class M for the drawing's unmeasured edges):
+
+1. **Size and drawing.** On touch a `Slider` is 31 tall and greedy, as before (`IOS-S1`), with a 37 by 24 white capsule thumb
+   (a half-point hairline edge, black at 0.08, which the probe could not read) over a 6-point capsule track: the accent (`.tint`,
+   else the theme's, `UC-B`) up to the thumb's centre, `TouchPalette.sliderTrack` beyond it (`IOS-K11`). The track runs the
+   whole width under the thumb; a probe has not measured whether UIKit's stops half a thumb short, as the desktop's does.
+   The disabled look, the focus ring and the accessibility node are the desktop's.
+2. **A drag starts only on the thumb, and the value does not jump** (`IOS-SL1`: a press on the thumb at 182, 200 and 218 tracks
+   and leaves the value alone, a press 22 points off its edge starts nothing). `ValueTrackTarget` gains `thumbOnly` and the
+   thumb's `fraction`, declared after `step`, in its padding, so the target stays 72 bytes and `Handlers` 480
+   (`handlersKeepTheirSize`). `takesPress(atWindowX:)` is true anywhere for a desktop slider and within 22 points of the thumb's
+   centre for a touch one (the thumb's own half-width is 18.5). A press that is not taken makes `dispatchValueTrack` answer
+   `false`, begins no edit, writes nothing and arms nothing; a touch drag that began off the thumb finds no open edit and
+   writes nothing.
+3. **The thumb keeps its distance to the finger.** A taken touch press begins the edit, writes nothing and remembers how far the
+   finger is from the thumb's centre (`sliderEdit`'s third member); each drag writes the value under the finger less that
+   distance. SwiftUI's `UISlider` was inspected by a faked press that moves nothing, so this is *inferred* from the press that
+   does not jump (`IOS-SL1`'s note), not read: a human check.
+4. **A press off the thumb scrolls the list.** `TouchSession.blocksScroll` is true only when the press is the slider's
+   (`takesPress`), so a finger that goes down on the track and drags is a scroll, and a list of sliders can be scrolled.
+5. **Desktop.** `thumbOnly` is false, `fraction` unread, the press writes the value under the pointer and a drag writes it
+   again, as `DD-W` ruled: `aDesktopPressStillJumps`, and the idle and clicked frame cost what they did
+   (`aDesktopSliderCostsWhatItDid`: 2 element requests, at most 282 and 698 allocations; the layout's measuring closure is two
+   closures that capture nothing, since one capturing the `Bool` cost the desktop frame an allocation).
+
+**Owes:** a divergence (the touch slider has no thumb shadow and the finger-to-thumb distance is inferred; the track's ends
+are unmeasured); the human checks: (a) drag a slider on an iPad and see the thumb stay under the finger at the distance it was
+grabbed; (b) the feel of a press on the track in a scrolling list; (c) the thumb's look against SwiftUI's (shadow, edge).
 

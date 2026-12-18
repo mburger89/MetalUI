@@ -277,6 +277,9 @@ public struct Button<Label: ElementGroup>: Element, StyledElement {
             layout.inner = .chrome(chromeLayout, labelEnvironment, look)
             return PrepaintState(inner: .chrome(result))
         case .custom(var element, let node, let pressed, let readsPressed, let fades):
+            // A touch look is the custom path (`UC-F`); like the built-in chrome it takes the handlers the button holds at
+            // prepaint, where `Menu` and a menu `Picker` write their click and accessibility role.
+            if !fades { element.replaceHandlers(composedHandlers(primitive: false)) }
             element.prepaint(id, bounds: bounds, pass: &pass)
             layout.inner = .custom(element, node, pressed: pressed, readsPressed: readsPressed, fades: fades)
             return PrepaintState(inner: .custom)

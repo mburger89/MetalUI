@@ -234,7 +234,10 @@ extension Window {
         touchSession = session
         session.targetID = acquired.target?.id
         session.targetLayer = acquired.target?.layer ?? 0
-        session.blocksScroll = acquired.target?.handlers.valueTrack != nil
+        // A slider holds the scroll only when the press is the slider's (`UC-L`): a touch off its thumb scrolls the list.
+        session.blocksScroll = acquired.target.map { box in
+            box.handlers.valueTrack.map { $0.takesPress(atWindowX: Double(box.localPoint(session.delivered(touch.position)).x.value)) } ?? false
+        } ?? false
         session.caught = caught && acquired.insideScroller
         if acquired.insideScroller {
             // Held back, and the display link must tick to deliver it (`IOS-S2`).
@@ -279,6 +282,8 @@ extension Window {
         case .pressed:
             return sendTouchPointer({ .mouseDragged($0) }, at: point, time: time)
         case .menu:
+            // A native menu is UIKit's: it takes the finger's choosing, and the core's session has no row to follow (`UC-D`).
+            if menuSession?.isNative == true { return false }
             // A lift after jitter must not choose a row (`MenuSession` takes any move as the press having moved): the menu
             // follows the finger only once it has travelled past the slop from where the menu opened.
             if let origin = session.menuOpenedAt, !session.menuTravelled {

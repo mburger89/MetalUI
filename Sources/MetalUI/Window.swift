@@ -4228,7 +4228,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// The pressed slider's open edit and its `onEditingChanged` (ruling
     /// `LK-Q`): set by a press on a track, ended by `endSliderEdit()`. On
     /// `Window`, never in `StateTable`, so no id path or reserved slot moves.
-    private var sliderEdit: (id: GlobalElementID, end: @MainActor () -> Void)?
+    private var sliderEdit: (id: GlobalElementID, end: @MainActor () -> Void, grab: Double)?
 
     /// The open thumb drag or track press (record 455, `XS-W`, `XS-X`): set by a press on a scroller's thumb or track, ended by the
     /// release, a lost release, the window leaving key, or its close. On `Window`, never in `StateTable`, so no id path moves.
@@ -4265,22 +4265,28 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                   let track = lastHitboxes[index].handlers.valueTrack else { return false }
             // The slider's own local point under a render effect (`GX-P` item 3).
             let local = lastHitboxes[index].localPoint(mouse.position)
+            // On a touch device a press away from the thumb is not the slider's (`UC-L`): its list scrolls.
+            guard track.takesPress(atWindowX: Double(local.x.value)) else { return false }
             let id = lastHitboxes[index].id
             // `LK-B` item 2 (S1): the edit begins before the press's write, and
-            // the window keeps its end for the release (`LK-Q`).
+            // the window keeps its end for the release (`LK-Q`). A touch press writes nothing and remembers how far the
+            // finger is from the thumb's centre, so the thumb does not jump to it (`IOS-SL1`).
             StateDispatch.dispatching(to: id) {   // ID-F: the pressed slider
                 track.edit(.begin)
-                track.track(toWindowX: Double(local.x.value))
+                if !track.thumbOnly { track.track(toWindowX: Double(local.x.value)) }
             }
             let edit = track.edit
-            sliderEdit = (id, { edit(.end) })
+            sliderEdit = (id, { edit(.end) }, track.thumbOnly ? Double(local.x.value) - track.thumbCentre : 0)
             return true
         case .mouseDragged(let mouse):
             guard let id = active,
                   let region = lastHitboxes.last(where: { $0.id == id && $0.handlers.valueTrack != nil }),
                   let track = region.handlers.valueTrack else { return false }
+            // A touch drag that began off the thumb has no edit open and writes nothing (`UC-L`).
+            if track.thumbOnly && sliderEdit?.id != id { return false }
             let local = region.localPoint(mouse.position)
-            StateDispatch.dispatching(to: id) { track.track(toWindowX: Double(local.x.value)) }
+            let grab = sliderEdit?.grab ?? 0
+            StateDispatch.dispatching(to: id) { track.track(toWindowX: Double(local.x.value) - grab) }
             return true
         default:
             return false
