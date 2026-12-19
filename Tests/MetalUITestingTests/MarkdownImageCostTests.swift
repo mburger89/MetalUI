@@ -36,10 +36,8 @@ func markdownImageReply(images: Bool, rules: Bool = false) -> String {
 @MainActor private func leastCost(images: Bool, rules: Bool = false, samples: Int = 3) throws
     -> (idleRequests: Int, idleAllocations: Int, tokenRequests: Int, tokenAllocations: Int) {
     var least = try measureCost(images: images, rules: rules)
-    print("DIAG509 images=\(images) rules=\(rules) sample0 \(least)")
-    for index in 1..<samples {
+    for _ in 1..<samples {
         let next = try measureCost(images: images, rules: rules)
-        print("DIAG509 images=\(images) rules=\(rules) sample\(index) \(next)")
         #expect(next.idleRequests == least.idleRequests && next.tokenRequests == least.tokenRequests, "\(next) \(least)")
         least.idleAllocations = min(least.idleAllocations, next.idleAllocations)
         least.tokenAllocations = min(least.tokenAllocations, next.tokenAllocations)
@@ -73,7 +71,6 @@ func markdownImageReply(images: Bool, rules: Bool = false) -> String {
 /// common blocks one `EitherGroup` level down); a stored `MarkdownView` field beside `hooks` (idle +2).
 @Test(.enabled(if: !rsVerifying && !layoutMemoVerifying, verifyNote)) @MainActor func aMarkdownViewWithNoImageProviderCostsWhatItDid() throws {
     #if canImport(Darwin)
-    print("DIAG509 SWIFT_DETERMINISTIC_HASHING=\(ProcessInfo.processInfo.environment["SWIFT_DETERMINISTIC_HASHING"].map { "\"\($0)\"" } ?? "unset") deterministic=\(deterministic)")
     let plain = try leastCost(images: false)
     let withImages = try leastCost(images: true)
     let withRules = try leastCost(images: false, rules: true)
