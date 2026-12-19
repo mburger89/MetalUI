@@ -49,6 +49,11 @@ struct TextEditorHighlightCache: Equatable {
 }
 
 extension TextEditorHighlightCache {
+    /// Whether `items` was computed for exactly `other`: a byte comparison (the cheap path of `String.==`).
+    func isCurrent(for other: String) -> Bool {
+        computed && text.utf8.elementsEqual(other.utf8)
+    }
+
     /// `highlights` over `text` in `Character` offsets: clamped into `text`, empty ones dropped, boundaries inside a
     /// grapheme moved outward.
     @MainActor
@@ -86,9 +91,9 @@ extension TextEditorHighlightCache {
     /// Runs `provider` when `text` is not the text `state` holds a result for and stores the result in the editor's state
     /// (a compared write: an unchanged result is a read). `state` is the copy the phase works from, brought up to date.
     @MainActor
-    static func refresh(_ id: GlobalElementID, text: String, provider: @MainActor (String) -> [TextEditorHighlight],
+    static func refresh(_ id: GlobalElementID, text: String, provider: @escaping @MainActor (String) -> [TextEditorHighlight],
                         state: inout TextEditState, pass: inout PrepaintPass) {
-        if state.highlights.computed, state.highlights.text == text { return }
+        if state.highlights.isCurrent(for: text) { return }
         let fresh = TextEditorHighlightCache(text: text, computed: true, items: resolve(provider(text), in: text))
         pass.withState(id, initial: TextEditState(), unchanged: ==) { $0.highlights = fresh }
         state.highlights = fresh
@@ -112,6 +117,7 @@ extension TextEditor {
     public func textEditorHighlights(_ highlights: @escaping @MainActor (String) -> [TextEditorHighlight]) -> TextEditor {
         var copy = self
         copy.highlightProvider = highlights
+        copy.hasHighlights = true
         return copy
     }
 }

@@ -124,9 +124,10 @@ enum MultilineText {
             for (index, line) in g.displayLines.lines.enumerated() {
                 let y = top + Double(index) * g.lineHeight
                 guard y + g.lineHeight > Double(cull.origin.y.value), y < bottom else { continue }
-                if !highlights.isEmpty {
-                    for piece in highlightPieces(highlights, in: line.range) {
-                        guard let fill = piece.background else { continue }
+                let highlighted = !highlights.isEmpty && highlightsTouch(highlights, line.range)
+                if highlighted {
+                    forEachHighlightPiece(highlights, in: line.range) { piece in
+                        guard let fill = piece.background else { return }
                         pass.fill(rect(line.offsets[piece.lower - line.range.lowerBound],
                                        line.offsets[piece.upper - line.range.lowerBound], y: y, height: g.lineHeight),
                                   color: fill)
@@ -142,19 +143,14 @@ enum MultilineText {
                     if line.endsInHardBreak && g.selection.contains(line.range.upperBound) { x1 += 4 }
                     pass.fill(rect(x0, x1, y: y, height: g.lineHeight), color: selectionColor)
                 }
-                let pieces = highlights.isEmpty ? [] : highlightPieces(highlights, in: line.range)
-                if pieces.contains(where: { $0.foreground != nil }) {
-                    for piece in pieces {
-                        pass.drawGlyphs(system.placeGlyphs(String(characters[piece.lower..<piece.upper]), font: font,
-                                                           wrappingAt: nil,
-                                                           origin: (x: g.contentX + line.offsets[piece.lower - line.range.lowerBound],
-                                                                    y: y), scaleFactor: pass.scaleFactor),
-                                        color: piece.foreground ?? textColor)
-                    }
+                let glyphs = system.placeGlyphs(String(characters[line.range]), font: font, wrappingAt: nil,
+                                                origin: (x: g.contentX, y: y), scaleFactor: pass.scaleFactor)
+                if highlighted && highlights.contains(where: { $0.foreground != nil && $0.upper > line.range.lowerBound
+                                                              && $0.lower < line.range.upperBound }) {
+                    drawHighlightedGlyphs(glyphs, highlights: highlights, line: line, contentX: g.contentX,
+                                          textColor: textColor, pass: &pass)
                 } else {
-                    pass.drawGlyphs(system.placeGlyphs(String(characters[line.range]), font: font, wrappingAt: nil,
-                                                       origin: (x: g.contentX, y: y), scaleFactor: pass.scaleFactor),
-                                    color: textColor)
+                    pass.drawGlyphs(glyphs, color: textColor)
                 }
                 if let marked = g.composition {
                     let a = max(marked.lowerBound, line.range.lowerBound), b = min(marked.upperBound, line.range.upperBound)
@@ -174,25 +170,60 @@ enum MultilineText {
 }
 
 extension MultilineText {
-    /// The pieces of `line` the highlights split it into: each a run with one foreground and one background, the later
-    /// highlight winning for each colour it sets (`MD-AB`). Only pieces touching a highlight are returned with a colour.
-    static func highlightPieces(_ highlights: [Highlight], in line: Range<Int>) -> [Highlight] {
-        var cuts = [line.lowerBound, line.upperBound]
-        for item in highlights {
-            if item.lower > line.lowerBound && item.lower < line.upperBound { cuts.append(item.lower) }
-            if item.upper > line.lowerBound && item.upper < line.upperBound { cuts.append(item.upper) }
-        }
-        cuts.sort()
-        var pieces: [Highlight] = []
-        for (a, b) in zip(cuts, cuts.dropFirst()) where a < b {
-            var piece = Highlight(lower: a, upper: b, foreground: nil, background: nil)
-            for item in highlights where item.lower <= a && item.upper >= b {
-                if let foreground = item.foreground { piece.foreground = foreground }
-                if let background = item.background { piece.background = background }
+    /// Whether any highlight touches `line`.
+    static func highlightsTouch(_ highlights: [Highlight], _ line: Range<Int>) -> Bool {
+        for item in highlights where item.upper > line.lowerBound && item.lower < line.upperBound { return true }
+        return false
+    }
+
+    /// Calls `body` with each piece of `line` the highlights split it into, in order: a run with one foreground and one
+    /// background, the later highlight winning for each colour it sets (`MD-AB`). The pieces tile the line. Nothing is
+    /// allocated for a handful of highlights: the cut points sit in a temporary buffer, which is the stack's up to a
+    /// kilobyte. (An array of pieces cost about 30 allocations a line in a debug build, where a generic `sort` and the
+    /// array's growth allocate.)
+    static func forEachHighlightPiece(_ highlights: [Highlight], in line: Range<Int>, _ body: (Highlight) -> Void) {
+        withUnsafeTemporaryAllocation(of: Int.self, capacity: 2 + 2 * highlights.count) { cuts in
+            var count = 0
+            cuts[count] = line.lowerBound; count += 1
+            cuts[count] = line.upperBound; count += 1
+            for item in highlights where item.upper > line.lowerBound && item.lower < line.upperBound {
+                if item.lower > line.lowerBound { cuts[count] = item.lower; count += 1 }
+                if item.upper < line.upperBound { cuts[count] = item.upper; count += 1 }
             }
-            pieces.append(piece)
+            for i in 1..<count {   // insertion sort: the cuts are a handful
+                var j = i
+                while j > 0 && cuts[j - 1] > cuts[j] { cuts.swapAt(j - 1, j); j -= 1 }
+            }
+            for index in 1..<count where cuts[index - 1] < cuts[index] {
+                var piece = Highlight(lower: cuts[index - 1], upper: cuts[index], foreground: nil, background: nil)
+                for item in highlights where item.lower <= piece.lower && item.upper >= piece.upper {
+                    if let foreground = item.foreground { piece.foreground = foreground }
+                    if let background = item.background { piece.background = background }
+                }
+                body(piece)
+            }
         }
-        return pieces
+    }
+
+    /// `glyphs` (one placement of the whole line) drawn in the pieces' colours: each glyph belongs to the piece its pen
+    /// falls in, so the placement, kerning included, is the unhighlighted line's, and each run is a slice, not a copy
+    /// (`MD-AB`). Glyphs are in pen order for left-to-right text.
+    @MainActor
+    static func drawHighlightedGlyphs(_ glyphs: [TextGlyph], highlights: [Highlight], line: TextLineModel.Line,
+                                      contentX: Double, textColor: Hsla, pass: inout PaintPass) {
+        let scale = Double(pass.scaleFactor)
+        var index = 0
+        forEachHighlightPiece(highlights, in: line.range) { piece in
+            let start = index
+            if piece.upper < line.range.upperBound {
+                // The device pen column the piece ends at, less half a pixel for the glyph placement's rounding.
+                let end = Int(((contentX + line.offsets[piece.upper - line.range.lowerBound]) * scale - 0.5).rounded(.down))
+                while index < glyphs.count && glyphs[index].pixelX < end { index += 1 }
+            } else {
+                index = glyphs.count
+            }
+            if start < index { pass.drawGlyphs(glyphs[start..<index], color: piece.foreground ?? textColor) }
+        }
     }
 }
 

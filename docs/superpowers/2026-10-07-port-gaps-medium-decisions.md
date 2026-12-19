@@ -998,11 +998,7 @@ measure and nothing to differ from.
    dropped; of overlapping ranges the later one wins each colour it sets.
 6. **Not carried:** bold, atomic tokens, click handling, corner radius or padding on a background.
 
-**Cost.** No highlights: master's counts (the existing cost tests hold). With highlights, against a same-process
-control: element requests equal; the closure is not called on idle frames, caret moves or selection changes; an idle frame
-allocates the control's plus one (the modifier's presence) with no match, and about 96 more per background rectangle (the
-replayed scene's extra primitive, measured 634 against 538 for one background, 870 against 582 for three tokens); a typing
-frame about 125 more for one token (the closure, the resolve and the cache write).
+**Cost.** No highlights: master's counts (the existing cost tests hold); a provider that finds nothing costs its control exactly. With highlights, against a same-process control, element requests are equal and the closure is not called on idle frames, caret moves or selection changes. A redraw costs, per token, a background rectangle and a glyph run each side of it (measured: one token +17 allocations, a background alone +21, three tokens +100, a typing frame +29). The pieces are cut with no allocation and the glyph runs are slices of one placement of the line.
 
 **Cost if wrong.** A highlight a frame late after an edit; the closure per frame; a state slot lost on a text replace.
 

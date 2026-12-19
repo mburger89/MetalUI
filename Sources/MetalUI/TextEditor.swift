@@ -71,6 +71,8 @@ public struct TextEditor: Element, StyledElement {
     var editorStyle: TextEditorStyle?
     /// The app's highlight ranges for a text (`MD-AB`); `nil` draws none and costs nothing.
     var highlightProvider: (@MainActor (String) -> [TextEditorHighlight])?
+    /// Whether `highlightProvider` is set, read on its own: testing an optional closure for `nil` allocated once a frame in a debug build.
+    var hasHighlights = false
 
     /// The explicit font's family; computed over the request (TE-F item 2).
     public var fontFamily: String? {
@@ -319,7 +321,8 @@ public struct TextEditor: Element, StyledElement {
                 state = stored
             }
         }
-        if let provider = highlightProvider {
+        if hasHighlights, !state.highlights.isCurrent(for: text),
+           let provider = highlightProvider {
             TextEditorHighlightCache.refresh(id, text: text, provider: provider, state: &state, pass: &pass)
         }
         let g = geometry(bounds: bounds, state: state, system: system,
@@ -382,11 +385,15 @@ public struct TextEditor: Element, StyledElement {
         let focused = pass.isFocused(id)
         let textColor = pass.resolve(foregroundColor ?? .textPrimary)
         var highlights: [MultilineText.Highlight] = []
-        if highlightProvider != nil {
+        if hasHighlights {
             let cache = state.highlights
-            if cache.computed, cache.text == text {
-                let clamped = state.clamped(to: text.count)
-                let marked = clamped.composition.text.isEmpty ? nil : (clamped.selection, clamped.composition.text.count)
+            // Nothing to draw (no match, or the cache is for another text): no work, no allocation.
+            if !cache.items.isEmpty, cache.isCurrent(for: text) {
+                var marked: (Range<Int>, Int)?
+                if !state.composition.text.isEmpty {
+                    let clamped = state.clamped(to: text.count)
+                    marked = (clamped.selection, clamped.composition.text.count)
+                }
                 highlights = MultilineText.displayHighlights(cache.items, composition: marked) { pass.resolve($0) }
             }
         }

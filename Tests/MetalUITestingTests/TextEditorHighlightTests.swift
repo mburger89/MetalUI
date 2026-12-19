@@ -232,20 +232,21 @@ private func isInk(_ glyph: MUIGlyph) -> Bool {
     #expect(with.idle.elementPrepaints == control.idle.elementPrepaints && with.idle.elementPaints == control.idle.elementPaints)
     #expect(with.typing.elementRequests == control.typing.elementRequests && with.typing.builds == control.typing.builds,
             "typing requests \(with.typing.elementRequests) against \(control.typing.elementRequests)")
-    // A provider that finds nothing: the control's allocations, plus the one the modifier's presence costs (measured 481
-    // against 480; the idle frame reads the cache and compares text, which allocates nothing).
+    // A provider that finds nothing costs its control exactly (480 against 480). Nothing on the frame tests the optional
+    // closure for nil: `hasHighlights` is read instead, because that test allocated once a frame in a debug build.
     let none = try await measure(true, "alpha beta\ngamma"), noneControl = try await measure(false, "alpha beta\ngamma")
-    #expect(none.idleAllocations <= noneControl.idleAllocations + 1, "no match: idle \(none.idleAllocations) against \(noneControl.idleAllocations)")
-    // Each background is one more rectangle primitive in the replayed scene, and the scene's replay costs about 96
-    // allocations a rectangle (measured: one token 650 against 538, a background alone 634, three tokens 870 against 582;
-    // the foreground's split glyph runs add 16 a token), so the bound is per token, not zero.
+    #expect(none.idleAllocations <= noneControl.idleAllocations, "no match: idle \(none.idleAllocations) against \(noneControl.idleAllocations)")
+    // What a token adds to a frame is the scene's: a background rectangle and a glyph run for each side of the token
+    // (a leaf group each), plus resolving its two colours. Measured: one token +17 (555 against 538), a background alone
+    // +21 (559), three tokens +100 (682 against 582) and, typing, +29 (1571 against 1542). The pieces are cut with no
+    // allocation and the glyphs are slices of the line's single placement. (The first version built arrays of pieces and
+    // placed each run: +112, +96 a background, +288 for three tokens, +125 typing.)
     let three = try await measure(true, "{{a}} {{b}} {{c}}\ngamma"), threeControl = try await measure(false, "{{a}} {{b}} {{c}}\ngamma")
-    let perToken = (with.idleAllocations - control.idleAllocations)
-    #expect(with.idleAllocations <= control.idleAllocations + 130, "one token: idle \(with.idleAllocations) against \(control.idleAllocations)")
-    #expect(three.idleAllocations <= threeControl.idleAllocations + 130 * 3, "three tokens: idle \(three.idleAllocations) against \(threeControl.idleAllocations), one token cost \(perToken)")
-    #expect(with.typingAllocations <= control.typingAllocations + 250,
-            "typing \(with.typingAllocations) against \(control.typingAllocations)")
     let bgOnly = try await measure(true, provider: { text in tokens(text).map { TextEditorHighlight($0.range, background: $0.background) } })
-    #expect(bgOnly.idleAllocations <= control.idleAllocations + 110, "a background alone: \(bgOnly.idleAllocations) against \(control.idleAllocations)")
+    #expect(with.idleAllocations <= control.idleAllocations + 25, "one token: idle \(with.idleAllocations) against \(control.idleAllocations)")
+    #expect(bgOnly.idleAllocations <= control.idleAllocations + 30, "a background alone: \(bgOnly.idleAllocations) against \(control.idleAllocations)")
+    #expect(three.idleAllocations <= threeControl.idleAllocations + 115, "three tokens: idle \(three.idleAllocations) against \(threeControl.idleAllocations)")
+    #expect(with.typingAllocations <= control.typingAllocations + 45,
+            "typing \(with.typingAllocations) against \(control.typingAllocations)")
 }
 #endif
