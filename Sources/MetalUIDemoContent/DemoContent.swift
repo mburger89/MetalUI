@@ -1272,8 +1272,20 @@ public func textInputDemoContent() -> some Element {
         Text("Password: \(demoModel.passwordText.count) characters")
         // Multi-line (TI-H): return breaks a line, up and down keep the
         // column, the wheel scrolls it.
+        // `{{token}}` chips (`MD-AB`): the closure runs when the text changes, not per frame.
         TextEditor("A multi-line editor: return, up and down, the wheel",
                    text: demoModel.editorText) { demoModel.editorText = $0 }
+            .textEditorHighlights { text in
+                var found: [TextEditorHighlight] = []
+                var from = text.startIndex
+                while let open = text.range(of: "{{", range: from..<text.endIndex),
+                      let close = text.range(of: "}}", range: open.upperBound..<text.endIndex) {
+                    found.append(TextEditorHighlight(open.lowerBound..<close.upperBound,
+                                                     foreground: .white, background: .blue))
+                    from = close.upperBound
+                }
+                return found
+            }
             .frame(height: Pixels(160))
             .background(.surfaceSecondary)
     }

@@ -2767,3 +2767,11 @@ Run MetalCreator (or any app with a `.help { location in ... }` surface under `.
 
 - [ ] **ASX1.** In a MetalUI app that sets `app.terminatesAfterLastWindowClosed = false`, close its only window with the red button. **Observe:** the app keeps running, its Dock icon and menu bar stay, Activity Monitor shows about 0 % CPU.
 - [ ] **ASX2.** With `app.onReopen = { _ in open a window }`, click the Dock icon. **Observe:** a new window opens in front.
+
+## QLP. Quick Look preview (record 512; ruling `SV-BD`; probe `docs/probes/swiftui-quick-look-preview.swift`)
+
+*An agent cannot: it needs a real key press and clicks in the Quick Look panel.*
+
+- [ ] **QLP1.** In an app with a button that sets a `quickLookPreview` binding to a `.docx` or `.zip` file, click it. **Observe:** the Quick Look panel opens on the file with its preview, over the window.
+- [ ] **QLP2.** With the panel open, press Escape or click its close button. **Observe:** it closes and the binding reads `nil` (a second click on the button opens it again).
+- [ ] **QLP3.** With `quickLookPreview(_:in:)` over three files, open the second, then press the panel's right arrow. **Observe:** the third is shown and the selection binding holds it; setting the selection from code moves the panel.

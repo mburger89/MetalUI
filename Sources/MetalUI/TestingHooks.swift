@@ -500,3 +500,11 @@ extension Window {
     /// The date the earliest timed surface request fires at (`TRM-R`).
     package var testingNextSurfaceDeadline: Date? { surfaceRedraw.nextDeadline }
 }
+
+extension Window {
+    /// A cost test's control (`SV-BD`): `reconcilePresentations` with master's scan and no `reconcileQuickLook`.
+    package var usesMasterScanForTesting: Bool {
+        get { presentations.usesMasterScanForTesting }
+        set { presentations.usesMasterScanForTesting = newValue }
+    }
+}
