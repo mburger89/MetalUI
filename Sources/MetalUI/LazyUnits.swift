@@ -428,9 +428,14 @@ struct LazyUnitTable {
     }
 
     /// The recorded key of global unit `unit`.
-    func key(_ unit: Int) -> AnyHashable {
+    func key(_ unit: Int) -> AnyHashable { AnyHashable(unitKey(unit)) }
+
+    /// The recorded key of global unit `unit`, not boxed: a `Set` of these compares them as `LazyUnitKey`s. The boxed form
+    /// allocates two existential boxes in every `==` the set makes, and the set makes one whenever two keys fall in the
+    /// same bucket, which follows the table's address, so a frame's allocation count moved by two between runs (record 509).
+    func unitKey(_ unit: Int) -> LazyUnitKey {
         let (segment, local) = locate(unit)
-        return AnyHashable(LazyUnitKey(segment: segment, id: sources[segment].lazyUnitID(local)))
+        return LazyUnitKey(segment: segment, id: sources[segment].lazyUnitID(local))
     }
 
     /// The raw id of global unit `unit` (a `ForEach` element's id), for `scrollTo`.

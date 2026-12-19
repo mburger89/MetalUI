@@ -203,7 +203,7 @@ struct LazyStackEngine<Content: ProposalElementGroup> {
         table.begin(parent: id, pass: &pass)
         var boxes: [LazyUnitBox] = []
         boxes.reserveCapacity(plan.window.count)
-        var seen = Set<AnyHashable>()
+        var seen = Set<LazyUnitKey>()
         var nodes: [ProposalNodeID] = []
         var counts: [Int] = []
         var anchorSlot = 0
@@ -212,7 +212,7 @@ struct LazyStackEngine<Content: ProposalElementGroup> {
         pass.frame.withStackAxis(axis) {
             for unit in plan.window {
                 // `LZ-G`: duplicate ids dedupe within the realised window only, first wins.
-                guard seen.insert(table.key(unit)).inserted else { continue }
+                guard seen.insert(table.unitKey(unit)).inserted else { continue }
                 if unit < plan.anchorLine { anchorSlot += 1 }
                 var box: LazyUnitBox
                 if let increased = unitIncreased, increased(table, unit) {
@@ -257,7 +257,7 @@ struct LazyStackEngine<Content: ProposalElementGroup> {
                     if let slot = boxes.firstIndex(where: { $0.unit == unit }) {
                         let first = boxes[..<slot].reduce(0) { $0 + $1.nodes.count }
                         pinNodes.append(contentsOf: first..<(first + boxes[slot].nodes.count))
-                    } else if seen.insert(table.key(unit)).inserted {
+                    } else if seen.insert(table.unitKey(unit)).inserted {
                         let box = table.realize(unit, parent: id, pass: &pass)
                         pinNodes.append(contentsOf: (nodes.count..<(nodes.count + box.nodes.count)))
                         boxes.append(box)
