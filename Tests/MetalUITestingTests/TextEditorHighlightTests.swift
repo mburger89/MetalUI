@@ -156,7 +156,7 @@ private func isInk(_ glyph: MUIGlyph) -> Bool {
     let w = try editor(model)
     try await settle(w)
     w.click(at: Point(x: Pixels(40), y: Pixels(10)))
-    w.typeKey(.init("a"), modifierFlags: .command)
+    w.typeKey(.init("a"), modifierFlags: TextEditing.platform == .mac ? .command : .control)   // select all
     try await settle(w)
     let rects = w.scene.rects
     let fill = try #require(rects.firstIndex(where: isFill))
