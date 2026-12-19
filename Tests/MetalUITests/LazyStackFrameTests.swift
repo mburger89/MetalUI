@@ -263,15 +263,12 @@ private func rowHundredOnTop() throws -> (StateTable, RowLog, [Int]) {
     #expect(warm.lazyWork == LazyWork(unitsRealized: 500, linesRealized: 500, unbounded: 1), "\(warm.lazyWork)")
 }
 
-/// **2.11 (`LZ-B`, divergence 636).** A member that is an `if` makes the container eager: every row
-/// realised, counted unbounded, and the placement equal to a `VStack`'s of the same children (default
-/// spacing 8, `.leading`: the rows at y 0, 28, 56). Mutation: the fallback removed (the `if` is
-/// windowed or the container traps).
+/// **2.11 (`LZ-B`, `LZ-AA`, divergence 636).** A member that is an `if` is windowed (record 508): its placement equals a `VStack`'s of the same children (default spacing 8, `.leading`: the rows at y 0, 28,
+/// 56). Mutation: the level check removed from `lazyFlattenRoot` (the container is eager again, `unbounded` 1).
 @MainActor
-@Test func anIfMemberMakesTheContainerEagerAndCounted() {
+@Test func anIfMemberIsWindowedAndPlacedAsAVStackPlacesIt() {
     func placements(lazy: Bool) -> ([Int: Bounds<Pixels>], LazyWork) {
         let states = StateTable()
-        let log = RowLog()
         let boundsLog = LeafBoundsLog()
         let frame = Frame(contentSize: Size(width: Pixels(200), height: Pixels(200)), scaleFactor: 1,
                           stateTable: states)
@@ -292,7 +289,6 @@ private func rowHundredOnTop() throws -> (StateTable, RowLog, [Int]) {
             }.frame(width: Pixels(200), height: Pixels(200), alignment: .topLeading)
             frame.render(&root)
         }
-        _ = log
         return (Dictionary(uniqueKeysWithValues: boundsLog.byName.map { entry -> (Int, Bounds<Pixels>) in
             guard let index = Int(entry.key) else { preconditionFailure("bounds name \(entry.key) is not a row index") }
             return (index, entry.value)
@@ -302,16 +298,14 @@ private func rowHundredOnTop() throws -> (StateTable, RowLog, [Int]) {
     let (eager, _) = placements(lazy: false)
     #expect(lazy.count == 4 && lazy == eager, "lazy \(lazy) vs eager \(eager)")
     #expect(lazy[0]?.origin.y == Pixels(0) && lazy[1]?.origin.y == Pixels(28) && lazy[3]?.origin.y == Pixels(84))
-    #expect(work.unbounded >= 1, "\(work)")
     #expect(work.unitsRealized == 4, "\(work)")
 }
 
-/// **2.11b (`LZ-B`).** The eager fallback is visible against a scroller: a 500-row `ForEach` beside an `if`
-/// in a lazy stack in a 200-point scroller realises all **501** children (the `if` taking its one node),
-/// counted as one unbounded container, where without the `if` the same scroller realises 13. Mutation:
-/// the fallback removed, an unknown member read as one static unit (13 realised, nothing unbounded).
+/// **2.11b (`LZ-AA`).** An `if` beside a 500-row `ForEach` in a lazy stack in a 200-point scroller realises the same 13-row
+/// window as without it, plus the `if`'s one row (record 508; master realised all 501). Mutation: the level check removed
+/// (501 realised, one unbounded container).
 @MainActor
-@Test func anIfMemberBesideAForEachRealizesEveryRowInAScroller() {
+@Test func anIfMemberBesideAForEachRealizesOnlyTheWindowInAScroller() {
     let states = StateTable()
     let log = RowLog()
     func run() -> Frame {
@@ -330,8 +324,8 @@ private func rowHundredOnTop() throws -> (StateTable, RowLog, [Int]) {
     }
     _ = run()
     let warm = run()
-    #expect(warm.lazyWork == LazyWork(unitsRealized: 501, linesRealized: 501, unbounded: 1), "\(warm.lazyWork)")
-    #expect(log.built.count == 501)
+    #expect(warm.lazyWork.unbounded == 0 && warm.lazyWork.unitsRealized < 20, "\(warm.lazyWork)")
+    #expect(log.built.count < 20, "built \(log.built.count)")
 }
 
 /// A 50 x 20 leaf logging its placed bounds under its key.
