@@ -556,3 +556,13 @@ In dim-text themes (One Dark, Solarized Dark) no fill can sit 1.6:1 from the oth
 - **Cost.** Resolved once per frame and only when the theme sets a border and a current match exists; a `nil` border adds nothing (idle 282 allocations against master's 283, a moving current match 289 against 289, 0 element requests both, 6 rects). With a border, one more rect per row piece of the current match only: idle 288, moving 295, same requests.
 
 Pinned by `theCurrentMatchAloneIsStrokedInsideItsFill`, `nilDrawsNothingAndLeavesTheSceneAsItWas`, `aMatchAcrossRowsIsStrokedPerRowPiece`, `theStrokeSitsOnTopOfTheSelection`, `theStrokeFollowsTheCurrentMatchAndAnIdleFrameStaysIdle` and `aThemeWithNoBorderCostsWhatItDidAndABorderOneStrokePerRow` (`Tests/MetalUITestingTests/CodeFindBorderTests.swift`). Next id `CV-CD`.
+
+## CV-CD: `CodeBuffer.prepare` builds the contents off the main actor, `CodeBuffer(prepared:)` adopts them in O(1) (record 511; class M, no divergence; Bismuth request)
+
+`CodeBuffer` is main-actor isolated and `init(utf8:)` builds the rope in O(n), so opening a 10 MB file stalled the main thread. MetalUI-only API, so no SwiftUI probe; no divergence, labels unchanged.
+
+- **API.** `CodeBuffer.prepare(utf8:)` and `prepare(_:)` are `nonisolated static` and return `CodeBufferContents`, a `Sendable` value (the rope, the line ending, `hadInvalidUTF8`; public read-only `utf8Count`, `lineCount`, `lineEnding`, `hadInvalidUTF8`). `CodeBuffer(prepared:)` is the designated initialiser and takes the rope whole; `init(_:)` and `init(utf8:)` are convenience initialisers over `prepare`, so there is one build path and invalid-UTF-8 repair, the flag and line-ending detection are the same everywhere.
+- **Safety.** `Rope` was already inside the `Sendable` `CodeSnapshot`. Its `Node` is `@unchecked Sendable` on the rule that a node reachable from a snapshot is never mutated: every mutation goes through `Rope.unique(_:)`, which copies a shared node first. Adopting shares the root, so one contents value may seed several buffers and an edit of one reaches neither the value nor another buffer.
+- **Cost.** Adoption allocates a fixed few objects whatever the size (1 KB and 10 MB the same count in one process). `init(utf8:)` and `init(_:)` do the work they did.
+
+Pinned by `aBufferPreparedInADetachedTaskEqualsOneBuiltOnMain`, `theFlagsAreTheFilesOwn`, `aStringPreparedOffMainEqualsTheStringInit`, `prepareRunsOffTheMainThreadWithNoHopToTheMainActor`, `oneContentsValueSeedsTwoBuffersThatDoNotShareEdits`, `editsUndoAndSnapshotsOnAnAdoptedBufferBehaveAsOnABuiltOne` and `adoptingDoesNotScaleWithTheSize` (`Tests/MetalUICodeBufferTests/PreparedContentsTests.swift`). Next id `CV-CE`.
