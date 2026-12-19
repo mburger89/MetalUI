@@ -17,6 +17,13 @@ import Testing
     var binding: Binding<URL?> { Binding(get: { self.url }, set: { self.url = $0 }) }
 }
 
+/// A frame after a model write. Off Apple platforms an `@Observable` write dirties the window asynchronously, so a
+/// bare `tick()` would draw nothing; the explicit redraw makes the frame the same on macOS, Linux and Windows.
+@MainActor private func settle(_ w: TestWindow) {
+    w.window.setNeedsRedraw()
+    w.tick()
+}
+
 private let fileA = URL(fileURLWithPath: "/tmp/ql/a.txt")
 private let fileB = URL(fileURLWithPath: "/tmp/ql/b.txt")
 private let fileC = URL(fileURLWithPath: "/tmp/ql/c.txt")
@@ -40,20 +47,20 @@ private let fileC = URL(fileURLWithPath: "/tmp/ql/c.txt")
     let w = try harnessWindow { singleTree(m) }
     #expect(w.quickLookPreview == nil)
     #expect(w.platformQuickLookRequests.isEmpty)
-    m.url = fileA; w.tick()
+    m.url = fileA; settle(w)
     #expect(w.quickLookPreview == PlatformQuickLook(urls: [fileA], index: 0))
-    w.tick(); w.tick()
+    settle(w); settle(w)
     #expect(w.platformQuickLookRequests.count == 1, "an unchanged preview asks nothing again")
-    m.url = fileB; w.tick()
+    m.url = fileB; settle(w)
     #expect(w.quickLookPreview == PlatformQuickLook(urls: [fileB], index: 0))
     #expect(w.platformQuickLookRequests.count == 2)
     #expect(w.platformQuickLookHides == 0, "a new URL replaces the item, no hide")
-    m.url = nil; w.tick()
+    m.url = nil; settle(w)
     #expect(w.quickLookPreview == nil)
     #expect(w.platformQuickLookHides == 1)
-    w.tick()
+    settle(w)
     #expect(w.platformQuickLookHides == 1)
-    m.url = fileA; w.tick()
+    m.url = fileA; settle(w)
     #expect(w.quickLookPreview == PlatformQuickLook(urls: [fileA], index: 0), "setting it again reopens (Q2)")
 }
 
@@ -62,7 +69,7 @@ private let fileC = URL(fileURLWithPath: "/tmp/ql/c.txt")
 @Test @MainActor func theUserClosingThePreviewWritesTheBindingNil() throws {
     let m = QuickLookModel()
     let w = try harnessWindow { singleTree(m) }
-    m.url = fileA; w.tick()
+    m.url = fileA; settle(w)
     try w.closeQuickLookPreview()
     #expect(m.url == nil)
     #expect(w.platformQuickLookHides == 0, "the platform already closed it")
@@ -77,18 +84,18 @@ private let fileC = URL(fileURLWithPath: "/tmp/ql/c.txt")
     let m = QuickLookModel()
     let items = [fileA, fileB, fileC]
     let w = try harnessWindow { listTree(m, items: items) }
-    m.url = fileB; w.tick()
+    m.url = fileB; settle(w)
     #expect(w.quickLookPreview == PlatformQuickLook(urls: items, index: 1))
     try w.pageQuickLookPreview(to: 2)
     #expect(m.url == fileC)
     #expect(w.platformQuickLookRequests.count == 1, "the platform already shows index 2: nothing asked back")
-    m.url = fileA; w.tick()
+    m.url = fileA; settle(w)
     #expect(w.quickLookPreview == PlatformQuickLook(urls: items, index: 0))
     #expect(w.platformQuickLookRequests.count == 2)
     #expect(w.platformQuickLookHides == 0)
     try w.pageQuickLookPreview(to: 7)   // outside the list: nothing
     #expect(m.url == fileA)
-    m.url = nil; w.tick()
+    m.url = nil; settle(w)
     #expect(w.quickLookPreview == nil)
 }
 
@@ -96,7 +103,7 @@ private let fileC = URL(fileURLWithPath: "/tmp/ql/c.txt")
 @Test @MainActor func aSelectionOutsideTheItemsOpensTheFirstAndIsRewritten() throws {
     let m = QuickLookModel()
     let w = try harnessWindow { listTree(m, items: [fileA, fileB]) }
-    m.url = fileC; w.tick(); w.tick()
+    m.url = fileC; settle(w); settle(w)
     #expect(w.quickLookPreview == PlatformQuickLook(urls: [fileA, fileB], index: 0))
     #expect(m.url == fileA)
     #expect(w.platformQuickLookRequests.count == 1)
@@ -111,9 +118,9 @@ private let fileC = URL(fileURLWithPath: "/tmp/ql/c.txt")
             if m.shown { Button("Preview") {} } else { Button("Preview") {}.quickLookPreview(m.binding) }
         }
     }
-    m.url = fileA; w.tick()
+    m.url = fileA; settle(w)
     #expect(w.quickLookPreview != nil)
-    m.shown = true; w.tick(); w.tick()
+    m.shown = true; settle(w); settle(w)
     #expect(w.quickLookPreview == PlatformQuickLook(urls: [fileA], index: 0))
     #expect(w.platformQuickLookHides == 0)
     #expect(m.url == fileA)
@@ -127,7 +134,7 @@ private let fileC = URL(fileURLWithPath: "/tmp/ql/c.txt")
     options.showsQuickLook = false
     let m = QuickLookModel()
     let w = try harnessWindow(options: options) { singleTree(m) }
-    m.url = fileA; w.tick(); w.tick()
+    m.url = fileA; settle(w); settle(w)
     #expect(m.url == nil)
     #expect(w.quickLookPreview == nil)
     #expect(w.platformQuickLookRequests.count == 1, "asked once, not every frame")
@@ -144,7 +151,7 @@ private let fileC = URL(fileURLWithPath: "/tmp/ql/c.txt")
                               allowedContentTypes: [.json]) { _ in }
         }
     }
-    m.url = fileA; m.shown = true; w.tick(); w.tick()
+    m.url = fileA; m.shown = true; settle(w); settle(w)
     #expect(w.quickLookPreview != nil)
     #expect(w.presentedFileDialog != nil)
 }
