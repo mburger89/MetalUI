@@ -44,6 +44,9 @@ struct TextEditorHighlightCache: Equatable {
     /// Whether `items` was computed for `text`.
     var computed = false
     var items: [ResolvedHighlight] = []
+    /// The `Character` offsets of the text's right-to-left characters, found once with `items` (a line holding one is not
+    /// highlighted, `MD-AB` item 6).
+    var rightToLeft: [Int] = []
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.computed == rhs.computed && lhs.text == rhs.text }
 }
@@ -94,7 +97,8 @@ extension TextEditorHighlightCache {
     static func refresh(_ id: GlobalElementID, text: String, provider: @escaping @MainActor (String) -> [TextEditorHighlight],
                         state: inout TextEditState, pass: inout PrepaintPass) {
         if state.highlights.isCurrent(for: text) { return }
-        let fresh = TextEditorHighlightCache(text: text, computed: true, items: resolve(provider(text), in: text))
+        let fresh = TextEditorHighlightCache(text: text, computed: true, items: resolve(provider(text), in: text),
+                                            rightToLeft: text.enumerated().compactMap { MultilineText.isRightToLeft($1) ? $0 : nil })
         pass.withState(id, initial: TextEditState(), unchanged: ==) { $0.highlights = fresh }
         state.highlights = fresh
     }

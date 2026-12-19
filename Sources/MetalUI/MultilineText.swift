@@ -104,7 +104,7 @@ enum MultilineText {
     @MainActor
     static func paintLines(_ g: Geometry, placeholder: String, font: FontKey, system: any TextSystem,
                            textColor: Hsla, placeholderColor: Hsla, wrapWidth: Double, clip: Bounds<Pixels>, cull: Bounds<Pixels>,
-                           focused: Bool, highlights: [Highlight] = [], pass: inout PaintPass) {
+                           focused: Bool, highlights: [Highlight] = [], rightToLeft: [Int]? = nil, pass: inout PaintPass) {
         let characters = Array(g.display)
         let top = g.contentY - g.scrollY, bottom = Double(cull.origin.y.value + cull.size.height.value)
         func rect(_ x0: Double, _ x1: Double, y: Double, height: Double) -> Bounds<Pixels> {
@@ -125,6 +125,8 @@ enum MultilineText {
                 let y = top + Double(index) * g.lineHeight
                 guard y + g.lineHeight > Double(cull.origin.y.value), y < bottom else { continue }
                 let highlighted = !highlights.isEmpty && highlightsTouch(highlights, line.range)
+                    && !(rightToLeft.map { offsets in offsets.contains { line.range.contains($0) } }
+                         ?? containsRightToLeft(characters[line.range]))
                 if highlighted {
                     forEachHighlightPiece(highlights, in: line.range) { piece in
                         guard let fill = piece.background else { return }
@@ -203,6 +205,28 @@ extension MultilineText {
                 body(piece)
             }
         }
+    }
+
+    /// Whether `characters` hold a right-to-left character (Hebrew, Arabic and the other right-to-left blocks, or an
+    /// explicit right-to-left control). A line with one is drawn unhighlighted (`MD-AB` item 6): the text systems place its
+    /// glyphs in visual order and name no source character for a glyph, and the caret offsets of such a line are not its
+    /// visual positions (`TextSystem.caretOffsets`), so neither a glyph's colour nor a rectangle could be told for a
+    /// logical range without guessing.
+    static func containsRightToLeft(_ characters: ArraySlice<Character>) -> Bool {
+        characters.contains { isRightToLeft($0) }
+    }
+
+    /// Whether `character` is, or holds, a right-to-left scalar.
+    static func isRightToLeft(_ character: Character) -> Bool {
+        for scalar in character.unicodeScalars {
+            switch scalar.value {
+            case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x10800...0x10FFF, 0x1E800...0x1EFFF,
+                 0x200F, 0x202B, 0x202E, 0x2067:
+                return true
+            default: continue
+            }
+        }
+        return false
     }
 
     /// `glyphs` (one placement of the whole line) drawn in the pieces' colours: each glyph belongs to the piece its pen

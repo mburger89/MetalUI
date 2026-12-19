@@ -194,6 +194,28 @@ private func isInk(_ glyph: MUIGlyph) -> Bool {
     #expect(!w.scene.rects.contains(where: isFill) && !w.allGlyphs.contains(where: isInk))
 }
 
+/// 9 — right-to-left lines draw unhighlighted, line by line (`MD-AB` item 6): the text systems place a right-to-left line's
+/// glyphs in visual order and name no source character for a glyph, so a highlight there could colour the wrong glyphs; the
+/// other lines of the same text are highlighted as always, and the closure still sees the whole text.
+/// **Mutation:** colouring a right-to-left line by pen order (the first version) colours the other words' glyphs and reddens
+/// the first arm; drawing the line check off for every line reddens the second.
+@Test(arguments: [
+    "\u{5E9}\u{5DC}\u{5D5}\u{5DD} {{tok}} \u{5E2}\u{5D5}\u{5DC}\u{5DD}",
+    "abc {{\u{5E9}\u{5DC}\u{5D5}\u{5DD}}} def",
+    "\u{5E9}\u{5DC}\u{5D5}\u{5DD} \u{5E2}\u{5D5}\u{5DC}\u{5DD} {{x}}"
+])
+@MainActor func aRightToLeftLineIsNeverMiscoloured(line: String) async throws {
+    let model = HModel(line + "\n{{tok}}")
+    let w = try editor(model, size: sz(300, 200))
+    try await settle(w)
+    // Only the second line, `{{tok}}`, is highlighted: its seven glyphs and one rectangle.
+    #expect(w.allGlyphs.filter(isInk).count == 7, "the left-to-right line is highlighted, got \(w.allGlyphs.filter(isInk).count)")
+    #expect(w.scene.rects.filter(isFill).count == 1)
+    let fill = try #require(w.scene.rects.first(where: isFill))
+    #expect(w.allGlyphs.filter(isInk).allSatisfy { $0.bounds.origin.y >= fill.bounds.origin.y - 1 }, "the ink is on the second line")
+    #expect(model.calls == 1)
+}
+
 #if canImport(Darwin)
 /// `MD-AB` cost: an editor with the modifier against a same-process control without it. Requests exact; the closure not called on
 /// idle or caret frames; allocations at most the control's on an idle frame and a bounded delta when typing.

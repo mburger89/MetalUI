@@ -996,7 +996,15 @@ measure and nothing to differ from.
 5. **Invalid input never traps.** A range is clamped into the text it is applied to (a `String.Index` from a longer string
    clamps to the end), moved outward to grapheme boundaries, and dropped when empty; a highlight with neither colour is
    dropped; of overlapping ranges the later one wins each colour it sets.
-6. **Not carried:** bold, atomic tokens, click handling, corner radius or padding on a background.
+6. **A line holding a right-to-left character is drawn unhighlighted** (Hebrew, Arabic and the other right-to-left blocks, or a
+   right-to-left control), line by line; the other lines of the same text are highlighted. The text systems place such a
+   line's glyphs in visual order and name no source character for a glyph, and `TextSystem.caretOffsets` are not visual
+   positions there (bidirectional carets are out of scope, its documentation says), so neither a glyph's colour nor a
+   rectangle for a logical range could be told without guessing. The first version assigned glyphs by pen position and
+   coloured the wrong word of a Hebrew line (measured on CoreText: the token's 4 glyphs plain and 7 others coloured); it is
+   not carried until a text system names a glyph's source character. The right-to-left offsets are found once with the
+   cache.
+7. **Not carried:** bold, atomic tokens, click handling, corner radius or padding on a background, highlights on right-to-left lines.
 
 **Cost.** No highlights: master's counts (the existing cost tests hold); a provider that finds nothing costs its control exactly. With highlights, against a same-process control, element requests are equal and the closure is not called on idle frames, caret moves or selection changes. A redraw costs, per token, a background rectangle and a glyph run each side of it (measured: one token +17 allocations, a background alone +21, three tokens +100, a typing frame +29). The pieces are cut with no allocation and the glyph runs are slices of one placement of the line.
 

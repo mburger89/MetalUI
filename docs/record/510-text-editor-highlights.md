@@ -25,7 +25,10 @@ What is left per token is the scene's: a rectangle (the fill itself about 2, its
 
 `everyStateWriteSiteIsClassified` gains `TextEditorHighlights.swift` (0, 1, 0, 0).
 
-## Tests (`TextEditorHighlightTests`, 9)
+## Right-to-left and mixed lines (review item)
+Tests first: a highlighted Hebrew word in a Hebrew line, a `{{token}}` inside Hebrew text and Hebrew inside a Latin token, on the portable system (`TextEditorHighlightTests`, which showed the line is placed left to right there) and on CoreText (`TextEditorHighlightBidiTests`, real bidi, system Hebrew). The pen-order assignment **failed**: CoreText placed a Hebrew line's glyphs in visual order (the first word rightmost) and the foreground landed on the wrong word (4 glyphs plain, 7 others coloured); the background's rectangle used `caretOffsets`, which are not visual positions there (a zero-width rectangle, or the whole line). Assigning by source character is not possible: `TextGlyph` carries no cluster, and a per-run placement needs the run's visual origin, which the offsets do not give. A char-extent mapping from the offsets was tried and failed the same tests. Ruling `MD-AB` item 6: a line with a right-to-left character is drawn unhighlighted, per line; the right-to-left offsets are found once with the cache (scanning the line's characters each paint cost +14 allocations a frame). Tests `aRightToLeftLineIsNeverMiscoloured` (portable) and `aRightToLeftLineIsNeverMiscolouredOnCoreText`: three lines each (a token inside Hebrew, Hebrew inside a token, a Hebrew line ending in a token), each over a second, left-to-right line `{{tok}}` that is highlighted. Mutation: the right-to-left check removed reddened both (6 issues on the portable test).
+
+## Tests (`TextEditorHighlightTests` 10 including the bidi arm, `TextEditorHighlightBidiTests` 1)
 Drawn foreground and background, closure call counts (appearance, idle, caret, selection, each edit), highlights following an edit and a broken token, invalid and overlapping ranges, a background per wrapped line, selection over a background, composition, no highlights, the cost test.
 
 ## Mutations (each reddened the named tests)
@@ -36,3 +39,4 @@ Drawn foreground and background, closure call counts (appearance, idle, caret, s
 4. The composition offset shift removed: `compositionKeepsItsUnderlineAndTheHighlightsFollow`.
 5. No cuts at highlight boundaries (one piece per line): the drawn-colours, edit, overlap, selection and composition tests.
 6. Background filled after the selection: `theSelectionDrawsOverABackground`.
+7. The right-to-left line check removed: `aRightToLeftLineIsNeverMiscoloured` (and the CoreText one).

@@ -385,6 +385,7 @@ public struct TextEditor: Element, StyledElement {
         let focused = pass.isFocused(id)
         let textColor = pass.resolve(foregroundColor ?? .textPrimary)
         var highlights: [MultilineText.Highlight] = []
+        var rightToLeft: [Int]?
         if hasHighlights {
             let cache = state.highlights
             // Nothing to draw (no match, or the cache is for another text): no work, no allocation.
@@ -395,11 +396,12 @@ public struct TextEditor: Element, StyledElement {
                     marked = (clamped.selection, clamped.composition.text.count)
                 }
                 highlights = MultilineText.displayHighlights(cache.items, composition: marked) { pass.resolve($0) }
+                if marked == nil { rightToLeft = cache.rightToLeft }   // while composing, the line is scanned
             }
         }
         MultilineText.paintLines(g, placeholder: placeholder, font: font, system: system, textColor: textColor,
                                  placeholderColor: MultilineText.placeholderColor(placeholderColor, in: pass.environment),
                                  wrapWidth: Double(Self.textBounds(bounds).size.width.value), clip: bounds, cull: bounds,
-                                 focused: focused, highlights: highlights, pass: &pass)
+                                 focused: focused, highlights: highlights, rightToLeft: rightToLeft, pass: &pass)
     }
 }
