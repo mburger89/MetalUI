@@ -308,6 +308,20 @@ public protocol PlatformWindow: AnyObject {
     /// `func dismissPresentation(token: Int) {}`.
     func dismissPresentation(token: Int)
 
+    /// Shows `preview` in the platform's Quick Look and answers whether it
+    /// could (ruling `SV-BD`): opens it, or replaces what it shows when it is
+    /// already open for this window. `false` — the default, SDL — makes
+    /// `Window` write the `.quickLookPreview` binding `nil`. AppKit drives the
+    /// shared `QLPreviewPanel`; what the user does there arrives as
+    /// `InputEvent.quickLook`, never inside this call.
+    ///
+    /// **Defaulted** (`SV-BD`): a conformer that never previews needs nothing.
+    func showQuickLook(_ preview: PlatformQuickLook) -> Bool
+
+    /// Closes the preview `showQuickLook(_:)` opened, sending no event
+    /// (ruling `SV-BD`). Defaulted: nothing to close.
+    func hideQuickLook()
+
     /// Limits the window's content size, in window points (ruling `SV-M`):
     /// `nil` lifts that limit. A window whose content lies outside the new
     /// limits is resized into them by the platform, and the resize reaches
