@@ -112,6 +112,10 @@ extension TextEditor {
     /// background colour are drawn: the caret, the selection (drawn over a background), the marked text of an input
     /// method, undo and accessibility are unchanged. A background is one rectangle per line a range covers.
     ///
+    /// It works with every initializer, a placeholder's included (the placeholder itself is not highlighted). It
+    /// returns `TextEditor`, as `TextEditor.textEditorStyle(_:)` does, so the two go in either order; call it before
+    /// a modifier that returns another type (`.frame`, `.padding`, `.onKeyPress`).
+    ///
     /// ```swift
     /// TextEditor(text: $prompt)
     ///     .textEditorHighlights { text in
