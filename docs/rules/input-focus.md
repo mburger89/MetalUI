@@ -246,6 +246,8 @@ flattenings (`multiplyAlpha`, `RenderEffect.apply`).
 
 **A titled Picker's identifier (`DA-F`, record 498).** It names the control (a menu's pop-up button, a segmented or radio group) and never the title text beside it, as SwiftUI's does (probe `swiftui-picker-identifier.swift`); a container's identifier still overwrites its children.
 
+**A menu Picker's label (`DA-G`, record 507).** `Picker(selection:content:label:)` takes a `Text` label drawn as the string title is (title, 8, the button showing the selection only); `.labelsHidden()` removes it and labels the button (probe `swiftui-menu-picker-label.swift`).
+
 **Hit testing under a projective effect (`PJ-E`, record §193).** `Hitbox.contains` maps the window point through the inverse homography; a point with `w <= 0` hits nothing. Geometry and accessibility frames are the bounding box of the projected quad.
 
 **Suggestion overlay (`SOC-`, record 234).** `.suggestionOverlay(isPresented:edge:alignment:spacing:)` is a `PopoverModifier` that is **not** registered in `Frame.openPopovers`: it takes no key, no focus and is never dismissed by input (the app writes the binding from `onKeyPress` on its field); a press on it keeps the focused field focused (the press-time focus stage only clears for a key region on the cover's own layer) and never reaches what lies beneath; a new presentation that must not capture keys likewise skips `registerOpenPopover`.
