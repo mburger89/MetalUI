@@ -74,6 +74,21 @@ func lazyLevelCapableType(_ type: Any.Type) -> Bool {
     return result
 }
 
+@MainActor private var lazyReadsAsTreeCache: [ObjectIdentifier: Bool] = [:]
+
+/// `lazyTreeCapableType(type) || lazyLevelCapableType(type)` behind one cached lookup, as the guards on a frame's path
+/// paid one before `LZ-AA` (two lookups cost +4 allocations a frame on Swift 6.4.0). Off (`lazyLevelCheckEnabled`) it is
+/// master's single `lazyTreeCapableType` lookup.
+@MainActor
+func lazyReadsAsTree(_ type: Any.Type) -> Bool {
+    guard lazyLevelCheckEnabled else { return lazyTreeCapableType(type) }
+    let key = ObjectIdentifier(type)
+    if let known = lazyReadsAsTreeCache[key] { return known }
+    let result = lazyTreeCapableType(type) || lazyLevelCapableType(type)
+    lazyReadsAsTreeCache[key] = result
+    return result
+}
+
 @MainActor
 protocol LazyLevelType {
     static var lazyLevelCapable: Bool { get }
@@ -158,7 +173,7 @@ protocol LazyTreeFlattenable {
 @MainActor
 func lazyFlattenRoot<G: ProposalElementGroup>(_ group: G, parent: GlobalElementID,
                                               pass: inout LayoutPass) -> [any LazyUnitSource]? {
-    guard lazyTreeCapableType(G.self) || lazyLevelCapableType(G.self) else { return lazyFlatten(group) }
+    guard lazyReadsAsTree(G.self) else { return lazyFlatten(group) }
     var sources: [any LazyUnitSource] = []
     return lazyFlattenTree(group, into: &sources, parent: parent, pass: &pass) ? sources : nil
 }
@@ -168,7 +183,7 @@ func lazyFlattenRoot<G: ProposalElementGroup>(_ group: G, parent: GlobalElementI
 @MainActor
 func lazyFlattenTree<G: ElementGroup>(_ group: G, into sources: inout [any LazyUnitSource],
                                       parent: GlobalElementID, pass: inout LayoutPass) -> Bool {
-    guard lazyTreeCapableType(G.self) || lazyLevelCapableType(G.self) else {
+    guard lazyReadsAsTree(G.self) else {
         return lazyFlattenPlain(group, into: &sources)
     }
     if let tree = group as? any LazyTreeFlattenable {
