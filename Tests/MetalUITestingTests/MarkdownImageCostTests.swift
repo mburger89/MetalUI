@@ -30,6 +30,21 @@ func markdownImageReply(images: Bool, rules: Bool = false) -> String {
     return out
 }
 
+/// The least of `samples` fresh-window measurements, field by field, each sample's element requests required to be equal.
+/// CI's counts miss a pin by exactly +2 on one sample now and then (never down, never twice in a run): a real regression
+/// raises every sample, so the minimum drops the stray without loosening any pin (record 509).
+@MainActor private func leastCost(images: Bool, rules: Bool = false, samples: Int = 3) throws
+    -> (idleRequests: Int, idleAllocations: Int, tokenRequests: Int, tokenAllocations: Int) {
+    var least = try measureCost(images: images, rules: rules)
+    for _ in 1..<samples {
+        let next = try measureCost(images: images, rules: rules)
+        #expect(next.idleRequests == least.idleRequests && next.tokenRequests == least.tokenRequests, "\(next) \(least)")
+        least.idleAllocations = min(least.idleAllocations, next.idleAllocations)
+        least.tokenAllocations = min(least.tokenAllocations, next.tokenAllocations)
+    }
+    return least
+}
+
 @MainActor private func measureCost(images: Bool, rules: Bool = false) throws -> (idleRequests: Int, idleAllocations: Int, tokenRequests: Int, tokenAllocations: Int) {
     #if canImport(Darwin)
     let model = MarkdownTranscriptModel(documents: [MarkdownDocument(parsing: markdownReply(0)),
@@ -51,13 +66,14 @@ func markdownImageReply(images: Bool, rules: Bool = false) -> String {
 /// A transcript of two replies with no provider set, the second with and without image paragraphs: its idle frame and a
 /// streamed token cost master's element requests (exact) and no more allocations (master's, measured on `32c45a14` with
 /// this file run unchanged: 24,091 idle and 32,468 a token with no image, 27,406 and 36,558 with them, under
-/// `SWIFT_DETERMINISTIC_HASHING=1`). Mutations: an eighth arm in `MarkdownBlockView`'s switch (idle +90, which moves the
+/// `SWIFT_DETERMINISTIC_HASHING=1`). Each configuration is the least of three fresh windows (`leastCost`): CI has read
+/// +2 on one sample (27,704 / 37,173 against 27,702 / 37,171, 24,093 against 24,091, 27,408 against 27,406), never lower. Mutations: an eighth arm in `MarkdownBlockView`'s switch (idle +90, which moves the
 /// common blocks one `EitherGroup` level down); a stored `MarkdownView` field beside `hooks` (idle +2).
 @Test(.enabled(if: !rsVerifying && !layoutMemoVerifying, verifyNote)) @MainActor func aMarkdownViewWithNoImageProviderCostsWhatItDid() throws {
     #if canImport(Darwin)
-    let plain = try measureCost(images: false)
-    let withImages = try measureCost(images: true)
-    let withRules = try measureCost(images: false, rules: true)
+    let plain = try leastCost(images: false)
+    let withImages = try leastCost(images: true)
+    let withRules = try leastCost(images: false, rules: true)
     #expect(plain.idleRequests == 1 && plain.tokenRequests == 6, "\(plain)")
     #expect(withImages.idleRequests == 1 && withImages.tokenRequests == 6, "\(withImages)")
     #expect(withRules.idleRequests == 1 && withRules.tokenRequests == 6, "\(withRules)")
