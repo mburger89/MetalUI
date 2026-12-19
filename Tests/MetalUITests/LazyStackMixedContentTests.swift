@@ -197,29 +197,49 @@ private func leastAllocations(_ shape: LazyMixShape, _ states: StateTable, _ log
 }
 
 /// The stacks with no conditional at their own level cost what they cost on master (`LZ-AA`: the level check is one cached
-/// lookup per frame): element requests exactly (14 idle, 16 a wheel step; measured on master `90fa8285`), allocations at most
-/// master's under `SWIFT_DETERMINISTIC_HASHING=1` (1022 idle, 1174 a step, the header-and-blocks tuple 1032; identical on this
-/// branch, two runs each).
+/// lookup per frame). Element requests exactly (14 idle, 16 a wheel step, 14 the header-and-blocks tuple; measured on master
+/// `90fa8285`); allocations at most those of a same-process control with the level check switched off (`lazyLevelCheckEnabled`,
+/// master's path), since absolute counts differ by toolchain (CI's Swift 6.4.0 read 1012 / 1152 / 1038, this machine's 6.4.4
+/// 1022 / 1174 / 1032).
 @MainActor
 @Test func aStackWithNoConditionalCostsWhatItDid() throws {
-    let states = StateTable()
-    let log = Built()
-    _ = settle(.single, states, log)
-    let idle = try leastAllocations(.single, states, log)
-    setOffset(states, 400)
-    _ = settle(.single, states, log)
-    setOffset(states, 420)
-    let step = try leastAllocations(.single, states, log)
-    print("LZ-AA cost single: idle \(idle) step \(step)")
-    #expect(idle.requests == 14 && step.requests == 16, "\(idle) \(step)")
-    let pinned = ProcessInfo.processInfo.environment["SWIFT_DETERMINISTIC_HASHING"] == "1"   // the figures are this seed's
-    if pinned { #expect(idle.allocations <= 1022 && step.allocations <= 1174, "\(idle) \(step)") }
-    let blocks = StateTable()
-    _ = settle(.tupleOfBlocks, blocks, log)
-    let tuple = try leastAllocations(.tupleOfBlocks, blocks, log)
-    print("LZ-AA cost tupleOfBlocks: \(tuple)")
-    #expect(tuple.requests == 14, "\(tuple)")
-    if pinned { #expect(tuple.allocations <= 1032, "\(tuple)") }
+    func measure() throws -> (idle: (requests: Int, allocations: Int), step: (requests: Int, allocations: Int), tuple: (requests: Int, allocations: Int)) {
+        let states = StateTable()
+        let log = Built()
+        _ = settle(.single, states, log)
+        let idle = try leastAllocations(.single, states, log)
+        setOffset(states, 400)
+        _ = settle(.single, states, log)
+        setOffset(states, 420)
+        let step = try leastAllocations(.single, states, log)
+        let blocks = StateTable()
+        _ = settle(.tupleOfBlocks, blocks, log)
+        let tuple = try leastAllocations(.tupleOfBlocks, blocks, log)
+        return (idle, step, tuple)
+    }
+    defer { lazyLevelCheckEnabled = true }
+    typealias Cost = (requests: Int, allocations: Int)
+    func least(_ a: Cost, _ b: Cost) -> Cost { (a.requests, Swift.min(a.allocations, b.allocations)) }
+    // Two rounds alternating, the least of each, so neither side owns the cold first round.
+    lazyLevelCheckEnabled = false
+    var control = try measure()
+    lazyLevelCheckEnabled = true
+    var branch = try measure()
+    lazyLevelCheckEnabled = false
+    let control2 = try measure()
+    lazyLevelCheckEnabled = true
+    let branch2 = try measure()
+    control = (least(control.idle, control2.idle), least(control.step, control2.step), least(control.tuple, control2.tuple))
+    branch = (least(branch.idle, branch2.idle), least(branch.step, branch2.step), least(branch.tuple, branch2.tuple))
+    print("LZ-AA cost control \(control) branch \(branch)")
+    for run in [control, branch] {
+        #expect(run.idle.requests == 14 && run.step.requests == 16 && run.tuple.requests == 14, "\(run)")
+    }
+    // Equal under `SWIFT_DETERMINISTIC_HASHING=1`; without it the dictionaries' random seeds move a count by a few either way.
+    let slack = ProcessInfo.processInfo.environment["SWIFT_DETERMINISTIC_HASHING"] == "1" ? 0 : 4
+    #expect(branch.idle.allocations <= control.idle.allocations + slack, "\(branch.idle) \(control.idle)")
+    #expect(branch.step.allocations <= control.step.allocations + slack, "\(branch.step) \(control.step)")
+    #expect(branch.tuple.allocations <= control.tuple.allocations + slack, "\(branch.tuple) \(control.tuple)")
 }
 
 /// Mixed shapes cost a window now, not 150 rows: master read `if` 152 built, 153 requests, 4590 allocations.

@@ -50,6 +50,10 @@ func lazyTreeCapableType(_ type: Any.Type) -> Bool {
 
 @MainActor private var lazyLevelCapableCache: [ObjectIdentifier: Bool] = [:]
 
+/// Testing only: off, `lazyLevelCapableType` answers `false` as master's code did (it did not exist), so a test can measure
+/// the cost of the level check against a same-process control (record 508, "CI toolchain"). One static read per call.
+@MainActor package var lazyLevelCheckEnabled = true
+
 /// Whether `type` holds an `if`, `if`/`else` or `switch` member at the level a lazy container reads (`LZ-AA`): directly, or
 /// through a `Pair`, a tuple or adopted legacy content. Such a member is windowed through the tree reading
 /// (its slot reserved, its units under it) instead of making the container eager. Decided from the type alone and NOT
@@ -57,6 +61,7 @@ func lazyTreeCapableType(_ type: Any.Type) -> Bool {
 /// with no conditional at its own level, and every `ForEach` element, costs exactly what it did.
 @MainActor
 func lazyLevelCapableType(_ type: Any.Type) -> Bool {
+    guard lazyLevelCheckEnabled else { return false }
     let key = ObjectIdentifier(type)
     if let known = lazyLevelCapableCache[key] { return known }
     let result: Bool
