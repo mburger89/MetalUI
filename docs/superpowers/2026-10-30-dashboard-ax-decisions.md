@@ -72,6 +72,10 @@ Each applied to the declaration named, against `IdentifierPropagationTests`.
 
 Withdrawn-rule history: the old DA-M1, M3, M4 belonged to the withdrawn container rule and are dropped.
 
+
+## DA-G — `Picker(selection:content:label:)` (record 507, class A)
+SwiftUI draws a titled `.menu` Picker as the title, 8 points, the pop-up button showing the selected option only, and takes the title from a `label:` closure the same way (probe `swiftui-menu-picker-label.swift` `P1`, `P3`; `.labelsHidden()` removes it and labels the button, `P4`, `P5`). MetalUI already drew the string-title form so; the `label:` initializer takes `@ElementBuilder () -> Text` and shares the string form's private initializer. A `Label` label is carried (divergence 264, `P10`).
+
 ## Carried
 
 - Rule for `docs/rules/input-focus.md`: an `accessibilityIdentifier` on a plain container is distributed over its descendants, overwriting theirs, as SwiftUI does (N5, X1); to identify a container and keep the
