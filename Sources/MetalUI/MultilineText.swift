@@ -62,6 +62,33 @@ enum MultilineText {
                         revealed: reveals)
     }
 
+    /// A highlight over the displayed text (`MD-AB`): `Character` offsets and resolved colours.
+    struct Highlight {
+        var lower: Int
+        var upper: Int
+        var foreground: Hsla?
+        var background: Hsla?
+    }
+
+    /// `items`, which are offsets into the text, as offsets into the displayed text and in resolved colours. While an
+    /// input method's marked text of `marked.1` characters replaces the `marked.0` selection, an offset past the
+    /// selection moves with the text and one inside it falls to its start.
+    static func displayHighlights(_ items: [ResolvedHighlight], composition marked: (Range<Int>, Int)?,
+                                  resolve: (Color) -> Hsla) -> [Highlight] {
+        func shift(_ offset: Int) -> Int {
+            guard let (selection, count) = marked else { return offset }
+            if offset <= selection.lowerBound { return offset }
+            if offset >= selection.upperBound { return offset - selection.count + count }
+            return selection.lowerBound
+        }
+        return items.compactMap { item in
+            let lower = shift(item.lower), upper = shift(item.upper)
+            guard lower < upper else { return nil }
+            return Highlight(lower: lower, upper: upper, foreground: item.foreground.map(resolve),
+                             background: item.background.map(resolve))
+        }
+    }
+
     /// The placeholder's colour (`VT-I`): `own` (a `prompt:` `Text`'s style) else ``Color/secondary``, SwiftUI's
     /// `placeholderTextColor`; resolved with no inherited style, so the field's own `foregroundStyle` never reaches it.
     /// `dim` is the disabled field's factor.
@@ -77,7 +104,7 @@ enum MultilineText {
     @MainActor
     static func paintLines(_ g: Geometry, placeholder: String, font: FontKey, system: any TextSystem,
                            textColor: Hsla, placeholderColor: Hsla, wrapWidth: Double, clip: Bounds<Pixels>, cull: Bounds<Pixels>,
-                           focused: Bool, pass: inout PaintPass) {
+                           focused: Bool, highlights: [Highlight] = [], pass: inout PaintPass) {
         let characters = Array(g.display)
         let top = g.contentY - g.scrollY, bottom = Double(cull.origin.y.value + cull.size.height.value)
         func rect(_ x0: Double, _ x1: Double, y: Double, height: Double) -> Bounds<Pixels> {
@@ -97,6 +124,14 @@ enum MultilineText {
             for (index, line) in g.displayLines.lines.enumerated() {
                 let y = top + Double(index) * g.lineHeight
                 guard y + g.lineHeight > Double(cull.origin.y.value), y < bottom else { continue }
+                if !highlights.isEmpty {
+                    for piece in highlightPieces(highlights, in: line.range) {
+                        guard let fill = piece.background else { continue }
+                        pass.fill(rect(line.offsets[piece.lower - line.range.lowerBound],
+                                       line.offsets[piece.upper - line.range.lowerBound], y: y, height: g.lineHeight),
+                                  color: fill)
+                    }
+                }
                 // The selection on this line; a selected line break shows as a
                 // short tail past the line's end, as AppKit's text views do.
                 let lower = max(g.selection.lowerBound, line.range.lowerBound)
@@ -107,9 +142,20 @@ enum MultilineText {
                     if line.endsInHardBreak && g.selection.contains(line.range.upperBound) { x1 += 4 }
                     pass.fill(rect(x0, x1, y: y, height: g.lineHeight), color: selectionColor)
                 }
-                pass.drawGlyphs(system.placeGlyphs(String(characters[line.range]), font: font, wrappingAt: nil,
-                                                   origin: (x: g.contentX, y: y), scaleFactor: pass.scaleFactor),
-                                color: textColor)
+                let pieces = highlights.isEmpty ? [] : highlightPieces(highlights, in: line.range)
+                if pieces.contains(where: { $0.foreground != nil }) {
+                    for piece in pieces {
+                        pass.drawGlyphs(system.placeGlyphs(String(characters[piece.lower..<piece.upper]), font: font,
+                                                           wrappingAt: nil,
+                                                           origin: (x: g.contentX + line.offsets[piece.lower - line.range.lowerBound],
+                                                                    y: y), scaleFactor: pass.scaleFactor),
+                                        color: piece.foreground ?? textColor)
+                    }
+                } else {
+                    pass.drawGlyphs(system.placeGlyphs(String(characters[line.range]), font: font, wrappingAt: nil,
+                                                       origin: (x: g.contentX, y: y), scaleFactor: pass.scaleFactor),
+                                    color: textColor)
+                }
                 if let marked = g.composition {
                     let a = max(marked.lowerBound, line.range.lowerBound), b = min(marked.upperBound, line.range.upperBound)
                     if a < b {
@@ -124,6 +170,29 @@ enum MultilineText {
                 pass.fill(rect(x, x + 1, y: top + Double(line) * g.lineHeight, height: g.lineHeight), color: textColor)
             }
         }
+    }
+}
+
+extension MultilineText {
+    /// The pieces of `line` the highlights split it into: each a run with one foreground and one background, the later
+    /// highlight winning for each colour it sets (`MD-AB`). Only pieces touching a highlight are returned with a colour.
+    static func highlightPieces(_ highlights: [Highlight], in line: Range<Int>) -> [Highlight] {
+        var cuts = [line.lowerBound, line.upperBound]
+        for item in highlights {
+            if item.lower > line.lowerBound && item.lower < line.upperBound { cuts.append(item.lower) }
+            if item.upper > line.lowerBound && item.upper < line.upperBound { cuts.append(item.upper) }
+        }
+        cuts.sort()
+        var pieces: [Highlight] = []
+        for (a, b) in zip(cuts, cuts.dropFirst()) where a < b {
+            var piece = Highlight(lower: a, upper: b, foreground: nil, background: nil)
+            for item in highlights where item.lower <= a && item.upper >= b {
+                if let foreground = item.foreground { piece.foreground = foreground }
+                if let background = item.background { piece.background = background }
+            }
+            pieces.append(piece)
+        }
+        return pieces
     }
 }
 

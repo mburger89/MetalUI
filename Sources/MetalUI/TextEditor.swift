@@ -69,6 +69,8 @@ public struct TextEditor: Element, StyledElement {
     /// The editor's own style (ruling `MD-F`); `nil` reads the environment's,
     /// `.automatic` by default.
     var editorStyle: TextEditorStyle?
+    /// The app's highlight ranges for a text (`MD-AB`); `nil` draws none and costs nothing.
+    var highlightProvider: (@MainActor (String) -> [TextEditorHighlight])?
 
     /// The explicit font's family; computed over the request (TE-F item 2).
     public var fontFamily: String? {
@@ -317,6 +319,9 @@ public struct TextEditor: Element, StyledElement {
                 state = stored
             }
         }
+        if let provider = highlightProvider {
+            TextEditorHighlightCache.refresh(id, text: text, provider: provider, state: &state, pass: &pass)
+        }
         let g = geometry(bounds: bounds, state: state, system: system,
                                 font: resolvedFont(in: pass.environment, system: system))
         // The caret reveal and the clamp are written back in the phase, as
@@ -376,9 +381,18 @@ public struct TextEditor: Element, StyledElement {
         let g = geometry(bounds: bounds, state: state, system: system, font: font)
         let focused = pass.isFocused(id)
         let textColor = pass.resolve(foregroundColor ?? .textPrimary)
+        var highlights: [MultilineText.Highlight] = []
+        if highlightProvider != nil {
+            let cache = state.highlights
+            if cache.computed, cache.text == text {
+                let clamped = state.clamped(to: text.count)
+                let marked = clamped.composition.text.isEmpty ? nil : (clamped.selection, clamped.composition.text.count)
+                highlights = MultilineText.displayHighlights(cache.items, composition: marked) { pass.resolve($0) }
+            }
+        }
         MultilineText.paintLines(g, placeholder: placeholder, font: font, system: system, textColor: textColor,
                                  placeholderColor: MultilineText.placeholderColor(placeholderColor, in: pass.environment),
                                  wrapWidth: Double(Self.textBounds(bounds).size.width.value), clip: bounds, cull: bounds,
-                                 focused: focused, pass: &pass)
+                                 focused: focused, highlights: highlights, pass: &pass)
     }
 }
