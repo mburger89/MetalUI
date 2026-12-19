@@ -30,6 +30,9 @@ public final class HeadlessPlatformWindow: PlatformWindow {
         /// What `presentFileDialog` answers: `true` records the dialog for the
         /// test to answer; `false` makes the window complete it as unavailable.
         public var presentsFileDialogs: Bool
+        /// What `showQuickLook` answers (`SV-BD`): `true` (AppKit) records the preview; `false` (SDL) makes
+        /// the window write the `.quickLookPreview` binding `nil`. Set after `init`.
+        public var showsQuickLook: Bool = true
         /// What `setToolbar` answers: `true` (AppKit) records the toolbar;
         /// `false` (SDL) makes the window draw its toolbar strip.
         public var showsToolbarNatively: Bool
@@ -321,6 +324,12 @@ public final class HeadlessPlatformWindow: PlatformWindow {
     public private(set) var presentedFileDialogs: [PlatformFileDialog] = []
     /// Every `dismissPresentation` token, in order.
     public private(set) var dismissedPresentations: [Int] = []
+    /// Every `showQuickLook` request, in order (`SV-BD`).
+    public private(set) var quickLookRequests: [PlatformQuickLook] = []
+    /// How many times the window asked for the Quick Look preview to be hidden (`SV-BD`).
+    public private(set) var quickLookHides = 0
+    /// What the preview shows now: the last `showQuickLook` that answered `true`, until a `hideQuickLook`.
+    public private(set) var quickLookShown: PlatformQuickLook?
     /// Every `setToolbar` argument, in order (`nil` for a removal).
     public private(set) var toolbars: [PlatformToolbar?] = []
     /// The trees the window published — only the latest unless
@@ -428,6 +437,25 @@ public final class HeadlessPlatformWindow: PlatformWindow {
 
     /// Records the token.
     public func dismissPresentation(token: Int) { dismissedPresentations.append(token) }
+
+    /// Records the preview and answers ``Options/showsQuickLook`` (`SV-BD`).
+    public func showQuickLook(_ preview: PlatformQuickLook) -> Bool {
+        quickLookRequests.append(preview)
+        if options.showsQuickLook { quickLookShown = preview }
+        return options.showsQuickLook
+    }
+
+    /// The user's close, as the platform's preview would have it: nothing is shown any more (`SV-BD`).
+    func userClosedQuickLook() { quickLookShown = nil }
+
+    /// The user's paging: the preview now shows `index` (`SV-BD`).
+    func userPagedQuickLook(to index: Int) { quickLookShown?.index = index }
+
+    /// Counts the hide (`SV-BD`).
+    public func hideQuickLook() {
+        quickLookHides += 1
+        quickLookShown = nil
+    }
 
     /// Records the limits and, as a platform does (`SV-M`), resizes a content
     /// size outside them into them, reporting it through `onResize`.

@@ -17,6 +17,10 @@ final class HostContainerView: NSView {
     /// responder does (probe R9). `nil` for a window that hosts no view.
     var nativeKeyEquivalent: ((NSEvent) -> Bool)?
 
+    /// The Quick Look preview the window shows, `nil` while none (`SV-BD`): the responder chain answers
+    /// `QLPreviewPanelController` for it (`AppKitQuickLook.swift`).
+    var quickLookControl: AppKitQuickLook?
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if let nativeKeyEquivalent, event.type == .keyDown, nativeKeyEquivalent(event) { return true }
         return super.performKeyEquivalent(with: event)
@@ -1549,6 +1553,9 @@ final class AppKitWindow: NSObject, PlatformWindow, NSWindowDelegate {
     /// (spec test 1.3). `nil` in production.
     var onSheetCompletionForTesting: (() -> Void)?
 
+    /// The Quick Look preview this window asked the shared panel for (`SV-BD`), `nil` while none.
+    var quickLook: AppKitQuickLook?
+
     func setDisplayLinkPaused(_ paused: Bool) {
         displayLink?.isPaused = paused
     }
@@ -1608,6 +1615,7 @@ final class AppKitWindow: NSObject, PlatformWindow, NSWindowDelegate {
         secureWindowIsClosed = true
         refreshSecureEventInput()   // `SCF-B`: a close releases the hold, once
         hostView.forgetHeldPress()
+        hideQuickLook()   // `SV-BD`: a closed window takes its preview with it
         displayLink?.invalidate()
         displayLink = nil
         onClose?()
