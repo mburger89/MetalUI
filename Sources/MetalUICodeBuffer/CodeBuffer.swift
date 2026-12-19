@@ -49,6 +49,21 @@ private struct WeakSelectionState {
     weak var state: CodeSelectionState?
 }
 
+/// The text of a `CodeBuffer`, built anywhere by `CodeBuffer.prepare(utf8:)` or `CodeBuffer.prepare(_:)`
+/// in O(n) and adopted by `CodeBuffer(prepared:)` in O(1). It is an immutable value: adopting it shares
+/// its rope copy-on-write, so one value may seed several buffers and later edits never reach it.
+public struct CodeBufferContents: Sendable {
+    let rope: Rope
+    /// The line ending detected in the text (`.lf` when it has no line break).
+    public let lineEnding: CodeLineEnding
+    /// Whether the bytes were not valid UTF-8 (invalid sequences became U+FFFD).
+    public let hadInvalidUTF8: Bool
+    /// The number of UTF-8 bytes.
+    public var utf8Count: Int { rope.summary.utf8 }
+    /// The number of lines: one more than the number of `\n`.
+    public var lineCount: Int { rope.summary.newlines + 1 }
+}
+
 /// A text buffer for code: a copy-on-write rope of UTF-8 chunks with snapshots, an edit stream, undo,
 /// selections, external edits and a find engine (`CV-A`..`CV-H`).
 ///
@@ -111,24 +126,42 @@ public final class CodeBuffer {
 
     // MARK: Creation
 
-    /// A buffer holding `text`. O(n).
-    public init(_ text: String = "") {
-        let built = Self.build(text)
-        rope = built.0
-        lineEnding = built.1
-        hadInvalidUTF8 = false
+    /// A buffer holding `text`. O(n); `init(prepared:)` with `prepare(_:)` built off the main actor keeps
+    /// a large file from stalling it.
+    public convenience init(_ text: String = "") {
+        self.init(prepared: Self.prepare(text))
     }
 
     /// A buffer holding `bytes` read as UTF-8. O(n). Invalid sequences are repaired to U+FFFD and
     /// `hadInvalidUTF8` is set.
-    public init(utf8 bytes: some Collection<UInt8>) {
+    public convenience init(utf8 bytes: some Collection<UInt8>) {
+        self.init(prepared: Self.prepare(utf8: bytes))
+    }
+
+    /// A buffer that adopts `contents`, built by `prepare(utf8:)` or `prepare(_:)` anywhere. O(1): the
+    /// rope is taken whole, no byte is copied or read (`CV-CD`).
+    public init(prepared contents: CodeBufferContents) {
+        rope = contents.rope
+        lineEnding = contents.lineEnding
+        hadInvalidUTF8 = contents.hadInvalidUTF8
+    }
+
+    /// The contents of a buffer holding `bytes` read as UTF-8, built on the calling thread in O(n). It
+    /// is `nonisolated` and its result is `Sendable`, so a large file can be built in a detached task
+    /// and handed to `init(prepared:)` on the main actor. Invalid sequences are repaired to U+FFFD and
+    /// `hadInvalidUTF8` is set, exactly as `init(utf8:)` does.
+    public nonisolated static func prepare(utf8 bytes: some Collection<UInt8>) -> CodeBufferContents {
         let array = Array(bytes)
-        let valid = array.withUnsafeBufferPointer { Self.isValidUTF8($0) }
+        let valid = array.withUnsafeBufferPointer { isValidUTF8($0) }
         let source = valid ? array : Array(String(decoding: array, as: UTF8.self).utf8)
-        let built = Self.build(bytes: source)
-        rope = built.0
-        lineEnding = built.1
-        hadInvalidUTF8 = !valid
+        let built = build(bytes: source)
+        return CodeBufferContents(rope: built.0, lineEnding: built.1, hadInvalidUTF8: !valid)
+    }
+
+    /// The contents of a buffer holding `text`, built on the calling thread in O(n); see `prepare(utf8:)`.
+    public nonisolated static func prepare(_ text: String) -> CodeBufferContents {
+        let built = build(text)
+        return CodeBufferContents(rope: built.0, lineEnding: built.1, hadInvalidUTF8: false)
     }
 
     /// The rope and line ending of `text`. `nonisolated` so the closures are not main-actor closures: a model built
