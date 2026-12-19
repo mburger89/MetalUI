@@ -64,11 +64,14 @@ func markdownImageReply(images: Bool, rules: Bool = false) -> String {
 }
 
 /// A transcript of two replies with no provider set, the second with and without image paragraphs: its idle frame and a
-/// streamed token cost master's element requests (exact) and no more allocations (master's, measured on `32c45a14` with
-/// this file run unchanged: 24,091 idle and 32,468 a token with no image, 27,406 and 36,558 with them, under
-/// `SWIFT_DETERMINISTIC_HASHING=1`). Each configuration is the least of three fresh windows (`leastCost`): CI has read
-/// +2 on one sample (27,704 / 37,173 against 27,702 / 37,171, 24,093 against 24,091, 27,408 against 27,406), never lower. Mutations: an eighth arm in `MarkdownBlockView`'s switch (idle +90, which moves the
-/// common blocks one `EitherGroup` level down); a stored `MarkdownView` field beside `hooks` (idle +2).
+/// streamed token cost master's element requests (exact) and no more allocations than the pins. The pins are the counts
+/// since record 509 took out the lazy stack's `Set<AnyHashable>` boxing (nine fewer a frame than master's 24,091, 27,406 and
+/// 27,702 idle), under `SWIFT_DETERMINISTIC_HASHING=1`: before it a hash collision between two unit keys in that set made
+/// `AnyHashable.==` box both keys, two allocations a comparison, and where the keys collided followed the set's address,
+/// so CI read two more than the pin on some samples. Each configuration is the least of three fresh windows (`leastCost`):
+/// the first window of a process pays a one-off 47 allocations on a streamed token. Mutations: an eighth arm in
+/// `MarkdownBlockView`'s switch (idle +90, which moves the common blocks one `EitherGroup` level down); a stored
+/// `MarkdownView` field beside `hooks` (idle +2); `LazyStackEngine`'s `seen` as a `Set<AnyHashable>` again (idle +9).
 @Test(.enabled(if: !rsVerifying && !layoutMemoVerifying, verifyNote)) @MainActor func aMarkdownViewWithNoImageProviderCostsWhatItDid() throws {
     #if canImport(Darwin)
     let plain = try leastCost(images: false)
@@ -78,14 +81,14 @@ func markdownImageReply(images: Bool, rules: Bool = false) -> String {
     #expect(withImages.idleRequests == 1 && withImages.tokenRequests == 6, "\(withImages)")
     #expect(withRules.idleRequests == 1 && withRules.tokenRequests == 6, "\(withRules)")
     if deterministic {
-        #expect(plain.idleAllocations <= 24_091, "idle \(plain.idleAllocations)")
-        #expect(plain.tokenAllocations <= 32_468, "token \(plain.tokenAllocations)")
-        #expect(withImages.idleAllocations <= 27_406, "idle with images \(withImages.idleAllocations)")
-        #expect(withImages.tokenAllocations <= 36_558, "token with images \(withImages.tokenAllocations)")
+        #expect(plain.idleAllocations <= 24_082, "idle \(plain.idleAllocations)")
+        #expect(plain.tokenAllocations <= 32_411, "token \(plain.tokenAllocations)")
+        #expect(withImages.idleAllocations <= 27_397, "idle with images \(withImages.idleAllocations)")
+        #expect(withImages.tokenAllocations <= 36_549, "token with images \(withImages.tokenAllocations)")
         // Three thematic breaks: master's were 27,636 / 37,057. The image shares the rule's `switch` arm, so a rule sits one
         // `EitherGroup` level deeper (about 22 allocations a rule a frame); the user accepted that on 2026-12-11 (BM-S item 4).
-        #expect(withRules.idleAllocations <= 27_702, "idle with rules \(withRules.idleAllocations)")
-        #expect(withRules.tokenAllocations <= 37_171, "token with rules \(withRules.tokenAllocations)")
+        #expect(withRules.idleAllocations <= 27_693, "idle with rules \(withRules.idleAllocations)")
+        #expect(withRules.tokenAllocations <= 37_162, "token with rules \(withRules.tokenAllocations)")
     }
     #endif
 }

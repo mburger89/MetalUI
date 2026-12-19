@@ -272,7 +272,7 @@ struct LazyGridEngine<Content: ProposalElementGroup> {
         let cells = (plan.window.lowerBound * perLine)..<Swift.min(plan.window.upperBound * perLine, unitCount)
         var boxes: [LazyUnitBox] = []
         boxes.reserveCapacity(cells.count)
-        var seen = Set<AnyHashable>()
+        var seen = Set<LazyUnitKey>()
         var nodes: [ProposalNodeID] = []
         var counts: [Int] = []
         var realised = 0
@@ -280,7 +280,7 @@ struct LazyGridEngine<Content: ProposalElementGroup> {
             for unit in cells {
                 // `LZ-G`: duplicate ids dedupe within the realised window only, first wins; an empty cell
                 // keeps its slot so the columns of the line stay aligned.
-                guard seen.insert(table.key(unit)).inserted else {
+                guard seen.insert(table.unitKey(unit)).inserted else {
                     boxes.append(LazyUnitBox(unit: unit, key: table.key(unit), nodes: [], prepaint: { _ in }, paint: { _ in }))
                     counts.append(0)
                     continue
