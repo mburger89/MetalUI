@@ -77,7 +77,7 @@ work, never time. `.shadow`/`.blur` stay **per leaf**; one shadow of a container
 `PaintScope.Kind.composite` pushed **only when a shadow or blur scope is open outside it**,
 collecting leaves with their clip depths (`captureDepths`) and re-emitting them as one leaf, stopped
 by a `Deferred` barrier; alone it changes nothing (an opacity composites since `GO-`, below). `BoxBlur` in `MetalUIPath` runs over unchecked `Int32` buffers, byte-identical to
-its reference copy, still importing nothing (`PF-F`).
+its reference copy, still importing nothing (`PF-F`). **Its loops stay `while` loops over pointers and its scratch is zeroed by a pointer loop, never `for x in 0..<n` or `append(contentsOf: repeatElement(…))`: in an unoptimized build those cost a test run 6x (`PF-O`, record 513).**
 
 **Pan rasters (`PN-`, record §118).** Value-identical, no public API, no divergence (labels 485–494 untouched). A path with
 **no local mask** whose conservative extent `E` (`RasterAnchor.pathExtent`: bounds with the stroke pad, grown 1) meets the clip, has

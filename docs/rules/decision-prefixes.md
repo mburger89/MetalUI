@@ -29,7 +29,7 @@ history for each paragraph: record §69 (same heading), §19, §01; newer ones c
   `2026-10-08-controls-looks-decisions.md`, next `LK-Y`), `AS-` (app shell:
   `2026-10-08-app-shell-decisions.md`, next `AS-Y`), `KF-` (key and focus:
   `2026-10-08-key-focus-decisions.md`, next `KF-AT`), `PF-` (shadow cache, `compositingGroup()`:
-  `2026-10-09-shadow-cache-decisions.md`, next `PF-O`), `SG-` (SMK port gaps: the drawn menu bar,
+  `2026-10-09-shadow-cache-decisions.md`, next `PF-P`), `SG-` (SMK port gaps: the drawn menu bar,
   `EventModifiers.primary`, design families, `Window.drawnChromeHeight`:
   `2026-10-09-smk-gaps-decisions.md`, next `SG-N`), `TK-` (test hygiene: sheet-test skip, Linux flake, SDL launch drops:
   `2026-10-31-test-hygiene-decisions.md`, next `TK-E`), `PG-` (path operations: `trimmedPath`/`trim`, `strokedPath`, `addRelativeArc`,

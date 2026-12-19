@@ -67,9 +67,12 @@ package enum BoxBlur {
                             // inconsistent mask (a rect with no pixels) blurs to nothing instead of trapping.
                             guard var x0 = pa.baseAddress, var x1 = pb.baseAddress, let s = src.baseAddress,
                                   let sumsBase = sums.baseAddress, let d = dst.baseAddress else { return }
-                            for y in 0..<mh {
+                            var y = 0
+                            while y < mh {
                                 let row = x0 + (y + pad) * w + pad, from = s + y * mw
-                                for x in 0..<mw { row[x] = Int32(from[x]) }
+                                var x = 0
+                                while x < mw { row[x] = Int32(from[x]); x += 1 }
+                                y += 1
                             }
                             for width in widths {
                                 horizontalPass(x0, into: x1, w: w, h: h, width: Int32(width))
@@ -79,9 +82,12 @@ package enum BoxBlur {
                                 verticalPass(x0, into: x1, sums: sumsBase, w: w, h: h, width: Int32(width))
                                 swap(&x0, &x1)
                             }
-                            for i in 0..<(w * h) {
+                            var i = 0
+                            let total = w * h
+                            while i < total {
                                 let v = x0[i]
                                 d[i] = v >= 255 ? 255 : (v <= 0 ? 0 : UInt8(truncatingIfNeeded: v))
+                                i += 1
                             }
                         }
                     }
@@ -98,16 +104,22 @@ package enum BoxBlur {
                                        w: Int, h: Int, width: Int32) {
         let r = Int((width - 1) / 2)
         let half = width / 2
-        for line in 0..<h {
+        let lead = min(r, w - 1)
+        var line = 0
+        while line < h {
             let src = source + line * w, dst = out + line * w
             var sum: Int32 = 0
-            for k in 0...min(r, w - 1) { sum &+= src[k] }
-            for i in 0..<w {
+            var k = 0
+            while k <= lead { sum &+= src[k]; k += 1 }
+            var i = 0
+            while i < w {
                 dst[i] = (sum &+ half) / width
                 let entering = i + r + 1, leaving = i - r
                 if entering < w { sum &+= src[entering] }
                 if leaving >= 0 { sum &-= src[leaving] }
+                i += 1
             }
+            line += 1
         }
     }
 
@@ -118,23 +130,33 @@ package enum BoxBlur {
                                      sums: UnsafeMutablePointer<Int32>, w: Int, h: Int, width: Int32) {
         let r = Int((width - 1) / 2)
         let half = width / 2
-        for x in 0..<w { sums[x] = 0 }
-        for k in 0...min(r, h - 1) {
+        var x = 0
+        while x < w { sums[x] = 0; x += 1 }
+        let lead = min(r, h - 1)
+        var k = 0
+        while k <= lead {
             let src = source + k * w
-            for x in 0..<w { sums[x] &+= src[x] }
+            x = 0
+            while x < w { sums[x] &+= src[x]; x += 1 }
+            k += 1
         }
-        for i in 0..<h {
+        var i = 0
+        while i < h {
             let dst = out + i * w
-            for x in 0..<w { dst[x] = (sums[x] &+ half) / width }
+            x = 0
+            while x < w { dst[x] = (sums[x] &+ half) / width; x += 1 }
             let entering = i + r + 1, leaving = i - r
             if entering < h {
                 let src = source + entering * w
-                for x in 0..<w { sums[x] &+= src[x] }
+                x = 0
+                while x < w { sums[x] &+= src[x]; x += 1 }
             }
             if leaving >= 0 {
                 let src = source + leaving * w
-                for x in 0..<w { sums[x] &-= src[x] }
+                x = 0
+                while x < w { sums[x] &-= src[x]; x += 1 }
             }
+            i += 1
         }
     }
 }
@@ -165,21 +187,28 @@ package enum AlphaCompositor {
                         out.withUnsafeMutableBufferPointer { po in
                             func fill(_ row: UnsafeMutablePointer<UInt8>, _ m: AlphaMask,
                                       _ p: UnsafePointer<UInt8>, _ y: Int) {
-                                for x in 0..<w { row[x] = 0 }
+                                var x = 0
+                                while x < w { row[x] = 0; x += 1 }
                                 guard y >= m.rect.y, y < m.rect.maxY else { return }
                                 let src = p + (y - m.rect.y) * m.rect.width, dst = row + (m.rect.x - rect.x)
-                                for x in 0..<m.rect.width { dst[x] = src[x] }
+                                x = 0
+                                let mw = m.rect.width
+                                while x < mw { dst[x] = src[x]; x += 1 }
                             }
                             guard let ra = ra.baseAddress, let rb = rb.baseAddress, let o = po.baseAddress,
                                   let sourceA = pa.baseAddress, let sourceB = pb.baseAddress else { return }
-                            for y in rect.y..<rect.maxY {
+                            var y = rect.y
+                            while y < rect.maxY {
                                 fill(ra, a, sourceA, y)
                                 fill(rb, b, sourceB, y)
                                 let row = o + (y - rect.y) * w
-                                for x in 0..<w {
+                                var x = 0
+                                while x < w {
                                     let p = Int(ra[x]), q = Int(rb[x])
                                     row[x] = UInt8(truncatingIfNeeded: p + q - (p * q + 127) / 255)
+                                    x += 1
                                 }
+                                y += 1
                             }
                         }
                     }
