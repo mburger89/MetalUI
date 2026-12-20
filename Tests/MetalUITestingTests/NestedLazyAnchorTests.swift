@@ -146,6 +146,8 @@ private let masterSteps: [String] = [
 
 // MARK: - Cost
 
+#if canImport(Darwin)   // `countAllocations` is libmalloc's (`PA-J`)
+
 private struct Cost: Equatable, CustomStringConvertible {
     var requests = 0, allocations = 0
     var description: String { "requests \(requests), allocations \(allocations)" }
@@ -215,3 +217,4 @@ private struct Cost: Equatable, CustomStringConvertible {
     // Master: idle 72 / 3548, wheel 72 / 7154.
     #expect(d.idle.requests <= 72 && d.idle.allocations <= 3548 && d.wheel.requests <= 72 && d.wheel.allocations <= 7154, "nested grid in row 1: \(d.idle), \(d.wheel)")
 }
+#endif
