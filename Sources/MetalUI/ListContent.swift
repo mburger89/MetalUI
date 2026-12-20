@@ -66,8 +66,10 @@ extension TaggedElement: ListRowTagged {
 /// group building its label row that it is inside one.
 @MainActor
 enum ListRowChrome {
-    /// A row is this high (`P-L1`: 32; the standalone group's is 24).
-    static let rowHeight: Double = 32
+    /// A row is this high: the list's `sidebarRowSize` (`OG-R`, probe `swiftui-sidebar-row-size.swift`: 24, 32 or 40), 32 at
+    /// `.medium` (`P-L1`; the standalone group's is 24). Read from the environment once per list, in `requestLayout`, so a
+    /// row never asks.
+    static var rowHeight: Double { size.rowHeight }
     /// The first row sits this far below the list's top (`P-L1`).
     static let topInset: Double = 10
     /// Each level of depth indents by this much (`P-L1`).
@@ -85,10 +87,14 @@ enum ListRowChrome {
     /// Whether a content list is building its rows, so a `DisclosureGroup`'s label row takes the list's chrome.
     private(set) static var isActive = false
 
-    static func whileActive<R>(_ body: () -> R) -> R {
-        let outer = isActive
+    /// The size of the rows of the list that is building (`OG-R`); `.medium` outside one.
+    private(set) static var size = SidebarRowSize.medium
+
+    static func whileActive<R>(size listSize: SidebarRowSize, _ body: () -> R) -> R {
+        let outer = isActive, outerSize = size
         isActive = true
-        defer { isActive = outer }
+        size = listSize
+        defer { isActive = outer; size = outerSize }
         return body()
     }
 
@@ -316,13 +322,16 @@ final class ListContentEngine<SelectionValue: Hashable, Content: ProposalElement
         }
         var controllerOf: ListSelectionController<SelectionValue>?
         var values: [GlobalElementID: SelectionValue] = [:]
+        // `OG-R`: the row size, read once for the whole list (the rows are uniform, so windowing stays O(visible)).
+        let rowSize = pass.frame.environmentTop.sidebarRowSize
+        let rowHeight = rowSize.rowHeight
         engine.unitWrapper = { [hierarchical, selection] box, context, pass in
             guard !box.nodes.isEmpty else { return box }
             let leading = ListRowChrome.leading(depth: box.depth, isHeader: box.isDisclosureHeader,
                                                 hierarchical: hierarchical)
             let topInset = box.unit == 0 ? ListRowChrome.topInset : 0
             let chrome = pass.requestNativeLayout(
-                ListRowChromeLayout(leading: leading, minHeight: ListRowChrome.rowHeight, topInset: topInset),
+                ListRowChromeLayout(leading: leading, minHeight: rowHeight, topInset: topInset),
                 children: box.nodes)
             let rowID = Self.rowID(id, unitKey: context.table.key(box.unit))   // the table's key: a box's own may repeat
             // The value the row selects by: its tag first, else its id (a content list's own rule, `OG-E`).
@@ -399,7 +408,7 @@ final class ListContentEngine<SelectionValue: Hashable, Content: ProposalElement
             wrapped.selectionTag = box.selectionTag
             return wrapped
         }
-        let (node, laidOut) = ListRowChrome.whileActive {
+        let (node, laidOut) = ListRowChrome.whileActive(size: rowSize) {
             OutlineCascade.whileActive(cascadeContext) { engine.requestLayout(id, pass: &pass) }
         }
         // The requests this build carried out are spent once the window has run the writes they queued, in the same drain.
