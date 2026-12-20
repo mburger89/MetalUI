@@ -47,7 +47,7 @@ one or two sentences, not a summary.
 - **Practices:** `docs/practices/verifying-tests-can-fail.md` — read before
   writing tests.
 - **Public documents:** `docs/api-overview.md`, `docs/divergences.md` (every
-  live SwiftUI difference — **311 live, next label 263** (255 is retired; 263 and 264 unused, 265 and 266 are `SL`'s; 1135–1154 are native view hosting's block, 1148–1154 unused; 1155–1164 are iOS stage 1's (`UK`, used), 1165–1174 are iOS stage 2's (`UT`, used; 1161 retired, 1163 narrowed), 1175–1194 are iOS stage 3's (`UC`, used, none left; 1156 and 1162 retired) and 1195–1202 are iOS stage 4's (`UV`, used, 1203 and 1204 unused)); which labels each milestone reserved, used or
+  live SwiftUI difference — **312 live, next label 263** (255 is retired; 263 and 264 unused, 265 and 266 are `SL`'s; 1135–1154 are native view hosting's block, 1148–1154 unused; 1155–1164 are iOS stage 1's (`UK`, used), 1165–1174 are iOS stage 2's (`UT`, used; 1161 retired, 1163 narrowed), 1175–1194 are iOS stage 3's (`UC`, used, none left; 1156 and 1162 retired) and 1195–1203 are iOS stage 4's (`UV`, used, 1204 unused)); which labels each milestone reserved, used or
   retired: `docs/rules/divergence-labels.md`; retired labels are never reused), `docs/migration.md`, `THIRD-PARTY-NOTICES.md` (licences of the vendored C code, the bundled Lucide icons and SDL3/AccessKit, per product), `docs/verification/human-checks.md`
   (one group per milestone, each headed in the file; **not run — an agent cannot**), `docs/verification/voiceover-script.md`, `docs/verification/voiceover-ios-script.md` (iOS, no `ax:` markers).
 - **Public-API inventory:** `docs/probes/closeout-public-api.sh` censuses every

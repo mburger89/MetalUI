@@ -236,3 +236,7 @@ all three simulators green). The core's answer path was right.
 ### CI, third run
 
 `touchStylesNeverReachADesktopWindow` failed on Linux and Windows at rects 21 to 30: the two chevron buttons (`Image(systemName: "chevron.left")`) are 24 wide with the portable icon metrics and 34 with SF Symbols, and the row they centre moves 10 points; the base's literal was measured on macOS. No touch style reaches the desktop window (the rest of the page is equal rect for rect). Off Apple (`!(canImport(AppKit) || canImport(UIKit))`) the expected rects are the macOS literal with those ten entries replaced by the values CI measured, identical on Linux and Windows; the comparison is exact everywhere. Not run on Linux; the macOS arm is unchanged and passes, and its documented mutation still applies.
+
+## Gap closeout 2
+
+The secure field's bullets, carried with no label left, are divergence 1203 (the UV block's spare; the block line in `docs/rules/divergence-labels.md` and the counts say so, 312 live, next label 263). The dark screenshots of the touch controls page (iPad (A16), light and dark) show the page background as the theme's surface (about #171B2E) and the prominent button's blue lighter than iOS's #0A84FF; both are covered by divergence 1175 ("the accent is `.tint`, else the theme's `.accent` token ... and the page behind is the theme's surface, not `systemBackground`").

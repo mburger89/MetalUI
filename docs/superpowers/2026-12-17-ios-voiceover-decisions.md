@@ -8,7 +8,7 @@ Rulings for the touch accessibility bridge, designed in
 [`2026-12-05-ios-backend-decisions.md`](2026-12-05-ios-backend-decisions.md) (`UK-`).
 
 Prefix **`UV-`**, lettered. **Next unused: `UV-G`.** (`UV-A`..`UV-F` are below, in order; this line moves in the commit that
-appends a ruling; read the last `## UV-` heading.) Divergence labels 1195 to 1202 are used, 1203 and 1204 are unused
+appends a ruling; read the last `## UV-` heading.) Divergence labels 1195 to 1203 are used (1203, the secure bullets, at gap closeout 2), 1204 is unused
 (`docs/rules/divergence-labels.md`).
 
 **Classes:** A matches SwiftUI on iOS, M is MetalUI's own mechanism with no SwiftUI counterpart, D differs (a divergence row).

@@ -1,7 +1,7 @@
 # MetalUI and SwiftUI — where they differ
 
 MetalUI's public vocabulary follows SwiftUI on macOS. This page lists every
-place it knowingly does not: **311 live divergences**, each measured (a probe
+place it knowingly does not: **312 live divergences**, each measured (a probe
 arm in `docs/probes/`, run against real SwiftUI) or ruled as MetalUI's own
 choice, each with the test that pins MetalUI's answer. A divergence is not a
 bug report: it is expected, measured behaviour. If a test named here starts
@@ -339,6 +339,7 @@ scheduled).
 | 1200 | a segmented or radio picker's group, and a context menu, on iOS | a `.segmented` `Picker` is a container with no label; a `contextMenu` adds nothing to the element | the group keeps its title as its label; a context menu is the custom action `Show Menu` when the element has another press, else activating it opens the menu | `UV-B` item 6 | `aContextMenuIsACustomActionUnlessItIsTheOnlyOne`, `everyRoleMapsAsTheTableSays` | none |
 | 1201 | scrolling by VoiceOver on iOS | a three-finger swipe moves the offset by a viewport, animated (about 0.2 s, settled by 0.6 s), after `accessibilityScroll` has returned `false` (`IOS-A5`) | the write is instant and the core answers `true` once it moved, so the cursor's frame is right at once; a reveal and a page are measured distances (150 to spare, a whole viewport) | `UV-D` | `aPageMovesByTheStepAndStopsAtTheEnd`, `aRevealScrollsOnlyForANodeBeyondTheEdgeAndWithRoomToSpare` | none |
 | 1202 | a scroller's scroll bar element on iOS | a `ScrollView` is a container with an adjustable `Vertical scroll bar, n pages` element | no scroll bar element; the page status is posted after a three-finger scroll | `UV-D`, spec §10 | no test pins the absence (the map has no scroller element by construction) | none |
+| 1203 | a secure field's bullets on iOS | the field masks each character with a solid disc, about the height of a lowercase letter's body | one `•` (U+2022, `SCF-A`) per grapheme in the field's font, which draws smaller than the system's disc (close in the touch-controls screenshots, light and dark; the offsets still map one to one) | `UC-` closeout, record 508 | no test pins the glyph's size (`aSecureFieldMatches` pins the style, not the bullet) | none |
 
 ## Retired
 
