@@ -26,4 +26,5 @@ cd Examples/iOSDemo
 # `Examples/iOSDemo` is a separate package, so its tests would not see MetalUI's `package` symbols (the hosting seam, the harness
 # hooks stage 5's tests use). Xcode names a package's targets by its own name and appends that last, so a manifest flag cannot
 # win; this setting gives every target of the build one package name (stage 5, ruling UR-J).
-xcodebuild test -scheme iOSDemo -destination "$DEST" -quiet SWIFT_PACKAGE_NAME=metalui
+# The cost pins count allocations; hashing order changes them by hundreds, so the test process runs with it fixed (as the root run does).
+TEST_RUNNER_SWIFT_DETERMINISTIC_HASHING=1 xcodebuild test -scheme iOSDemo -destination "$DEST" -quiet SWIFT_PACKAGE_NAME=metalui
