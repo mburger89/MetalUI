@@ -13,6 +13,12 @@ import MetalUIPlatform
 /// A button that counts the label writes it receives.
 @MainActor private final class CountingButton: UIButton {
     var labelWrites = 0
+    /// A `UIButton` answers `false` until an accessibility client has loaded UIKit's support (the stage 4 trait note), so a test
+    /// without VoiceOver states what the button says with it running.
+    override var isAccessibilityElement: Bool {
+        get { true }
+        set {}
+    }
     override var accessibilityLabel: String? {
         get { super.accessibilityLabel }
         set { labelWrites += 1; super.accessibilityLabel = newValue }
