@@ -97,6 +97,54 @@ private struct HostedSwitch: UIViewRepresentable {
     }
 }
 
+/// A `UISlider` whose coordinator writes its value into a binding.
+private struct HostedSlider: UIViewRepresentable {
+    let value: Binding<Double>
+
+    final class Coordinator: NSObject {
+        var value: Binding<Double>
+        init(_ value: Binding<Double>) { self.value = value }
+        @objc @MainActor func changed(_ sender: UISlider) {
+            value.wrappedValue = Double(sender.value)
+            FlowLog.write("NV slider=\(String(format: "%.2f", sender.value))")
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(value) }
+    func makeUIView(context: Context) -> UISlider {
+        let slider = UISlider(frame: .zero)
+        slider.accessibilityIdentifier = "hosted-slider"
+        slider.value = Float(value.wrappedValue)
+        slider.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
+        return slider
+    }
+    func updateUIView(_ slider: UISlider, context: Context) { context.coordinator.value = value }
+}
+
+/// A small `UIScrollView` (content 60 points taller than itself) inside the page's scroller.
+private struct HostedInnerScroll: UIViewRepresentable, @MainActor Equatable {
+    nonisolated static func == (a: HostedInnerScroll, b: HostedInnerScroll) -> Bool { true }
+    final class Delegate: NSObject, UIScrollViewDelegate {
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            FlowLog.write("NV inner offset=\(Int(scrollView.contentOffset.y))")
+        }
+    }
+    func makeCoordinator() -> Delegate { Delegate() }
+    func makeUIView(context: Context) -> UIScrollView {
+        let scroll = UIScrollView(frame: .zero)
+        scroll.accessibilityIdentifier = "hosted-inner"
+        scroll.backgroundColor = .systemTeal.withAlphaComponent(0.25)
+        scroll.delegate = context.coordinator
+        let label = UILabel(frame: CGRect(x: 8, y: 8, width: 300, height: 140))
+        label.numberOfLines = 0
+        label.text = "An inner UIScrollView.\nIts content is taller than it is.\nDrag it to its end; a drag at the end belongs to the page."
+        scroll.addSubview(label)
+        scroll.contentSize = CGSize(width: 320, height: 160)
+        return scroll
+    }
+    func updateUIView(_ view: UIScrollView, context: Context) {}
+}
+
 struct NativeViewsPage: Component {
     @State var fieldText = ""
     @State var switchOn = false
@@ -104,6 +152,8 @@ struct NativeViewsPage: Component {
     @State var showAlert = false
     @State var showSheet = false
     @State var sheetText = ""
+    @State var sliderValue = 0.5
+    @State var shortcutCount = 0
 
     var content: some ElementGroup {
         ScrollView(.vertical) {
@@ -137,13 +187,17 @@ struct NativeViewsPage: Component {
                             }
                     }.padding(Pixels(8))
                 }
-                HostedMap().frame(maxWidth: .infinity).frame(height: Pixels(200)).accessibilityIdentifier("nv-map")
                 HStack(spacing: Pixels(12)) {
                     HostedField(text: $fieldText).frame(maxWidth: .infinity).frame(height: Pixels(36))
                     HostedSwitch(isOn: $switchOn)
                 }
+                HostedSlider(value: $sliderValue).frame(maxWidth: .infinity).frame(height: Pixels(36))
+                HostedInnerScroll().frame(maxWidth: .infinity).frame(height: Pixels(100))
                 Text("field: \(fieldText) switch: \(switchOn ? "on" : "off")").accessibilityIdentifier("nv-echo")
+                Button("Shortcut \u{2318}K") { shortcutCount += 1; FlowLog.write("NV shortcut=\(shortcutCount)") }
+                    .keyboardShortcut("k").accessibilityIdentifier("nv-shortcut")
                 TextField("A MetalUI field", text: $sheetText).accessibilityIdentifier("nv-metalui-field")
+                HostedMap().frame(maxWidth: .infinity).frame(height: Pixels(200)).accessibilityIdentifier("nv-map")
                 Text("Row below the hosted views").accessibilityIdentifier("nv-last-row")
             }
             .padding(Pixels(16))
