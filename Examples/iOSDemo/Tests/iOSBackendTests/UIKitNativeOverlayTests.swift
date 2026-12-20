@@ -64,7 +64,7 @@ private struct RedView: PlatformViewRepresentable {
         var open = false
         let rig = try hostedRig {
             RedView()
-            Color(red: 0, green: 0.4, blue: 0).frame(width: Pixels(20), height: Pixels(20)).offset(x: Pixels(10), y: Pixels(10))
+            Color(red: 0, green: 0.4, blue: 0).frame(width: Pixels(20), height: Pixels(20)).offset(x: Pixels(300), y: Pixels(400))
                 .popover(isPresented: Binding(get: { open }, set: { open = $0 })) {
                     Color(red: 0, green: 0, blue: 1).frame(width: Pixels(120), height: Pixels(80))
                 }
