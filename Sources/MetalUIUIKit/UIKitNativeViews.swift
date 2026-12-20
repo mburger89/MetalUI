@@ -141,7 +141,9 @@ final class UIKitHostedViewClip: UIView {
 /// touched. A subclass that overrides the method and does not call `super` is not heard (its own frames still re-measure it).
 @MainActor
 enum UIKitIntrinsicSizeInvalidation {
-    private static var handlers: [ObjectIdentifier: @MainActor () -> Void] = [:]
+    /// Read on the main thread only, and by the wrapped method without an actor hop, so a process that hosts a view pays a dictionary
+    /// lookup and no allocation for every other view's invalidation.
+    nonisolated(unsafe) private static var handlers: [ObjectIdentifier: @MainActor () -> Void] = [:]
     private static var installed = false
     /// The implementation `UIView` had before the wrap, kept for a test that compares it with the current one.
     private(set) static var original: IMP?
@@ -173,8 +175,8 @@ enum UIKitIntrinsicSizeInvalidation {
         let original = unsafeBitCast(implementation, to: Original.self)
         let wrapped: @convention(block) (AnyObject) -> Void = { view in
             original(view, selector)
-            guard Thread.isMainThread, let view = view as? UIView else { return }
-            MainActor.assumeIsolated { handlers[ObjectIdentifier(view)]?() }
+            guard Thread.isMainThread, let handler = handlers[ObjectIdentifier(view)] else { return }
+            MainActor.assumeIsolated { handler() }
         }
         method_setImplementation(method, imp_implementationWithBlock(wrapped))
     }

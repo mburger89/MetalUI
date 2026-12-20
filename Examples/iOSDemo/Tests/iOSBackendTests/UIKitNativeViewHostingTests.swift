@@ -288,5 +288,20 @@ let hostPhone = CGSize(width: 390, height: 844)
         #expect(view.window == nil && view.superview == nil)
         #expect(rig.uikit.nativeViews.clips.isEmpty)
     }
+
+    /// **A placement list applied inside an enclosing `UIView.animate` block does not animate** (spec §6.2): the clip and the view
+    /// are at their new frames at once and carry no layer animation, so a rotation's animation block never moves a hosted view on its
+    /// own. Mutation (the report's answer to "was `performWithoutAnimation` needed"): it removed, and `setDisableActions` removed.
+    @Test func placementsAppliedInsideAnAnimationBlockDoNotAnimate() throws {
+        let rig = try hostedRig { ProbeRep(fits: SizeD(width: 100, height: 50)) }
+        let clip = try #require(clips(rig).first)
+        var moved = try #require(clip.applied)
+        moved.frame.origin.x = Pixels(moved.frame.origin.x.value + 40)
+        moved.clip.origin.x = Pixels(moved.clip.origin.x.value + 40)
+        UIView.animate(withDuration: 1) { rig.uikit.applyNativePlacements([moved]) }
+        #expect(clip.frame.minX == 40, "at the new frame at once")
+        #expect(clip.layer.animationKeys() == nil && clip.hosted.layer.animationKeys() == nil, "no animation: \(String(describing: clip.layer.animationKeys()))")
+        #expect(clip.layer.presentation()?.frame.minX ?? 40 == 40)
+    }
 }
 #endif
