@@ -557,6 +557,11 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
     /// bit 1 a `.navigationDocument` was reported (a reported `nil` wins and clears the window's own
     /// `representedURL`), bit 2 a `.documentEdited` was reported, bit 4 its value. Post-order, the first wins.
     var collectedDocumentFlags: UInt8 = 0
+    /// How many scrollers' content the build is inside (`CMG-H`): a plain counter, bumped around a scroller's content in all three
+    /// passes by `inScrollerContent`; declared here, in the same Bool's padding, so `Frame` grows by nothing. `scopedValues` stamps a
+    /// content margin with it when a scope writes the margin, and a scroller reads (`contentMarginsInEffect`) only the edges stamped
+    /// with its own level.
+    private(set) var scrollerNesting: UInt8 = 0
 
     /// How many `TransactionScope`s are open around the element being
     /// visited — part of `.animation(_:value:)`'s store key, so two scopes
@@ -847,6 +852,7 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
         switch write {
         case .transform(let transform):
             transform(&values)
+            if values.contentMargins.hasPendingStamp { values.contentMargins.settleStamps(at: scrollerNesting) }   // `CMG-H`
             values.theme = environmentTop.theme
             values.textSystemBox = environmentTop.textSystemBox   // GT-D: a reset keeps the measurer's system
             // A scope that changes the scheme gets the window's variant for
@@ -1039,6 +1045,21 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
         environmentTop.backgroundProminence = .increased
         defer { environmentTop.backgroundProminence = saved }
         return body()
+    }
+
+    /// Runs `body`, a scroller's content, one scroller level deeper (`CMG-H`). Nothing is written to the environment.
+    func inScrollerContent<R>(_ body: () -> R) -> R {
+        scrollerNesting &+= 1
+        defer { scrollerNesting &-= 1 }
+        return body()
+    }
+
+    /// The content margins the scroller being built, painted or laid out reads (`CMG-H`): the edges written at its own
+    /// scroller level, never one written above an enclosing scroller (SwiftUI's nested scroller keeps its content where it
+    /// sits whatever the outer scroller's margins, probe `swiftui-nested-content-margins.swift` `C1`..`C4`; a margin written
+    /// on the nested scroller or between the two applies, `C6`). No margin set, or none inside a scroller: `environmentTop`'s.
+    var contentMarginsInEffect: ContentMargins {
+        environmentTop.contentMargins.visible(at: scrollerNesting)
     }
 
     /// A copy of the top, for a public reader: `pass.environment`, or a bind of
