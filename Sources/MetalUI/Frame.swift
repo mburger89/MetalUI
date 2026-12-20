@@ -1413,6 +1413,23 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
         scrollContextStack.append(nil)
     }
 
+    /// Sets the innermost scroll context's `nest` in place and returns the one it held (`LZ-AB`): a lazy container tells the
+    /// containers inside its units where the unit is. No push, so no allocation; nothing happens outside every scroller.
+    func exchangeScrollNest(_ nest: ScrollNest?) -> ScrollNest? {
+        let depth = scrollContextStack.count
+        guard depth > 0, var context = scrollContextStack[depth - 1] else { return nil }
+        let old = context.nest
+        context.nest = nest
+        scrollContextStack[depth - 1] = context
+        return old
+    }
+
+    /// The window's content extent along `axis`, the bound a container nested in a lazy unit windows by on a cold frame, when the
+    /// scroller's own viewport is not yet known (`LZ-AB`): no viewport is larger.
+    func windowExtent(along axis: ScrollAxis) -> Double {
+        Double(axis == .vertical ? contentSize.height.value : contentSize.width.value)
+    }
+
     /// Pops one level pushed by `pushScrollContext` or
     /// `pushAbsentScrollContext`.
     func popScrollContext() {

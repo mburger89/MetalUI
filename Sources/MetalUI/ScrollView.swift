@@ -138,7 +138,7 @@ struct ScrollGlide: Sendable, Equatable {
 /// during layout (see `ScrollView.requestLayout`). `viewportExtent` is ONE
 /// FRAME STALE, copied from `ScrollState.viewportExtent`, which only
 /// `ScrollChrome.resolvedOffset`'s `PrepaintPass` overload ever writes.
-public struct ScrollContext: Sendable, Equatable {
+public struct ScrollContext: Sendable {
     /// The enclosing scroller's offset this frame.
     public var offset: Double
     /// The scroller's viewport extent along its axis, one frame stale.
@@ -159,6 +159,22 @@ public struct ScrollContext: Sendable, Equatable {
     /// trailing edge, `DSA-C`): a windowing reader (a lazy container, a `List`) then windows around the end of
     /// its own extent instead of around `offset`, which is the end of LAST frame's content.
     var followsEnd = false
+
+    /// Set in place by a lazy container while it builds its units and absent everywhere else (`LZ-AB`): a lazy container inside a
+    /// lazy unit reads that it is nested, and where the viewport's top is in the scroller's content. Part of `==`, so a graft that
+    /// read a nested window is not replayed over a moved one (verify mode trapped `writeMissed` with it left out). Stored as a flag and a
+    /// `Float` in the padding after `followsEnd`, so the context is no larger than it was (a larger one cost allocations: the
+    /// journal's arrays of it grow sooner).
+    private var nestedInLazyUnit = false
+    private var nestedValue: Float = 0
+
+    var nest: ScrollNest? {
+        get { nestedInLazyUnit ? ScrollNest(value: Double(nestedValue)) : nil }
+        set {
+            nestedInLazyUnit = newValue != nil
+            nestedValue = Float(newValue?.value ?? 0)
+        }
+    }
 
     /// The horizontal axis of a two-axis scroller (`XS-H`); `nil` for a one-axis one. `axis` and the fields above are the
     /// primary axis, which is vertical for a two-axis scroller.
@@ -185,6 +201,21 @@ public struct ScrollContext: Sendable, Equatable {
         self.viewportExtent = viewportExtent
         self.axis = axis
     }
+}
+
+extension ScrollContext: Equatable {
+    /// Equal when the scroller's own numbers and the nest are: a graft that read a nested window replays only while it is the same.
+    public static func == (a: ScrollContext, b: ScrollContext) -> Bool {
+        a.offset == b.offset && a.viewportExtent == b.viewportExtent && a.axis == b.axis && a.followsEnd == b.followsEnd
+            && a.cross == b.cross && a.nest == b.nest
+    }
+}
+
+/// What a lazy container inside a lazy unit is told by the container around it (`LZ-AB`): where the scroller's viewport top is in
+/// that unit, in points from the unit's start (negative when the unit starts below the viewport's top). The enclosing container
+/// computes it from its own index, so it is as good as that index's estimates.
+struct ScrollNest: Sendable, Equatable {
+    var value: Double
 }
 
 /// The horizontal slot of a two-axis scroller's `ScrollContext` (`XS-H`).
