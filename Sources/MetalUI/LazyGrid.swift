@@ -276,6 +276,9 @@ struct LazyGridEngine<Content: ProposalElementGroup> {
         var nodes: [ProposalNodeID] = []
         var counts: [Int] = []
         var realised = 0
+        // `LZ-AB`: tell the containers inside the cells that they are nested, and where the viewport's top is.
+        let endTotal = plan.endPinned ? (plan.index?.totalExtent ?? 0) : 0
+        let outerNest = pass.frame.exchangeScrollNest(plan.mode == .unbounded ? nil : ScrollNest(value: plan.nestValue))
         pass.frame.withStackAxis(.vertical) {
             for unit in cells {
                 // `LZ-G`: duplicate ids dedupe within the realised window only, first wins; an empty cell
@@ -285,6 +288,9 @@ struct LazyGridEngine<Content: ProposalElementGroup> {
                     counts.append(0)
                     continue
                 }
+                if plan.endPinned, plan.mode == .bounded, perLine > 0, let index = plan.index {   // `LZ-AB`: this line's gap to the viewport's bottom
+                    _ = pass.frame.exchangeScrollNest(ScrollNest(value: plan.nestValue + endTotal - index.offset(of: unit / perLine + 1)))
+                }
                 let box = table.realize(unit, parent: id, pass: &pass)
                 boxes.append(box)
                 nodes.append(contentsOf: box.nodes)
@@ -292,6 +298,7 @@ struct LazyGridEngine<Content: ProposalElementGroup> {
                 realised += 1
             }
         }
+        _ = pass.frame.exchangeScrollNest(outerNest)
         if plan.mode == .unbounded { pass.frame.lazyWork.unbounded += 1 }
         pass.frame.lazyWork.unitsRealized += realised
         pass.frame.lazyWork.linesRealized += plan.window.count
@@ -347,7 +354,7 @@ struct LazyGridEngine<Content: ProposalElementGroup> {
         let outcome = LazyLinePlanner.prepaint(id, bounds: bounds, axis: scrollAxis, lineCount: lineCount,
                                                made: plan.index, key: { table.key($0 * perLine) }, realised: realised,
                                                builtWindow: plan.window, builtCold: plan.mode == .cold,
-                                               anchor: plan.anchor, pass: pass)
+                                               anchor: plan.anchor, nested: plan.nested, pass: pass)
         if outcome.index == nil { noteWidth(id, bounds: bounds, pass: pass) }
         if pass.frame.hasUnresolvedScrollRequests {
             let boxes = layout.boxes

@@ -209,12 +209,18 @@ struct LazyStackEngine<Content: ProposalElementGroup> {
         var anchorSlot = 0
         var targetKeys: [Int: AnyHashable] = [:]
         let notesTargets = pass.frame.notesLazyScrollTargets   // `SP-B`, `SP-Q`
+        // `LZ-AB`: tell the containers inside the units that they are nested, and where the viewport's top is.
+        let endTotal = plan.endPinned ? (plan.index?.totalExtent ?? 0) : 0
+        let outerNest = pass.frame.exchangeScrollNest(plan.mode == .unbounded ? nil : ScrollNest(value: plan.nestValue))
         pass.frame.withStackAxis(axis) {
             for unit in plan.window {
                 // `LZ-G`: duplicate ids dedupe within the realised window only, first wins.
                 guard seen.insert(table.unitKey(unit)).inserted else { continue }
                 if unit < plan.anchorLine { anchorSlot += 1 }
                 var box: LazyUnitBox
+                if plan.endPinned, plan.mode == .bounded, let index = plan.index {   // `LZ-AB`: this unit's gap to the viewport's bottom
+                    _ = pass.frame.exchangeScrollNest(ScrollNest(value: plan.nestValue + endTotal - index.offset(of: unit + 1)))
+                }
                 if let increased = unitIncreased, increased(table, unit) {
                     box = pass.frame.withIncreasedProminence { table.realize(unit, parent: id, pass: &pass) }
                 } else {
@@ -229,6 +235,7 @@ struct LazyStackEngine<Content: ProposalElementGroup> {
                 counts.append(box.nodes.count)
             }
         }
+        _ = pass.frame.exchangeScrollNest(outerNest)
         // `SP-G`, `SP-I`: the section views to pin, realised even when the window does not hold them.
         var pins: [LazyPin] = []
         var pinnedUnits: Set<Int> = []
@@ -316,7 +323,7 @@ struct LazyStackEngine<Content: ProposalElementGroup> {
         let outcome = LazyLinePlanner.prepaint(id, bounds: bounds, axis: scrollAxis, lineCount: table.count,
                                                made: plan.index, key: table.key, realised: realised,
                                                builtWindow: plan.window, builtCold: plan.mode == .cold,
-                                               anchor: plan.anchor, pass: pass)
+                                               anchor: plan.anchor, nested: plan.nested, pass: pass)
         if pass.frame.hasUnresolvedScrollRequests {
             let boxes = layout.boxes
             LazyLinePlanner.resolveScrollRequests(
