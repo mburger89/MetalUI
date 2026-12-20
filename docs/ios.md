@@ -56,6 +56,12 @@ macOS packages compile none of the UIKit backend.
 IOS_SIMULATOR="iPhone 17e" scripts/ios-ci.sh     # a name or a UDID; without it, the first available iPhone
 ```
 
+`iOSBackendTests` reach MetalUI's `package` symbols (stage 5: the native-view seam and the harness hooks), and `Examples/iOSDemo` is
+a separate package, so the test build needs `SWIFT_PACKAGE_NAME=metalui`, which the script passes. A plain `xcodebuild test` or an Xcode
+run of the tests needs the same setting (`xcodebuild test -scheme iOSDemo -destination ... SWIFT_PACKAGE_NAME=metalui`; in Xcode, a
+build setting on the test target's scheme or the project); without it the tests do not compile (`'...' is inaccessible due to
+'package' protection level`).
+
 Parallel worktrees give each run its own simulator. Shut it down afterwards (`xcrun simctl shutdown "iPhone 17e"`).
 
 ## Probes
