@@ -114,7 +114,7 @@ extension PickerMenuLabel {
 
 /// The menu picker's double chevron (`IOS-P1`: 12 by 15), **drawn as a stroked path** and not as the symbol
 /// `chevron.up.chevron.down`: the bundled icon set (`BundledSymbols`, record 232) has no such icon, so on iOS the symbol drew
-/// nothing (the screenshot finding of record 519). Two chevrons, 6 wide and 3 tall, a semibold round stroke.
+/// nothing (the screenshot finding of record 520). Two chevrons, 6 wide and 3 tall, a semibold round stroke.
 enum TouchDoubleChevron {
     static let stroke = StrokeStyle(lineWidth: Pixels(1.6), lineCap: .round, lineJoin: .round)
 

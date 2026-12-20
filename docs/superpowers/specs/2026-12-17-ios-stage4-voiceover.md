@@ -2,7 +2,7 @@
 
 **Status:** design for implementation. Parent: `2026-12-05-ios-ipados-design.md` §6 (stage 4). Plan:
 `../plans/2026-12-17-ios-stage4-voiceover.md`. Base: `mobile` at `8826425a` (line numbers are from it; find by symbol name).
-Rulings use `UV-`, record 520, divergence labels 1195 to 1204.
+Rulings use `UV-`, record 521, divergence labels 1195 to 1204.
 
 ## 1. Goal and scope
 

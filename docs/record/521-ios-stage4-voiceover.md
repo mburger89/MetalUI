@@ -1,6 +1,6 @@
-# 520 — iOS stage 4: VoiceOver (`UV-A`..`UV-F`)
+# 521 — iOS stage 4: VoiceOver (`UV-A`..`UV-F`)
 
-**Renumbered from 509 to 520** when `ios/merge-master` merged master `7a56125e` on 2026-12-20: master had published its own records 506 to 516, and the later merge renumbers. Citations of "record 509" that mean this record now read 520; master's own record 509 keeps its number.
+**Renumbered twice, 509 to 520 to 521.** First when `ios/merge-master` merged master `7a56125e` on 2026-12-20 (master had published its own records 506 to 516), then when it merged master `1601c2154`, whose record 517 is `517-sidebar-row-size.md`; the later merge renumbers. Citations of "record 509" that mean this record now read 521; master's own record 509 keeps its number.
 
 Branch `ios/voiceover` (tasks 1 to 6 merged from the task branches, on `mobile` `8826425a`). A MetalUI app on iPhone and iPad works with
 VoiceOver, Switch Control, Voice Control, Full Keyboard Access and XCUITest. Design `docs/superpowers/specs/2026-12-17-ios-stage4-voiceover.md`,
@@ -183,7 +183,7 @@ view, and a `FrameTiming` measurement of a streaming reply on a device.
 
 ## Addendum: Task 8, text navigation (`UV-F`)
 
-Done on `mobile` at `a3ab441b` (stage 2 merged, record 518). Ruling `UV-F`; no divergence (1203 and 1204 stay unused).
+Done on `mobile` at `a3ab441b` (stage 2 merged, record 519). Ruling `UV-F`; no divergence (1203 and 1204 stay unused).
 
 - **The experiment** (`docs/probes/ios/ui/p12-text-ax`, two identical runs, iPhone Air iOS 27.2): a `UITextInput` view in a custom
   container vended (a) as the element, (b) named by `accessibilityTextInputResponder` on our element. Both gave one element in order,
@@ -221,7 +221,7 @@ The `ios` job's compiler (Xcode 27.1, Swift 6.4.0.34.1) crashed in SILGen (`inva
 
 ## Fix after integration (CI, second run)
 
-Windows' root job overflowed its 1 MiB test-worker stack in `theMenusDemosPopoverDoesNotScrollItsPage` (recursion down to `PopoverModifier.layOutPopover`). Two causes, both measured with `StackMeter` on macOS arm64 (debug): (1) the test lays out the whole menus demo inside a `ProposalScrollView`, 1 034 576 bytes for its first frame against 705 520 for the bare demo (the census, `theCensusDemosLayOutBelowOneMebibyte`, measures only bare demos, which is why nothing caught it), so on Windows' larger x64 frames it does not fit and the test is `.enabled(if:)` off Windows with the number in its reason; (2) stage 3's `UC-I` growth of `layOutPopover` (the look, the traits and the compact test beside four `AnchoredPresentation` temporaries in one frame): each kind's presentation is now built in its own `@inline(never)` function, and the menus demo with its popover open reads 848 928 bytes before and 782 848 after (new `aPresentedPopoverCostsALayoutFrameNotFour`, ceiling 800 000; putting the four kinds back inline reads 848 928 and reddens it). Not measured against master (no build of it fit the disk): the claim is the delta, not parity with master. The test process died at the first overflow, so Windows has not yet run the tests after it in that file; if another of its demo windows is deep it shows on the next run.
+Windows' root job overflowed its 1 MiB test-worker stack in `theMenusDemosPopoverDoesNotScrollItsPage` (recursion down to `PopoverModifier.layOutPopover`). Two causes, both measured with `StackMeter` on macOS arm64 (debug): (1) the test lays out the whole menus demo inside a `ProposalScrollView`, 1 034 576 bytes for its first frame against 705 521 for the bare demo (the census, `theCensusDemosLayOutBelowOneMebibyte`, measures only bare demos, which is why nothing caught it), so on Windows' larger x64 frames it does not fit and the test is `.enabled(if:)` off Windows with the number in its reason; (2) stage 3's `UC-I` growth of `layOutPopover` (the look, the traits and the compact test beside four `AnchoredPresentation` temporaries in one frame): each kind's presentation is now built in its own `@inline(never)` function, and the menus demo with its popover open reads 848 928 bytes before and 782 848 after (new `aPresentedPopoverCostsALayoutFrameNotFour`, ceiling 800 000; putting the four kinds back inline reads 848 928 and reddens it). Not measured against master (no build of it fit the disk): the claim is the delta, not parity with master. The test process died at the first overflow, so Windows has not yet run the tests after it in that file; if another of its demo windows is deep it shows on the next run.
 
 `PseudoTerminalTests.signalGroupKillsAGrandchildToo(.automatic)` and `aClosedFenceAndAnAppWithNoMarkdownCostWhatTheyDid` failed CI's macOS full run; neither is caused by this work: the only PTY change of the branch is compile-time gating for iOS (`#if !os(iOS)`), both pass 3 of 3 alone with and without `SWIFT_DETERMINISTIC_HASHING=1` here (the fence test is the known load flake of the full run, its write-allocation pin, and the PTY test waits on a 30 s timeout under the same load). Nothing changed.
 

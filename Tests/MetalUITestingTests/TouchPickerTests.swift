@@ -209,7 +209,7 @@ private func center(_ frame: Bounds<Pixels>) -> Point<Pixels> {
     #expect(desktopTexts.contains("Colour"), "a desktop menu picker keeps its title: \(desktopTexts)")
 }
 
-/// **The double chevron is drawn on a platform whose bundled icon set has no such symbol** (the screenshot finding of record 519:
+/// **The double chevron is drawn on a platform whose bundled icon set has no such symbol** (the screenshot finding of record 520:
 /// on iOS the picker showed its value and no chevron, since `Image(systemName: "chevron.up.chevron.down")` has no bundled
 /// icon). With the bundled route forced (as iOS always takes it) one image quad, the stroked path, sits inside the button's 12 by
 /// 15 chevron frame at its trailing end. Mutation: the picker's chevron back to the symbol (no quad there).

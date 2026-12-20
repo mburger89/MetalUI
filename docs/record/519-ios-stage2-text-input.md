@@ -1,6 +1,6 @@
-# 518 — iOS stage 2: text input (`UT-A`..`UT-N`, class A, M and D with divergences 1165 to 1174)
+# 519 — iOS stage 2: text input (`UT-A`..`UT-N`, class A, M and D with divergences 1165 to 1174)
 
-**Renumbered from 507 to 518** when `ios/merge-master` merged master `7a56125e` on 2026-12-20: master had published its own records 506 to 516, and the later merge renumbers. Citations of "record 507" that mean this record now read 518; master's own record 507 keeps its number.
+**Renumbered twice, 507 to 518 to 519.** First when `ios/merge-master` merged master `7a56125e` on 2026-12-20 (master had published its own records 506 to 516), then when it merged master `1601c2154`, whose record 517 is `517-sidebar-row-size.md`; the later merge renumbers. Citations of "record 507" that mean this record now read 519; master's own record 507 keeps its number.
 
 Branch `ios/text-int` (the integration of `ios/text-input` tasks 1 to 12, `ios/text-reveal` and `ios/text-ui`, merged with `mobile`
 `b32c4a78`, so with stage 4). MetalUI's own text fields work with the iOS keyboard on iPhone and iPad: autocorrect, marked text,

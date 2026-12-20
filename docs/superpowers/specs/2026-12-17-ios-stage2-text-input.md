@@ -3,7 +3,7 @@
 Date: 2026-12-17. Branch `ios/text-input`, cut from `mobile` at `8209bd4e`. Parent design:
 `2026-12-05-ios-ipados-design.md` §6 (stage 2), approved by the user. Plan:
 `../plans/2026-12-17-ios-stage2-text-input.md`. Rulings go to `../2026-12-17-ios-text-input-decisions.md` (`UT-`), the
-record is 518, divergences take labels 1165 to 1174.
+record is 519, divergences take labels 1165 to 1174.
 
 File and line citations are to `8209bd4e` unless they say `mobile`. `mobile` is now at `8826425a` (master merged in); the
 plan's first step merges it, so **find a cited symbol by name, not by line**.

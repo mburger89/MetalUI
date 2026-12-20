@@ -310,7 +310,7 @@ func makeUIMenu(_ menu: PlatformMenu, choose: @escaping (Int) -> Void) -> UIMenu
 - [ ] A demo page, `METALUI_TOUCH_CONTROLS_DEMO=1`, with the same controls in the same order as the gallery's `controls` page.
 - [ ] Screenshots of it beside the gallery (`docs/probes/ios/screenshot-probe.sh`), light and dark, on iPad (A16). Fix what differs or list it as a divergence.
 - [ ] `touchStylesNeverReachADesktopWindow`: the demo page in a desktop window against its rectangles before this stage.
-- [ ] Documents, from each task's section: divergences 1175 to 1184 and any new ones up to 1194, the label and prefix lists, the rules shards (one or two sentences each), `docs/verification/human-checks.md`'s group `IOS3`, `docs/ios.md`, `docs/migration.md` (the two defaulted `PlatformWindow` requirements, the new menu fields), the inventory, record 519, and the Counts line in `CLAUDE.md`, then `cp CLAUDE.md AGENTS.md`.
+- [ ] Documents, from each task's section: divergences 1175 to 1184 and any new ones up to 1194, the label and prefix lists, the rules shards (one or two sentences each), `docs/verification/human-checks.md`'s group `IOS3`, `docs/ios.md`, `docs/migration.md` (the two defaulted `PlatformWindow` requirements, the new menu fields), the inventory, record 520, and the Counts line in `CLAUDE.md`, then `cp CLAUDE.md AGENTS.md`.
 - [ ] The full suite (`swift test --build-system native --no-parallel`), `METALUI_VERIFY_RETAINED=1` over the list, button, toggle and popover suites, `Backends/SDL`, `scripts/ios-ci.sh`, swiftlint, and the two inventory scripts.
 - [ ] Shut the simulators down.
 

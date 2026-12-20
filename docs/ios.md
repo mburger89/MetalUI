@@ -11,10 +11,10 @@ tvOS, watchOS and visionOS stay out of scope.
 iPad's trackpad, mouse and hardware keyboard, the clipboard, file pickers and alerts. Menus as `UIMenu` and multiple windows are later stages; the soft keyboard and `UITextInput` are stage 2 (below). What stage 1 leaves different from SwiftUI is `docs/divergences.md` rows 1155 to 1164.
 
 **The stages.** 1 the backend (this page's first paragraph; rulings `UK-`); 2 text input (`UT-`, the on-screen keyboard and
-`UITextInput`); 3 control styles (`UC-`, touch-sized controls and native menus); 4 VoiceOver (below; rulings `UV-`, record 520). Stages
+`UITextInput`); 3 control styles (`UC-`, touch-sized controls and native menus); 4 VoiceOver (below; rulings `UV-`, record 521). Stages
 2 and 3 are on their own branches. Multiple windows and Dynamic Type come later.
 
-**Stage 3 is SwiftUI's iOS look, control by control** (`UC-A`..`UC-L`, record 519): on a touch window a control with no style
+**Stage 3 is SwiftUI's iOS look, control by control** (`UC-A`..`UC-L`, record 520): on a touch window a control with no style
 written looks and measures as SwiftUI's iPad does. It covers the text styles at all twelve Dynamic Type sizes and the default
 font `.body`; buttons (automatic, bordered, prominent, plain, destructive, disabled, the control sizes); the switch and the
 button-style toggle; the segmented and menu `Picker`s; text fields (bare plain, a radius-5 bordered field, no focus ring); content

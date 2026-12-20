@@ -102,7 +102,7 @@ the window's top layer — a portal for modals, popovers and tooltips
   `pixelLength`, `controlActiveState`, `controlSize` (76), `backgroundProminence` (`BackgroundProminence`:
   `.standard`, or `.increased` in the content of each selected `List` and `Table` row, and only those; the
   hierarchical styles do not adapt, a selected row's own direct child and an unfocused selection read
-  `.increased` too, 244; `OG-Q`), `dynamicTypeSize`
+  `.increased` too, 244; `OG-Q`), `sidebarRowSize` (`SidebarRowSize`: `.small`, `.medium`, `.large` are 24, 32 and 40 point `List` rows, unwritten the system's Sidebar icon size; the label and icons do not scale, 259; `OG-R`), `dynamicTypeSize`
   (inert as on macOS), `accessibilityReduceMotion`, `accessibilityReduceTransparency` (SwiftUI's
   key, read-only outside; stamped from the platform; while true every `Material` draws an opaque
   grey with no blur, divergence 315; C27, `MT-D`, `MT-F`); `colorSchemeContrast`,
@@ -231,7 +231,7 @@ innermost winning (`MD-B`, `MD-F`; 132, 133). **`SecureField`** (`SCF-A`..`SCF-H
 Copy and cut do nothing, paste and undo work, there is no marked text, and macOS holds secure keyboard entry while it
 is focused; its accessibility role is `.secureTextField`. No `axis:` or selection binding.
 
-**Keyboard modifiers and joined selection (iOS stage 2, record 518).** `keyboardType(_:)` (`KeyboardType`), `submitLabel(_:)`,
+**Keyboard modifiers and joined selection (iOS stage 2, record 519).** `keyboardType(_:)` (`KeyboardType`), `submitLabel(_:)`,
 `textInputAutocapitalization(_:)`, `autocorrectionDisabled(_:)` and `scrollDismissesKeyboard(_:)` (`ScrollDismissesKeyboardMode`) are
 SwiftUI's modifiers (A, `UT-G`, `UT-I`; probes `IOS-P8`, `IOS-P10`), compile everywhere and act only where a platform shows a
 keyboard. `joinedTextSelection(_:source:)`, `joinedTextField(_:)`, `JoinedTextSource`, `FieldTextPosition` and `FieldTextSelection` (M,

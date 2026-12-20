@@ -1,7 +1,7 @@
 import MetalUICore
 import MetalUIPlatform
 
-// iOS stage 2, Task 10 (`UT-I`, record 518): reveal and dismissal. A hosted window keeps the focused text in view: after focus or the
+// iOS stage 2, Task 10 (`UT-I`, record 519): reveal and dismissal. A hosted window keeps the focused text in view: after focus or the
 // caret moves, and while the keyboard rises, the innermost vertical scroller round it scrolls (probe `IOS-P7`); a single-line field's
 // Return ends editing (probe `IOS-P4`, `P5`). The drag's side is `ScrollDismissal.swift`. A window with no host does none of this: each
 // entry starts with one optional check.

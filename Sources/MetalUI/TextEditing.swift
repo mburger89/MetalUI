@@ -13,7 +13,7 @@ struct TextEditState: Equatable, Sendable {
     /// Where a selection started; equal to `head` when nothing is selected.
     var anchor = 0
     /// The part of a selection across joined fields that falls in this one, drawn whether or not the field is focused
-    /// (`UT-J`, record 518). `nil` for every field outside a joined selection.
+    /// (`UT-J`, record 519). `nil` for every field outside a joined selection.
     var joinedSelection: Range<Int>?
     /// The caret — the end of the selection that moves.
     var head = 0

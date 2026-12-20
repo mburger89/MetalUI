@@ -146,7 +146,7 @@ private struct RoleMenu: Component {
 }
 
 /// **A touch `Menu` is as tall as its label, and so is a button whose label is several elements** (the screenshot finding of record
-/// 519: a `Menu`'s label is its title and an empty indicator `Text`, and laid straight into the touch button's box it was as tall as
+/// 520: a `Menu`'s label is its title and an empty indicator `Text`, and laid straight into the touch button's box it was as tall as
 /// the offer, 576 points in a 600-point window). The sibling below it sits one label and one gap further down. Mutation: the label
 /// back into the box without its own row (`configuration.label` for `label` in `TouchButtonStyle.makeBody`).
 @Test @MainActor func aTouchMenuIsAsTallAsItsLabel() throws {

@@ -5,7 +5,7 @@ import MetalUIPlatform
 import MetalUITesting
 import Testing
 
-// iOS stage 2, Task 7 (`UT-E`, record 518): a finger on text. A headless window that hosts text input (`Options.hostsTextInput`)
+// iOS stage 2, Task 7 (`UT-E`, record 519): a finger on text. A headless window that hosts text input (`Options.hostsTextInput`)
 // stands for iOS. The tap rule is probe `IOS-P1`'s; the slop, the coast and the deceleration are stage 1's. Each test names the
 // mutation that reddens it.
 
