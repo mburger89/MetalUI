@@ -242,6 +242,11 @@ public final class HeadlessPlatformWindow: PlatformWindow {
     /// window asked for (`NV-D`).
     package internal(set) var nativeOverlayCuts: [SceneCut?] = []
     package internal(set) var nativeOverlayVisibility: [Bool] = []
+    /// Installed by `Window` (`UV-D`): the headless window scrolls for an accessibility client as a touch window does, so the
+    /// wiring is reachable from the root package. Nothing calls it unless a test does.
+    package var onAccessibilityScroll: ((AccessibilityScrollRequest) -> AccessibilityScrollStatus?)?
+    /// Installed by `Window` (`UV-F`): the core's client for a text node, asked only by a reading client (a test).
+    package var onAccessibilityTextClient: ((AccessibilityNodeID) -> (any TextInputClient)?)?
     /// Installed by `Window`; ``simulateAccessibilityRequest(_:)`` calls it.
     /// With ``Options/accessibilityClientActive`` the first handler installed
     /// is sent `.activate` at once (`HT-D` item 4).
@@ -718,3 +723,5 @@ public final class HeadlessPlatformWindow: PlatformWindow {
         onAccessibilityRequest?(request) ?? false
     }
 }
+
+extension HeadlessPlatformWindow: AccessibilityScrollHosting {}

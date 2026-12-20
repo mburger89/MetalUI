@@ -83,3 +83,5 @@ own devices, and Foil's iCloud folder through the picker.
 ## Second merge with master 1601c2154 (2026-12-20)
 
 Master's record 517 (`sidebarRowSize`, `OG-R`, divergence 267) landed meanwhile, so the iOS records moved from 517 to 520 up by one, to 518 to 521. In `ListContent.swift` both kept: a content list reads `sidebarRowSize` once and a desktop row's `ListRowMetrics.rowHeight` takes it (24, 32 or 40), a touch list's rows stay 52 (`UC-E`), and the disclosure chevron cell is as tall as the active metrics' row. Live divergences 314, next label 268.
+
+The iOS gap closeout (`ios/gaps3`, `4b7ed75a`) merged after it: its notes sit in records 519 to 521 under the names they have now, and divergence 1203 makes 315 live, next label 268.
