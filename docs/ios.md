@@ -60,9 +60,7 @@ IOS_SIMULATOR="iPhone 17e" scripts/ios-ci.sh     # a name or a UDID; without it,
 a separate package, so the test build needs `SWIFT_PACKAGE_NAME=metalui`, which the script passes. A plain `xcodebuild test` or an Xcode
 run of the tests needs the same setting (`xcodebuild test -scheme iOSDemo -destination ... SWIFT_PACKAGE_NAME=metalui`; in Xcode, a
 build setting on the test target's scheme or the project); without it the tests do not compile (`'...' is inaccessible due to
-'package' protection level`). The allocation-count tests also want `SWIFT_DETERMINISTIC_HASHING=1` in the test process, as the root run
-sets it: the script passes `TEST_RUNNER_SWIFT_DETERMINISTIC_HASHING=1` (the prefix forwards it), and a plain run needs the same variable
-in its environment or the counts read a few hundred allocations off.
+'package' protection level`).
 
 Parallel worktrees give each run its own simulator. Shut it down afterwards (`xcrun simctl shutdown "iPhone 17e"`).
 
