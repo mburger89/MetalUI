@@ -630,7 +630,7 @@ Alloy builds a static Linux executable with `swift build --swift-sdk {aarch64,x8
 
 1. **Swift:** `sysRead`, `sysWrite` and `sysClose` branch as the file's imports do: Darwin, `#elseif canImport(Glibc)`, `#elseif canImport(Musl)`. Glibc and Darwin lines are unchanged.
 2. **C:** `CPseudoTerminal.c` needed no change. `CPT_HAVE_POSIX_SPAWN` is defined only for Apple and glibc 2.34+ (`__GLIBC__`), so musl takes the `fork` path (`spawn_with_fork`), which uses only functions musl 1.2.5 declares: `posix_openpt`, `grantpt`, `unlockpt`, `ptsname_r`, `pipe`, `F_DUPFD_CLOEXEC`, `setsid`, `TIOCSCTTY`, `SYS_close_range`, `SYS_pidfd_open` (`cpt_pidfd_open` falls back to the shared reaper on a kernel without it), `pthread_sigmask`, `execve`. musl has `posix_spawn_file_actions_addchdir_np` but no `addclosefrom_np`, which is why the `posix_spawn` path stays glibc-only.
-3. **Guard:** a Linux CI job installs the static SDK and builds `MetalUITerminal` for `x86_64-swift-linux-musl`.
+3. **Guard:** a Linux CI job (`swift:6.4.4-noble`, the 6.4.4 static SDK; the two versions move together) builds `MetalUITerminal` for `x86_64-swift-linux-musl` and, cross-compiled, `aarch64-swift-linux-musl`.
 
 Pinned by that CI job and, locally, by the same build for both triples (record 518).
 
