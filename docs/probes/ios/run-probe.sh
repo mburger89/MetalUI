@@ -7,7 +7,7 @@
 # stdout. The probe calls `exit(0)` when done. The device is shut down again if this script booted it,
 # unless PROBE_KEEP_BOOTED is set (any value). An EXIT trap uninstalls the app, shuts down a device this
 # script booted and removes the work directory even when a step fails; the launch is cut off after
-# PROBE_TIMEOUT seconds (default 120).
+# PROBE_TIMEOUT seconds (default 120). PROBE_ORIENTATIONS=all also allows both landscape orientations.
 set -e
 PROBE=${1:?usage: run-probe.sh <probe.swift> [device]}
 DEVICE=${2:-iPhone 18 Pro}
@@ -26,6 +26,10 @@ cleanup() {
 trap cleanup EXIT
 APP=$WORK/Probe.app
 mkdir -p $APP
+# Orientations: Portrait only, unless PROBE_ORIENTATIONS=all (a probe that rotates the scene, iOS stage 5 arm IR13).
+ORIENT='<string>UIInterfaceOrientationPortrait</string>'
+[[ ${PROBE_ORIENTATIONS:-} == all ]] && ORIENT='<string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string>'
+
 xcrun -sdk iphonesimulator swiftc -parse-as-library -target arm64-apple-ios18.0-simulator \
   "$PROBE" -o $APP/Probe >&2
 cat > $APP/Info.plist <<P
@@ -46,8 +50,8 @@ cat > $APP/Info.plist <<P
 <key>UIApplicationSupportsMultipleScenes</key><false/>
 <key>UISceneConfigurations</key><dict/>
 </dict>
-<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
-<key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationPortrait</string></array>
+<key>UISupportedInterfaceOrientations</key><array>$ORIENT</array>
+<key>UISupportedInterfaceOrientations~ipad</key><array>$ORIENT</array>
 </dict></plist>
 P
 codesign -s - --force $APP >&2
