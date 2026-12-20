@@ -30,7 +30,7 @@ private let phone = CGSize(width: 390, height: 844)
     var dark = false
 }
 
-@MainActor private final class ProbeView: UIView {
+@MainActor private final class RepProbeView: UIView {
     var intrinsic = CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric)
     override var intrinsicContentSize: CGSize { intrinsic }
 }
@@ -45,22 +45,22 @@ private struct Plain: UIViewRepresentable {
     var huggingVertical: UILayoutPriority = .required
 
     func makeCoordinator() -> Int { log.lines.append("makeCoordinator"); return 7 }
-    func makeUIView(context: Context) -> ProbeView {
+    func makeUIView(context: Context) -> RepProbeView {
         log.lines.append("makeUIView \(context.coordinator)")
-        let view = ProbeView()
+        let view = RepProbeView()
         view.intrinsic = intrinsic
         view.setContentHuggingPriority(hugging, for: .horizontal)
         view.setContentHuggingPriority(huggingVertical, for: .vertical)
         return view
     }
-    func updateUIView(_ uiView: ProbeView, context: Context) {
+    func updateUIView(_ uiView: RepProbeView, context: Context) {
         log.lines.append("updateUIView \(tag)")
         log.updateColorScheme.append(context.environment.colorScheme)
         log.updateAnimated.append(context.transaction.animation != nil)
         log.contexts.append(context)
     }
-    static func dismantleUIView(_ uiView: ProbeView, coordinator: Int) { coordinator == 7 ? () : () }
-    func sizeThatFits(_ proposal: ProposedSize, uiView: ProbeView, context: Context) -> CGSize? {
+    static func dismantleUIView(_ uiView: RepProbeView, coordinator: Int) { coordinator == 7 ? () : () }
+    func sizeThatFits(_ proposal: ProposedSize, uiView: RepProbeView, context: Context) -> CGSize? {
         log.lines.append("sizeThatFits")
         return nil
     }
@@ -71,8 +71,8 @@ private struct Eq: UIViewRepresentable, @MainActor Equatable {
     let log: Log
     var tag = 0
     nonisolated static func == (a: Eq, b: Eq) -> Bool { a.tag == b.tag }
-    func makeUIView(context: Context) -> ProbeView { log.lines.append("makeUIView"); return ProbeView() }
-    func updateUIView(_ uiView: ProbeView, context: Context) { log.lines.append("updateUIView \(tag)") }
+    func makeUIView(context: Context) -> RepProbeView { log.lines.append("makeUIView"); return RepProbeView() }
+    func updateUIView(_ uiView: RepProbeView, context: Context) { log.lines.append("updateUIView \(tag)") }
 }
 
 /// A representable that counts its dismantles.
@@ -81,9 +81,9 @@ private struct Counted: UIViewRepresentable {
     var name = "a"
     final class Box { let log: Log; init(_ log: Log) { self.log = log } }
     func makeCoordinator() -> Box { Box(log) }
-    func makeUIView(context: Context) -> ProbeView { log.lines.append("make \(name)"); return ProbeView() }
-    func updateUIView(_ uiView: ProbeView, context: Context) {}
-    static func dismantleUIView(_ uiView: ProbeView, coordinator: Box) { coordinator.log.dismantled += 1; coordinator.log.lines.append("dismantle") }
+    func makeUIView(context: Context) -> RepProbeView { log.lines.append("make \(name)"); return RepProbeView() }
+    func updateUIView(_ uiView: RepProbeView, context: Context) {}
+    static func dismantleUIView(_ uiView: RepProbeView, coordinator: Box) { coordinator.log.dismantled += 1; coordinator.log.lines.append("dismantle") }
 }
 
 @MainActor private func draw(_ rig: UIKitTestSupport.AppRig, frames: Int = 3) {
