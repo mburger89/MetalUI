@@ -245,7 +245,7 @@ private struct ScrolledView: Component {
     #expect(with.top == without.top && with.top < 0, "scrolled alike: \(with.top) \(without.top)")
 }
 
-/// A hosted view that is not inside the scroller, over the scroller's button: the touch is the view's. Anchoring on the nearest
+/// A hosted view that is not inside the scroller, over the scroller's tap area: the touch is the view's. Anchoring on the nearest
 /// touch target (the button, in the scroller) would hold it. Mutation: `nativeTouchBegan` anchored through `acquireTouchTarget`
 /// again reddens it.
 @Test @MainActor func aViewOverAScrollersButtonButNotInItIsReleased() throws {
@@ -253,12 +253,15 @@ private struct ScrolledView: Component {
     let w = try touchWindow {
         ScrollView(.vertical) {
             VStack(spacing: 0) {
-                Button("tall") { clicks.add("tall") }.frame(width: Pixels(200), height: Pixels(600))
+                Color(red: 0.5, green: 0.5, blue: 0.5).frame(width: Pixels(200), height: Pixels(600))
+                    .onTapGesture { clicks.add("tall") }
             }
         }.frame(width: Pixels(200), height: Pixels(200))
         FakeRep(name: "over", log: NVLog(), fits: touchBox)
     }
     let c = try viewCenter(w)
+    let nearest = w.window.acquireTouchTarget(at: c)
+    #expect(nearest.insideScroller, "the premise: the nearest touch target is the scroller's tap area \(nearest.target?.id as Any)")
     #expect(w.nativeTouch(.began, at: c) == .release)
     #expect(w.window.touchSession == nil)
     #expect(w.nativeTouch(.moved, at: pt(c.x.value, c.y.value - 40)) == .release)
