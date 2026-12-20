@@ -244,3 +244,42 @@ private struct ScrolledView: Component {
     #expect(with.log == ["go"] && without.log == ["go"], "\(with) \(without)")
     #expect(with.top == without.top && with.top < 0, "scrolled alike: \(with.top) \(without.top)")
 }
+
+/// A hosted view that is not inside the scroller, over the scroller's button: the touch is the view's. Anchoring on the nearest
+/// touch target (the button, in the scroller) would hold it. Mutation: `nativeTouchBegan` anchored through `acquireTouchTarget`
+/// again reddens it.
+@Test @MainActor func aViewOverAScrollersButtonButNotInItIsReleased() throws {
+    let clicks = HarnessLog()
+    let w = try touchWindow {
+        ScrollView(.vertical) {
+            VStack(spacing: 0) {
+                Button("tall") { clicks.add("tall") }.frame(width: Pixels(200), height: Pixels(600))
+            }
+        }.frame(width: Pixels(200), height: Pixels(200))
+        FakeRep(name: "over", log: NVLog(), fits: touchBox)
+    }
+    let c = try viewCenter(w)
+    #expect(w.nativeTouch(.began, at: c) == .release)
+    #expect(w.window.touchSession == nil)
+    #expect(w.nativeTouch(.moved, at: pt(c.x.value, c.y.value - 40)) == .release)
+    #expect(clicks.entries.isEmpty)
+}
+
+/// A view part scrolled out of its scroller's viewport (its centre outside it) is still inside the scroller. Mutation: requiring
+/// the viewport to contain the view's centre reddens it.
+@Test @MainActor func aViewWhoseCentreIsOutsideTheViewportIsStillInTheScroller() throws {
+    let w = try touchWindow {
+        ScrollView(.vertical) {
+            VStack(spacing: 0) {
+                Color(red: 0.5, green: 0.5, blue: 0.5).frame(width: Pixels(100), height: Pixels(150))
+                FakeRep(name: "edge", log: NVLog(), fits: SizeD(width: 100, height: 200))
+                Color(red: 0.3, green: 0.5, blue: 0.5).frame(height: Pixels(800))
+            }
+        }.frame(width: Pixels(200), height: Pixels(200))
+    }
+    let p = try #require(w.nativeViewPlacements.first)
+    #expect(p.frame.origin.y.value + p.frame.size.height.value / 2 > 200, "the centre is below the viewport")
+    #expect(w.nativeViewIsInsideScroller(p.token))
+    // Its visible strip takes a touch as a held one.
+    #expect(w.nativeTouch(.began, at: pt(50, 175)) == .hold)
+}

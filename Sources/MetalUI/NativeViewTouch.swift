@@ -24,14 +24,18 @@ extension Window {
     private func nativeTouchBegan(_ touch: TouchEvent, at time: Double) -> NativeTouchVerdict {
         if let orphan = touchSession, orphan.id == touch.id { endNativeSession(orphan, cancelled: true) }   // a reused id, as `touchBegan`
         guard touchSession == nil else { return .release }   // another finger has the window: this one is the view's
-        let acquired = acquireTouchTarget(at: touch.position)
-        guard acquired.insideScroller else { return .release }
-        let caught = catchTouchScroll(target: acquired.target)   // a touch on a coasting scroller stops it and is the view's (`UK-E`)
+        // Anchored on the hosted view the finger is on, never on a touch target near it: the topmost opaque hitbox, when a hosted
+        // element owns it (`NV-G`'s order, the one UIKit's hit test already followed).
+        guard nativeViewToken(at: touch.position) != nil,
+              let index = topmostOpaqueHitbox(in: lastHitboxes, at: touch.position) else { return .release }
+        let box = lastHitboxes[index]
+        guard enclosingScroller(of: box) != nil else { return .release }
+        let caught = catchTouchScroll(target: box)   // a touch on a coasting scroller stops it and is the view's (`UK-E`)
         let session = TouchSession(id: touch.id, state: .pending, position: touch.position, offset: (0, 0), time: time,
                                    tapCount: max(touch.tapCount, 1))
         session.isNative = true
-        session.targetID = acquired.target?.id
-        session.targetLayer = acquired.target?.layer ?? 0
+        session.targetID = box.id
+        session.targetLayer = box.layer
         guard !caught else {
             resumeHeldTouchScroll(at: time)   // a caught spring the touch will not scroll goes on back
             return .release
@@ -73,20 +77,31 @@ extension Window {
         touchSession = nil
     }
 
-    /// Whether a MetalUI scroller encloses the hosted view `token` names: the element's last hitbox has a scroller among its
-    /// ancestors, the test `acquireTouchTarget` uses.
-    func nativeViewIsInsideScroller(_ token: NativeViewToken) -> Bool {
-        guard let element = surfaceRegistry.native?.entry(forToken: token)?.key.element,
-              let box = lastHitboxes.last(where: { $0.id == element && $0.opaque }) else { return false }
-        let center = Point(x: Pixels(box.bounds.origin.x.value + box.bounds.size.width.value / 2),
-                           y: Pixels(box.bounds.origin.y.value + box.bounds.size.height.value / 2))
+    /// The innermost scroller hitbox on `box`'s ancestor chain, on its layer, whose viewport overlaps the element's own rect. An
+    /// overlap, not a containment of the centre: a view part scrolled out of its viewport, centre clipped, is still inside it.
+    func enclosingScroller(of box: Hitbox) -> Hitbox? {
+        let rect = box.unclipped ?? box.bounds
         var cursor: GlobalElementID? = box.id
         while let id = cursor {
-            if lastHitboxes.contains(where: { $0.id == id && $0.scroll != nil && $0.layer == box.layer && $0.contains(center) }) {
-                return true
+            if let region = lastHitboxes.last(where: { $0.id == id && $0.scroll != nil && $0.layer == box.layer
+                                                        && Self.overlaps($0.bounds, rect) }) {
+                return region
             }
             cursor = id.parent
         }
-        return false
+        return nil
+    }
+
+    private static func overlaps(_ a: Bounds<Pixels>, _ b: Bounds<Pixels>) -> Bool {
+        a.origin.x.value <= b.origin.x.value + b.size.width.value && b.origin.x.value <= a.origin.x.value + a.size.width.value
+            && a.origin.y.value <= b.origin.y.value + b.size.height.value && b.origin.y.value <= a.origin.y.value + a.size.height.value
+    }
+
+    /// Whether a MetalUI scroller encloses the hosted view `token` names: the element's last opaque hitbox has a scroller among its
+    /// ancestors.
+    func nativeViewIsInsideScroller(_ token: NativeViewToken) -> Bool {
+        guard let element = surfaceRegistry.native?.entry(forToken: token)?.key.element,
+              let box = lastHitboxes.last(where: { $0.id == element && $0.opaque }) else { return false }
+        return enclosingScroller(of: box) != nil
     }
 }
