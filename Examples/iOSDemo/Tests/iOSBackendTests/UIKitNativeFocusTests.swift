@@ -67,6 +67,7 @@ private struct FocusHost: Component {
                 FieldRep(box: box).focused($focus, equals: .hosted)
             }
             Button("last") {}.frame(width: Pixels(60), height: Pixels(20))
+            Button("a") { model.hits.append("a") }.keyboardShortcut("a", modifiers: .command).frame(width: Pixels(60), height: Pixels(20))
             Button("k") { model.hits.append("k") }.keyboardShortcut("k", modifiers: .command).frame(width: Pixels(60), height: Pixels(20))
         }
         .onKeyPress(characters: CharacterSet(charactersIn: "qz")) { press in
