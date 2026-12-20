@@ -197,6 +197,19 @@ private struct TouchAccessibilityBuilder {
     mutating func build(_ id: AccessibilityNodeID, _ outer: Scope) -> [TouchAccessibilityKey] {
         guard let node = tree.nodes[id], visited.insert(id).inserted else { return [] }
         var scope = outer
+        if tree.nativeViews[id] != nil {
+            // A hosted native view's node (`NV-I`, `UR-I`): one element in its place among its siblings, with no traits and no
+            // children of its own. The bridge vends the view itself for it, else this element (a hidden or detached view).
+            var item = element(node, id, scope, own: false)
+            item.traits = []
+            item.activation = nil
+            item.increment = nil
+            item.decrement = nil
+            item.customActions = []
+            let key = TouchAccessibilityKey(id)
+            items[key] = item
+            return [key]
+        }
         if node.role == .table, node.columnCount != nil { scope.dataTable = true }
         if node.role == .row {
             scope.row = rowScope(node, id, dataTable: scope.dataTable)
