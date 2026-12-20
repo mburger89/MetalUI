@@ -22,6 +22,7 @@ private struct FieldRep: PlatformViewRepresentable {
     func platformMake(context: NativeViewContext<Int>) -> UIView {
         let container = UIView()
         let field = UITextField()
+        field.text = "hello"
         container.addSubview(field)
         field.frame = CGRect(x: 0, y: 0, width: 120, height: 30)
         box.field = field
@@ -49,6 +50,7 @@ private enum Field: Hashable { case hosted }
 @Observable @MainActor private final class FocusModel {
     var seen: Field?
     var write: ((Field?) -> Void)?
+    var hits: [String] = []
 }
 
 private struct FocusHost: Component {
@@ -65,6 +67,11 @@ private struct FocusHost: Component {
                 FieldRep(box: box).focused($focus, equals: .hosted)
             }
             Button("last") {}.frame(width: Pixels(60), height: Pixels(20))
+            Button("k") { model.hits.append("k") }.keyboardShortcut("k", modifiers: .command).frame(width: Pixels(60), height: Pixels(20))
+        }
+        .onKeyPress(characters: CharacterSet(charactersIn: "qz")) { press in
+            model.hits.append(press.characters)
+            return press.characters == "q" ? .handled : .ignored
         }
     }
     func note() -> String {
@@ -208,6 +215,68 @@ private struct FocusHost: Component {
         r.draw(4)
         #expect(events <= 2)
         #expect(r.uikit.nativeViews.focusToken == nil)
+    }
+
+    // MARK: Keys before the view (UK5, UK6)
+
+    private let command = UIKeyModifierFlags.command.rawValue
+
+    /// **A ⌘ shortcut runs before the hosted responder** (probe UK5: ⌘K reached SwiftUI's Button with a field first responder).
+    /// Mutation: the offer never made (`nativeKeyToOffer` answering nil).
+    @Test func aCommandShortcutRunsBeforeTheHostedResponder() throws {
+        let r = try Rig()
+        let field = try #require(r.box.field)
+        #expect(field.becomeFirstResponder())
+        r.draw()
+        #expect(r.uikit.offerNativeKey(hidUsage: 14, characters: "k", charactersIgnoringModifiers: "k", modifierFlags: UInt(bitPattern: command)))
+        #expect(r.model.hits == ["k"])
+    }
+
+    /// **The field's own editing chord stays the field's** (probe UK5: ⌘A selected the field's text and fired no Button): the offer asks
+    /// the responder `canPerformAction`. Mutation: the editing-chord test removed.
+    @Test func aHostedEditingChordStaysTheFields() throws {
+        let r = try Rig()
+        let field = try #require(r.box.field)
+        #expect(field.becomeFirstResponder())
+        r.draw()
+        #expect(field.canPerformAction(#selector(UIResponder.selectAll(_:)), withSender: nil))
+        #expect(!r.uikit.offerNativeKey(hidUsage: 4, characters: "a", charactersIgnoringModifiers: "a", modifierFlags: UInt(bitPattern: command)))
+        #expect(r.model.hits.isEmpty)
+    }
+
+    /// **A composing responder gets every key.** Mutation: the marked-text test removed.
+    @Test func aComposingResponderGetsEveryKey() throws {
+        let r = try Rig()
+        let field = try #require(r.box.field)
+        #expect(field.becomeFirstResponder())
+        field.setMarkedText("x", selectedRange: NSRange(location: 0, length: 1))
+        r.draw()
+        #expect(!r.uikit.offerNativeKey(hidUsage: 14, characters: "k", charactersIgnoringModifiers: "k", modifierFlags: UInt(bitPattern: command)))
+        #expect(!r.uikit.offerNativeKey(hidUsage: 20, characters: "q", charactersIgnoringModifiers: "q", modifierFlags: 0))
+        #expect(r.model.hits.isEmpty)
+    }
+
+    /// **An ancestor's `onKeyPress` sees the plain keys typed into the field** (probe UK6): `.handled` keeps the character out,
+    /// `.ignored` lets it in. Mutation: plain keys not offered.
+    @Test func anAncestorsOnKeyPressSeesPlainKeysBeforeTheField() throws {
+        let r = try Rig()
+        let field = try #require(r.box.field)
+        #expect(field.becomeFirstResponder())
+        r.draw()
+        #expect(r.uikit.offerNativeKey(hidUsage: 20, characters: "q", charactersIgnoringModifiers: "q", modifierFlags: 0), "handled: kept out")
+        #expect(!r.uikit.offerNativeKey(hidUsage: 29, characters: "z", charactersIgnoringModifiers: "z", modifierFlags: 0), "ignored: typed")
+        #expect(!r.uikit.offerNativeKey(hidUsage: 43, characters: "\t", charactersIgnoringModifiers: "\t", modifierFlags: 0), "Tab is the host's")
+        #expect(r.model.hits == ["q", "z"])
+    }
+
+    /// **A window with no hosted responder offers nothing** (the hook's fast path).
+    @Test func aWindowWithNoHostedResponderTakesTheFastPath() throws {
+        let r = try Rig()
+        #expect(!r.uikit.hostedResponderIsActive)
+        #expect(!r.uikit.offerNativeKey(hidUsage: 14, characters: "k", charactersIgnoringModifiers: "k", modifierFlags: UInt(bitPattern: command)))
+        #expect(r.model.hits.isEmpty)
+        let none = try hostedRig { Text("nothing") }
+        #expect(none.uikit.nativeKeyToOffer(hidUsage: 14, characters: "k", charactersIgnoringModifiers: "k", modifierFlags: 0) == nil)
     }
 }
 #endif
