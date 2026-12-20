@@ -78,6 +78,26 @@ jobs:
     - name: Test MetalUICore and MetalUILayout (goldens included)
       run: swift test --skip-build --no-parallel
 
+  # The terminal builds for musl with the static Linux SDK (ruling TRM-BW), which Alloy ships
+  # as a static executable. The image and the SDK versions must move together: the SDK only
+  # works with the compiler of exactly its own release.
+  terminal-musl:
+    name: MetalUITerminal (static Linux SDK, musl)
+    runs-on: ubuntu-24.04
+    container: swift:6.4.4-noble
+    steps:
+    - uses: actions/checkout@v7
+    - name: Install the static Linux SDK
+      run: |
+        swift --version
+        swift sdk install \
+          https://download.swift.org/swift-6.4.4-release/static-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_static-linux-0.1.0.artifactbundle.tar.gz \
+          --checksum 3360d7f1266fa76c74dd5ab91faab000486d536b3fcebea7166e36580c398e2c
+    - name: Build MetalUITerminal for musl (x86_64)
+      run: swift build --swift-sdk x86_64-swift-linux-musl --product MetalUITerminal
+    - name: Build MetalUITerminal for musl (aarch64, cross-compiled)
+      run: swift build --swift-sdk aarch64-swift-linux-musl --product MetalUITerminal
+
   root-windows:
     name: Root package (Windows x64)
     runs-on: windows-latest
