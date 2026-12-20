@@ -1,4 +1,4 @@
-# 516 — A content margin does not reach a nested scroller (`fix/nested-hscroll-lazy-row`)
+# 516 — A content margin does not reach a nested scroller (`fix/nested-content-margins`)
 
 Date 2026-12-20, master `fc403b3f`. Ruling `CMG-H` (amends `CMG-B`; next `CMG-I`), class A, no divergence (label 267 unused). **Numbering:** records 514 and 515 are being used by two parallel branches; this one is 516 and its header says so.
 
