@@ -11,10 +11,12 @@ import MetalUIRender
 @MainActor
 final class UIKitLayerSurface: RenderSurface {
     let layer: CAMetalLayer
-    private var currentDrawable: (any CAMetalDrawable)?
+    fileprivate var currentDrawable: (any CAMetalDrawable)?
     /// While `true` no drawable is handed out, so `beginFrame()` answers `nil` and nothing is encoded: the scene
     /// is in the background, where the system forbids GPU work (ruling `UK-C`).
     var isSuspended = false
+    /// How many drawables were presented inside the transaction — test observability (`NV-E`).
+    fileprivate(set) var transactionPresents = 0
 
     init(device: any MTLDevice) {
         layer = CAMetalLayer()
@@ -60,6 +62,32 @@ final class UIKitLayerSurface: RenderSurface {
             commandBuffer.present(drawable)
             currentDrawable = nil
         }
+    }
+}
+
+/// `NV-E` on UIKit (`UR-D`): a frame that moves hosted views presents inside the Core Animation transaction, every other frame as it
+/// always did.
+extension UIKitLayerSurface: TransactionPresentingSurface {
+    /// `CAMetalLayer.presentsWithTransaction`: on for a frame that moves hosted views, off otherwise.
+    var presentsWithTransaction: Bool {
+        get { layer.presentsWithTransaction }
+        set { layer.presentsWithTransaction = newValue }
+    }
+
+    /// Presents the drawable **now**: the renderer has committed the command buffer and waited until it was scheduled.
+    func presentScheduled(_ frame: SurfaceFrame, onPresented: (@Sendable (Double) -> Void)?) {
+        guard let drawable = currentDrawable else { return }
+        // `FP-F`, as `present(_:in:onPresented:)`: the simulator's SDK has no `addPresentedHandler`.
+        #if !targetEnvironment(simulator)
+        if let onPresented {
+            drawable.addPresentedHandler { onPresented($0.presentedTime) }
+        }
+        #else
+        _ = onPresented
+        #endif
+        drawable.present()
+        currentDrawable = nil
+        transactionPresents += 1
     }
 }
 #endif
