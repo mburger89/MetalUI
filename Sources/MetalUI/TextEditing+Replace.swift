@@ -1,4 +1,4 @@
-// iOS stage 2, `UT-D` (record 507): the one edit UIKit makes that no key stands for, replacing a range with text (a correction, a
+// iOS stage 2, `UT-D` (record 518): the one edit UIKit makes that no key stands for, replacing a range with text (a correction, a
 // committed suggestion), as pure functions beside `TextEditing`'s others.
 
 extension TextEditing {

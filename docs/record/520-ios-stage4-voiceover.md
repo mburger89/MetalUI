@@ -1,4 +1,6 @@
-# 509 — iOS stage 4: VoiceOver (`UV-A`..`UV-F`)
+# 520 — iOS stage 4: VoiceOver (`UV-A`..`UV-F`)
+
+**Renumbered from 509 to 520** when `ios/merge-master` merged master `7a56125e` on 2026-12-20: master had published its own records 506 to 516, and the later merge renumbers. Citations of "record 509" that mean this record now read 520; master's own record 509 keeps its number.
 
 Branch `ios/voiceover` (tasks 1 to 6 merged from the task branches, on `mobile` `8826425a`). A MetalUI app on iPhone and iPad works with
 VoiceOver, Switch Control, Voice Control, Full Keyboard Access and XCUITest. Design `docs/superpowers/specs/2026-12-17-ios-stage4-voiceover.md`,
@@ -181,7 +183,7 @@ view, and a `FrameTiming` measurement of a streaming reply on a device.
 
 ## Addendum: Task 8, text navigation (`UV-F`)
 
-Done on `mobile` at `a3ab441b` (stage 2 merged, record 507). Ruling `UV-F`; no divergence (1203 and 1204 stay unused).
+Done on `mobile` at `a3ab441b` (stage 2 merged, record 518). Ruling `UV-F`; no divergence (1203 and 1204 stay unused).
 
 - **The experiment** (`docs/probes/ios/ui/p12-text-ax`, two identical runs, iPhone Air iOS 27.2): a `UITextInput` view in a custom
   container vended (a) as the element, (b) named by `accessibilityTextInputResponder` on our element. Both gave one element in order,

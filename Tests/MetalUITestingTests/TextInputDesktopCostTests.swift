@@ -7,7 +7,7 @@ import Testing
 import MetalUITestSupport
 #endif
 
-// iOS stage 2, `UT-A` (record 507): a window with no text host costs what it cost before the seam. The literals are the
+// iOS stage 2, `UT-A` (record 518): a window with no text host costs what it cost before the seam. The literals are the
 // numbers measured on `05cc46b7` (`mobile` at `8826425a` merged into `ios/text-input`) with this file's body, before any
 // edit of `Window.swift`, `StateTable.swift` or the field sources. The element counts are exact; the allocation counts
 // are ceilings at the highest value seen over repeated runs.

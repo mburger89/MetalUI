@@ -105,7 +105,7 @@ private struct TouchButtonToggleBody: Component {
             .padding(Edges(top: Pixels(metrics.vertical), right: Pixels(metrics.horizontal),
                            bottom: Pixels(metrics.vertical), left: Pixels(metrics.horizontal)))
         // The fill is a `Capsule` background, as the bordered `Button`'s is: a `Decoration` radius of 1000, which this was, drew
-        // nothing on a device (record 508).
+        // nothing on a device (record 519).
         if isOn {
             padded.background(TouchPalette.tintedFill(accent), in: Capsule())
         } else {

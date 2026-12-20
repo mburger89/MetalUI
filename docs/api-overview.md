@@ -231,7 +231,7 @@ innermost winning (`MD-B`, `MD-F`; 132, 133). **`SecureField`** (`SCF-A`..`SCF-H
 Copy and cut do nothing, paste and undo work, there is no marked text, and macOS holds secure keyboard entry while it
 is focused; its accessibility role is `.secureTextField`. No `axis:` or selection binding.
 
-**Keyboard modifiers and joined selection (iOS stage 2, record 507).** `keyboardType(_:)` (`KeyboardType`), `submitLabel(_:)`,
+**Keyboard modifiers and joined selection (iOS stage 2, record 518).** `keyboardType(_:)` (`KeyboardType`), `submitLabel(_:)`,
 `textInputAutocapitalization(_:)`, `autocorrectionDisabled(_:)` and `scrollDismissesKeyboard(_:)` (`ScrollDismissesKeyboardMode`) are
 SwiftUI's modifiers (A, `UT-G`, `UT-I`; probes `IOS-P8`, `IOS-P10`), compile everywhere and act only where a platform shows a
 keyboard. `joinedTextSelection(_:source:)`, `joinedTextField(_:)`, `JoinedTextSource`, `FieldTextPosition` and `FieldTextSelection` (M,

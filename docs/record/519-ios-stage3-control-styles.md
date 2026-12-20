@@ -1,4 +1,6 @@
-# 508 — iOS stage 3: SwiftUI's iOS look, control by control (`UC-A`..`UC-L`, divergences 1175 to 1194)
+# 519 — iOS stage 3: SwiftUI's iOS look, control by control (`UC-A`..`UC-L`, divergences 1175 to 1194)
+
+**Renumbered from 508 to 519** when `ios/merge-master` merged master `7a56125e` on 2026-12-20: master had published its own records 506 to 516, and the later merge renumbers. Citations of "record 508" that mean this record now read 519; master's own record 508 keeps its number.
 
 Branch `ios/controls-int` (every task lane merged, base `d4d9ee3f` on `mobile`). A MetalUI window whose platform reports touch traits gives its
 controls SwiftUI's iPad look and measures: text styles and Dynamic Type, buttons, list rows, native `UIMenu` menus, text fields, the divider's hit

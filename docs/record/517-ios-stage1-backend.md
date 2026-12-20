@@ -1,6 +1,6 @@
-# 506 — iOS and iPadOS stage 1: the UIKit backend (`UK-A`..`UK-I`, `PB-B`)
+# 517 — iOS and iPadOS stage 1: the UIKit backend (`UK-A`..`UK-I`, `PB-B`)
 
-**Renumbered from 480 to 506** when `mobile` merged master 2026-12-17 (master's own record 480 is `480-list-row-simultaneous-tap.md`); its divergence labels 259 to 264 and 267 to 270 became 1155 to 1164 in the same merge (master had published some of the same numbers). Records 507, 508 and 509 are reserved for iOS stages 2, 3 and 4.
+**Renumbered twice.** From 480 to 506 when `mobile` merged master 2026-12-17 (master's own record 480 is `480-list-row-simultaneous-tap.md`), then from 506 to 517 when `ios/merge-master` merged master `7a56125e` on 2026-12-20, because master had published its own records 506 to 516 (`506-shape-background-chaining.md` to `516-nested-content-margins.md`, unrelated work) and the later merge renumbers. Citations of "record 506" in the iOS sources, tests and docs now read 517; master's own 506 to 516 keep their numbers; its divergence labels 259 to 264 and 267 to 270 became 1155 to 1164 in the same merge (master had published some of the same numbers). Records 518, 519 and 520 are iOS stages 2, 3 and 4 (renumbered from 507, 508 and 509 in the same merge).
 
 Branch `mobile` (tasks 1 to 10 merged from `ios/t1`..`ios/t10`), on master `fb64b793`. The user reversed `PB-A` for iOS and
 iPadOS (`PB-B`, 2026-12-05): MetalUI runs on them through a native UIKit backend. tvOS, watchOS and visionOS stay out.
@@ -75,3 +75,7 @@ trackpad momentum, platform services). macOS: `TouchPressTests`, `TouchScrollTes
 and edge feel, spring timing, press delay and long press, pinch, hover, tooltip and I-beam, two-finger scroll, shortcuts and typing,
 trackpad pinch, backgrounding, landscape and Stage Manager, the iPhone Duo fold, alert and folder picker, signing on the user's
 own devices, and Foil's iCloud folder through the picker.
+
+## Merge with master 7a56125e (2026-12-20)
+
+`ios/merge-master` merged master (records 506 to 516, PRs #525 to #535) into the iOS line. Nothing stage-specific in master moved: master's divergences took 263 (`SV-BD`) and 264 (`DA-G`), outside the iOS blocks 1155 to 1204, and master added no decision prefix, so `UK-`, `UT-`, `UC-` and `UV-` stand. Code conflicts were resolved by keeping both sides: master's `.quickLook` input case sits inside `Window.handleInput`, master's `TextEditor` highlights sit beside `hostDrawsCaret` (`UT-C`). The iOS records became 517 to 520 and their citations were rewritten. Live divergences: 313. Root: 8678 tests in 96 suites green; iOS gate green.

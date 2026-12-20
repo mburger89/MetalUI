@@ -6,7 +6,7 @@ import MetalUIPlatform
 import MetalUITesting
 import Testing
 
-// iOS stage 2, Task 8 (`UT-G`, record 507): the keyboard trait modifiers are environment writes that a hosted field's prepaint
+// iOS stage 2, Task 8 (`UT-G`, record 518): the keyboard trait modifiers are environment writes that a hosted field's prepaint
 // joins into its target (`TextInputMetrics.traits`) and a client reports. Read through a fake client on a headless window that hosts.
 
 /// A client whose traits are read from the field's target at call time, as the real field client reads them.

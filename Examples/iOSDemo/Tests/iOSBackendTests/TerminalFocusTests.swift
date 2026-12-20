@@ -7,7 +7,7 @@ import MetalUITerminalUI
 import UIKit
 @testable import MetalUIUIKit
 
-// iOS stage 2 gaps (`UT-N`, record 507): a focused terminal claims the keyboard's focus the way a text field does, so XCUITest's
+// iOS stage 2 gaps (`UT-N`, record 518): a focused terminal claims the keyboard's focus the way a text field does, so XCUITest's
 // `typeText` and VoiceOver find it. The whole path: a real `UIKitWindow`, a `TerminalView`, a tap, the bridge's elements.
 
 private let phone = CGSize(width: 390, height: 844)

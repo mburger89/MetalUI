@@ -2,7 +2,7 @@ import MetalUICore
 import MetalUILayout
 import MetalUIPlatform
 
-// iOS stage 2, Task 8 (`UT-G`, record 507): SwiftUI's keyboard modifiers. Each is an environment write on a custom key (the retained
+// iOS stage 2, Task 8 (`UT-G`, record 518): SwiftUI's keyboard modifiers. Each is an environment write on a custom key (the retained
 // fingerprint keeps its 38 fields), read by a text field's prepaint when its window hosts text input (`textInputTraits(secure:plain:)`).
 // They compile everywhere and show only where a platform hosts a keyboard.
 

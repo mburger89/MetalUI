@@ -68,7 +68,7 @@ that vends live elements from it; one new core entry that scrolls.
 | 5A | tests `AccessibilityElementTests.swift` | `UIKitAccessibilityElement.swift` (from T1) |
 | 5B | tests `AccessibilityNotifierTests.swift` | `UIKitAccessibilityNotifier.swift` (from T1) |
 | 6 | tests `AccessibilityEndToEndTests.swift`, harness flows | fixes in the owner's file |
-| 7 | decisions, record 509, `docs/verification/voiceover-ios-script.md` | the documents |
+| 7 | decisions, record 520, `docs/verification/voiceover-ios-script.md` | the documents |
 | 8 | `UIKitAccessibilityText.swift`, tests | `UIKitAccessibilityBridge.swift` (one branch) |
 
 iOS tests are in `Examples/iOSDemo/Tests/iOSBackendTests/`.
@@ -466,7 +466,7 @@ Implement spec §8 in its order, with `AccessibilityTreeChanges` for the diff.
 
 - [ ] `docs/superpowers/2026-12-17-ios-voiceover-decisions.md`: `UV-A` to `UV-F` from the reports, each with its class and probe, and "Carried"
   (spec §10 and what Task 2 left unsettled). `docs/rules/decision-prefixes.md`: a `UV-` row.
-- [ ] `docs/record/509-ios-stage4-voiceover.md` and its row in `docs/record/README.md`: the mutation table, the counts, the harness's log.
+- [ ] `docs/record/520-ios-stage4-voiceover.md` and its row in `docs/record/README.md`: the mutation table, the counts, the harness's log.
 - [ ] `docs/divergences.md`: 1195 to 1202 as confirmed; `docs/rules/divergence-labels.md`; both counts in `CLAUDE.md`.
 - [ ] `docs/verification/voiceover-ios-script.md`, a new file: the macOS script's `ax:` markers are parsed by `theVoiceOverScriptQuotesThePublishedTree`, so do
   not extend that one and do not use `ax:` markers here. Steps with what should be heard: turning it on; reading the demo; a

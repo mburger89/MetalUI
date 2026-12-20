@@ -104,3 +104,20 @@ private func pooledBlurMasks() -> [AlphaMask] {
     // The two planes (side² each) are dropped; only the column sums (one row) may stay.
     #expect(blurScratch.heldElements < 2 * side, "blur planes past the limit are not pinned: \(blurScratch.heldElements)")
 }
+
+/// **P5** (record 513). A taken buffer is exactly `count` zeros whatever the slot held: more (the tail is cut), fewer (the
+/// missing part is appended), equal, none, and the held part cleared by a pointer loop instead of the iterator that cost
+/// 4.5 million allocations per blur-heavy window in an unoptimized build. Mutations: the prefix clear removed (stale 77s
+/// and 3.5s), the tail not cut (`count` too long), the grow arm appending nothing (`count` too short).
+@Test func aTakenBufferIsExactlyCountZerosWhateverTheSlotHeld() throws {
+    for (held, taken) in [(300, 40), (40, 300), (300, 300), (0, 17), (64, 0), (1, 2), (2, 1)] {
+        var scratch = RasterScratch()
+        dirty(&scratch, count: held)
+        let cells = scratch.takeCells(count: taken)
+        #expect(cells.count == taken && cells.allSatisfy { $0 == 0 }, "cells \(held) -> \(taken): \(cells.count)")
+        for slot in RasterScratch.Slot.allCases {
+            let ints = scratch.takeInts(slot, count: taken)
+            #expect(ints.count == taken && ints.allSatisfy { $0 == 0 }, "\(slot) \(held) -> \(taken): \(ints.count)")
+        }
+    }
+}

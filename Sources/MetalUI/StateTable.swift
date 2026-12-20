@@ -177,7 +177,7 @@ final class StateTable {
     /// here for `scrollPhases`'s reason; made by the first touch scroll, so a desktop window holds nothing.
     var overscroll: OverscrollRegistry?
 
-    /// The window's text-input bookkeeping (`UT-A`, record 507): the client the platform's keyboard is attached to. Made only for a
+    /// The window's text-input bookkeeping (`UT-A`, record 518): the client the platform's keyboard is attached to. Made only for a
     /// platform that hosts text input, so a desktop window holds nothing.
     var textInput: TextInputRuntime?
 

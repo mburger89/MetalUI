@@ -267,20 +267,30 @@ struct LazyGridEngine<Content: ProposalElementGroup> {
         let lineCount = perLine > 0 ? (unitCount + perLine - 1) / perLine : 0
         let plan = LazyLinePlanner.plan(lineCount: lineCount, key: { table.key($0 * perLine) }, stored: stored,
                                         origin: stored?.offset ?? 0, context: pass.scrollContext, axis: scrollAxis,
-                                        stateTable: pass.frame.stateTable)
+                                        windowExtent: pass.frame.windowExtent(along: scrollAxis), stateTable: pass.frame.stateTable)
         table.begin(parent: id, pass: &pass)
         let cells = (plan.window.lowerBound * perLine)..<Swift.min(plan.window.upperBound * perLine, unitCount)
         var boxes: [LazyUnitBox] = []
         boxes.reserveCapacity(cells.count)
-        var seen = Set<AnyHashable>()
+        var seen = Set<LazyUnitKey>()
         var nodes: [ProposalNodeID] = []
         var counts: [Int] = []
         var realised = 0
+        // `LZ-AB`: tell the containers inside the cells that they are nested and where the viewport's top is in each line.
+        let tells = plan.mode != .unbounded && !plan.window.isEmpty && perLine > 0
+        var lineStart = tells ? (plan.index?.offset(of: plan.window.lowerBound) ?? 0) : 0
+        var currentLine = plan.window.lowerBound
+        let outerNest = pass.frame.exchangeScrollNest(nil)
         pass.frame.withStackAxis(.vertical) {
             for unit in cells {
+                if tells, let index = plan.index {
+                    let line = unit / perLine
+                    while currentLine < line { lineStart += index.extent(at: currentLine); currentLine += 1 }
+                    _ = pass.frame.exchangeScrollNest(ScrollNest(value: plan.localTop - lineStart))
+                }
                 // `LZ-G`: duplicate ids dedupe within the realised window only, first wins; an empty cell
                 // keeps its slot so the columns of the line stay aligned.
-                guard seen.insert(table.key(unit)).inserted else {
+                guard seen.insert(table.unitKey(unit)).inserted else {
                     boxes.append(LazyUnitBox(unit: unit, key: table.key(unit), nodes: [], prepaint: { _ in }, paint: { _ in }))
                     counts.append(0)
                     continue
@@ -292,6 +302,7 @@ struct LazyGridEngine<Content: ProposalElementGroup> {
                 realised += 1
             }
         }
+        _ = pass.frame.exchangeScrollNest(outerNest)
         if plan.mode == .unbounded { pass.frame.lazyWork.unbounded += 1 }
         pass.frame.lazyWork.unitsRealized += realised
         pass.frame.lazyWork.linesRealized += plan.window.count
@@ -347,7 +358,7 @@ struct LazyGridEngine<Content: ProposalElementGroup> {
         let outcome = LazyLinePlanner.prepaint(id, bounds: bounds, axis: scrollAxis, lineCount: lineCount,
                                                made: plan.index, key: { table.key($0 * perLine) }, realised: realised,
                                                builtWindow: plan.window, builtCold: plan.mode == .cold,
-                                               anchor: plan.anchor, pass: pass)
+                                               anchor: plan.anchor, nested: plan.nested, pass: pass)
         if outcome.index == nil { noteWidth(id, bounds: bounds, pass: pass) }
         if pass.frame.hasUnresolvedScrollRequests {
             let boxes = layout.boxes

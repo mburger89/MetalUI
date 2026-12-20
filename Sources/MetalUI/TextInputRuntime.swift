@@ -3,7 +3,7 @@ import MetalUIPlatform
 import MetalUIScene
 import MetalUITextSystem
 
-// iOS stage 2, `UT-A` (record 507): what a window keeps for text input when its platform hosts it. Everything here is `nil` or
+// iOS stage 2, `UT-A` (record 518): what a window keeps for text input when its platform hosts it. Everything here is `nil` or
 // absent on a desktop window: `StateTable.textInput` is made by `Window.installTextInputHost()` only for a `TextInputHosting`
 // platform that answers `hostsTextInput`.
 

@@ -13,7 +13,7 @@ final class UIKitWindow: NSObject, PlatformWindow {
     let hostView: UIKitHostView
     /// What the clipboard, file dialog and alert services keep (`UIKitServiceState`; ruling `UK-I`).
     let services = UIKitServiceState()
-    /// The text-input view and the keyboard tracker (`UT-A`, record 507).
+    /// The text-input view and the keyboard tracker (`UT-A`, record 518).
     let textInput = UIKitTextInputState()
     /// Activation, the published tree and the elements VoiceOver and the other clients read (`UV-A`).
     private(set) lazy var accessibilityBridge = UIKitAccessibilityBridge(hostView: hostView)

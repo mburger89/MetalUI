@@ -6,7 +6,7 @@ import MetalUITesting
 import MetalUITestSupport
 import Testing
 
-// Record 509 (`UV-D`): `Window.handleAccessibilityScroll` reveals a node and pages a scroller for a touch accessibility client.
+// Record 520 (`UV-D`): `Window.handleAccessibilityScroll` reveals a node and pages a scroller for a touch accessibility client.
 // Counts and offsets, never time. Each window has an accessibility client, so the tree is published every frame.
 
 @MainActor private func settle(_ w: TestWindow, frames: Int = 3) { for _ in 0..<frames { w.window.setNeedsRedraw(); w.tick() } }

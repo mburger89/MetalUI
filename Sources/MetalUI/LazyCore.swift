@@ -8,7 +8,8 @@ import MetalUILayout
 // (`VL-E` to `VL-H`, `VL-O`, `VL-P`) over the SAME `RowExtentIndex` (a class, unchanged; the id of
 // a line is its first unit's key) and does not edit `List.swift` (`LZ-C`: List windowing, `TB-AH`
 // and the `VL-` pins must not move in this item). Two copies of the anchor arithmetic is the
-// named cost; a fix to one must be made in the other.
+// named cost; a fix to one must be made in the other. `LZ-AB` (a container inside a lazy unit windows against the viewport,
+// not against its own top) is made here only: `List.variableWindow` and `prepaintVariableRows` still clamp as before (carried).
 
 /// The window's constants.
 enum LazyWindow {
@@ -119,6 +120,11 @@ struct LazyLinePlan {
     var index: RowExtentIndex<AnyHashable>?
     /// The anchor `(line, y)` prepaint corrects against; `nil` when unbounded or empty.
     var anchor: (index: Int, y: Double)?
+    /// Whether the container sits inside a lazy unit (`LZ-AB`).
+    var nested = false
+    /// The viewport's top in this container's own coordinates (`LZ-AB`): what the engine turns into each unit's `ScrollNest`
+    /// (this less the unit's start), so a container inside a unit windows by where the viewport is in the unit.
+    var localTop = 0.0
 }
 
 @MainActor
@@ -133,7 +139,8 @@ enum LazyLinePlanner {
     /// rebuilds the index by key (once, the window recomputed) and the anchor follows its key,
     /// placed at its OLD offset (`VL-G` item 3, `VL-O`).
     static func plan(lineCount count: Int, key: (Int) -> AnyHashable, stored: LazyOrigin?, origin: Double,
-                     context: ScrollContext?, axis: ScrollAxis, stateTable: StateTable) -> LazyLinePlan {
+                     context: ScrollContext?, axis: ScrollAxis, windowExtent: Double = 0,
+                     stateTable: StateTable) -> LazyLinePlan {
         let storedIndex = stored?.extents as? RowExtentIndex<AnyHashable>
         if let storedIndex { stateTable.restorable(storedIndex) }   // `RK-AJ`: this plan may rebuild it, and an attempt may be abandoned
         guard let context = context?.along(axis) else {   // `XS-H`: a two-axis scroller's horizontal slot for a horizontal container
@@ -141,20 +148,51 @@ enum LazyLinePlanner {
             return LazyLinePlan(mode: .unbounded, window: 0..<count, anchorLine: 0, anchorOffset: 0,
                                 trailing: 0, index: storedIndex, anchor: nil)
         }
+        let nest = context.nest   // `LZ-AB`: set while an enclosing lazy container builds the unit this one is in
+        let nested = nest != nil
         let index = storedIndex ?? RowExtentIndex(count: count, declaredEstimate: nil)
-        guard context.viewportExtent > 0 else {
+        // The viewport's extent: the scroller's (one frame stale), and on a cold frame, for a nested container only, the window's
+        // along the axis, which no viewport exceeds (`LZ-AB`). A container that is not nested keeps its cold slice.
+        let viewport = context.viewportExtent > 0 ? context.viewportExtent : (nested ? windowExtent : 0)
+        guard viewport > 0 else {
             if index.count != count { index.rebuild(ids: (0..<count).lazy.map(key)) }
             // `DSA-C`: a scroller that will pin to its end realises the LAST lines of its first frame.
             let first = context.followsEnd ? Swift.max(0, count - LazyWindow.coldLines) : 0
             let window = first..<Swift.min(first + LazyWindow.coldLines, count)
             let firstOffset = index.offset(of: first)
-            return LazyLinePlan(mode: .cold, window: window, anchorLine: first, anchorOffset: firstOffset,
-                                trailing: index.totalExtent - index.offset(of: window.upperBound), index: index,
-                                anchor: count > 0 ? (first, firstOffset) : nil)
+            var cold = LazyLinePlan(mode: .cold, window: window, anchorLine: first, anchorOffset: firstOffset,
+                                    trailing: index.totalExtent - index.offset(of: window.upperBound), index: index,
+                                    anchor: count > 0 ? (first, firstOffset) : nil)
+            // The units of a cold container are told where the viewport will be: the window's extent is the bound.
+            cold.localTop = context.followsEnd ? index.totalExtent - windowExtent : context.offset - origin
+            return cold
         }
-        let viewport = context.viewportExtent
         var total = index.totalExtent
-        let top = Swift.min(Swift.max(0, context.windowOffset - origin), Swift.max(0, total - viewport))
+        // A nested container windows by where the enclosing container says the viewport is in its unit (`LZ-AB`), the unit's
+        // offset being the enclosing container's own, estimated or measured; the origin its prepaint stores is for the one that
+        // is the scroller's content. The end-pinned "past every extent" stands for that one only.
+        let rawTop: Double
+        if let nest {
+            rawTop = nest.value
+        } else {
+            rawTop = context.windowOffset - origin
+        }
+        let localTop = nested ? rawTop : (context.followsEnd ? total - viewport : context.offset - origin)
+        // `LZ-AB`: a nested container wholly outside the viewport (and its overscan), or a stored one that is not the scroller's
+        // content, realizes no line.
+        if nested || (stored != nil && !context.followsEnd),
+           let side = outside(rawTop: rawTop, total: total, viewport: viewport, count: count) {
+            if index.count != count { index.rebuild(ids: (0..<count).lazy.map(key)) }
+            total = index.totalExtent
+            let at = side == .below ? 0 : count
+            let atOffset = index.offset(of: at)
+            var empty = LazyLinePlan(mode: .bounded, window: at..<at, anchorLine: at, anchorOffset: atOffset,
+                                     trailing: total - atOffset, index: index, anchor: nil,   // nothing here is the viewport's top line
+                                     nested: nested)
+            empty.localTop = localTop
+            return empty
+        }
+        let (top, lead) = windowTop(rawTop: rawTop, total: total, viewport: viewport, nested: nested)
         var anchorIndex = index.index(containing: top)
         let anchorY = index.offset(of: anchorIndex)
         // After a rebuild the anchor sits at `anchorY` while the index puts it at
@@ -169,7 +207,7 @@ enum LazyLinePlanner {
         }
         func window() -> Range<Int> {
             let first = Swift.min(Swift.max(0, anchorIndex - LazyWindow.overscan), count)
-            let last = Swift.min(Swift.max(first, index.index(containing: top + shift + viewport) + 1
+            let last = Swift.min(Swift.max(first, index.index(containing: top + shift + viewport + lead) + 1
                                            + LazyWindow.overscan), count)
             return first..<last
         }
@@ -180,8 +218,38 @@ enum LazyLinePlanner {
             built = window()
         }
         let trailing = total - index.offset(of: built.upperBound)
+        // `LZ-AB`: a nested container's anchor corrects the scroller only while the viewport's top is inside it. The line it
+        // clamped to otherwise (the end of a container above, the start of one below) is not what the user is looking at,
+        // and the enclosing container's own anchor already answers for this unit's extent changing.
+        let holdsTop = !nested || (rawTop >= 0 && rawTop <= total)
         return LazyLinePlan(mode: .bounded, window: built, anchorLine: anchorIndex, anchorOffset: anchorY,
-                            trailing: trailing, index: index, anchor: count > 0 ? (anchorIndex, anchorY) : nil)
+                            trailing: trailing, index: index, anchor: count > 0 && holdsTop ? (anchorIndex, anchorY) : nil,
+                            nested: nested, localTop: localTop)
+    }
+
+    /// Which side of the viewport a container lies wholly on.
+    enum Side { case below, above }
+
+    /// `LZ-AB`: whether a container whose top is at `-rawTop` from the viewport's (`rawTop` is the viewport's top in the container's
+    /// own coordinates) lies wholly beyond the viewport and the container's own overscan in points (its lines' mean extent times
+    /// `overscan`). `.below` is a container wholly under the viewport, `.above` wholly over it.
+    static func outside(rawTop: Double, total: Double, viewport: Double, count: Int) -> Side? {
+        let margin = Double(LazyWindow.overscan) * total / Double(Swift.max(1, count))
+        if rawTop + viewport < -margin { return .below }
+        if rawTop > total + margin { return .above }
+        return nil
+    }
+
+    /// The window's top, and for a nested container how far its bottom sits from `top + viewport` (`LZ-AB`: a container the viewport
+    /// only reaches into is windowed to that overlap, not to a whole viewport from its own top). A container that is the scroller's
+    /// content clamps the top into its own extent as `List` does and has no lead, exactly as before.
+    static func windowTop(rawTop: Double, total: Double, viewport: Double, nested: Bool) -> (top: Double, lead: Double) {
+        if nested {
+            let top = Swift.min(Swift.max(0, rawTop), total)
+            let bottom = Swift.min(Swift.max(0, rawTop + viewport), total)
+            return (top, bottom - top - viewport)
+        }
+        return (Swift.min(Swift.max(0, rawTop), Swift.max(0, total - viewport)), 0)
     }
 
     /// Whether a line about to be realised carries a key other than the one recorded at its index
@@ -230,7 +298,7 @@ enum LazyLinePlanner {
     static func prepaint(_ id: GlobalElementID, bounds: Bounds<Pixels>, axis: ScrollAxis, lineCount count: Int,
                          made: RowExtentIndex<AnyHashable>?, key: (Int) -> AnyHashable,
                          realised: [(line: Int, extent: Double)], builtWindow: Range<Int>, builtCold: Bool,
-                         anchor: (index: Int, y: Double)?, pass: PrepaintPass)
+                         anchor: (index: Int, y: Double)?, nested: Bool = false, pass: PrepaintPass)
         -> (index: RowExtentIndex<AnyHashable>?, adjustment: Double) {
         guard let scroller = pass.frame.activeScrollerFrame?.along(axis) else { return (nil, 0) }   // `XS-H`
         let vertical = axis == .vertical
@@ -238,7 +306,9 @@ enum LazyLinePlanner {
         let cross = Double(vertical ? bounds.size.width.value : bounds.size.height.value)
         var held: RowExtentIndex<AnyHashable>?
         pass.withState(id, initial: LazyOrigin(), unchanged: LazyOrigin.sameEntry) { entry in   // `RW-I`
-            entry.offset = origin
+            // A nested container's origin is not stored (`LZ-AB`): its window comes from the enclosing container's hint, and a
+            // changing origin written here was a compared write a replayed row skipped (verify mode: `writeMissed`).
+            if !nested { entry.offset = origin }
             entry.crossExtent = cross
             if let existing = entry.extents as? RowExtentIndex<AnyHashable> {
                 held = existing
@@ -261,14 +331,18 @@ enum LazyLinePlanner {
         let fresh: Range<Int>
         if scroller.viewportExtent > 0 {
             let viewport = scroller.viewportExtent
-            let top = Swift.min(Swift.max(0, scroller.offset + adjustment - origin),
-                                Swift.max(0, extents.totalExtent - viewport))
-            let first = Swift.min(Swift.max(0, extents.index(containing: top) - LazyWindow.overscan), count)
-            let last = Swift.min(Swift.max(first, extents.index(containing: top + viewport) + 1
-                                           + LazyWindow.overscan), count)
-            fresh = first..<last
+            let rawTop = scroller.offset + adjustment - origin
+            if outside(rawTop: rawTop, total: extents.totalExtent, viewport: viewport, count: count) != nil {
+                fresh = 0..<0   // `LZ-AB`: nothing of this container is near the viewport, as `plan` found for the build
+            } else {
+                let (top, lead) = windowTop(rawTop: rawTop, total: extents.totalExtent, viewport: viewport, nested: nested)
+                let first = Swift.min(Swift.max(0, extents.index(containing: top) - LazyWindow.overscan), count)
+                let last = Swift.min(Swift.max(first, extents.index(containing: top + viewport + lead) + 1
+                                               + LazyWindow.overscan), count)
+                fresh = first..<last
+            }
         } else {
-            fresh = 0..<Swift.min(LazyWindow.coldLines, count)
+            fresh = nested ? 0..<0 : 0..<Swift.min(LazyWindow.coldLines, count)
         }
         let contained = fresh.isEmpty
             || (builtWindow.lowerBound <= fresh.lowerBound && fresh.upperBound <= builtWindow.upperBound)

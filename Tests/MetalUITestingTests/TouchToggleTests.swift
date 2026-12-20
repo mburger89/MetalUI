@@ -132,7 +132,7 @@ private func regular() -> PlatformInterfaceTraits { PlatformInterfaceTraits(idio
     let fill = try #require(on.first)
     #expect(abs(fill.background.a - 0.18) < 0.01 && fill.cornerRadii.topLeft >= fill.bounds.size.height / 2 - 0.01
             && fill.cornerRadii.topLeft <= fill.bounds.size.height / 2 + 0.01,
-            "a tinted capsule, its radius half the height and no more (a radius of 1000 drew nothing on a device: record 508): \(fill.background) \(fill.cornerRadii)")
+            "a tinted capsule, its radius half the height and no more (a radius of 1000 drew nothing on a device: record 519): \(fill.background) \(fill.cornerRadii)")
 }
 
 private func numbers(_ b: MUIBounds) -> [Float] { [b.origin.x, b.origin.y, b.size.width, b.size.height] }

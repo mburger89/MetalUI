@@ -583,7 +583,7 @@ extension CodeView {
         plan.heightPx = Int((Double(bounds.size.height.value) * scaleD).rounded())
         plan.padPx = Int((6 * scaleD).rounded())
         do {   // `CV-AU`: the environment's vertical margins; unset reads zero and changes nothing below
-            let margins = environment.contentMargins
+            let margins = frame.contentMarginsInEffect
             plan.insetTopPx = max(0, Int((Double(margins.scrollContent.top.value) * scaleD).rounded()))
             plan.insetBottomPx = max(0, Int((Double(margins.scrollContent.bottom.value) * scaleD).rounded()))
             plan.indicatorInset = (Double(margins.scrollIndicators.top.value), Double(margins.scrollIndicators.bottom.value))

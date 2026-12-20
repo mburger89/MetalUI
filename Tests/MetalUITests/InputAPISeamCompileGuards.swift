@@ -18,7 +18,7 @@ private let platformSkipReason: Comment =
 private let oldCases = """
     .mouseDown, .mouseUp, .mouseMoved, .mouseDragged, .scrollWheel, .keyDown, .keyUp,
              .modifiersChanged, .textInput, .textComposition, .drop, .rightMouseDown, .rightMouseUp,
-             .menuAction, .pointerExited, .fileDialogResult, .alertResult, .toolbarAction, .touch
+             .menuAction, .pointerExited, .fileDialogResult, .alertResult, .toolbarAction, .quickLook, .touch
     """
 
 /// A `switch` over `InputEvent` naming every old case, plus `extra` (or not).

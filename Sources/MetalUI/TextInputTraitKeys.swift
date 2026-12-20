@@ -1,7 +1,7 @@
 import MetalUICore
 import MetalUIPlatform
 
-// iOS stage 2, Task 8 (`UT-G`, record 507): the join of the trait modifiers' environment keys (`TextInputTraitModifiers.swift`)
+// iOS stage 2, Task 8 (`UT-G`, record 518): the join of the trait modifiers' environment keys (`TextInputTraitModifiers.swift`)
 // into what a focused text's keyboard asks for. Read by a field's prepaint only while its window hosts text input.
 
 extension EnvironmentValues {
