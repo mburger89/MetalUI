@@ -23,6 +23,10 @@ final class UIKitNativeViewState {
     /// The hosted view that holds the first responder (focus, L6) and the observers L6 installs.
     var focusToken: NativeViewToken?
     var observers: [any NSObjectProtocol] = []
+    /// The direction of a hardware Tab that moved focus out of a hosted view, until the report that follows consumes it.
+    var pendingTabDirection: NativeFocusDirection?
+    /// Called when a touch the scroll recognizer saw ends (a tap into a web page may have moved the first responder); set by L6.
+    var scrollTouchEnded: (@MainActor () -> Void)?
     /// The window's side of the seam, stored here by `Window.installNativeViewHost()` and read by the container (`UR-D`).
     var nativeHitTest: (@MainActor (Point<Pixels>) -> NativeViewToken?)?
     var onNativeFocus: (@MainActor (NativeFocusEvent) -> Void)?

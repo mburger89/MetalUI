@@ -282,6 +282,7 @@ extension UIKitWindow: NativeViewHosting {
         let container = nativeViews.container ?? makeHostedViewsContainer()
         container.attach(uiView, token: token) { [weak self] in self?.nativeViews.onNativeIntrinsicSizeChange?() }
         nativeViews.clips[token] = container.clips[token]
+        noteAttachedNativeView(uiView)
     }
 
     /// The hosted view VoiceOver is given for its node: shown (its wrapper not hidden) and in a window, else nil (`UR-I`, `NV-I`).

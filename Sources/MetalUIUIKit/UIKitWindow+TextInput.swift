@@ -36,13 +36,17 @@ extension UIKitWindow: TextInputHosting {
         } else {
             return
         }
-        if client != nil, textInput.tracker == nil {
-            let tracker = UIKitKeyboardTracker(host: hostView)
-            tracker.onChange = { [weak self] in self?.textInput.onKeyboardOverlapChange?() }
-            textInput.tracker = tracker
-        }
+        if client != nil { ensureKeyboardTracker() }
         view.setClient(client)
         hostView.accessibilityBridge?.textClientDidChange()   // `UV-F`: a change of object is a focus move; nothing runs without a client
+    }
+
+    /// Makes the keyboard tracker once: by the first text focus, or by the first hosted view that can raise the keyboard (`UR-H`).
+    func ensureKeyboardTracker() {
+        guard textInput.tracker == nil else { return }
+        let tracker = UIKitKeyboardTracker(host: hostView)
+        tracker.onChange = { [weak self] in self?.textInput.onKeyboardOverlapChange?() }
+        textInput.tracker = tracker
     }
 
     func textInputClientDidChange(_ change: TextInputChange) {
