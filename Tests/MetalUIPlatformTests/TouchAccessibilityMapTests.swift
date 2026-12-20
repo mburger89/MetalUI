@@ -428,3 +428,57 @@ private func only(_ name: String, _ item: AccessibilityNode, extra: [String: Acc
         #expect(plain.item(key("t"))?.traits == .staticText)
     }
 }
+
+// MARK: - hosted native views (iOS stage 5 L7, `UR-I`, `NV-I`)
+
+private func mapWithNative(_ roots: [String], _ nodes: [String: AccessibilityNode], native: [String: UInt64]) -> TouchAccessibilityMap {
+    var tree = AccessibilityTree(roots: roots.map(id), nodes: Dictionary(uniqueKeysWithValues: nodes.map { (id($0.key), $0.value) }),
+                                 geometry: [:], focused: nil)
+    tree.nativeViews = Dictionary(uniqueKeysWithValues: native.map { (id($0.key), NativeViewToken(rawValue: $0.value)) })
+    return TouchAccessibilityMap(tree)
+}
+
+@Suite struct TouchAccessibilityMapNativeViewTests {
+    /// **A hosted view's node is one element in its place among its siblings (`UR-I`).** The node is a bare group the core records
+    /// for the view, which the map would drop as a label-less empty group. Mutation: ignore `nativeViews` in `build`.
+    @Test func aHostedViewsNodeIsAnElementInItsPlaceAmongItsSiblings() {
+        let nodes = [
+            "page": node(.group, nil, ["above", "hosted", "below"]),
+            "above": node(.button, "Above"),
+            "hosted": node(.group),
+            "below": node(.button, "Below")
+        ]
+        let made = mapWithNative(["page"], nodes, native: ["hosted": 7])
+        let found = elements(made)
+        #expect(found.map(\.0) == [key("above"), key("hosted"), key("below")])
+        let item = found[1].1
+        #expect(item.isElement && item.children.isEmpty && item.traits.isEmpty)
+        #expect(item.activation == nil && item.customActions.isEmpty)
+        let plain = elements(mapWithNative(["page"], nodes, native: [:]))
+        #expect(plain.map(\.0) == [key("above"), key("below")], "without the entry the empty group is dropped, as before")
+    }
+
+    /// **A native node keeps no children and no traits whatever its role or content says (`UR-I`).** A hosted node that somehow
+    /// carries a pressable child still reads as one element. Mutation: let the native node fall through to the group path.
+    @Test func aHostedNodeHasNoChildrenOfItsOwn() {
+        let nodes = [
+            "hosted": node(.group, "Chart", ["inner"], actions: .press),
+            "inner": node(.button, "Inner")
+        ]
+        let made = mapWithNative(["hosted"], nodes, native: ["hosted": 1])
+        let found = elements(made)
+        #expect(found.map(\.0) == [key("hosted")])
+        #expect(found[0].1.label == "Chart")
+        #expect(found[0].1.traits.isEmpty && found[0].1.children.isEmpty)
+        #expect(made.item(key("inner")) == nil)
+    }
+
+    /// **A hidden hosted node is absent (`UR-I`).** The core drops a hidden node from the tree; a stale `nativeViews` entry for an id
+    /// with no node makes no item and no root. Mutation: make an item for the entry without looking the node up.
+    @Test func aHiddenHostedNodeIsAbsent() {
+        let nodes = ["page": node(.group, nil, ["only"]), "only": node(.button, "Only")]
+        let made = mapWithNative(["page"], nodes, native: ["gone": 3])
+        #expect(elements(made).map(\.0) == [key("only")])
+        #expect(made.item(key("gone")) == nil)
+    }
+}

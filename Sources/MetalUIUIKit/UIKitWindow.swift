@@ -40,6 +40,7 @@ final class UIKitWindow: NSObject, PlatformWindow {
         observeTraits()
         observeAccessibility()
         hostView.accessibilityBridge = accessibilityBridge   // makes the bridge, which reads the client signal (`UV-A`)
+        accessibilityBridge.nativeView = { [weak self] token in self?.shownNativeView(for: token) }   // `UR-I`
     }
 
     /// Removes the observers when the window goes away.

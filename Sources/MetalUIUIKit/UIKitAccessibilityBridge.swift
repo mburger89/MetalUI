@@ -70,6 +70,9 @@ import MetalUIPlatform
     private var activationIsPending = false
 
     private(set) var tree = AccessibilityTree.empty
+    /// The hosted view for a token when it is shown: its wrapper not hidden and in a window (`NV-I`, `UR-I`). Set by `UIKitWindow`
+    /// from its wrappers; nil answers nothing, so a window that hosts no view reads one empty dictionary.
+    var nativeView: (NativeViewToken) -> UIView? = { _ in nil }
     private var cachedMap: TouchAccessibilityMap?
     private var cachedTreeParents: [AccessibilityNodeID: AccessibilityNodeID]?
     private var elements: [TouchAccessibilityKey: UIKitAccessibilityElement] = [:]
@@ -133,6 +136,7 @@ import MetalUIPlatform
                 elements[key] = nil
             }
         }
+        syncNativeLabels()
         notifier.treeDidChange(from: old, to: new, bridge: self)
         lastVendedTextKey = isActive ? currentVendedTextKey() : nil
     }
@@ -161,7 +165,50 @@ import MetalUIPlatform
     /// The object UIKit is given for `key`: the text input view while it stands for the focused field, else the element. The element
     /// is kept either way, so a blur gives it back and the view reads its properties from it.
     func object(for key: TouchAccessibilityKey) -> AnyObject {
-        vendedTextView(for: key) ?? element(for: key)
+        if let view = shownNativeView(for: key) {
+            applyNativeLabel(of: key.id, to: view)
+            return view
+        }
+        return vendedTextView(for: key) ?? element(for: key)
+    }
+
+    // MARK: Hosted native views (`NV-I`, `UR-I`)
+
+    /// The hosted view a node stands for, when it is shown: a hidden or not-yet-attached view is the plain element, as on macOS.
+    func shownNativeView(for key: TouchAccessibilityKey) -> UIView? {
+        guard key.facet == .node, !tree.nativeViews.isEmpty, let token = tree.nativeViews[key.id] else { return nil }
+        return nativeView(token)
+    }
+
+    /// The node a vended view stands for.
+    private func nativeKey(of view: UIView) -> TouchAccessibilityKey? {
+        for (id, token) in tree.nativeViews where nativeView(token) === view { return TouchAccessibilityKey(id) }
+        return nil
+    }
+
+    /// The node's label reaches the view when it is itself an accessibility element and says something else (macOS `NV-I`, probe
+    /// R10.4); a container view keeps its own children's words.
+    private func applyNativeLabel(of id: AccessibilityNodeID, to view: UIView) {
+        guard view.isAccessibilityElement, let label = tree.nodes[id]?.label, view.accessibilityLabel != label else { return }
+        view.accessibilityLabel = label
+    }
+
+    private func syncNativeLabels() {
+        for (id, token) in tree.nativeViews {
+            if let view = nativeView(token) { applyNativeLabel(of: id, to: view) }
+        }
+    }
+
+    /// What a point inside a hosted view hits: the view's own `hitTest` walked up to its nearest accessibility element, else the view.
+    private func nativeHit(_ view: UIView, at point: CGPoint) -> UIView {
+        guard let hostView, let deepest = view.hitTest(view.convert(point, from: hostView), with: nil) else { return view }
+        var current: UIView? = deepest
+        while let candidate = current {
+            if candidate.isAccessibilityElement { return candidate }
+            if candidate === view { break }
+            current = candidate.superview
+        }
+        return view
     }
 
     /// The text input view when it is the object for `key`: the field has the focus, the view's client is for it and the map says it
@@ -189,6 +236,7 @@ import MetalUIPlatform
     func key(of object: Any) -> TouchAccessibilityKey? {
         if let element = object as? UIKitAccessibilityElement { return element.key }
         if let view = object as? UIKitTextInputView { return vendedKey(of: view) }
+        if let view = object as? UIView { return nativeKey(of: view) }
         return nil
     }
 
@@ -236,6 +284,10 @@ import MetalUIPlatform
         let map = self.map
         var id: AccessibilityNodeID? = best.id
         while let current = id {
+            if let view = shownNativeView(for: TouchAccessibilityKey(current)) {
+                applyNativeLabel(of: current, to: view)
+                return nativeHit(view, at: point)
+            }
             for facet in [TouchAccessibilityKey.Facet.node, .itself] {
                 let key = TouchAccessibilityKey(current, facet)
                 if let item = map.item(key), item.isElement { return object(for: key) }

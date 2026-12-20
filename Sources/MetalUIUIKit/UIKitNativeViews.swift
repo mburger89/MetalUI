@@ -284,6 +284,12 @@ extension UIKitWindow: NativeViewHosting {
         nativeViews.clips[token] = container.clips[token]
     }
 
+    /// The hosted view VoiceOver is given for its node: shown (its wrapper not hidden) and in a window, else nil (`UR-I`, `NV-I`).
+    func shownNativeView(for token: NativeViewToken) -> UIView? {
+        guard let clip = nativeViews.clips[token], !clip.isHidden, clip.window != nil else { return nil }
+        return clip.hosted
+    }
+
     func detachNativeView(token: NativeViewToken) {
         nativeViews.container?.detach(token: token)
         nativeViews.clips[token] = nil
