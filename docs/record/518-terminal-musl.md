@@ -18,7 +18,7 @@ The SDK ships musl 1.2.5 (`musl-1.2.5.sdk/{aarch64,x86_64}` in the artifact bund
 `MetalUITerminal` depends only on `CPseudoTerminal` (`Package.swift`). No `linkerSettings`, no `util`.
 
 ## Guard
-`.github/workflows/swift.yml` job `terminal-musl` installs the static SDK and builds `MetalUITerminal` for `x86_64-swift-linux-musl`.
+`.github/workflows/swift.yml` job `terminal-musl` installs the static SDK and builds `MetalUITerminal` for `x86_64-swift-linux-musl` and, cross-compiled, `aarch64-swift-linux-musl`. The container is pinned to `swift:6.4.4-noble` and the SDK is `swift-6.4.4-RELEASE_static-linux-0.1.0` (the only static SDK swift.org lists); the two versions must move together. Local verification uses 6.4.2 (Alloy's toolchain and SDK, musl 1.2.5); CI uses 6.4.4.
 
 ## Verification
 Static work only so far; the build and test results are added in the verify phase.
