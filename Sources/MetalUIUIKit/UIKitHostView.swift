@@ -31,6 +31,13 @@ final class UIKitHostView: UIView {
     /// Whether the text-input view is first responder (`UT-F`): then a touch does not take the first responder back and an unclaimed
     /// key is UIKit's to type, not the host's `.textInput`.
     var textInputIsActive: () -> Bool = { false }
+    /// Whether a hosted native view is first responder (`UR-H`, set by `installNativeFocusObservers`): then only Tab and Shift-Tab are
+    /// this view's and every other press the view left is UIKit's, so a key is never handled twice.
+    var hostedResponderIsActive: () -> Bool = { false }
+    /// A hardware Tab went by while a hosted view was first responder: the direction a following `left` report carries.
+    var onHostedTab: ((NativeFocusDirection) -> Void)?
+    /// Whether this view handles the press with HID usage `usage`: every key, except while a hosted responder holds focus, then Tab.
+    func takesPress(hidUsage usage: Int) -> Bool { !hostedResponderIsActive() || usage == 43 }
     /// The window's accessibility bridge, answering the container calls (`UV-A`); weak, the window owns it.
     weak var accessibilityBridge: UIKitAccessibilityBridge?
     /// The window's text input view once there is one (set with it, `UV-F`); the bridge vends it for the focused field.
@@ -231,7 +238,10 @@ final class UIKitHostView: UIView {
         if textInputIsActive() { super.pressesBegan(presses, with: event); return }
         var unhandled = Set<UIPress>()
         for press in presses {
-            guard let key = press.key else { unhandled.insert(press); continue }
+            guard let key = press.key, takesPress(hidUsage: key.keyCode.rawValue) else { unhandled.insert(press); continue }
+            if hostedResponderIsActive(), key.keyCode.rawValue == 43 {
+                onHostedTab?(key.modifierFlags.contains(.shift) ? .backward : .forward)
+            }
             let taken = handleKeyDown(hidUsage: key.keyCode.rawValue, characters: key.characters,
                                       charactersIgnoringModifiers: key.charactersIgnoringModifiers,
                                       modifierFlags: UInt(bitPattern: key.modifierFlags.rawValue),
@@ -245,7 +255,7 @@ final class UIKitHostView: UIView {
         if textInputIsActive() { super.pressesEnded(presses, with: event); return }
         var unhandled = Set<UIPress>()
         for press in presses {
-            guard let key = press.key else { unhandled.insert(press); continue }
+            guard let key = press.key, takesPress(hidUsage: key.keyCode.rawValue) else { unhandled.insert(press); continue }
             let taken = handleKeyUp(hidUsage: key.keyCode.rawValue, characters: key.characters,
                                     charactersIgnoringModifiers: key.charactersIgnoringModifiers,
                                     modifierFlags: UInt(bitPattern: key.modifierFlags.rawValue),
