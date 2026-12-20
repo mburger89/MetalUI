@@ -167,7 +167,7 @@ extension UIKitWindow {
             case "c": #selector(UIResponder.copy(_:))
             case "x": #selector(UIResponder.cut(_:))
             case "v": #selector(UIResponder.paste(_:))
-            case "z": shift ? Selector(("redo")) : Selector(("undo"))
+            case "z": Selector(shift ? "redo" : "undo")
             default: nil
             }
             if let selector, responder.canPerformAction(selector, withSender: nil) { return nil }
