@@ -46,3 +46,6 @@ extension HeadlessPlatformWindow: NativeViewHosting {
 
     package func resignNativeFocus() { nativeFocusResigns += 1 }
 }
+
+// The same recorder as a host of touches on hosted views (`UR-F`): it only stores the window's two closures.
+extension HeadlessPlatformWindow: NativeTouchHosting {}

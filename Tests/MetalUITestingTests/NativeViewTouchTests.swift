@@ -63,3 +63,184 @@ func aTouchWindowWithNoHostedViewCostsWhatItDid() throws {
     #expect(last.drag.allocations <= 13784, "drag allocations \(last.drag.allocations)")
     #endif
 }
+
+// MARK: Fixtures for the seam
+
+private let touchBox = SizeD(width: 100, height: 60)
+
+/// A 200 x 200 window: `content` pinned top-left.
+@MainActor private func touchWindow(@ElementBuilder _ content: @escaping @MainActor () -> some ElementGroup) throws -> TestWindow {
+    let w = try harnessWindow(size: sz(200, 200)) {
+        ZStack(alignment: .topLeading) { content() }.frame(width: Pixels(200), height: Pixels(200), alignment: .topLeading)
+    }
+    for _ in 0..<3 { w.window.setNeedsRedraw(); w.tick() }
+    return w
+}
+
+/// A hosted view inside a vertical scroller of tall content, and a `Button` the view covers.
+private struct ScrolledView: Component {
+    let log: NVLog
+    let clicks: HarnessLog
+    var height: Float = 60
+    var content: some ElementGroup {
+        ScrollView(.vertical) {
+            VStack(spacing: 0) {
+                ZStack(alignment: .topLeading) {
+                    Button("under") { clicks.add("under") }.frame(width: Pixels(100), height: Pixels(height))
+                    FakeRep(name: "v", log: log, fits: SizeD(width: 100, height: Double(height)))
+                }.frame(width: Pixels(100), height: Pixels(height))
+                Color(red: 0.3, green: 0.5, blue: 0.5).frame(height: Pixels(1500))
+            }
+        }.frame(width: Pixels(200), height: Pixels(200))
+    }
+}
+
+@MainActor private func viewCenter(_ w: TestWindow) throws -> Point<Pixels> {
+    let f = try #require(w.nativeViewPlacements.first).frame
+    return pt(f.origin.x.value + f.size.width.value / 2, f.origin.y.value + f.size.height.value / 2)
+}
+
+@MainActor private func viewTop(_ w: TestWindow) throws -> Float { try #require(w.nativeViewPlacements.first).frame.origin.y.value }
+
+// MARK: Tests
+
+/// A hosted view with no MetalUI scroller around it keeps its touch at once: no session, no pointer event, a `Button` under it
+/// never fires. Mutation: answering `.hold` at `began` reddens it.
+@Test @MainActor func aTouchOnAViewWithNoScrollerIsReleasedAtOnce() throws {
+    let log = NVLog(), clicks = HarnessLog()
+    let w = try touchWindow {
+        Button("under") { clicks.add("under") }.frame(width: Pixels(100), height: Pixels(60))
+        FakeRep(name: "v", log: log, fits: touchBox)
+    }
+    let c = try viewCenter(w)
+    #expect(w.nativeTouch(.began, at: c) == .release)
+    #expect(w.window.touchSession == nil)
+    #expect(w.nativeTouch(.ended, at: c) == .release)
+    #expect(clicks.entries.isEmpty, "no press reached the button under the view: \(clicks.entries)")
+}
+
+/// Inside a vertical scroller the touch is held; a horizontal drag past the slop cannot scroll it and goes to the view for good.
+@Test @MainActor func aTouchOnAViewInAScrollerIsHeldThenReleasedWhenItCannotScroll() throws {
+    let w = try touchWindow { ScrolledView(log: NVLog(), clicks: HarnessLog()) }
+    let c = try viewCenter(w)
+    #expect(w.nativeTouch(.began, at: c) == .hold)
+    #expect(w.nativeTouch(.moved, at: pt(c.x.value + 4, c.y.value)) == .hold, "within the slop")
+    #expect(w.nativeTouch(.moved, at: pt(c.x.value + 30, c.y.value)) == .release)
+    #expect(w.window.touchSession == nil)
+    #expect(w.nativeTouch(.moved, at: pt(c.x.value + 40, c.y.value)) == .release, "a released touch stays the view's")
+}
+
+/// A vertical drag past the slop is the scroller's: the verdict is `.scroll`, the view moves with the finger, and the fling goes
+/// on after the lift. Mutation: skipping `beginTouchScroll` for native sessions reddens it.
+@Test @MainActor func aDragPastTheSlopOnAViewInAScrollerScrollsIt() throws {
+    let w = try touchWindow { ScrolledView(log: NVLog(), clicks: HarnessLog()) }
+    let c = try viewCenter(w)
+    let top0 = try viewTop(w)
+    #expect(w.nativeTouch(.began, at: c) == .hold)
+    var y = c.y.value
+    for _ in 0..<5 {
+        w.advance(by: 0.016)
+        y -= 12
+        #expect(w.nativeTouch(.moved, at: pt(c.x.value, y)) == .scroll || y > c.y.value - 10)
+        w.tick()
+    }
+    let top1 = try viewTop(w)
+    #expect(top1 < top0 - 30, "the view followed the finger: \(top0) to \(top1)")
+    w.advance(by: 0.016)
+    #expect(w.nativeTouch(.ended, at: pt(c.x.value, y)) == .scroll)
+    w.tick()
+    let top2 = try viewTop(w)
+    for _ in 0..<6 { w.advanceFrames() }
+    #expect(try viewTop(w) < top2, "the fling goes on after the lift")
+}
+
+/// Held for 0.5 s and more (the press delay and the long press pass) a native touch still delivers no press and opens no menu.
+/// Mutation: removing the `deliverTouchPress` guard reddens it.
+@Test @MainActor func aNativeTouchNeverDeliversAPress() throws {
+    let clicks = HarnessLog()
+    let w = try touchWindow {
+        ScrollView(.vertical) {
+            VStack(spacing: 0) {
+                ZStack(alignment: .topLeading) {
+                    Button("under") { clicks.add("under") }.frame(width: Pixels(100), height: Pixels(60))
+                    FakeRep(name: "v", log: NVLog(), fits: touchBox)
+                }.contextMenu { Button("Menu item") { clicks.add("menu") } }
+                Color(red: 0.3, green: 0.5, blue: 0.5).frame(height: Pixels(800))
+            }
+        }.frame(width: Pixels(200), height: Pixels(200))
+    }
+    let c = try viewCenter(w)
+    #expect(w.nativeTouch(.began, at: c) == .hold)
+    for _ in 0..<4 { w.advance(by: 0.15) }
+    #expect(w.window.touchSession?.state == .pending, "still waiting, never pressed")
+    #expect(w.window.menuSession == nil)
+    #expect(w.nativeTouch(.ended, at: c) == .release)
+    w.tick()
+    #expect(clicks.entries.isEmpty && w.window.menuSession == nil, "\(clicks.entries)")
+}
+
+/// A touch that lands on a coasting scroller stops it and is the view's.
+@Test @MainActor func aTouchOnACoastingScrollerStopsItAndIsTheViews() throws {
+    let w = try touchWindow { ScrolledView(log: NVLog(), clicks: HarnessLog(), height: 900) }
+    let c = pt(try viewCenter(w).x.value, 100)
+    _ = w.nativeTouch(.began, at: c)
+    var y = c.y.value
+    for _ in 0..<5 { w.advance(by: 0.016); y -= 12; _ = w.nativeTouch(.moved, at: pt(c.x.value, y)); w.tick() }
+    w.advance(by: 0.016)
+    _ = w.nativeTouch(.ended, at: pt(c.x.value, y))
+    w.advanceFrames(2)
+    let coasting = try viewTop(w)
+    w.advanceFrames(2)
+    #expect(try viewTop(w) < coasting, "it is coasting")
+    #expect(w.nativeTouch(.began, at: c) == .release, "the touch stopped it and is the view's")
+    w.tick()
+    let stopped = try viewTop(w)
+    w.advanceFrames(6)
+    #expect(abs(try viewTop(w) - stopped) < 0.01, "the scroller no longer moves")
+}
+
+/// The token finds the element's scroller: true for a view in one, false for one beside it.
+@Test @MainActor func theScrollerIsFoundThroughTheToken() throws {
+    let w = try touchWindow {
+        HStack(spacing: 0) {
+            ScrollView(.vertical) {
+                VStack(spacing: 0) {
+                    FakeRep(name: "in", log: NVLog(), fits: SizeD(width: 50, height: 60))
+                    Color(red: 0.3, green: 0.5, blue: 0.5).frame(height: Pixels(800))
+                }
+            }.frame(width: Pixels(100), height: Pixels(200))
+            FakeRep(name: "out", log: NVLog(), fits: SizeD(width: 50, height: 60))
+        }
+    }
+    let placements = w.nativeViewPlacements
+    #expect(placements.count == 2)
+    let inside = try #require(placements.first { $0.frame.origin.x.value < 100 })
+    let outside = try #require(placements.first { $0.frame.origin.x.value >= 100 })
+    #expect(w.nativeViewIsInsideScroller(inside.token))
+    #expect(!w.nativeViewIsInsideScroller(outside.token))
+    #expect(!w.nativeViewIsInsideScroller(NativeViewToken(rawValue: 9999)))
+}
+
+/// A plain touch is unchanged by a hosted view elsewhere in the window: the same log and the same scroll as with none.
+@Test @MainActor func aPlainTouchIsUnchanged() throws {
+    func run(hosted: Bool) throws -> (log: [String], top: Float) {
+        let log = HarnessLog()
+        let w = try harnessWindow(size: sz(200, 230)) {
+            VStack(spacing: 0) {
+                NativeTouchCostFixture(log: log)
+                if hosted { FakeRep(name: "below", log: NVLog(), fits: SizeD(width: 20, height: 20)) }
+            }.frame(width: Pixels(200), height: Pixels(230), alignment: .topLeading)
+        }
+        for _ in 0..<3 { w.window.setNeedsRedraw(); w.tick() }
+        let go = try w.element(label: "Go").frame
+        w.tap(at: pt(go.origin.x.value + go.size.width.value / 2, go.origin.y.value + go.size.height.value / 2))
+        w.touchDown(at: pt(100, 150))
+        for step in 1...5 { w.advance(by: 0.016); w.touchMove(to: pt(100, 150 - Float(step) * 24)) }
+        w.touchUp(at: pt(100, 30))
+        w.advanceFrames(5)
+        return (log.entries, try w.element(label: "Go").frame.origin.y.value)
+    }
+    let with = try run(hosted: true), without = try run(hosted: false)
+    #expect(with.log == ["go"] && without.log == ["go"], "\(with) \(without)")
+    #expect(with.top == without.top && with.top < 0, "scrolled alike: \(with.top) \(without.top)")
+}

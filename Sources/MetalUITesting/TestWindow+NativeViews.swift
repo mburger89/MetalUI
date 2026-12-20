@@ -58,3 +58,17 @@ extension TestWindow {
     /// The hosted view whose element is `id`'s, by its token.
     package func nativeViewToken(forElement id: GlobalElementID) -> NativeViewToken? { window.nativeViewToken(forElement: id) }
 }
+
+// MARK: Touches on hosted views (`UR-F`, iOS stage 5)
+
+extension TestWindow {
+    /// A touch a hosted view was given, as a UIKit host reports it: the window's verdict. Stamped with the harness clock; no frame is
+    /// drawn, as the host's own recognizers draw none.
+    package func nativeTouch(_ phase: TouchPhase, at point: Point<Pixels>, id: Int = 0) -> NativeTouchVerdict {
+        platformWindow.onNativeTouch?(TouchEvent(id: id, phase: phase, position: point, timestamp: now)) ?? .release
+    }
+    /// Whether a MetalUI scroller encloses the hosted view `token` names.
+    package func nativeViewIsInsideScroller(_ token: NativeViewToken) -> Bool {
+        platformWindow.isNativeViewInsideScroller?(token) ?? false
+    }
+}
