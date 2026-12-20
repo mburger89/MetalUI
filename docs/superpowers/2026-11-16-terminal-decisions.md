@@ -634,4 +634,13 @@ Alloy builds a static Linux executable with `swift build --swift-sdk {aarch64,x8
 
 Pinned by that CI job and, locally, by the same build for both triples (record 518).
 
-Next unused: `TRM-BX` (`TRM-BN` was skipped and is unused).
+
+## TRM-BX — a pty released without `close()` (record 519; amends `TRM-O` lifetime)
+
+1. `deinit` does `close()`'s job and never lets `self` escape: it queues no block that captures the pty (that traps), only one that holds copied values.
+2. What `close()` guarantees holds after a drop: the master closes once both sources have finished (`DescriptorGate`, held by the cancel handlers), pending `write(_:completion:)` completions each run once, in order, outside any lock (`TRM-BR`), and the child is reaped.
+3. Class M, no probe, no divergence. Windows' `deinit` only forwards to its core's `close()` and was never affected.
+
+Pinned by `PseudoTerminalDeinitTests` (record 519).
+
+Next unused: `TRM-BY` (`TRM-BN` was skipped and is unused).
