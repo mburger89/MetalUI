@@ -211,12 +211,9 @@ extension ScrollContext: Equatable {
     }
 }
 
-/// What a lazy container inside a lazy unit is told by the container around it (`LZ-AB`), in the one number the scroller's own
-/// `ScrollContext` cannot give it. For a scroller that is not end-pinned: the viewport's top in the scroller's content. For an
-/// end-pinned one (`followsEnd`, whose `windowOffset` is "past every extent", true of the container that is the scroller's content
-/// and of nothing inside it): how far the content after the unit (its later units, to the container's end) reaches below the
-/// unit's end, so the viewport's bottom is `gap` past the nested container's end whatever the enclosing container's own estimates
-/// of this unit still say.
+/// What a lazy container inside a lazy unit is told by the container around it (`LZ-AB`): where the scroller's viewport top is in
+/// that unit, in points from the unit's start (negative when the unit starts below the viewport's top). The enclosing container
+/// computes it from its own index, so it is as good as that index's estimates.
 struct ScrollNest: Sendable, Equatable {
     var value: Double
 }

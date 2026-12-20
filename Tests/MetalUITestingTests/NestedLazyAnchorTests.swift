@@ -8,7 +8,10 @@ import Testing
 // Both files' numbers were measured on master `fc403b3f` by the same bodies in a detached worktree; the numbers of rows that hold no
 // nested container are master's exactly.
 
-@MainActor private final class AnchorSeen { var cells = Set<Int>() }
+@MainActor private final class AnchorSeen {
+    var cells = Set<Int>()
+    var visible = Set<Int>()
+}
 
 private struct AnchorRow: Component, @MainActor Equatable {
     let id: Int
@@ -19,7 +22,8 @@ private struct AnchorRow: Component, @MainActor Equatable {
             if id.isMultiple(of: 3) {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(Pixels(40)), spacing: Pixels(0)), count: 4), spacing: Pixels(0)) {
                     ForEach(0..<32, id: \.self) { cell in
-                        Color(.accent).frame(width: Pixels(40), height: Pixels(40)).onAppear { seen.cells.insert(id * 100 + cell) }
+                        Color(.accent).frame(width: Pixels(40), height: Pixels(40)).onAppear { seen.cells.insert(id * 100 + cell); seen.visible.insert(id * 100 + cell) }
+                            .onDisappear { seen.visible.remove(id * 100 + cell) }
                     }
                 }
             } else {
@@ -115,6 +119,30 @@ private let masterSteps: [String] = [
     "6@16",
     "6@41"
 ]
+
+/// **A replayed `.equatable()` row's nested grid holds every cell the viewport holds, after every wheel step** (the same transcript).
+/// The rows' grids are windowed by what their enclosing container says about the viewport; a version that stored the grid's origin
+/// in a compared state a replay skipped (verify mode: `writeMissed`) drew holes here. The 40 steps are read from the labels' real
+/// positions: each grid line the viewport intersects has its four cells live.
+@Test @MainActor func aReplayedRowsNestedGridHoldsEveryCellTheViewportHolds() throws {
+    let seen = AnchorSeen()
+    let w = try anchored(seen: seen)
+    for _ in 0..<8 { w.window.setNeedsRedraw(); w.tick() }
+    var holes: [String] = []
+    for step in 0..<40 {
+        w.scroll(at: pt(20, 100), byDeltaX: 0, deltaY: 25)
+        for _ in 0..<4 { w.window.setNeedsRedraw(); w.tick() }
+        for e in (try? w.elements(role: .staticText)) ?? [] {
+            guard let text = e.value ?? e.label, text.hasPrefix("row "), let id = Int(text.dropFirst(4)), id.isMultiple(of: 3) else { continue }
+            let gridTop = Double(e.frame.origin.y.value) + 20
+            for line in 0..<8 where gridTop + Double(line) * 40 + 40 > 0 && gridTop + Double(line) * 40 < 200 {
+                let missing = (0..<4).map { id * 100 + line * 4 + $0 }.filter { !seen.visible.contains($0) }
+                if !missing.isEmpty { holes.append("step \(step) row \(id) line \(line): \(missing)") }
+            }
+        }
+    }
+    #expect(holes.isEmpty, "cells missing in view: \(holes.prefix(8))")
+}
 
 // MARK: - Cost
 

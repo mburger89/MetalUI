@@ -107,9 +107,6 @@ final class RowExtentIndex<ID: Hashable> {
         counts = Array(repeating: 0, count: count + 1)
     }
 
-    /// How many rows have a measured height (`LZ-AB`: a container with none windows by a guess).
-    var measuredRowCount: Int { measuredCount }
-
     /// What an unmeasured row counts as (`VL-C`).
     var estimate: Double {
         if let declaredEstimate { return declaredEstimate }

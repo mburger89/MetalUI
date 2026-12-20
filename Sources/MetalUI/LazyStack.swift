@@ -199,7 +199,8 @@ struct LazyStackEngine<Content: ProposalElementGroup> {
         let stored = pass.frame.stateTable.peek(id, as: LazyOrigin.self)
         let plan = LazyLinePlanner.plan(lineCount: table.count, key: table.key, stored: stored,
                                         origin: stored?.offset ?? 0, context: pass.scrollContext,
-                                        axis: scrollAxis, stateTable: pass.frame.stateTable)
+                                        axis: scrollAxis, windowExtent: pass.frame.windowExtent(along: scrollAxis),
+                                        stateTable: pass.frame.stateTable)
         table.begin(parent: id, pass: &pass)
         var boxes: [LazyUnitBox] = []
         boxes.reserveCapacity(plan.window.count)
@@ -209,18 +210,20 @@ struct LazyStackEngine<Content: ProposalElementGroup> {
         var anchorSlot = 0
         var targetKeys: [Int: AnyHashable] = [:]
         let notesTargets = pass.frame.notesLazyScrollTargets   // `SP-B`, `SP-Q`
-        // `LZ-AB`: tell the containers inside the units that they are nested, and where the viewport's top is.
-        let endTotal = plan.endPinned ? (plan.index?.totalExtent ?? 0) : 0
-        let outerNest = pass.frame.exchangeScrollNest(plan.mode == .unbounded ? nil : ScrollNest(value: plan.nestValue))
+        // `LZ-AB`: tell the containers inside the units that they are nested and where the viewport's top is in each unit.
+        let tells = plan.mode != .unbounded && !plan.window.isEmpty
+        var unitStart = tells ? (plan.index?.offset(of: plan.window.lowerBound) ?? 0) : 0
+        let outerNest = pass.frame.exchangeScrollNest(nil)
         pass.frame.withStackAxis(axis) {
             for unit in plan.window {
+                if tells, let index = plan.index {
+                    _ = pass.frame.exchangeScrollNest(ScrollNest(value: plan.localTop - unitStart))
+                    unitStart += index.extent(at: unit)
+                }
                 // `LZ-G`: duplicate ids dedupe within the realised window only, first wins.
                 guard seen.insert(table.unitKey(unit)).inserted else { continue }
                 if unit < plan.anchorLine { anchorSlot += 1 }
                 var box: LazyUnitBox
-                if plan.endPinned, plan.mode == .bounded, let index = plan.index {   // `LZ-AB`: this unit's gap to the viewport's bottom
-                    _ = pass.frame.exchangeScrollNest(ScrollNest(value: plan.nestValue + endTotal - index.offset(of: unit + 1)))
-                }
                 if let increased = unitIncreased, increased(table, unit) {
                     box = pass.frame.withIncreasedProminence { table.realize(unit, parent: id, pass: &pass) }
                 } else {
@@ -242,7 +245,7 @@ struct LazyStackEngine<Content: ProposalElementGroup> {
         let sequenceNodeCount = nodes.count
         if !pinnedViews.isEmpty, plan.mode == .bounded, let index = plan.index, let context = pass.scrollContext?.along(scrollAxis) {
             let spans = table.sectionSpans().filter { !$0.all.isEmpty }
-            let top = context.followsEnd ? Swift.max(0, index.totalExtent - context.viewportExtent)
+            let top = plan.nested ? plan.localTop : context.followsEnd ? Swift.max(0, index.totalExtent - context.viewportExtent)
                 : context.offset - (stored?.offset ?? 0)
             let bottom = top + context.viewportExtent
             func span(containing unit: Int) -> LazySectionSpan? {
