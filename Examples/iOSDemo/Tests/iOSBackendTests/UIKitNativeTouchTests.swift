@@ -15,13 +15,16 @@ private let slopPast: CGFloat = 30   // well past the 10-point slop
 
 /// A hosted view of `size` in a vertical MetalUI scroller of tall content, and the rig.
 @MainActor private func scrolledRig(size: SizeD = SizeD(width: 200, height: 100), under: HarnessClicks? = nil,
-                                   make: @escaping @MainActor () -> UIView) throws -> UIKitTestSupport.AppRig {
+                                    make: @escaping @MainActor () -> UIView) throws -> UIKitTestSupport.AppRig {
     try hostedRig {
         ScrollView(.vertical) {
             VStack(spacing: 0) {
                 ZStack(alignment: .topLeading) {
-                    if let under { Button("under") { under.count += 1 }.frame(width: Pixels(200), height: Pixels(100)) }
-                    ProbeRep(make: make, fits: size)
+                    if let under {
+                        ProbeRep(make: make, fits: size).onTapGesture { under.taps += 1 }   // MetalUI's own tap on the hosted element
+                    } else {
+                        ProbeRep(make: make, fits: size)
+                    }
                 }
                 Color.gray.frame(height: Pixels(2000))
             }
@@ -29,7 +32,7 @@ private let slopPast: CGFloat = 30   // well past the 10-point slop
     }
 }
 
-@MainActor final class HarnessClicks { var count = 0 }
+@MainActor final class HarnessClicks { var taps = 0 }
 
 @MainActor private func center(of clip: UIKitHostedViewClip) -> CGPoint { CGPoint(x: clip.frame.midX, y: clip.frame.midY) }
 
@@ -100,7 +103,7 @@ private let slopPast: CGFloat = 30   // well past the 10-point slop
     @Test(arguments: [
         ("slider", true, true, false), ("slider", true, false, false), ("slider", false, false, true), ("slider", false, true, false),
         ("switch", false, true, false), ("switch", false, false, true),
-        ("segmented", false, true, false), ("segmented", false, false, true), ("button", false, false, true), ("stepper", false, false, true),
+        ("segmented", false, true, false), ("segmented", false, false, true), ("button", false, false, true), ("stepper", false, false, true)
     ] as [(String, Bool, Bool, Bool)]) func aControlKeepsADragAlongItsAxisOnly(kind: String, onThumb: Bool, horizontal: Bool,
                                                                                scrolls: Bool) throws {
         let rig = try scrolledRig(size: SizeD(width: 200, height: 40)) {
@@ -172,7 +175,7 @@ private let slopPast: CGFloat = 30   // well past the 10-point slop
         let rig = try scrolledRig { ProbeView() }
         let client = UIKitFakeTextClient("a")
         rig.uikit.setTextInputClient(client)
-        let delegate = try #require(rig.uikit.nativeViews.touchDelegate as? UIKitNativeTouchDelegate)
+        let delegate = try #require(rig.uikit.nativeViews.touchHandler as? UIKitNativeTouchDelegate)
         let clip = try #require(clips(rig).first)
         #expect(delegate.concerns(clip.hosted) && delegate.concerns(clip))
         #expect(!delegate.concerns(rig.uikit.hostView))
@@ -198,7 +201,7 @@ private let slopPast: CGFloat = 30   // well past the 10-point slop
     @Test func aTrackpadScrollOverAHostedViewMovesNoMetalUIScroller() throws {
         let rig = try scrolledRig { ProbeView() }
         let clip = try #require(clips(rig).first)
-        let trackpad = try #require(rig.uikit.nativeViews.trackpadDelegate as? UIKitNativeTrackpadDelegate)
+        let trackpad = try #require(rig.uikit.nativeViews.trackpadHandler as? UIKitNativeTrackpadDelegate)
         #expect(isSame(rig.uikit.hostView.scrollRecognizer?.delegate, trackpad))
         #expect(trackpad.declinesScroll(at: center(of: clip)))
         #expect(!trackpad.declinesScroll(at: CGPoint(x: 380, y: 590)), "empty scroller area is MetalUI's")
@@ -223,25 +226,31 @@ private let slopPast: CGFloat = 30   // well past the 10-point slop
         #expect(container.gestureRecognizers?.contains { $0 is UIKitNativeTouchScrollRecognizer } == true)
     }
 
-    /// **A touch the hosted view has reaches no MetalUI press** (review focus): a `Button` under the hosted view in the scroller never
-    /// fires on a tap the view was given (down, a move inside the slop, up), nor on a drag MetalUI's scroller took. Mutation: a
-    /// native session delivering `mouseDown` (the core's `isNative` skip removed) reddens it.
+    /// **A touch the hosted view has reaches no MetalUI press** (review focus): a `.onTapGesture` on the hosted element in the scroller never
+    /// fires on a tap the view was given (down, a move inside the slop, up), nor on a drag MetalUI's scroller took. Mutation: the
+    /// arbiter sending the touch as an ordinary `InputEvent.touch` (the host view's route) reddens the tap arm.
     @Test func aTouchTheHostedViewHasReachesNoMetalUIPress() throws {
         let clicks = HarnessClicks()
         let rig = try scrolledRig(under: clicks) { ProbeView() }
         let (_, scroll, _) = try recognizers(rig)
         let clip = try #require(clips(rig).first)
         let start = center(of: clip)
+        // The host view's own route, `InputEvent.touch` to the window, hears nothing while the hosted view has the finger.
+        let original = rig.uikit.hostView.onInput
+        var heard = 0
+        rig.uikit.hostView.onInput = { heard += 1; return original?($0) ?? false }
+        defer { rig.uikit.hostView.onInput = original }
         scroll.handleBegan(key: 1, at: start, time: 1, view: clip.hosted)
         scroll.handleMoved(key: 1, at: CGPoint(x: start.x + 2, y: start.y), time: 1.01)
         scroll.handleEnded(key: 1, at: CGPoint(x: start.x + 2, y: start.y), time: 1.02, cancelled: false)
         redraw(rig)
-        #expect(clicks.count == 0, "a tap the view was given")
+        #expect(clicks.taps == 0, "a tap the view was given")
         scroll.handleBegan(key: 2, at: start, time: 2, view: clip.hosted)
         scroll.handleMoved(key: 2, at: CGPoint(x: start.x, y: start.y - slopPast), time: 2.01)
         scroll.handleEnded(key: 2, at: CGPoint(x: start.x, y: start.y - slopPast), time: 2.02, cancelled: false)
         redraw(rig)
-        #expect(clicks.count == 0, "a drag MetalUI's scroller took")
+        #expect(clicks.taps == 0, "a drag MetalUI's scroller took")
+        #expect(heard == 0, "no touch went the host view's way")
     }
 
     /// **A view scrolled under the status bar in a MetalUI scroller sees no safe area** (`IR6c`, `UR-E`, divergence 1212: SwiftUI's

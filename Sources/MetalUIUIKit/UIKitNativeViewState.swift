@@ -22,8 +22,8 @@ final class UIKitNativeViewState {
     var scrollRecognizer: UIGestureRecognizer?
     /// The touch arbiter both recognizers feed, their delegate, and the delegate of the host view's trackpad pan (L5).
     var touchArbiter: UIKitNativeTouchArbiter?
-    var touchDelegate: AnyObject?
-    var trackpadDelegate: AnyObject?
+    var touchHandler: AnyObject?
+    var trackpadHandler: AnyObject?
     /// The window's side of the touch seam, stored by `Window.installNativeViewHost()` (`NativeTouchHosting`).
     var onNativeTouch: (@MainActor (TouchEvent) -> NativeTouchVerdict)?
     var isNativeViewInsideScroller: (@MainActor (NativeViewToken) -> Bool)?
@@ -42,7 +42,7 @@ final class UIKitNativeViewState {
     /// `Window` stores at its init are not state of the stage).
     var isPristine: Bool {
         container == nil && clips.isEmpty && overlayView == nil && overlaySurface == nil && delayRecognizer == nil
-            && scrollRecognizer == nil && touchArbiter == nil && trackpadDelegate == nil && focusToken == nil && observers.isEmpty && placementApplications == 0
+            && scrollRecognizer == nil && touchArbiter == nil && trackpadHandler == nil && focusToken == nil && observers.isEmpty && placementApplications == 0
     }
 }
 #endif

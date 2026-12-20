@@ -355,13 +355,13 @@ extension UIKitWindow: NativeTouchHosting {
         container.addGestureRecognizer(delay)
         container.addGestureRecognizer(scroll)
         nativeViews.touchArbiter = arbiter
-        nativeViews.touchDelegate = delegate
+        nativeViews.touchHandler = delegate
         nativeViews.delayRecognizer = delay
         nativeViews.scrollRecognizer = scroll
         let trackpad = UIKitNativeTrackpadDelegate()
         trackpad.nativeHitTest = { [weak self] point in self?.nativeViews.nativeHitTest?(point) }
         hostView.scrollRecognizer?.delegate = trackpad
-        nativeViews.trackpadDelegate = trackpad
+        nativeViews.trackpadHandler = trackpad
     }
 }
 #endif
