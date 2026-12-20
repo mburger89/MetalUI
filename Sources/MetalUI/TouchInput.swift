@@ -99,6 +99,9 @@ final class TouchSession {
     var menuTravelled = false
     /// The pinch the second finger began (`UK-F`), `nil` until one does.
     var pinch: TouchPinch?
+    /// Whether a hosted native view has the touch (`UR-F`, iOS stage 5): the session only decides whether MetalUI's scroller
+    /// takes it, and delivers no press, no long press and no pointer event of its own.
+    var isNative = false
 
     init(id: Int, state: State, position: Point<Pixels>, offset: (dx: Float, dy: Float), time: Double, tapCount: Int) {
         self.id = id; self.state = state; self.downPosition = position; self.position = position
@@ -108,7 +111,7 @@ final class TouchSession {
     /// Whether the session waits on the clock: a held-back press, or a press that may become a long press.
     var needsTicks: Bool {
         switch state {
-        case .pending: return !movedPastSlop && !caught
+        case .pending: return !movedPastSlop && !caught && !isNative
         case .pressed: return longPressArmed && !movedPastSlop
         case .menu, .spent, .scrolling, .pinching, .scrollingText: return false
         }
@@ -143,6 +146,7 @@ extension Window {
             touchSession = nil
         }
         if let session = touchSession, touch.id != session.id || session.pinch != nil {
+            if session.isNative { return false }   // a native session's second finger is the view's (`UR-F`)
             return pinchTouch(session, touch, at: time)
         }
         switch touch.phase {
@@ -256,6 +260,7 @@ extension Window {
     /// Delivers the held press: `mouseMoved` and `mouseDown` at the touch-down point.
     @discardableResult
     private func deliverTouchPress(_ session: TouchSession, at time: Double) -> Bool {
+        if session.isNative { return false }   // the hosted view's touch is never a press (`UR-F`)
         let point = session.delivered(session.downPosition)
         session.state = .pressed
         sendTouchPointer({ .mouseMoved($0) }, at: point, time: time)
@@ -323,7 +328,7 @@ extension Window {
         switch session.state {
         case .pending:
             // Lifted before the delay: the press and the release at once (`IOS-S2`), unless it only stopped a coast (`UK-E`).
-            guard !session.caught else { break }
+            guard !session.caught, !session.isNative else { break }
             deliverTouchPress(session, at: time)
             claimed = sendTouchPointer({ .mouseUp($0) }, at: point, clickCount: session.tapCount, time: time)
         case .pressed:
@@ -344,6 +349,7 @@ extension Window {
         if session.onText, !session.movedPastSlop { textTapped(at: point) }   // a finger that lifted within the slop taps the text (`UT-E`)
         if session.caught { resumeHeldTouchScroll(at: time) }   // a caught spring the touch did not scroll goes on back (`UK-E`)
         touchSession = nil
+        if session.isNative { return claimed }   // nothing was sent, so nothing is exited (`UR-F`)
         // The finger is gone: nothing is under it, and no hover callback hears of it.
         sendTouchPointer({ _ in .pointerExited }, at: point, time: time)
         return claimed
@@ -361,7 +367,7 @@ extension Window {
         defer { dirtyContext = outerContext }
         if session.pinch != nil { cancelPinchArena() }
         if session.state == .scrollingText { endTextTouchScroll(at: lastTick, coast: false) }
-        if session.state == .scrolling { releaseTouchScroll(at: lastTick, velocityScale: 0) } else { cancelPress() }
+        if session.state == .scrolling { releaseTouchScroll(at: lastTick, velocityScale: 0) } else if !session.isNative { cancelPress() }
         if session.caught { resumeHeldTouchScroll(at: lastTick) }
     }
 
@@ -372,7 +378,7 @@ extension Window {
         if session.caught { resumeHeldTouchScroll(at: lastTick) }
         if session.state == .scrollingText { endTextTouchScroll(at: lastTick, coast: false) }
         if session.state == .scrolling { releaseTouchScroll(at: lastTick, velocityScale: 0) }   // settles where it is, no click (`UK-E`)
-        if session.state == .pressed || session.state == .pending || session.state == .spent { cancelPress() }
+        if !session.isNative, session.state == .pressed || session.state == .pending || session.state == .spent { cancelPress() }
         return false
     }
 
@@ -383,7 +389,8 @@ extension Window {
         guard let session = touchSession else { return }
         switch session.state {
         case .pending:
-            guard !session.movedPastSlop, !session.caught, time - session.downTime >= TouchConstants.pressDelay else { return }
+            guard !session.movedPastSlop, !session.caught, !session.isNative,
+                  time - session.downTime >= TouchConstants.pressDelay else { return }
             deliverTouchPress(session, at: time)
             setNeedsRedraw()
         case .pressed:
@@ -416,7 +423,7 @@ extension Window {
     /// when one contains it; otherwise on the nearest such hitbox whose rect, grown to at least `minimumTarget` square about
     /// its centre, contains it, with the delivered point moved onto that hitbox. And whether a scroller encloses the target,
     /// which holds the press back for `pressDelay`.
-    private func acquireTouchTarget(at point: Point<Pixels>) -> (offset: (dx: Float, dy: Float), insideScroller: Bool, target: Hitbox?) {
+    func acquireTouchTarget(at point: Point<Pixels>) -> (offset: (dx: Float, dy: Float), insideScroller: Bool, target: Hitbox?) {
         var anchor: Int?
         var offset: (dx: Float, dy: Float) = (0, 0)
         // A drawn menu, a drawn alert or a popover is modal to the press: what is under the finger is what it hits.

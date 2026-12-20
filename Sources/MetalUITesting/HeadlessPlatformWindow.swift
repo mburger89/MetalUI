@@ -231,6 +231,8 @@ public final class HeadlessPlatformWindow: PlatformWindow {
     package internal(set) var nativeFocusResigns = 0
     package var nativeFocusAccepts = true
     package var onNativeIntrinsicSizeChange: (@MainActor () -> Void)?
+    package var onNativeTouch: (@MainActor (TouchEvent) -> NativeTouchVerdict)?
+    package var isNativeViewInsideScroller: (@MainActor (NativeViewToken) -> Bool)?
     /// The `synced` flag of every `prepareNativeFrame` call, in order (`NV-E`).
     package internal(set) var nativeFrameSyncFlags: [Bool] = []
     /// Every `setBypassesBackpressure` call, in order (`FP-X`).

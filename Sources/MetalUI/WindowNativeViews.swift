@@ -26,6 +26,10 @@ extension Window {
             guard let self, !self.isDrawingFrame else { return }
             self.setNeedsRedraw()
         }
+        if let touchHost = host as? any NativeTouchHosting {
+            touchHost.onNativeTouch = { [weak self] touch in self?.handleNativeTouch(touch) ?? .release }
+            touchHost.isNativeViewInsideScroller = { [weak self] token in self?.nativeViewIsInsideScroller(token) ?? false }
+        }
     }
 
     /// Which hosted view `point` (window points) belongs to: the one whose element owns the topmost opaque hitbox there, so a

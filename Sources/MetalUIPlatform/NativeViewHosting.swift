@@ -96,3 +96,22 @@ extension NativeViewHosting {
     package func setBypassesBackpressure(_ bypasses: Bool) {}
     package var hostsNativeViews: Bool { true }
 }
+
+/// What the core answers a touch that UIKit gave a hosted view (`UR-F`, iOS stage 5).
+package enum NativeTouchVerdict: Sendable {
+    /// The view keeps it now: no MetalUI scroller around it, the delay is not needed or the scroll cannot take it.
+    case release
+    /// Keep holding it back: a scroller around the view may still take it.
+    case hold
+    /// MetalUI's scroller took it: the platform cancels the view's touch and keeps sending the phases.
+    case scroll
+}
+
+/// A platform whose hosted views receive touches the core must see to scroll (`UR-F`): UIKit.
+@MainActor
+package protocol NativeTouchHosting: NativeViewHosting {
+    /// Installed by `Window`: every phase of a touch a hosted view was given; the answer says who keeps it.
+    var onNativeTouch: (@MainActor (TouchEvent) -> NativeTouchVerdict)? { get set }
+    /// Installed by `Window`: whether a MetalUI scroller encloses the hosted view.
+    var isNativeViewInsideScroller: (@MainActor (NativeViewToken) -> Bool)? { get set }
+}
