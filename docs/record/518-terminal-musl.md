@@ -1,0 +1,24 @@
+# 518 — The terminal builds for musl (`fix/terminal-musl`)
+
+Date 2026-12-20, master `7a56125e2`. Ruling `TRM-BW` (next `TRM-BX`), class M, no divergence. **Numbering:** record 517 is another branch's.
+
+## Request (Alloy)
+`swift build -c release --swift-sdk aarch64-swift-linux-musl --product MetalUITerminal` (and `x86_64-swift-linux-musl`) with the swift.org 6.4.2 toolchain and SDK `swift-6.4.2-RELEASE_static-linux-0.1.0` failed: `PseudoTerminal.swift:451: cannot find 'Glibc' in scope` (also 452, 453).
+
+## Audit
+The SDK ships musl 1.2.5 (`musl-1.2.5.sdk/{aarch64,x86_64}` in the artifact bundle). Every function the pty path uses was checked against its `usr/include`.
+
+| where | finding | fix |
+|---|---|---|
+| `PseudoTerminal.swift` 451-453 | `Glibc.read`, `Glibc.write`, `Glibc.close` in the non-Darwin branch | `#elseif canImport(Glibc)` keeps them, `#elseif canImport(Musl)` uses `Musl.` |
+| `CPseudoTerminal.c` | `posix_spawn` path needs `addclosefrom_np` (glibc 2.34+ only) | none: `CPT_HAVE_POSIX_SPAWN` needs `__GLIBC__`, so musl uses the fork path |
+| `CPseudoTerminal.c` | fork path: `posix_openpt`, `grantpt`, `ptsname_r` (`_GNU_SOURCE` is defined), `pipe`, `F_DUPFD_CLOEXEC`, `TIOCSCTTY`, `TIOCSWINSZ`, `SYS_close_range` (436), `SYS_pidfd_open` (434), `tcgetpgrp`, `sysconf(_SC_OPEN_MAX)`, `extern environ` | all declared by musl 1.2.5; none changed |
+| the rest of `MetalUITerminal` | imports Foundation only; `#if os(Windows)` only | none |
+
+`MetalUITerminal` depends only on `CPseudoTerminal` (`Package.swift`). No `linkerSettings`, no `util`.
+
+## Guard
+`.github/workflows/swift.yml` job `terminal-musl` installs the static SDK and builds `MetalUITerminal` for `x86_64-swift-linux-musl`.
+
+## Verification
+Static work only so far; the build and test results are added in the verify phase.
