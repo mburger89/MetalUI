@@ -125,6 +125,39 @@ public struct ContentType: Hashable, Sendable, CustomStringConvertible {
     public static let jpeg = ContentType("public.jpeg", conformingTo: [.image],
                                          filenameExtensions: ["jpg", "jpeg"], localizedDescription: "JPEG image")
 
+    /// `public.audiovisual-content`: sound, video or both — UTType's
+    /// `.audiovisualContent` (ruling `SV-BE`). UTType's parents are `public.content`
+    /// and `public.data`; MetalUI has no `public.content`, so, as ``image`` did,
+    /// it conforms to ``data`` alone. A file importing both MetalUI and
+    /// UniformTypeIdentifiers spells `ContentType.audiovisualContent` where
+    /// `.audiovisualContent` is ambiguous.
+    public static let audiovisualContent = ContentType("public.audiovisual-content", conformingTo: [.data],
+                                                       localizedDescription: "Audio/Video")
+    /// `public.movie`: a movie, with or without sound — UTType's `.movie`
+    /// (ruling `SV-BE`). Conforms to ``audiovisualContent``. A file importing
+    /// both MetalUI and UniformTypeIdentifiers spells `ContentType.movie`
+    /// where `.movie` is ambiguous.
+    public static let movie = ContentType("public.movie", conformingTo: [.audiovisualContent],
+                                          localizedDescription: "Movie")
+    /// `public.video`: video with no sound track assumed — UTType's `.video`
+    /// (ruling `SV-BE`). Conforms to ``movie``, as UTType's does; it is not
+    /// ``mpeg4Movie`` or ``quickTimeMovie``. A file importing both MetalUI and
+    /// UniformTypeIdentifiers spells `ContentType.video` where `.video` is ambiguous.
+    public static let video = ContentType("public.video", conformingTo: [.movie], localizedDescription: "Video")
+    /// `public.mpeg-4`, named `mp4` then `mpg4` as UTType's tags are (ruling
+    /// `SV-BE`). Conforms to ``movie``. A file importing both MetalUI and
+    /// UniformTypeIdentifiers spells `ContentType.mpeg4Movie` where `.mpeg4Movie` is ambiguous.
+    public static let mpeg4Movie = ContentType("public.mpeg-4", conformingTo: [.movie],
+                                               filenameExtensions: ["mp4", "mpg4"],
+                                               localizedDescription: "MPEG-4 movie")
+    /// `com.apple.quicktime-movie`, named `mov` then `qt` as UTType's tags are
+    /// (ruling `SV-BE`). Conforms to ``movie``. A file importing both MetalUI
+    /// and UniformTypeIdentifiers spells `ContentType.quickTimeMovie` where
+    /// `.quickTimeMovie` is ambiguous.
+    public static let quickTimeMovie = ContentType("com.apple.quicktime-movie", conformingTo: [.movie],
+                                                   filenameExtensions: ["mov", "qt"],
+                                                   localizedDescription: "QuickTime movie")
+
     /// `public.directory`: a file-system directory, a folder or a package —
     /// UTType's `.directory` (ruling `SV-AM`). Conforms to ``item`` only, not
     /// to ``data``. An open dialog allowing it, or a type conforming to it,
