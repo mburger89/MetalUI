@@ -161,8 +161,8 @@ public struct ScrollContext: Sendable {
     var followsEnd = false
 
     /// Set in place by a lazy container while it builds its units and absent everywhere else (`LZ-AB`): a lazy container inside a
-    /// lazy unit reads that it is nested, and where the viewport's top is in the scroller's content. Not part of `==`: it is derived
-    /// from the enclosing container's own index, so a graft's read of the context stays what the key held. Stored as a flag and a
+    /// lazy unit reads that it is nested, and where the viewport's top is in the scroller's content. Part of `==`, so a graft that
+    /// read a nested window is not replayed over a moved one (verify mode trapped `writeMissed` with it left out). Stored as a flag and a
     /// `Float` in the padding after `followsEnd`, so the context is no larger than it was (a larger one cost allocations: the
     /// journal's arrays of it grow sooner).
     private var nestedInLazyUnit = false
@@ -204,10 +204,10 @@ public struct ScrollContext: Sendable {
 }
 
 extension ScrollContext: Equatable {
-    /// Equal when the scroller's own numbers are; `nest` is a hint and is left out (see its comment).
+    /// Equal when the scroller's own numbers and the nest are: a graft that read a nested window replays only while it is the same.
     public static func == (a: ScrollContext, b: ScrollContext) -> Bool {
         a.offset == b.offset && a.viewportExtent == b.viewportExtent && a.axis == b.axis && a.followsEnd == b.followsEnd
-            && a.cross == b.cross
+            && a.cross == b.cross && a.nest == b.nest
     }
 }
 

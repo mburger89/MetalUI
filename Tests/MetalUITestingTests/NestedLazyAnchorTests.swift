@@ -16,7 +16,7 @@ private struct AnchorRow: Component, @MainActor Equatable {
     var content: some ElementGroup {
         VStack(alignment: .leading, spacing: Pixels(0)) {
             ProposalText("row \(id)").frame(height: Pixels(20))
-            if id % 3 == 0 {
+            if id.isMultiple(of: 3) {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(Pixels(40)), spacing: Pixels(0)), count: 4), spacing: Pixels(0)) {
                     ForEach(0..<32, id: \.self) { cell in
                         Color(.accent).frame(width: Pixels(40), height: Pixels(40)).onAppear { seen.cells.insert(id * 100 + cell) }
@@ -156,7 +156,7 @@ private struct Cost: Equatable, CustomStringConvertible {
     // (idle requests, idle allocations, wheel requests, wheel allocations) on master.
     let master: [(String, Int, Bool, [Int])] = [
         ("stack", 0, false, [27, 1320, 27, 2698]), ("grid", 1, false, [65, 3180, 65, 6418]),
-        ("stack bottom", 0, true, [25, 1231, 29, 2876]), ("grid bottom", 1, true, [57, 2816, 65, 6405]),
+        ("stack bottom", 0, true, [25, 1231, 29, 2876]), ("grid bottom", 1, true, [57, 2816, 65, 6405])
     ]
     for (name, kind, bottom, m) in master {
         let c = try costs(try plain(kind, bottom: bottom))

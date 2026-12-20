@@ -344,7 +344,7 @@ enum LazyLinePlanner {
         if scroller.viewportExtent > 0 {
             let viewport = scroller.viewportExtent
             let rawTop = scroller.offset + adjustment - origin
-            if let _ = outside(rawTop: rawTop, total: extents.totalExtent, viewport: viewport, count: count) {
+            if outside(rawTop: rawTop, total: extents.totalExtent, viewport: viewport, count: count) != nil {
                 fresh = 0..<0   // `LZ-AB`: nothing of this container is near the viewport, as `plan` found for the build
             } else {
                 let (top, lead) = windowTop(rawTop: rawTop, total: extents.totalExtent, viewport: viewport, nested: nested)
