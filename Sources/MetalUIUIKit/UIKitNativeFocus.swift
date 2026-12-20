@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import UIKit
+import MetalUICore
 import MetalUIPlatform
 
 // First responder, focus and hardware keys for hosted views (`UR-H`, `NV-H` on UIKit, spec §10). iOS has no public
@@ -93,7 +94,7 @@ extension UIKitWindow {
 
     /// The responder inside a hosted subtree, found by walking it: the answer for a window that is not the key window, where the
     /// action sent to `nil` does not reach (an inactive Stage Manager window, a test's unscened window).
-    private func heldByAHostedView() -> UIResponder? {
+    func heldByAHostedView() -> UIResponder? {
         func holder(_ view: UIView) -> UIView? {
             if view.isFirstResponder { return view }
             for sub in view.subviews { if let found = holder(sub) { return found } }
@@ -141,9 +142,88 @@ extension UIKitWindow {
         nativeViews.focusToken != nil && textInput.view?.isFirstResponder != true
     }
 
+    /// The responder a hosted view's subtree holds, the key window's first responder or, failing that, the walk.
+    func hostedFirstResponder() -> UIResponder? {
+        let found = currentFirstResponder() ?? heldByAHostedView()
+        return hostedToken(for: found) != nil ? found : nil
+    }
+
+    /// The key to offer MetalUI's shortcuts and `onKeyPress` **before** the hosted responder, or `nil` when the responder keeps it
+    /// (`UR-H`, probes UK5 and UK6). Nothing while no hosted view holds the first responder (the fast path: one optional check), while
+    /// the responder composes, for a modifier alone, for Tab (the host's, `UIKitHostView.pressesBegan`) and for a ⌘ chord the
+    /// responder performs itself (⌘A, ⌘C, ⌘X, ⌘V, ⌘Z, ⇧⌘Z: SwiftUI's field kept ⌘A).
+    func nativeKeyToOffer(hidUsage: Int, characters: String, charactersIgnoringModifiers: String, modifierFlags: UInt) -> KeyEvent? {
+        guard hostedResponderIsActive, UIKitKeyMapping.modifier(forHIDUsage: hidUsage) == nil, hidUsage != 43,
+              let responder = hostedFirstResponder() else { return nil }
+        if let input = responder as? UITextInput, input.markedTextRange != nil { return nil }
+        let event = UIKitKeyMapping.keyEvent(hidUsage: hidUsage, characters: characters,
+                                             charactersIgnoringModifiers: charactersIgnoringModifiers,
+                                             modifierFlags: modifierFlags, isRepeat: false,
+                                             timestamp: ProcessInfo.processInfo.systemUptime)
+        if event.modifiers.contains(.command), !event.modifiers.contains(.control) {
+            let shift = event.modifiers.contains(.shift)
+            let selector: Selector? = switch event.charactersIgnoringModifiers.lowercased() {
+            case "a": #selector(UIResponder.selectAll(_:))
+            case "c": #selector(UIResponder.copy(_:))
+            case "x": #selector(UIResponder.cut(_:))
+            case "v": #selector(UIResponder.paste(_:))
+            case "z": shift ? Selector(("redo")) : Selector(("undo"))
+            default: nil
+            }
+            if let selector, responder.canPerformAction(selector, withSender: nil) { return nil }
+        }
+        return event
+    }
+
+    /// Offers the key (see `nativeKeyToOffer`) to the window; `true` when MetalUI claimed it.
+    func offerNativeKey(hidUsage: Int, characters: String, charactersIgnoringModifiers: String, modifierFlags: UInt) -> Bool {
+        guard let event = nativeKeyToOffer(hidUsage: hidUsage, characters: characters,
+                                           charactersIgnoringModifiers: charactersIgnoringModifiers,
+                                           modifierFlags: modifierFlags) else { return false }
+        return nativeViews.onNativeKeyEquivalent?(event) ?? false
+    }
+
     /// Makes the keyboard tracker for a view that can raise the keyboard, before its first `willShow` (spec §10.3).
     func noteAttachedNativeView(_ view: UIView) {
         if viewHasResponder(view) { ensureKeyboardTracker() }
+    }
+}
+#endif
+
+#if canImport(UIKit)
+/// The scene's window (`UR-H`): `sendEvent` is the one public place that sees a hardware key before the first responder, so a hosted
+/// view's ⌘ shortcuts and `onKeyPress` can run first, as SwiftUI's do (probes UK5, UK6). While no hosted view is first responder
+/// the override is one optional check and `super`.
+@MainActor
+final class MetalUIUIWindow: UIWindow {
+    /// The HID usages whose began press MetalUI claimed, so the matching ended and cancelled presses are dropped too.
+    private var claimed = Set<Int>()
+
+    override func sendEvent(_ event: UIEvent) {
+        guard event.type == .presses, let presses = (event as? UIPressesEvent)?.allPresses,
+              let owner = UIKitPlatform.current?.windows.first(where: { $0.hostView.window === self }),
+              owner.nativeViews.focusToken != nil else { super.sendEvent(event); return }
+        var swallowed = !presses.isEmpty
+        for press in presses {
+            guard let key = press.key else { swallowed = false; continue }
+            let usage = key.keyCode.rawValue
+            switch press.phase {
+            case .began:
+                if owner.offerNativeKey(hidUsage: usage, characters: key.characters,
+                                        charactersIgnoringModifiers: key.charactersIgnoringModifiers,
+                                        modifierFlags: UInt(bitPattern: key.modifierFlags.rawValue)) {
+                    claimed.insert(usage)
+                } else { swallowed = false }
+            case .ended, .cancelled:
+                if !claimed.contains(usage) { swallowed = false }
+            default:
+                if !claimed.contains(usage) { swallowed = false }
+            }
+        }
+        for press in presses where press.phase == .ended || press.phase == .cancelled {
+            if let key = press.key { claimed.remove(key.keyCode.rawValue) }
+        }
+        if !swallowed { super.sendEvent(event) }
     }
 }
 #endif

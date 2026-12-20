@@ -56,7 +56,7 @@ final class UIKitSceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
                options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene, let platform = UIKitPlatform.current else { return }
-        let uiWindow = UIWindow(windowScene: windowScene)
+        let uiWindow = MetalUIUIWindow(windowScene: windowScene)
         uiWindow.rootViewController = UIKitViewController(hostView: platform.firstUnattachedHostView)
         uiWindow.makeKeyAndVisible()
         window = uiWindow
