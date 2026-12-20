@@ -102,7 +102,7 @@ public struct ProposalScrollView<Content: ProposalElementGroup>: Element {
         context.followsEnd = chrome.layoutFollowsEnd(scrollState, raw: rawOffset)   // `DSA-C`
         if chrome.crossAxis { context.cross = chrome.crossContext(scrollState, now: pass.frame.timestamp, scale: pass.frame.scaleFactor) }   // `XS-H`
         let (children, contentLayout) = pass.withScrollContext(context) {
-            content.requestProposalGroupLayout(under: id, at: &cursor, pass: &pass)
+            pass.frame.inScrollerContent { content.requestProposalGroupLayout(under: id, at: &cursor, pass: &pass) }   // `CMG-H`
         }
         // SwiftUI's `ScrollView` lays several direct children out as a
         // centred, default-spacing `VStack` whatever its scrolling axis (probe
@@ -152,7 +152,7 @@ public struct ProposalScrollView<Content: ProposalElementGroup>: Element {
         let bounds = layout.node == layout.viewportNode ? bounds : pass.bounds(of: layout.viewportNode)   // `SP-M`
         var chrome = self.chrome
         chrome.resolveLayoutDirection(rightToLeft: pass.frame.environmentTop.layoutDirection == .rightToLeft)   // `LD-E`
-        chrome.resolveMargins(pass.frame.environmentTop.contentMargins)   // `CMG-A`
+        chrome.resolveMargins(pass.frame.contentMarginsInEffect)   // `CMG-A`
         let (offset, crossOffset) = chrome.resolvedOffsets(id, bounds: bounds, contentNode: layout.contentNode,
                                                            pass: pass)
         if !axes.isEmpty {   // `ScrollView([])` scrolls nothing and registers nothing (probe `L3`)
@@ -178,7 +178,7 @@ public struct ProposalScrollView<Content: ProposalElementGroup>: Element {
         pass.clipped(to: bounds, offsetBy: chrome.translation(offset: offset, cross: crossOffset),
                      cornerRadii: Corners(all: cornerRadius)) {
             pass.inScroller(scroller) {
-                result = content.prepaintGroup(layout: &layout.content, pass: &pass)
+                result = pass.frame.inScrollerContent { content.prepaintGroup(layout: &layout.content, pass: &pass) }   // `CMG-H`
             }
         }
         position?.finishPrepaint(id, scroller: scroller, since: noteMark, pass: pass)   // `SP-C`
@@ -192,7 +192,7 @@ public struct ProposalScrollView<Content: ProposalElementGroup>: Element {
         let bounds = layout.node == layout.viewportNode ? bounds : pass.bounds(of: layout.viewportNode)   // `SP-M`
         var chrome = self.chrome
         chrome.resolveLayoutDirection(rightToLeft: pass.frame.environmentTop.layoutDirection == .rightToLeft)   // `LD-E`
-        chrome.resolveMargins(pass.frame.environmentTop.contentMargins)   // `CMG-C`
+        chrome.resolveMargins(pass.frame.contentMarginsInEffect)   // `CMG-C`
         let (offset, crossOffset) = chrome.resolvedOffsets(id, bounds: bounds, contentNode: layout.contentNode,
                                                            pass: pass)
         // `TBS-T`: a fade that is an alpha mask wraps the content, outside its clip so the mask is in the viewport's own space.
@@ -202,7 +202,7 @@ public struct ProposalScrollView<Content: ProposalElementGroup>: Element {
                                       viewport: chrome.extent(bounds.size), startIsLeft: !chrome.mirrored, pass: pass)
         pass.clipped(to: bounds, offsetBy: chrome.translation(offset: offset, cross: crossOffset),
                      cornerRadii: Corners(all: cornerRadius)) {
-            content.paintGroup(layout: &layout.content, prepaint: &prepaint, pass: &pass)
+            pass.frame.inScrollerContent { content.paintGroup(layout: &layout.content, prepaint: &prepaint, pass: &pass) }   // `CMG-H`
         }
         if let fade, let fadeMask { fade.closeMask(fadeMask, pass: pass) }
         // Outside the block above and emitted after it, for the reason

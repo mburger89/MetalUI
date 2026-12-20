@@ -53,6 +53,7 @@ private let frameChannels: [String: Channel] = [
     "unrestorableChannels": .frameLocal,   // `RK-AM`: a channel the attempt wrote that no rollback undoes makes the redo window-wide
     "wantsAnotherFrame": .ledger, "hasActiveAnimations": .ledger, "timeVaryingNotes": .ledger,
     "transactionTop": .keyed, "transactionDepth": .keyed, "lifecycleDepth": .buildOnly,
+    "scrollerNesting": .frameLocal,   // `CMG-H`: a counter balanced in each pass around a scroller's content
     "effectScopesPushed": .frameLocal, "compositeScopesPushed": .frameLocal,
     "groupsComposited": .frameLocal, "groupsBaked": .frameLocal, "groupsFlattenedOversize": .frameLocal,   // GO-C counters
     "filterGroups": .frameLocal, "filtersFlattenedOversize": .frameLocal,   // GF-B counters
