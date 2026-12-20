@@ -5,7 +5,7 @@ import MetalUIPlatform
 import MetalUITesting
 import Testing
 
-// iOS stage 2, Task 11 (`UT-J`, record 519): a selection across fields, on macOS alone. A document of blocks, each a one-line
+// iOS stage 2, Task 11 (`UT-J`, record 520): a selection across fields, on macOS alone. A document of blocks, each a one-line
 // `TextField` in a lazy stack in a `ProposalScrollView`, one binding for the selection. Counts and offsets, never time.
 
 @MainActor final class JoinedDoc: JoinedTextSource {

@@ -424,11 +424,11 @@ func aScriptedSessionOnThePanelsArmEqualsAFreshWindowEveryFrame() throws {
         // The text hover (`CV-AS`): its input side writes the hover track plain (one site) and reads it; the prepaint's timers go through `CodeView`'s compared write.
         // A scroller's thumb (`XS-W`, record 455): `Window.writeScrollThumb`'s one plain write is input only (a press, a drag event, a release, a
         // hover transition, a held page's tick), never a phase; the transcript's frames write nothing (`ScrollThumbCostTests`).
-        // A joined selection (`UT-J`, record 519): a drag that leaves its member scrolls the scroller around it by one plain write per drag event (input only, never a phase).
+        // A joined selection (`UT-J`, record 520): a drag that leaves its member scrolls the scroller around it by one plain write per drag event (input only, never a phase).
         "JoinedText.swift": (1, 0, 0, 0),
-        // A finger's scroll of a code view (`UT-E`, record 519): the touch reads the view's pending offsets once per event to know its room (input only, never a phase).
+        // A finger's scroll of a code view (`UT-E`, record 520): the touch reads the view's pending offsets once per event to know its room (input only, never a phase).
         "TextTouch.swift": (0, 0, 1, 0),
-        // The reveal of a focused field (`UT-I`, record 519): one plain write of the scroller's offset after a frame, never a phase.
+        // The reveal of a focused field (`UT-I`, record 520): one plain write of the scroller's offset after a frame, never a phase.
         "TextReveal.swift": (1, 0, 0, 0),
         "Code/CodeEditSession.swift": (1, 0, 1, 0), "Code/CodeTextHover.swift": (1, 0, 1, 0), "Code/CodeView.swift": (2, 1, 2, 0), "Code/CodeViewPlan.swift": (0, 0, 2, 0), "TextEditor.swift": (1, 1, 2, 0), "TextEditorHighlights.swift": (0, 1, 0, 0), "TextField.swift": (1, 2, 3, 0), "Window.swift": (7, 0, 0, 0)
     ]

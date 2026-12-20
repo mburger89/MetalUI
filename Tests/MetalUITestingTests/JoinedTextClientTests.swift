@@ -6,7 +6,7 @@ import MetalUITesting
 import MetalUITestSupport
 import Testing
 
-// iOS stage 2, Task 12 (`UT-K`, record 519): the client of a joined selection, driven through the `TextInputClient` calls UIKit makes
+// iOS stage 2, Task 12 (`UT-K`, record 520): the client of a joined selection, driven through the `TextInputClient` calls UIKit makes
 // on a headless window that hosts text input, over `JoinedTextTests`' page of one-line fields in a lazy stack. Each test names the
 // mutation that reddens it.
 

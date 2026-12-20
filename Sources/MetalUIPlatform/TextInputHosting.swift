@@ -1,6 +1,6 @@
 import MetalUICore
 
-// The seam between `Window` and a platform that shows a system keyboard for MetalUI's own text (iOS stage 2, `UT-A`, record 519;
+// The seam between `Window` and a platform that shows a system keyboard for MetalUI's own text (iOS stage 2, `UT-A`, record 520;
 // spec `docs/superpowers/specs/2026-12-17-ios-stage2-text-input.md` §3.1): `package`, beside `PlatformWindow` and not in it, as
 // `NativeViewHosting` is. `Window` asks `platformWindow as? any TextInputHosting` once; AppKit and SDL do not conform.
 

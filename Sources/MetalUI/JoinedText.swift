@@ -1,7 +1,7 @@
 import MetalUICore
 import MetalUIPlatform
 
-// iOS stage 2, Task 11 (`UT-J`, record 519): a selection across fields. The app's binding is the truth; `Window` settles the focus
+// iOS stage 2, Task 11 (`UT-J`, record 520): a selection across fields. The app's binding is the truth; `Window` settles the focus
 // and each member's drawn part to it after every frame (H4), takes the pointer and the keys that cross members (H7, H8) and writes
 // the binding from the focused member (H11). Every entry starts with one optional check of `stateTable.joinedText`, so a window with
 // no joined selection pays nothing (`JoinedTextCostTests`).

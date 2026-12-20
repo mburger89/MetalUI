@@ -5,7 +5,7 @@ import MetalUIPlatform
 import MetalUITesting
 import Testing
 
-// iOS stage 2, Task 10 (`UT-I`, record 519): reveal and dismissal on a headless window that hosts text input
+// iOS stage 2, Task 10 (`UT-I`, record 520): reveal and dismissal on a headless window that hosts text input
 // (`Options.hostsTextInput`) standing for iOS. The rules are the probes' (`IOS-P4`, `P5`, `P7`, `P8`); each test names the mutation that
 // reddens it. A client here is a fake: its caret rect is the focused field's box, so the field's frame and the caret agree.
 

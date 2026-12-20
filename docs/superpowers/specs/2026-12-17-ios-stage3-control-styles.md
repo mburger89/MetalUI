@@ -1,9 +1,9 @@
 # iOS stage 3: iOS control styles — design
 
 Date 2026-12-17. Builds on the approved iOS design (`2026-12-05-ios-ipados-design.md`, §1-§4 and §6) and stage 1
-(record 518 on `mobile`, `docs/ios.md`). Plan: `docs/superpowers/plans/2026-12-17-ios-stage3-control-styles.md`.
+(record 519 on `mobile`, `docs/ios.md`). Plan: `docs/superpowers/plans/2026-12-17-ios-stage3-control-styles.md`.
 Rulings take the prefix `UC-` (`docs/superpowers/2026-12-17-ios-control-styles-decisions.md`), divergences the labels
-1175 to 1194, the record is 520.
+1175 to 1194, the record is 521.
 
 File and line citations are to `mobile` at `8826425a` (master merged in), not to the older base of `ios/control-styles`.
 

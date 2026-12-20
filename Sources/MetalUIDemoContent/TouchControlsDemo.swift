@@ -1,6 +1,6 @@
 import MetalUI
 
-/// The touch controls demo (stage 3 of iOS, `UC-A`..`UC-L`, record 520), reached with `METALUI_TOUCH_CONTROLS_DEMO=1` (`swift run
+/// The touch controls demo (stage 3 of iOS, `UC-A`..`UC-L`, record 521), reached with `METALUI_TOUCH_CONTROLS_DEMO=1` (`swift run
 /// MetalUIDemo`, and `Examples/iOSDemo` on a device or the simulator): the same controls in the same order as the `controls` page
 /// of the SwiftUI gallery (`docs/probes/ios/swiftui-ios-control-gallery.swift`), written in the SwiftUI vocabulary, so a screenshot
 /// of it beside the gallery's shows what the touch look still gets wrong. On iOS and iPadOS the controls take SwiftUI's iOS look;

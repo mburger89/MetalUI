@@ -1,4 +1,4 @@
-// iOS stage 2, Task 11 (`UT-J`, record 519): the public vocabulary of a selection across fields. MetalUI-only, on every platform.
+// iOS stage 2, Task 11 (`UT-J`, record 520): the public vocabulary of a selection across fields. MetalUI-only, on every platform.
 
 /// A place in one field of a joined selection: the field's id and a Character offset into its text.
 public struct FieldTextPosition<ID: Hashable & Sendable>: Hashable, Sendable {

@@ -68,7 +68,7 @@ struct TouchButtonStyle: ButtonStyle {
         let metrics = TouchPalette.borderedMetrics(controlSize)
         let small = metrics.smallLabel && !hasFont
         // The label's own box a row, its items centred, as the chrome path's is (a wrapper `Box` or `HStack` around it did not help: the label's box is the one that stretched): a label of several elements (a `Menu`'s is the title and an empty indicator `Text`) laid out
-        // straight into the button's box was as tall as the offer (the screenshot finding of record 520).
+        // straight into the button's box was as tall as the offer (the screenshot finding of record 521).
         let label = Self.rowLabel(configuration.label)
         if let fill = fill(destructive: destructive) {
             let padded = label

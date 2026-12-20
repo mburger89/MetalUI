@@ -14,7 +14,7 @@ MainActor.assumeIsolated {
         // METALUI_SERVICES_DEMO=alert|folder shows the services demo with that presentation raised
         // (the platform services of ruling UK-I). METALUI_DEMO=<name> shows another demo, for the VoiceOver harness
         // (docs/probes/ios/voiceover): a11y, controls, menus, markdown, table, outline, lazy, text; otherwise the default demo.
-        // METALUI_TOUCH_CONTROLS_DEMO=1 shows the touch controls page (stage 3, record 520) in SwiftUI's iOS look.
+        // METALUI_TOUCH_CONTROLS_DEMO=1 shows the touch controls page (stage 3, record 521) in SwiftUI's iOS look.
         if environment["METALUI_TOUCH_CONTROLS_DEMO"] == "1" {
             lastWindow = try app.openWindow(title: "MetalUI", size: Size(width: Pixels(820), height: Pixels(1180)),
                                             content: touchControlsDemoContent)

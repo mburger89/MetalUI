@@ -1,7 +1,7 @@
 import MetalUICore
 import MetalUIPlatform
 
-// iOS stage 2, Task 10 (`UT-I`, record 519): `scrollDismissesKeyboard` (probe `IOS-P8`). A scroller writes its mode where the touch path
+// iOS stage 2, Task 10 (`UT-I`, record 520): `scrollDismissesKeyboard` (probe `IOS-P8`). A scroller writes its mode where the touch path
 // can read it at a drag's start; a finger's drag then ends editing at once (`.immediately`), or when it lifts over the keyboard
 // (`.interactively`). `.never` never does, and `.automatic` does not in a scroller of fields; in a text that scrolls itself (a
 // `TextEditor`) it is `.interactively`. Nothing runs on a window with no host.

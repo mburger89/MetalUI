@@ -7,7 +7,7 @@ import MetalUITesting
 import MetalUITestSupport
 import Testing
 
-// Record 521, Task 6 (`UV-B`, `UV-C`, `UV-D`): the touch accessibility map and the core's scroll entry against the real demo
+// Record 522, Task 6 (`UV-B`, `UV-C`, `UV-D`): the touch accessibility map and the core's scroll entry against the real demo
 // trees, not hand-made ones. Counts and ids, never time. Every window has a client, so the tree is published every frame.
 
 @MainActor private func settle(_ w: TestWindow, frames: Int = 6) { for _ in 0..<frames { w.window.setNeedsRedraw(); w.tick() } }
@@ -203,7 +203,7 @@ private func reachable(_ map: TouchAccessibilityMap) -> [(key: TouchAccessibilit
 
 /// **A popover's content over a short page does not scroll the page under it, on the real menus demo (`UV-D`, the layer test).**
 /// The page's viewport is 120 points and the popover reaches below it. Mutation: drop the layer test in `scrollerIndex`.
-@Test(.enabled(if: !windowsStack1MiB, "the whole menus demo inside a scroller needs 1 034 576 bytes of debug stack for its first frame (`StackMeter`, macOS arm64), over a Windows worker's 1 MiB (CI crashed at `layOutPopover`); the bare demo is 705 521 and is in the census")) @MainActor
+@Test(.enabled(if: !windowsStack1MiB, "the whole menus demo inside a scroller needs 1 034 576 bytes of debug stack for its first frame (`StackMeter`, macOS arm64), over a Windows worker's 1 MiB (CI crashed at `layOutPopover`); the bare demo is 705 520 and is in the census")) @MainActor
 func theMenusDemosPopoverDoesNotScrollItsPage() throws {
     let w = try harnessWindow(size: phone, options: activeClient) {
         ProposalScrollView { menusDemoContent() }.frame(width: Pixels(390), height: Pixels(120)).frame(width: Pixels(390), height: Pixels(844), alignment: .top)
@@ -251,7 +251,7 @@ func theMenusDemosPopoverDoesNotScrollItsPage() throws {
 }
 
 /// **A presented popover's layout frame stays small: the menus demo with its popover open lays out in a debug stack ceiling (`HP-O`,
-/// record 521 "Fix after integration (CI, second run)").** `PopoverModifier.layOutPopover` sits on the recursive layout path, and one
+/// record 522 "Fix after integration (CI, second run)").** `PopoverModifier.layOutPopover` sits on the recursive layout path, and one
 /// function holding the `AnchoredPresentation` temporaries of all four kinds grew it until a Windows worker (1 MiB) overflowed.
 /// `StackMeter` is a no-op in release, where the test is skipped. Read on macOS arm64: 782 848 bytes, 848 928 with the four kinds inline
 /// in `layOutPopover` as before. **Mutation:** build the four kinds inline in `layOutPopover` again (reddens at 848 928).

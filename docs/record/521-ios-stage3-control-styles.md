@@ -1,6 +1,6 @@
-# 520 — iOS stage 3: SwiftUI's iOS look, control by control (`UC-A`..`UC-L`, divergences 1175 to 1194)
+# 521 — iOS stage 3: SwiftUI's iOS look, control by control (`UC-A`..`UC-L`, divergences 1175 to 1194)
 
-**Renumbered twice, 508 to 519 to 520.** First when `ios/merge-master` merged master `7a56125e` on 2026-12-20 (master had published its own records 506 to 516), then when it merged master `1601c2154`, whose record 517 is `517-sidebar-row-size.md`; the later merge renumbers. Citations of "record 508" that mean this record now read 520; master's own record 508 keeps its number.
+**Renumbered three times, 508 to 519 to 520 to 521.** First when `ios/merge-master` merged master `7a56125e` on 2026-12-20 (master had published its own records 506 to 516), then master `1601c2154` (its record 517 is `517-sidebar-row-size.md`), then master `6d92a0ae6` (its record 518 is `518-terminal-musl.md`); the later merge renumbers. Citations of "record 508" that mean this record now read 521; master's own record 508 keeps its number.
 
 Branch `ios/controls-int` (every task lane merged, base `d4d9ee3f` on `mobile`). A MetalUI window whose platform reports touch traits gives its
 controls SwiftUI's iPad look and measures: text styles and Dynamic Type, buttons, list rows, native `UIMenu` menus, text fields, the divider's hit
