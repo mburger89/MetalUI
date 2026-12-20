@@ -25,7 +25,7 @@ MainActor.assumeIsolated {
         } else {
             // METALUI_BLOCK_EDITOR_DEMO=1 and METALUI_TEXT_INPUT_DEMO=1 are the desktop demos' switches, kept here (iOS stage 2, Task 13).
             let named = environment["METALUI_DEMO"]
-                ?? (environment["METALUI_BLOCK_EDITOR_DEMO"] == "1" ? "blocks" : environment["METALUI_TEXT_INPUT_DEMO"] == "1" ? "text" : nil)
+                ?? (environment["METALUI_NATIVE_VIEW_DEMO"] == "1" ? "native" : environment["METALUI_BLOCK_EDITOR_DEMO"] == "1" ? "blocks" : environment["METALUI_TEXT_INPUT_DEMO"] == "1" ? "text" : nil)
             switch named {
             case "a11y":
                 lastWindow = try app.openWindow(title: "MetalUI", size: size, content: accessibilityWalkContent)
@@ -43,6 +43,7 @@ MainActor.assumeIsolated {
             case "fields": lastWindow = try app.openWindow(title: "MetalUI", size: size, content: { flowRoot { FieldsPage() } })
             case "bottom": lastWindow = try app.openWindow(title: "MetalUI", size: size, content: { flowRoot { BottomFieldPage() } })
             case "bar": lastWindow = try app.openWindow(title: "MetalUI", size: size, content: { flowRoot { BarPage() } })
+            case "native": lastWindow = try app.openWindow(title: "MetalUI", size: size, content: { flowRoot { NativeViewsPage() } })
             case "sheet": lastWindow = try app.openWindow(title: "MetalUI", size: size, content: { flowRoot { SheetPage() } })
             case "p1":
                 lastWindow = try app.openWindow(title: "MetalUI", size: size, content: { flowRoot { P1Page(text: environment["TEXT"] ?? "hello wonderful world") } })
