@@ -127,6 +127,8 @@ private struct FocusHost: Component {
         let textView = try #require(r.uikit.textInputView)
         #expect(textView.isFirstResponder)
         #expect(!field.isFirstResponder)
+        // The core still believes the hosted view holds focus (the resign arrives before the report of the notification does).
+        r.uikit.nativeViews.focusToken = try #require(r.uikit.nativeViews.clips.keys.first)
         r.uikit.resignHostedFocus()
         #expect(textView.isFirstResponder, "the text input view keeps the responder")
         #expect(!r.uikit.hostView.isFirstResponder)
