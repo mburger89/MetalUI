@@ -377,7 +377,7 @@ public struct ScrollView<Content: ElementGroup>: Element {
         context.followsEnd = chrome.layoutFollowsEnd(scrollState, raw: rawOffset)   // `DSA-C`
         if chrome.crossAxis { context.cross = chrome.crossContext(scrollState, now: pass.frame.timestamp, scale: pass.frame.scaleFactor) }   // `XS-H`
         let (children, inner) = pass.withScrollContext(context) {
-            content.requestGroupLayout(under: id, at: &cursor, pass: &pass)
+            pass.frame.inScrollerContent { content.requestGroupLayout(under: id, at: &cursor, pass: &pass) }   // `CMG-H`
         }
 
         // Plan task 7, stage 3, ruling LR-BB: two nodes in a fixed order under
@@ -475,7 +475,7 @@ public struct ScrollView<Content: ElementGroup>: Element {
         let bounds = layout.node == layout.viewportNode ? bounds : pass.bounds(of: layout.viewportNode)   // `SP-M`
         var chrome = self.chrome
         chrome.resolveLayoutDirection(rightToLeft: pass.frame.environmentTop.layoutDirection == .rightToLeft)   // `LD-E`
-        chrome.resolveMargins(pass.frame.environmentTop.contentMargins)   // `CMG-A`
+        chrome.resolveMargins(pass.frame.contentMarginsInEffect)   // `CMG-A`
         let (offset, crossOffset) = chrome.resolvedOffsets(id, bounds: bounds, contentNode: layout.contentNode,
                                                            pass: pass)
         // Registered OUTSIDE `clipped(to:offsetBy:)`, using the bounds handed
@@ -521,7 +521,7 @@ public struct ScrollView<Content: ElementGroup>: Element {
         pass.clipped(to: bounds, offsetBy: chrome.translation(offset: offset, cross: crossOffset),
                     cornerRadii: Corners(all: cornerRadius)) {
             pass.inScroller(scroller) {
-                result = content.prepaintGroup(layout: &layout.inner, pass: &pass)
+                result = pass.frame.inScrollerContent { content.prepaintGroup(layout: &layout.inner, pass: &pass) }   // `CMG-H`
             }
         }
         position?.finishPrepaint(id, scroller: scroller, since: noteMark, pass: pass)   // `SP-C`
@@ -535,7 +535,7 @@ public struct ScrollView<Content: ElementGroup>: Element {
         let bounds = layout.node == layout.viewportNode ? bounds : pass.bounds(of: layout.viewportNode)   // `SP-M`
         var chrome = self.chrome
         chrome.resolveLayoutDirection(rightToLeft: pass.frame.environmentTop.layoutDirection == .rightToLeft)   // `LD-E`
-        chrome.resolveMargins(pass.frame.environmentTop.contentMargins)   // `CMG-C`: the indicator's track
+        chrome.resolveMargins(pass.frame.contentMarginsInEffect)   // `CMG-C`: the indicator's track
         let (offset, crossOffset) = chrome.resolvedOffsets(id, bounds: bounds, contentNode: layout.contentNode,
                                                            pass: pass)
         // The clip is rounded to `cornerRadius` — the same curve the caller's
@@ -545,7 +545,7 @@ public struct ScrollView<Content: ElementGroup>: Element {
         // transparent. Ruling CL-A.
         pass.clipped(to: bounds, offsetBy: chrome.translation(offset: offset, cross: crossOffset),
                     cornerRadii: Corners(all: cornerRadius)) {
-            content.paintGroup(layout: &layout.inner, prepaint: &prepaint, pass: &pass)
+            pass.frame.inScrollerContent { content.paintGroup(layout: &layout.inner, prepaint: &prepaint, pass: &pass) }   // `CMG-H`
         }
         // Deliberately OUTSIDE the block above and emitted AFTER it — the one
         // composition Task 1's draw list exists for. Inside the block, this
