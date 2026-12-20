@@ -1,10 +1,10 @@
 #if os(iOS)
 import Testing
 import UIKit
-import MetalUI
 import MetalUICore
 import MetalUILayout
 import MetalUIPlatform
+@testable import MetalUI
 @testable import MetalUIUIKit
 
 // Stage 5 lane L5 (`UR-F`, `UR-E`): touch arbitration over hosted views on UIKit, and the safe area inside a MetalUI scroller. The
@@ -77,42 +77,53 @@ private let slopPast: CGFloat = 30   // well past the 10-point slop
         let rig = try scrolledRig { ProbeView() }
         let (_, scroll, arbiter) = try recognizers(rig)
         let clip = try #require(clips(rig).first)
-        let start = center(of: clip), before = clip.frame.minY
+        let start = center(of: clip)
+        func top() -> CGFloat { clip.convert(clip.hosted.frame.origin, to: rig.uikit.nativeViews.container).y }   // the view's own top
+        let before = top()
         scroll.handleBegan(key: 1, at: start, time: 1, view: clip.hosted)
         scroll.handleMoved(key: 1, at: CGPoint(x: start.x, y: start.y - 5), time: 1.01)
         #expect(scroll.lastVerdict == .hold, "inside the slop")
         scroll.handleMoved(key: 1, at: CGPoint(x: start.x, y: start.y - slopPast), time: 1.02)
-        #expect(scroll.lastVerdict == .scroll && arbiter.verdict == .scroll)
+        #expect(scroll.lastVerdict == .scroll && arbiter.verdict == .scroll && scroll.isScrolling, "the recognizer began")
         scroll.handleMoved(key: 1, at: CGPoint(x: start.x, y: start.y - 2 * slopPast), time: 1.03)
         redraw(rig)
-        #expect(before - clip.frame.minY > 20, "MetalUI's scroller moved the content under the finger: \(before) to \(clip.frame.minY)")
+        #expect(before - top() > 20, "MetalUI's scroller moved the content under the finger: \(before) to \(top())")
         scroll.handleEnded(key: 1, at: CGPoint(x: start.x, y: start.y - 2 * slopPast), time: 1.04, cancelled: false)
-        #expect(arbiter.key == nil)
+        #expect(arbiter.key == nil && arbiter.verdict == .release)
     }
 
-    /// **A control keeps a drag along the axis it tracks and not across it** (`UT7`, measured: a slider moves on a horizontal drag;
-    /// a vertical drag on a switch scrolls the page): the slider and the switch keep the horizontal drag and hand the vertical one to
-    /// the scroller; a button has no axis. Mutation: dropping the control rule (everything scrolls) reddens the horizontal arms; a rule
-    /// that keeps every drag on any control reddens the vertical ones.
+    /// **A control keeps a drag along the axis it tracks and not across it** (`UT7` and the follow-up probe arms `UT7b`, `UT7c`: a
+    /// slider grabbed on its thumb moves on a horizontal and on a vertical drag with the page still, a vertical drag from its track
+    /// scrolls the page; a switch and a segmented control take a horizontal drag and a vertical one scrolls the page; a stepper and a
+    /// button have no axis): the vertical scroller takes only a vertical drag, so a button's horizontal drag is no case. Mutation: dropping the control rule (everything scrolls) reddens the keeping arms; a rule that
+    /// keeps every drag on any control reddens the vertical switch, segmented and button arms.
     @Test(arguments: [
-        ("slider", true, false), ("slider", false, true), ("switch", true, false), ("switch", false, true),
-        ("segmented", true, false), ("segmented", false, true), ("button", true, true), ("button", false, true),
-    ] as [(String, Bool, Bool)]) func aControlKeepsADragAlongItsAxisOnly(kind: String, horizontal: Bool, scrolls: Bool) throws {
+        ("slider", true, true, false), ("slider", true, false, false), ("slider", false, false, true), ("slider", false, true, false),
+        ("switch", false, true, false), ("switch", false, false, true),
+        ("segmented", false, true, false), ("segmented", false, false, true), ("button", false, false, true), ("stepper", false, false, true),
+    ] as [(String, Bool, Bool, Bool)]) func aControlKeepsADragAlongItsAxisOnly(kind: String, onThumb: Bool, horizontal: Bool,
+                                                                               scrolls: Bool) throws {
         let rig = try scrolledRig(size: SizeD(width: 200, height: 40)) {
             switch kind {
             case "slider": UISlider()
             case "switch": UISwitch()
             case "segmented": UISegmentedControl(items: ["A", "B", "C"])
+            case "stepper": UIStepper()
             default: UIButton(type: .system)
             }
         }
         let (_, scroll, arbiter) = try recognizers(rig)
         let clip = try #require(clips(rig).first)
-        let start = center(of: clip)
+        var start = center(of: clip)
+        if onThumb, let slider = clip.hosted as? UISlider {
+            let thumb = slider.thumbRect(forBounds: slider.bounds, trackRect: slider.trackRect(forBounds: slider.bounds), value: slider.value)
+            start = slider.convert(CGPoint(x: thumb.midX, y: thumb.midY), to: rig.uikit.nativeViews.container)
+        }
         scroll.handleBegan(key: 1, at: start, time: 1, view: clip.hosted)
-        let end = horizontal ? CGPoint(x: start.x + slopPast, y: start.y) : CGPoint(x: start.x, y: start.y - slopPast)
+        let end = horizontal ? CGPoint(x: start.x + slopPast, y: start.y) : CGPoint(x: start.x + 4, y: start.y - slopPast)
         scroll.handleMoved(key: 1, at: end, time: 1.02)
-        #expect((scroll.lastVerdict == .scroll) == scrolls, "\(kind) \(horizontal ? "horizontal" : "vertical"): \(scroll.lastVerdict)")
+        #expect((scroll.lastVerdict == .scroll) == scrolls,
+                "\(kind)\(onThumb ? " from the thumb" : "") \(horizontal ? "horizontal" : "vertical"): \(scroll.lastVerdict)")
         #expect(arbiter.yieldedToTheView == (scrolls ? 0 : 1))
     }
 
@@ -120,13 +131,13 @@ private let slopPast: CGFloat = 30   // well past the 10-point slop
     /// room, the inner view keeps it; across its axis the page scrolls; a new drag at the inner end scrolls the page. Mutation: the
     /// scroll-view rule always keeping (or never keeping) the drag reddens named arms.
     @Test func aHostedScrollViewKeepsADragItCanScrollAndHandsOnTheRest() throws {
-        func verdict(offset: CGFloat, drag: CGPoint) throws -> NativeTouchVerdict {
+        func verdict(offset: CGFloat, drag: CGPoint, across: Bool = false) throws -> NativeTouchVerdict {
             let inner = UIScrollView()
-            inner.contentSize = CGSize(width: 200, height: 1200)
+            inner.contentSize = across ? CGSize(width: 1500, height: 100) : CGSize(width: 200, height: 1200)
             let rig = try scrolledRig(size: SizeD(width: 200, height: 300)) { inner }
             let (_, scroll, _) = try recognizers(rig)
             let clip = try #require(clips(rig).first)
-            inner.contentOffset = CGPoint(x: 0, y: offset)
+            inner.contentOffset = across ? CGPoint(x: offset, y: 0) : CGPoint(x: 0, y: offset)
             let start = center(of: clip)
             scroll.handleBegan(key: 1, at: start, time: 1, view: inner)
             scroll.handleMoved(key: 1, at: CGPoint(x: start.x + drag.x, y: start.y + drag.y), time: 1.02)
@@ -136,7 +147,8 @@ private let slopPast: CGFloat = 30   // well past the 10-point slop
         #expect(try verdict(offset: 900, drag: CGPoint(x: 0, y: -slopPast)) == .scroll, "up at the end: the page")
         #expect(try verdict(offset: 900, drag: CGPoint(x: 0, y: slopPast)) == .release, "down from the end: the inner view")
         #expect(try verdict(offset: 0, drag: CGPoint(x: 0, y: slopPast)) == .scroll, "down at the start: the page")
-        #expect(try verdict(offset: 100, drag: CGPoint(x: slopPast, y: 0)) == .scroll, "across its axis: the page")
+        #expect(try verdict(offset: 100, drag: CGPoint(x: 0, y: -slopPast), across: true) == .scroll, "a horizontal inner view, a vertical drag: the page")
+        #expect(try verdict(offset: 100, drag: CGPoint(x: -slopPast, y: 0), across: true) == .release, "a horizontal inner view, along its axis")
     }
 
     /// **A view with a pan recognizer of its own keeps both axes** (`UT4`: a map pans on a vertical and a horizontal drag and the

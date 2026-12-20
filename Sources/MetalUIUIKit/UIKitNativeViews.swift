@@ -29,6 +29,9 @@ final class UIKitHostedViewClip: UIView {
     private(set) var maskBuilds = 0
     private var maskKey: (corners: [CGFloat], size: CGSize)?
     private(set) var layoutPasses = 0
+    /// Whether a MetalUI scroller encloses the view (asked when the placement moved): inside one the view sees no safe area, as
+    /// inside SwiftUI's `HostingScrollView` (`IR6c`, `UR-E`, divergence 1212).
+    private(set) var isInsideMetalUIScroller = false
 
     init(token: NativeViewToken, hosted: UIView) {
         self.token = token
@@ -40,6 +43,17 @@ final class UIKitHostedViewClip: UIView {
         backgroundColor = nil
         isOpaque = false
         addSubview(hosted)
+    }
+
+    /// **`UR-E`:** zero inside a MetalUI scroller, UIKit's own everywhere else.
+    override var safeAreaInsets: UIEdgeInsets { isInsideMetalUIScroller ? .zero : super.safeAreaInsets }
+
+    private func setInsideMetalUIScroller(_ inside: Bool) {
+        guard inside != isInsideMetalUIScroller else { return }
+        isInsideMetalUIScroller = inside
+        insetsLayoutMarginsFromSafeArea = !inside
+        safeAreaInsetsDidChange()
+        setNeedsLayout()
     }
 
     @available(*, unavailable)
@@ -59,11 +73,12 @@ final class UIKitHostedViewClip: UIView {
     /// Puts the view where the placement says, in one go: the wrapper takes the clip rect snapped to the device pixel grid (a web
     /// view's text blurs off it), the hosted view its laid-out frame relative to it, the layer the clip's corner radii, and `alpha`
     /// the opacity. A placement equal to the last one at the same scale touches nothing.
-    func apply(_ placement: NativeViewPlacement, rank: Int, scale: CGFloat) {
+    func apply(_ placement: NativeViewPlacement, rank: Int, scale: CGFloat, insideScroller: ((NativeViewToken) -> Bool)? = nil) {
         zRank = rank
         if applied == placement, appliedScale == scale { return }
         applied = placement
         appliedScale = scale
+        if let insideScroller { setInsideMetalUIScroller(insideScroller(token)) }
         let visible = placement.isVisible
         if isHidden == visible { isHidden = !visible }
         guard visible else { return }
@@ -189,6 +204,8 @@ enum UIKitIntrinsicSizeInvalidation {
 final class UIKitHostedViewsContainer: UIView {
     /// MetalUI's own answer: which hosted view the point belongs to by hitbox order, or `nil` (`NV-G`).
     var nativeHitTest: (@MainActor (Point<Pixels>) -> NativeViewToken?)?
+    /// Whether a MetalUI scroller encloses a hosted view (`UR-E`).
+    var isInsideScroller: (@MainActor (NativeViewToken) -> Bool)?
     private(set) var clips: [NativeViewToken: UIKitHostedViewClip] = [:]
     private(set) var layoutPasses = 0
 
@@ -226,7 +243,7 @@ final class UIKitHostedViewsContainer: UIView {
         var inOrder = true
         for (rank, placement) in placements.enumerated() {
             guard let clip = clips[placement.token] else { continue }
-            clip.apply(placement, rank: rank, scale: scale)
+            clip.apply(placement, rank: rank, scale: scale, insideScroller: isInsideScroller)
             if subviews.indices.contains(rank), subviews[rank] !== clip { inOrder = false }
         }
         if !inOrder {
@@ -261,6 +278,7 @@ extension UIKitWindow: NativeViewHosting {
         let container = UIKitHostedViewsContainer(frame: hostView.bounds)
         container.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         container.nativeHitTest = { [weak self] point in self?.nativeViews.nativeHitTest?(point) }
+        container.isInsideScroller = { [weak self] token in self?.nativeViews.isNativeViewInsideScroller?(token) ?? false }
         // Below the lowest of the views that must stay above everything hosted or drawn: the text input view, the keyboard probe and
         // an open menu's anchor (spec §6.1); else on top.
         let keep: [UIView] = [textInput.view, textInput.tracker?.probeView].compactMap { $0 }
