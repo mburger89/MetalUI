@@ -145,6 +145,14 @@ still owed (`IR1` update frequency with `Equatable` and plain values; `IR2` the 
 740/745/750, a `nil` proposal through `.fixedSize()`, `noIntrinsicMetric`). If `IR2` moves a threshold, `NativeViewSizing` is **not**
 changed for macOS: an iOS threshold is a second constant chosen by the driver (`UR-C`), so no macOS pin moves.
 
+**`UR-C` ruled (class A, probe `IR2` and `IR4`, iOS 27.3, two identical runs per device).** `NativeViewSizing` takes platform thresholds, so
+macOS keeps 263 and 743 and iOS uses **hugging 750 and compression 748**: a hugging priority below 750 fills the proposal (1 to 749
+measured), 750 and above keeps the intrinsic size; a compression resistance of 750 or more holds the intrinsic size under a smaller
+proposal, 745 and below shrinks to it (746 to 749 unmeasured, 748 splits the band). `.fixedSize()` gives the intrinsic size (0 x 0 with none)
+and `.frame(width: 0)` leaves a 750-compression view at its intrinsic width, overflowing (`IR4`). A second iOS rule, found on the demo
+page: a hosted view's laid-out frame is its **alignment rect** (UIKit's `intrinsicContentSize` is one), so the host gives the view
+`frame(forAlignmentRect:)`; a `UISwitch` answers 49 wide, draws 51 and was cropped 1 point each side.
+
 ## 6. The UIKit host (`UR-D`, class M)
 
 ### 6.1 The views

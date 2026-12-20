@@ -43,6 +43,7 @@ private struct Plain: UIViewRepresentable {
     var hugging: UILayoutPriority = .defaultLow
     /// Vertical hugging; required, so a tall proposal does not stretch the height and only the width axis is read.
     var huggingVertical: UILayoutPriority = .required
+    var compression: UILayoutPriority = .required - 1
 
     func makeCoordinator() -> Int { log.lines.append("makeCoordinator"); return 7 }
     func makeUIView(context: Context) -> RepresentableProbeView {
@@ -51,6 +52,7 @@ private struct Plain: UIViewRepresentable {
         view.intrinsic = intrinsic
         view.setContentHuggingPriority(hugging, for: .horizontal)
         view.setContentHuggingPriority(huggingVertical, for: .vertical)
+        view.setContentCompressionResistancePriority(compression, for: .horizontal)
         return view
     }
     func updateUIView(_ uiView: RepresentableProbeView, context: Context) {
@@ -183,16 +185,20 @@ private struct Counted: UIViewRepresentable {
 
     // MARK: Sizing (`IR2`, `NV-C`, `UR-C`)
 
-    /// **`IR2`.** A view with intrinsic 120 x 40 in a 300-wide `VStack`: 300 x 40 at hugging 250 (it stretches), 120 wide at hugging
-    /// 265 (it keeps its size); a view with no intrinsic size takes the proposal, and 0 x 0 under `.fixedSize()`.
-    /// Mutation: the driver's `intrinsics` reads `UIView.layoutFittingCompressedSize` instead of `intrinsicContentSize`.
+    /// **`IR2`, `IR4` (`UR-C`).** A view with intrinsic 120 x 40 in a 300-wide `VStack`: 300 x 40 at hugging 250, 265 and 749 (it
+    /// stretches), 120 wide at 750; compression 750 holds under a 50-wide frame and 745 shrinks; `.frame(width: 0)` overflows; a view with no intrinsic size takes the proposal, and 0 x 0 under `.fixedSize()`.
+    /// Mutation: the driver's `intrinsics` reads `UIView.layoutFittingCompressedSize` instead of `intrinsicContentSize`; iOS using
+    /// the macOS thresholds 263 and 743 (hugging 265 keeps, compression 745 holds).
     @Test func theIntrinsicSizeAndPrioritiesLayItOut() throws {
-        func size(_ rep: Plain, fixedSize: Bool = false) throws -> [Float] {
+        func size(_ rep: Plain, fixedSize: Bool = false, frameWidth: Double? = nil) throws -> [Float] {
             let sizes = Sizes()
             let r = try UIKitTestSupport.app(points: phone, scale: 2) {
                 ZStack(alignment: .topLeading) {
                     VStack(spacing: Pixels(0)) {
-                        if fixedSize {
+                        if let frameWidth {
+                            rep.onGeometryChange(for: [Float].self, of: { [$0.size.width.value, $0.size.height.value] }) { sizes.value = $0 }
+                                .frame(width: Pixels(Float(frameWidth)), alignment: .topLeading)
+                        } else if fixedSize {
                             rep.fixedSize().onGeometryChange(for: [Float].self, of: { [$0.size.width.value, $0.size.height.value] }) { sizes.value = $0 }
                         } else {
                             rep.onGeometryChange(for: [Float].self, of: { [$0.size.width.value, $0.size.height.value] }) { sizes.value = $0 }
@@ -209,10 +215,58 @@ private struct Counted: UIViewRepresentable {
         let intrinsic = CGSize(width: 120, height: 40)
         let stretched = try size(Plain(log: log, intrinsic: intrinsic, hugging: UILayoutPriority(250)))
         #expect(stretched == [300, 40], "hugging 250 stretches: \(stretched)")
-        #expect(try size(Plain(log: log, intrinsic: intrinsic, hugging: UILayoutPriority(265))) == [120, 40], "hugging 265 keeps its size")
+        // iOS (`UR-C`, probe `IR2`): hugging 749 fills, 750 keeps; the macOS thresholds (263) would keep at 265 and 300.
+        #expect(try size(Plain(log: log, intrinsic: intrinsic, hugging: UILayoutPriority(265)))[0] == 300, "hugging 265 fills on iOS")
+        #expect(try size(Plain(log: log, intrinsic: intrinsic, hugging: UILayoutPriority(749)))[0] == 300, "hugging 749 fills")
+        #expect(try size(Plain(log: log, intrinsic: intrinsic, hugging: UILayoutPriority(750))) == [120, 40], "hugging 750 keeps its size")
+        // Compression under a 50-wide proposal: 750 holds, 745 shrinks (`IR2`); a zero-wide frame leaves the view 120 wide (`IR4`).
+        let held = try size(Plain(log: log, intrinsic: intrinsic, compression: UILayoutPriority(750)), frameWidth: 50)
+        #expect(held[0] == 120, "compression 750 holds the intrinsic width: \(held)")
+        let shrunk = try size(Plain(log: log, intrinsic: intrinsic, compression: UILayoutPriority(745)), frameWidth: 50)
+        #expect(shrunk[0] == 50, "compression 745 shrinks to the proposal: \(shrunk)")
+        let zero = try size(Plain(log: log, intrinsic: intrinsic, compression: UILayoutPriority(750)), frameWidth: 0)
+        #expect(zero[0] == 120, ".frame(width: 0) leaves a 750-compression view at its intrinsic width: \(zero)")
         #expect(try size(Plain(log: log, intrinsic: intrinsic), fixedSize: true) == [120, 40])
         #expect(try size(Plain(log: log)) [0] == 300, "no intrinsic size takes the proposal")
         #expect(try size(Plain(log: log), fixedSize: true) == [0, 0], "no intrinsic size under `.fixedSize()` is 0 x 0")
+    }
+
+    /// **A switch beside a flexible field.** A real `UISwitch` and a `UITextField` in an `HStack` of the demo page's shape: the
+    /// switch takes its intrinsic width, and its right edge is the stack's.
+    @Test func aSwitchBesideAFieldKeepsItsIntrinsicWidth() throws {
+        @MainActor final class Box { var switchSize: [Float] = []; var fieldSize: [Float] = [] }
+        struct Sw: UIViewRepresentable {
+            func makeUIView(context: Context) -> UISwitch { UISwitch(frame: .zero) }
+            func updateUIView(_ v: UISwitch, context: Context) {}
+        }
+        struct Fd: UIViewRepresentable {
+            func makeUIView(context: Context) -> UITextField {
+                let f = UITextField(frame: .zero)
+                f.borderStyle = .roundedRect
+                f.placeholder = "A UITextField"
+                return f
+            }
+            func updateUIView(_ v: UITextField, context: Context) {}
+        }
+        let box = Box()
+        let r = try UIKitTestSupport.app(points: phone, scale: 3) {
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: Pixels(12)) {
+                    Text("row")
+                    HStack(spacing: Pixels(12)) {
+                        Fd().frame(maxWidth: .infinity).frame(height: Pixels(36))
+                            .onGeometryChange(for: [Float].self, of: { [$0.size.width.value, $0.size.height.value] }) { box.fieldSize = $0 }
+                        Sw().onGeometryChange(for: [Float].self, of: { [$0.size.width.value, $0.size.height.value] }) { box.switchSize = $0 }
+                    }
+                }
+                .padding(Pixels(16))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        draw(r)
+        let intrinsic = UISwitch(frame: .zero).intrinsicContentSize
+        #expect(box.switchSize.first == Float(intrinsic.width), "switch \(box.switchSize) intrinsic \(intrinsic) field \(box.fieldSize)")
+        #expect((box.fieldSize.first ?? 0) + 12 + (box.switchSize.first ?? 0) == 358, "field \(box.fieldSize) switch \(box.switchSize)")
     }
 
     // MARK: Context (`IR0`)

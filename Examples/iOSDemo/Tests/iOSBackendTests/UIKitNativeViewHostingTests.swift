@@ -69,7 +69,30 @@ let hostPhone = CGSize(width: 390, height: 844)
     (rig.uikit.nativeViews.container?.subviews ?? []).compactMap { $0 as? UIKitHostedViewClip }
 }
 
+/// A view like `UISwitch`: it answers 49 wide and draws 51, a 1-point alignment inset each side.
+@MainActor final class InsetProbeView: UIView {
+    override var intrinsicContentSize: CGSize { CGSize(width: 49, height: 31) }
+    override var alignmentRectInsets: UIEdgeInsets { UIEdgeInsets(top: 0, left: 1, bottom: 0, right: 1) }
+}
+
 @Suite(.serialized) @MainActor struct UIKitNativeViewHostingTests {
+    /// **A view's alignment insets are outside its laid-out frame** (the demo's `UISwitch` was cut 1 point each side). The layout
+    /// answers the intrinsic 49 x 31 (the alignment rect); the host gives the view the frame that rect grows to, 51 wide, and the
+    /// clip is that frame, so nothing of the view is cropped.
+    /// Mutation: `apply` sets the view's frame to the layout rect (49 wide, clip 49).
+    @Test func aViewsAlignmentInsetsAreOutsideItsLaidOutFrame() throws {
+        let rig = try hostedRig {
+            HStack(spacing: Pixels(0)) {
+                Text("lead")
+                ProbeRep(make: { InsetProbeView() }, fits: SizeD(width: 49, height: 31)).onGeometryChange(for: Float.self, of: { $0.size.width.value }) { _ in }
+            }.padding(Pixels(16))
+        }
+        let clip = try #require(clips(rig).first)
+        #expect(clip.hosted.bounds.width == 51, "the view draws 51 wide: \(clip.hosted.frame)")
+        #expect(clip.frame.width == 51, "the clip is not narrower than the view: \(clip.frame)")
+        #expect(clip.hosted.alignmentRect(forFrame: clip.hosted.frame).width == 49, "the alignment rect is the layout's: \(clip.hosted.frame)")
+    }
+
     /// **The container is made by the first hosted view, above the Metal layer, below the text input view** (spec §6.1). Before the
     /// view: no container. The text input view exists first, then a view is hosted: the container sits under it.
     /// Mutation: `addSubview` after the text input view (the container above it) reddens the order arm.

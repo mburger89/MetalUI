@@ -75,12 +75,21 @@ package struct NativeViewIntrinsics: Equatable, Sendable {
 
 /// The sizing rule for a hosted view with no `sizeThatFits` answer (`NV-C`, probe arm R2).
 package enum NativeViewSizing {
+    #if os(iOS)
+    /// iOS (`UR-C`, probe arm `IR2`, iOS 27.3): a content-hugging priority below 750 fills the proposal (1 to 749 measured),
+    /// 750 and above keeps the intrinsic size, so the threshold is 750 exactly.
+    package static let huggingThreshold: Float = 750
+    /// iOS (`UR-C`, probe arms `IR2`, `IR4`): a compression-resistance priority of 750 or more holds the intrinsic size under a
+    /// smaller proposal, 745 and below shrinks to it. 746 to 749 was not measured; 748 splits that band.
+    package static let compressionThreshold: Float = 748
+    #else
     /// A content-hugging priority at or above this keeps the intrinsic size over a larger proposal (measured: 260 stretches,
     /// 265 keeps; 263 splits the unmeasured band).
     package static let huggingThreshold: Float = 263
     /// A compression-resistance priority at or above this keeps the intrinsic size under a smaller proposal (measured: 740
     /// shrinks, 745 keeps; 743 splits the unmeasured band).
     package static let compressionThreshold: Float = 743
+    #endif
 
     /// One axis. `proposal` `nil` is the ideal size.
     ///

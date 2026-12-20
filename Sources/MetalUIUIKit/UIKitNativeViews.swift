@@ -67,7 +67,9 @@ final class UIKitHostedViewClip: UIView {
         let visible = placement.isVisible
         if isHidden == visible { isHidden = !visible }
         guard visible else { return }
-        let frame = Self.snap(placement.frame, scale: scale)
+        // The laid-out frame is the view's alignment rect, as UIKit's `intrinsicContentSize` is (a `UISwitch` answers 49 wide and
+        // draws 51 with a 1-point inset each side), so the view's own frame is that rect grown by its alignment insets.
+        let frame = hosted.frame(forAlignmentRect: Self.snap(placement.frame, scale: scale))
         // The clip, or just what of the view it leaves when no corner is rounded (a window-sized wrapper per view would be a
         // window-sized clipping layer for nothing; rounded corners belong to the clip's own rect).
         var clip = Self.snap(placement.clip, scale: scale)
