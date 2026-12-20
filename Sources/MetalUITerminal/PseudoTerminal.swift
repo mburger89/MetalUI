@@ -82,26 +82,13 @@ public final class PseudoTerminal: @unchecked Sendable {
         closed = true
         let read = readSource
         if readSuspended { read?.cancel(); read?.resume() } else { read?.cancel() }
-        let dropped = pending.compactMap(\.completion)
-        let source = writeSource
-        let resumed = writeSourceResumed
-        writeQueue.async {
-            if let source {
-                // A suspended source must be resumed before it can be cancelled.
-                source.cancel()
-                if !resumed { source.resume() }
-            }
-            for completion in dropped { completion() }
-        }
-        if let reap = reapSource {
+        let teardown = DropTeardown(writeSource: writeSource, writeSourceResumed: writeSourceResumed,
+                                    dropped: pending.compactMap(\.completion), reapSource: reapSource, pid: pid)
+        writeQueue.async { teardown.finishWrites() }
+        if teardown.reapSource != nil {
             // The weak handler would find no pty: reap the child here so it does not stay a zombie.
-            let pid = pid
-            reap.setEventHandler {
-                var raw: Int32 = 0
-                if waitpid(pid, &raw, WNOHANG) != 0 { reap.cancel() }
-            }
-            var raw: Int32 = 0
-            if !reaped, waitpid(pid, &raw, WNOHANG) != 0 { reap.cancel() }
+            teardown.reapSource?.setEventHandler { teardown.reapIfExited() }
+            if !reaped { teardown.reapIfExited() }
         }
     }
 
@@ -449,6 +436,41 @@ private final class DescriptorGate: @unchecked Sendable {
         let last = users == 0
         lock.unlock()
         if last { _ = sysClose(master) }
+    }
+}
+
+/// What `deinit` hands to blocks that outlive the pty. Dispatch's source types are not `Sendable` on Linux, so
+/// they travel inside this class, as the pty itself does.
+private final class DropTeardown: @unchecked Sendable {
+    let writeSource: DispatchSourceWrite?
+    let writeSourceResumed: Bool
+    let dropped: [@Sendable () -> Void]
+    let reapSource: DispatchSourceProtocol?
+    let pid: Int32
+
+    init(writeSource: DispatchSourceWrite?, writeSourceResumed: Bool, dropped: [@Sendable () -> Void],
+         reapSource: DispatchSourceProtocol?, pid: Int32) {
+        self.writeSource = writeSource
+        self.writeSourceResumed = writeSourceResumed
+        self.dropped = dropped
+        self.reapSource = reapSource
+        self.pid = pid
+    }
+
+    /// On the write queue: cancels the write source, then runs the dropped completions in order.
+    func finishWrites() {
+        if let writeSource {
+            // A suspended source must be resumed before it can be cancelled.
+            writeSource.cancel()
+            if !writeSourceResumed { writeSource.resume() }
+        }
+        for completion in dropped { completion() }
+    }
+
+    /// Reaps the child if it has exited and then cancels the reap source.
+    func reapIfExited() {
+        var raw: Int32 = 0
+        if waitpid(pid, &raw, WNOHANG) != 0 { reapSource?.cancel() }
     }
 }
 
