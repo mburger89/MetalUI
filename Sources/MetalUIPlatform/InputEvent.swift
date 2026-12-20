@@ -327,6 +327,13 @@ public enum InputEvent: Sendable {
     /// **Migration** (`MD-J` item 6): an exhaustive `switch` over `InputEvent`
     /// outside this package adds a `.toolbarAction` case or a `default:`.
     case toolbarAction(ToolbarActionEvent)
+    /// What a platform's Quick Look preview did on its own (ruling `SV-BD`): the
+    /// user paged to another file or closed it. Delivered after
+    /// `PlatformWindow.showQuickLook(_:)` answered `true`, never inside it.
+    ///
+    /// **Migration** (`SV-BD`): an exhaustive `switch` over `InputEvent` outside
+    /// this package adds a `.quickLook` case or a `default:`.
+    case quickLook(QuickLookEvent)
     /// Pointer motion with the secondary button held (ruling `CI-E` item 1) —
     /// on AppKit a control-press's drag too (`CI-E` item 3). Like the secondary
     /// press it never drags a primary-style control (`MN-B`); only a

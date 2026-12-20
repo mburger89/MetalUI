@@ -368,6 +368,7 @@ extension Window {
         guard !shell.isClosed else { return }
         shell.isClosed = true
         runDisappearancesForClose()
+        dismantleNativeViews()   // `NV-B`: the hosting view is released
     }
 
     /// A pending request whose window really closed is answered `true`,

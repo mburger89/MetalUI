@@ -1,14 +1,20 @@
 # Divergence labels: reservations and use
 
-`docs/divergences.md` labels are stable ids: a retired label is never reused. **250 live, next label 260**
+`docs/divergences.md` labels are stable ids: a retired label is never reused. **269 live, next label 268** (264, 265, 266 and 267 are used; 263 went to `SV-BD`)
 (also in `CLAUDE.md`). A milestone that expects divergences reserves a block of ten; a new divergence takes the
 next sequential label or the next unused label of its milestone's block. Update this list and `CLAUDE.md`'s
 "next label" in the commit that adds the row.
 
 Moved verbatim from `CLAUDE.md` on 2026-11-18, one entry per item:
 
-- 259 used by `OG-R` (`sidebarRowSize` sets the row height only: the label's font and an icon `Label` do not scale; no `listStyle`, `defaultMinListRowHeight` or `listRowInsets`, so 28 points is not reachable); the next label is 260
+- 267 used by `OG-R` (`sidebarRowSize` sets the row height only: the label's font and an icon `Label` do not scale; no `listStyle`, `defaultMinListRowHeight` or `listRowInsets`, so 28 points is not reachable); the next label is 268
 - 256 used by `MN-AV` (an image-only `Menu` with `menuIndicator(.hidden)` keeps its button chrome and height; no `menuStyle`)
+- 263 used by `SV-BD` (`quickLookPreview` off macOS: no Quick Look, the binding is written `nil`)
+- 264 used by `DA-G` (a `Picker` `label:` closure is a `Text` only; SwiftUI shows a `Label`'s title)
+- 262 used by `KF-AS` (a command item's chord is held back while a focused field composes; SwiftUI's item runs); the next label is 263
+- 261 used by `KF-AR` (a command item on a plain key or an ⌥-printable chord does not win over a focused text field); the next label is 262
+- 259 used by `MN-AX` (two chained popovers opened in one turn: SwiftUI keeps both bindings true and shows the outer; MetalUI writes the inner false); the next label is 261 (260 is `feat/sheet`'s)
+- 260 used by `SV-AU` (a `.sheet` is drawn, centred in the content area, no `interactiveDismissDisabled`); the next label is 261
 - 258 used by `FCV-E` (`@FocusedValue` reads inside a menu-bar evaluation only; `nil` in a view body); the next label is 259
 - 257 used by `BY-Q` (the checkbox `Toggle`'s box and mark: a 14-point box with the separator border and the mark scaled by 14/16, theme-token colours; no mixed dash); the next label is 258
 - 254 used by `SP-R` (`onScrollPhaseChange`: no (idle, idle) at appearance, `.tracking` never reported, no context overload, a track press idles at the release); the next label is 256 (255 is retired)
@@ -21,6 +27,7 @@ Moved verbatim from `CLAUDE.md` on 2026-11-18, one entry per item:
 - 243 used by `IV-S` (a write read only below a memo boundary rebuilds each plain ancestor once)
 - 242 used by `MN-AP` (`Label` has no `labelStyle`), 1085 used by `OG-L` (the same-transaction reveal), 1086 used by `OG-M` (the ⌥ cascade over bindings), 1087 used by `OG-O` (the content list's flatten cache), 1088 used by `OG-P` (the splice animation is paint only and realised rows only) and 1089–1094 unused (1085–1094 reserved by OG)
 - 241 used by `WB-C`, 232–234 and 237–240 used by `VT` (235 and 236 are the gesture rows), 230–231 used by `SYM-I`/`SYM-J`, 227–229 used by `SYM-C`/`SYM-H`, 226 used by `DSA-A`, 224 used by `CM-H`, 225 used, 91 and 92 retired by `CM-A` and `CM-B`, 109 retired by `TZ-B`, 217 used by `FC-G`, 218 by `LI-G`, 219 by `VF-D`, 220 by `VF-E`, 221 (retired by `GF-A`) and 222 by `GO-H`, 223 by `GF-H`, 1066 retired by `GF-A`
+- 1135–1154 reserved by NV (native view hosting, record 488; extended from 1135–1144 by record 493, 1145–1154 collide with no other reservation on master or any remote branch): 1135 (`updateNSView` frequency, `NV-B`), 1136 (a lazy row scrolled out is dismantled, `NV-B`), 1138 (no hosting off macOS and under SDL, `NV-J`) and 1139 (`NSViewControllerRepresentable`, `ProposedSize`, `NV-A`) used by record 488; 1140 (`invalidateIntrinsicContentSize` heard through a process-wide wrap, `NV-G`) and 1141 (a native view's clip is a rectangle with circular radii, `NV-F`) used by record 490; 1142 (content painted between two overlapping hosted views paints above both), 1143 (a material or glass in the overlay draws its flat tint) and 1144 (what a compositing group paints after the hosted view stays beneath it) used by record 492 (`NV-D`); 1137 (render effects other than translation and opacity do not touch native pixels, `NV-F`) used by record 494; 1145 (the keymap, a field's editing keys and the raw `onKey` are not offered while a native view is first responder, `NV-H`) used by record 493; 1146 (no native ghost for a removal transition, a drag preview does not capture native pixels, `NV-B`) and 1147 (a wheel the hosted view does not consume does not chain to a MetalUI scroller, `NV-G`) used by record 494 (stage 5; design §9 item 9, accessibility, is not a divergence, `NV-I`); 1148–1154 unused
 - 1125–1134 reserved by TXS: 1125 (AccessKit publishes no selection), 1126 (a string change drops the selection), 1127 (a client cannot set it) and 1128 (the right-click menu) used by record 399, 1129–1134 unused; the block is TXS's own because 245–248 were already live when the milestone was planned ("from 244"), and 244 stays the next label
 - 1115–1124 reserved by SCF: 1115–1117 used and 1118–1124 unused
 - 1105–1114 reserved by TBL: 1105 (uniform rows, `TBL-F`), 1106 (the default string comparator off Darwin, `TBL-X`; the shrink use the plan reserved it for is unneeded, the probe having shown SwiftUI does not shrink, `W3`) and 1110 (the type shape, `TBL-B`) used by record 389; 1108 (RTL) unused, MetalUI mirroring as SwiftUI does (`L1`); 1109 (no type-select, `TBL-O`) used by record 390 (probe arm `K6`); 1111 (resize compensation, `TBL-R`) used by record 391 (the probe `R2` confirmed it); 1107 (the AppKit shape of a table's accessibility, `TBL-T`, `TBL-AB`) used by record 392; 1112–1114 unused

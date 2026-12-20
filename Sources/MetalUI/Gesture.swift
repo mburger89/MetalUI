@@ -109,6 +109,19 @@ final class CompositeHooks: @unchecked Sendable {
 }
 
 extension GestureNode {
+    /// Whether any leaf is a drag of a button other than the primary one (`DD-AL`): the only gesture a secondary
+    /// press can belong to, so the only one whose hitbox keeps a context menu from opening.
+    var takesSecondaryButton: Bool {
+        switch self {
+        case .leaf(let leaf):
+            if case .drag(_, _, let button) = leaf.kind { return button != .primary }
+            return false
+        case .exclusive(let nodes), .simultaneous(let nodes): return nodes.contains { $0.takesSecondaryButton }
+        case .sequence(let first, let second): return first.takesSecondaryButton || second.takesSecondaryButton
+        case .hooked(let node, _): return node.takesSecondaryButton
+        }
+    }
+
     /// Lets `changed` and `ended` hear this node's values. A leaf's typed callbacks are wrapped in place (the
     /// tap runs after the leaf's own, in declaration order, `GS-E`); a composite node adds to its hooks.
     mutating func tap(changed: (@MainActor (Any) -> Void)?, ended: (@MainActor (Any) -> Void)?) {
@@ -1230,6 +1243,20 @@ struct GestureArena {
     /// press a `List` row still selects on, though the tap's owner is the target.
     var holdsMultiClickTap: Bool {
         leaves.contains { ($0.tapCount ?? 0) >= 2 && $0.status != .failed }
+    }
+
+    /// Whether the press owes the `List` row beneath its target the row's own
+    /// click (`DD-AK`): a live tap of two or more clicks (G39), or a live
+    /// simultaneous tap with no live exclusive gesture beside it — a
+    /// simultaneous gesture runs beside the row's click and takes nothing from it.
+    var leavesRowSelectionToTheRow: Bool {
+        if holdsMultiClickTap { return true }
+        guard simultaneousRoots.contains(where: { root in root.leaves.contains { $0.tapCount != nil && $0.status != .failed } })
+        else { return false }
+        return !exclusiveRoot.leaves.contains {
+            if case .gesture = $0.recognizer { return $0.status != .failed }
+            return false
+        }
     }
 
     /// Something is still undecided, or the press is still down; a pinch arena

@@ -27,8 +27,7 @@ package struct RasterScratch: Sendable {
     package mutating func takeCells(count: Int) -> [Double] {
         var buffer = cells
         cells = []
-        buffer.removeAll(keepingCapacity: true)
-        buffer.append(contentsOf: repeatElement(0, count: count))
+        RasterScratch.zero(&buffer, count: count)
         return buffer
     }
 
@@ -41,13 +40,63 @@ package struct RasterScratch: Sendable {
     package mutating func takeInts(_ slot: Slot, count: Int) -> [Int32] {
         var buffer = ints[slot.rawValue]
         ints[slot.rawValue] = []
-        buffer.removeAll(keepingCapacity: true)
-        buffer.append(contentsOf: repeatElement(0, count: count))
+        RasterScratch.zero(&buffer, count: count)
         return buffer
     }
 
     /// Hands `buffer` back to `slot`; it is dropped when longer than `capacityLimit`.
     package mutating func returnInts(_ slot: Slot, _ buffer: [Int32]) {
         ints[slot.rawValue] = buffer.count <= RasterScratch.capacityLimit ? buffer : []
+    }
+
+    /// `buffer` as exactly `count` zeros, its storage kept when it is big enough. The held prefix is cleared by a plain
+    /// pointer loop and a missing tail is appended without an iterator: `append(contentsOf: repeatElement(…))` walks a
+    /// generic iterator and allocates as it goes in an unoptimized build, which made this the largest cost of a blur in
+    /// a test (record 513).
+    private static func zero(_ buffer: inout [Double], count: Int) {
+        if buffer.count > count { buffer.removeSubrange(count...) }
+        let held = buffer.count
+        buffer.withUnsafeMutableBufferPointer { p in
+            guard let base = p.baseAddress else { return }
+            var i = 0
+            while i < held { base[i] = 0; i += 1 }
+        }
+        guard held < count else { return }
+        if buffer.capacity < count {
+            // A new allocation either way: fill it where it is made.
+            buffer = [Double](unsafeUninitializedCapacity: count) { p, initialized in
+                guard let base = p.baseAddress else { return }
+                var i = 0
+                while i < count { base[i] = 0; i += 1 }
+                initialized = count
+            }
+        } else {
+            // Room already held: no allocation, one element at a time (the iterator form allocated per element).
+            while buffer.count < count { buffer.append(0) }
+        }
+    }
+
+    /// As above for the blur's `Int32` planes.
+    private static func zero(_ buffer: inout [Int32], count: Int) {
+        if buffer.count > count { buffer.removeSubrange(count...) }
+        let held = buffer.count
+        buffer.withUnsafeMutableBufferPointer { p in
+            guard let base = p.baseAddress else { return }
+            var i = 0
+            while i < held { base[i] = 0; i += 1 }
+        }
+        guard held < count else { return }
+        if buffer.capacity < count {
+            // A new allocation either way: fill it where it is made.
+            buffer = [Int32](unsafeUninitializedCapacity: count) { p, initialized in
+                guard let base = p.baseAddress else { return }
+                var i = 0
+                while i < count { base[i] = 0; i += 1 }
+                initialized = count
+            }
+        } else {
+            // Room already held: no allocation, one element at a time (the iterator form allocated per element).
+            while buffer.count < count { buffer.append(0) }
+        }
     }
 }

@@ -136,6 +136,15 @@ public struct Picker<SelectionValue: Hashable, Content: ElementGroup>: Element, 
         self.init(label: Text(verbatim: String(title)), selection: selection, content: content)
     }
 
+    /// A picker whose title is the `Text` `label` builds — SwiftUI's `Picker(selection:content:label:)` (`DA-G`, probe
+    /// `swiftui-menu-picker-label.swift` `P3`, `P5`). The label is drawn before the pop-up button as the title string
+    /// is (`P1`) and `.labelsHidden()` removes it, naming the button instead (`P5`). Only a `Text` label is carried
+    /// (divergence 264: SwiftUI shows a `Label`'s title and drops its icon, `P10`).
+    public init(selection: Binding<SelectionValue>, @ElementBuilder content: () -> Content,
+                @ElementBuilder label: () -> Text) {
+        self.init(label: label(), selection: selection, content: content)
+    }
+
     private init(label: Text, selection: Binding<SelectionValue>, @ElementBuilder content: () -> Content) {
         var style = Style()
         style.flexDirection = .row
@@ -223,6 +232,7 @@ public struct Picker<SelectionValue: Hashable, Content: ElementGroup>: Element, 
     private mutating func requestMenuLayout(_ id: GlobalElementID,
                                             pass: inout LayoutPass) -> (LayoutNodeID, Layout) {
         scope.kind = .menu
+        scope.identifier = handlers.axNode.declarations.identifier   // `DA-F`: the pop-up button's, not the title's
         scope.options.removeAll(keepingCapacity: true)
         scope.tags.removeAll()
         let labelHidden = pass.frame.environmentTop.labelsHidden   // `LB-A`
@@ -251,7 +261,11 @@ public struct Picker<SelectionValue: Hashable, Content: ElementGroup>: Element, 
                                   layout: inout Layout, pass: inout PrepaintPass) -> PrepaintState {
         guard case .options(var optionsLayout) = layout.inner else {
             guard case .menu(let state) = layout.inner else { preconditionFailure() }
-            state.box.handlers = handlers
+            // `DA-F`: the picker's identifier names the pop-up button alone (`PickerMenuButton` reads it from the
+            // scope), so the generic box does not distribute it over the title text too (probe `M1`..`M6`).
+            var boxHandlers = handlers
+            boxHandlers.axNode.declarations.identifier = nil
+            state.box.handlers = boxHandlers
             let prepaint = state.box.prepaint(id, bounds: bounds, layout: &state.layout.required, pass: &pass)
             return PrepaintState(inner: .menu(prepaint))
         }

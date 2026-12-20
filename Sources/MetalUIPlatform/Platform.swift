@@ -308,6 +308,20 @@ public protocol PlatformWindow: AnyObject {
     /// `func dismissPresentation(token: Int) {}`.
     func dismissPresentation(token: Int)
 
+    /// Shows `preview` in the platform's Quick Look and answers whether it
+    /// could (ruling `SV-BD`): opens it, or replaces what it shows when it is
+    /// already open for this window. `false` — the default, SDL — makes
+    /// `Window` write the `.quickLookPreview` binding `nil`. AppKit drives the
+    /// shared `QLPreviewPanel`; what the user does there arrives as
+    /// `InputEvent.quickLook`, never inside this call.
+    ///
+    /// **Defaulted** (`SV-BD`): a conformer that never previews needs nothing.
+    func showQuickLook(_ preview: PlatformQuickLook) -> Bool
+
+    /// Closes the preview `showQuickLook(_:)` opened, sending no event
+    /// (ruling `SV-BD`). Defaulted: nothing to close.
+    func hideQuickLook()
+
     /// Limits the window's content size, in window points (ruling `SV-M`):
     /// `nil` lifts that limit. A window whose content lies outside the new
     /// limits is resized into them by the platform, and the resize reaches
@@ -661,6 +675,68 @@ public protocol Platform: AnyObject {
     /// Cocoa backend's `openFile:` and URL events). URLs that arrive before a
     /// handler is set are **parked** and delivered, once, on assignment.
     var onOpenURLs: (([String]) -> Void)? { get set }
+
+    /// Sets how the application takes part in the desktop (ruling `AS-W`):
+    /// ``AppActivationPolicy/regular`` a Dock icon and a menu bar,
+    /// ``AppActivationPolicy/accessory`` neither but windows allowed,
+    /// ``AppActivationPolicy/prohibited`` no windows at all. Called by
+    /// `App.activationPolicy` on every assignment, before or after
+    /// ``run()``; a platform applies it at once once running and otherwise
+    /// at launch. AppKit calls `NSApplication.setActivationPolicy(_:)`; it
+    /// calls `activate` for no policy. **Default**: nothing (SDL has no such
+    /// notion), so a conformer outside this repository compiles unchanged.
+    func setActivationPolicy(_ policy: AppActivationPolicy)
+
+    /// Called when the system asks a running application to reopen (ruling
+    /// `AS-W`): a Dock-icon click, a Finder open or `open -a` of the running
+    /// app — AppKit's `applicationShouldHandleReopen(_:hasVisibleWindows:)`,
+    /// with its flag. **Default**: never called and assigning stores nothing
+    /// (SDL reports no such event), so a conformer outside this repository
+    /// compiles unchanged.
+    var onReopen: ((_ hasVisibleWindows: Bool) -> Void)? { get set }
+
+    /// Whether the platform's own event loop ends when its last window has
+    /// closed (ruling `AS-X`). Set by `App.terminatesAfterLastWindowClosed`
+    /// on every assignment. `true` is today's behaviour; `false` keeps the
+    /// loop waiting with no window, still ended by ``terminate()`` and the
+    /// termination request. AppKit's loop never ends by itself (the delegate
+    /// does not answer `applicationShouldTerminateAfterLastWindowClosed`, so
+    /// AppKit's `false` stands) and ignores the value; SDL's loop reads it.
+    /// **Default**: stores nothing and reads `false`, so a conformer outside
+    /// this repository compiles unchanged.
+    var keepsRunningWithoutWindows: Bool { get set }
+}
+
+/// How an application takes part in the desktop (ruling `AS-W`), mirroring
+/// AppKit's `NSApplication.ActivationPolicy`. Used by `App.activationPolicy`.
+/// **MetalUI-only**: SwiftUI has no such API (an app calls
+/// `NSApp.setActivationPolicy` or declares `LSUIElement`).
+public enum AppActivationPolicy: Sendable, Equatable {
+    /// An ordinary application: a Dock icon, a menu bar, windows. The default.
+    case regular
+    /// No Dock icon and no menu bar, but windows may open and take focus: an
+    /// agent or a background service with a window on demand.
+    case accessory
+    /// No Dock icon, no menu bar and no windows: an application that cannot
+    /// be activated.
+    case prohibited
+}
+
+extension Platform {
+    /// The default: nothing to apply (`AS-W`).
+    public func setActivationPolicy(_ policy: AppActivationPolicy) {}
+
+    /// The default: no reopen event exists, so a handler is dropped (`AS-W`).
+    public var onReopen: ((_ hasVisibleWindows: Bool) -> Void)? {
+        get { nil }
+        set { _ = newValue }
+    }
+
+    /// The default: the loop's end is the platform's own (`AS-X`).
+    public var keepsRunningWithoutWindows: Bool {
+        get { false }
+        set { _ = newValue }
+    }
 }
 
 /// Why a platform could not open a window.
@@ -726,9 +802,18 @@ public protocol WindowRenderer: AnyObject {
     /// SDL_GPU and a third-party conformer keep `FrameTimingSample/gpuNanos` `nil` and compile unchanged.
     @discardableResult
     func setGPUTimeObserver(_ observer: (@MainActor @Sendable (_ frameToken: UInt64, _ gpuNanos: UInt64?) -> Void)?) -> Bool
+
+    /// How many times ``beginFrame()`` answered `nil` **because the GPU had too many frames in flight** (`FP-X`), ever: it
+    /// declined to wait for a drawable rather than block the main thread in `nextDrawable()`, and the window stays dirty and
+    /// retries on the next tick. ``FrameTimingSample/drawableSkips`` is this counter's change between recorded frames.
+    /// **Defaulted to 0** (`FP-X`): SDL and a third-party conformer never skip for backpressure and compile unchanged.
+    var drawableSkips: UInt64 { get }
 }
 
 extension WindowRenderer {
+    /// Never skips for backpressure (`FP-X`).
+    public var drawableSkips: UInt64 { 0 }
+
     /// Reports no GPU times (`FP-P`).
     @discardableResult
     public func setGPUTimeObserver(

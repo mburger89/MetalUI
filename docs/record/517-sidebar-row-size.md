@@ -1,6 +1,6 @@
-# 477 - `sidebarRowSize` (`OG-R`)
+# 517 - `sidebarRowSize` (`OG-R`)
 
-Branch `feat/sidebar-list-style`, on master `f5070e66`. Foil's page tree needs 28 point rows; the outline and content `List` were fixed at the `.sidebar` look `OG-J` measured (32 points).
+Branch `feat/sidebar-list-style`, on master `f5070e66`, merged up onto records 478 to 516 (master `7a56125e`). This was record 477 until master's record 477 (`477-container-identifier.md`) took it, and divergence 259 until master's 259 took it; it is record 517 and divergence 267 now. Foil's page tree needs 28 point rows; the outline and content `List` were fixed at the `.sidebar` look `OG-J` measured (32 points).
 
 ## Probe
 
@@ -13,7 +13,7 @@ value (24 points, indent 13); `defaultMinListRowHeight` does nothing on the side
 
 `SidebarRowSize` and `EnvironmentValues.sidebarRowSize` (`Sources/MetalUI/SidebarRowSize.swift`): a custom comparable key holding `.system` or `.fixed`, the getter answering a lock-guarded cache of the system value (dropped on
 `UserDefaults.didChangeNotification`). `ListContentEngine.requestLayout` reads it once, passes it to `ListRowChrome.whileActive(size:)` (the disclosure header's chevron cell, built by the flatten, takes `rowHeight` from it) and
-captures the height for the unit wrapper's minimum row height. The indent, inset and radius are unchanged constants. Divergence 259: the row's font and icon do not scale; no `listStyle`, `defaultMinListRowHeight` or `listRowInsets`.
+captures the height for the unit wrapper's minimum row height. The indent, inset and radius are unchanged constants. Divergence 267: the row's font and icon do not scale; no `listStyle`, `defaultMinListRowHeight` or `listRowInsets`.
 28 points is not a sidebar size; carried: those two modifiers (or a class M row-height modifier).
 
 ## Cost

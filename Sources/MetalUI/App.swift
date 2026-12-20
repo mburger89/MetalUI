@@ -148,8 +148,9 @@ public final class App {
     /// changes it later.
     ///
     /// **Closing** (rulings `AS-B`, `AS-C`): a user's close asks
-    /// `Window.onCloseRequest`; the last window's close ends the app; closing
-    /// one of several does not.
+    /// `Window.onCloseRequest`; the last window's close ends the app unless
+    /// ``terminatesAfterLastWindowClosed`` is `false` (`AS-X`); closing one of
+    /// several does not.
     @discardableResult
     public func openWindow<Root: Element>(
         title: String,
@@ -175,6 +176,7 @@ public final class App {
         // A command's shortcut reaches this window's command stage (ruling
         // `MN-J`), evaluated afresh at each keystroke that gets that far.
         window.commandShortcuts = { [weak self] in self?.enabledCommandShortcuts() ?? [] }
+        window.commandItemOwns = { [weak self] key in self?.commandItemOwns(key) ?? false }
         // The drawn menu bar (ruling `SG-A` item 2): every window, open and
         // later, draws it where the platform declined it and commands exist.
         window.drawnMenuBarSource = drawnMenuBarSource()

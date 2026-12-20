@@ -34,6 +34,8 @@ struct TextEditState: Equatable, Sendable {
     /// clear by the mouse wheel so a wheel scroll is not snapped back.
     var scrollY = 0.0
     var revealsCaret = true
+    /// The app's highlight ranges for the text last seen (`MD-AB`); empty for an editor with none.
+    var highlights = TextEditorHighlightCache()
     /// The last binding value the field applied or published (`SL-B`): a binding
     /// equal to it is not an instruction. `nil` until a bound field sees one.
     var seenBinding: ErasedSelection?
@@ -194,6 +196,11 @@ enum TextEditing {
 
         let byWord = mods.contains(wordModifier)
         let toEdge = platform == .mac && mods.contains(.command)
+        // ⌥⌘↑ and ⌥⌘↓ are not ⌘↑ and ⌘↓: AppKit's field does nothing with them (probe `swiftui-menu-chord-field.swift`,
+        // caret unmoved with no item), so they pass on to the window (`KF-AR` item 4).
+        if platform == .mac, mods.contains(.command), mods.contains(.option), keyName == upArrow || keyName == downArrow {
+            return unhandled
+        }
 
         func move(to target: Int) -> KeyOutcome {
             state.head = target

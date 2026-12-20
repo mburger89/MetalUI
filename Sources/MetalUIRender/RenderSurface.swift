@@ -54,14 +54,33 @@ public protocol RenderSurface: AnyObject {
     /// an arbitrary thread. The default presents without reporting.
     func present(_ frame: SurfaceFrame, in commandBuffer: any MTLCommandBuffer,
                  onPresented: (@Sendable (_ presentedTime: Double) -> Void)?)
+    /// Whether a frame should wait, by being skipped, while the GPU holds too many earlier frames (`FP-X`): `true` only for a
+    /// surface whose drawables come from a bounded pool the main thread would block on (`CAMetalLayer.nextDrawable()`).
+    /// **Defaulted to `false`**: an offscreen or texture surface, a test's and SDL's, never gates.
+    var limitsFramesInFlight: Bool { get }
 }
 
 extension RenderSurface {
+    /// Never skips a frame for the GPU's backlog (`FP-X`).
+    public var limitsFramesInFlight: Bool { false }
+
     /// Presents without reporting (`FP-F`).
     public func present(_ frame: SurfaceFrame, in commandBuffer: any MTLCommandBuffer,
                         onPresented: (@Sendable (_ presentedTime: Double) -> Void)?) {
         present(frame, in: commandBuffer)
     }
+}
+
+/// A surface whose drawable can be presented inside the current Core Animation transaction (`NV-E`, record 490): the AppKit
+/// layer surface. A frame that moves a hosted native view presents this way, so the view's frame and the pixels beside it
+/// land in one commit; every other frame presents as it always did. `package`: SDL's surfaces have no transaction.
+package protocol TransactionPresentingSurface: RenderSurface {
+    /// `CAMetalLayer.presentsWithTransaction`. Set for a frame that moves hosted views, cleared for the next one that does not.
+    var presentsWithTransaction: Bool { get set }
+    /// Presents `frame`'s drawable **now**. The caller has already committed the command buffer and waited until it was
+    /// scheduled (`waitUntilScheduled`), which Core Animation requires of a transactional present. `onPresented` is
+    /// `present(_:in:onPresented:)`'s handler (`FP-F`).
+    func presentScheduled(_ frame: SurfaceFrame, onPresented: (@Sendable (_ presentedTime: Double) -> Void)?)
 }
 
 /// Why a surface could not supply a frame.

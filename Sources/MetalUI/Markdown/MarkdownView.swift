@@ -19,7 +19,9 @@ public struct MarkdownView: Component, ProposalElementGroup, @MainActor Equatabl
 
     var source: Source
     var theme = MarkdownTheme()
-    var highlighter: (any MarkdownCodeHighlighter)?
+    /// The highlighter and the image provider, as one field of two bare references (together the 16 bytes the highlighter
+    /// alone took): a field more or a wider view moved an idle transcript's allocations (`BM-S`).
+    var hooks = MarkdownViewHooks()
     @State private var memo = MarkdownSourceMemo()
 
     /// A view of `document`.
@@ -44,13 +46,23 @@ public struct MarkdownView: Component, ProposalElementGroup, @MainActor Equatabl
     /// identity: give it another instance to change the colours.
     public func codeHighlighter(_ highlighter: (any MarkdownCodeHighlighter)?) -> MarkdownView {
         var copy = self
-        copy.highlighter = highlighter
+        copy.hooks.highlighter = highlighter
+        return copy
+    }
+
+    /// This view with `provider` drawing the images that are paragraphs of their own (`![alt](url)` and nothing
+    /// else in the paragraph); `nil`, the default, draws their alt text. The view compares the provider by
+    /// identity, as the highlighter, and the view it returns keeps its `@State` while the reply streams on
+    /// (`BM-S`). Images inside a sentence keep drawing their alt text.
+    public func markdownImageProvider(_ provider: (any MarkdownImageProvider)?) -> MarkdownView {
+        var copy = self
+        copy.hooks.imageProvider = provider
         return copy
     }
 
     /// The document's blocks, in a stack.
     public var content: some ProposalElementGroup {
-        let theme = theme, highlighter = highlighter
+        let theme = theme, highlighter = hooks.highlighter as? any MarkdownCodeHighlighter, imageProvider = hooks.imageProvider as? any MarkdownImageProvider
         let blocks: [MarkdownBlock]
         switch source {
         case .document(let document): blocks = document.blocks
@@ -59,7 +71,7 @@ public struct MarkdownView: Component, ProposalElementGroup, @MainActor Equatabl
         let pairs = markdownCodeBases(blocks, start: 0, enabled: theme.codeCopyButtonIdentifierPrefix != nil)
         return VStack(alignment: .leading, spacing: theme.blockSpacing) {
             ForEach(pairs, id: \.block.id) { pair in
-                MarkdownBlockView(pair.block, theme: theme, highlighter: highlighter, depth: 0,
+                MarkdownBlockView(pair.block, theme: theme, highlighter: highlighter, imageProvider: imageProvider, depth: 0,
                                   codeBase: pair.base).equatable()
             }
         }
@@ -68,7 +80,8 @@ public struct MarkdownView: Component, ProposalElementGroup, @MainActor Equatabl
 
     public static func == (l: MarkdownView, r: MarkdownView) -> Bool {
         guard l.theme == r.theme,
-              markdownHighlighterIdentity(l.highlighter) == markdownHighlighterIdentity(r.highlighter)
+              l.hooks.highlighter === r.hooks.highlighter,
+              l.hooks.imageProvider === r.hooks.imageProvider
         else { return false }
         switch (l.source, r.source) {
         case (.document(let a), .document(let b)): return a.identity == b.identity && a.version == b.version
@@ -76,6 +89,12 @@ public struct MarkdownView: Component, ProposalElementGroup, @MainActor Equatabl
         default: return false
         }
     }
+}
+
+/// A ``MarkdownView``'s highlighter and image provider: bare references, compared by identity.
+struct MarkdownViewHooks {
+    var highlighter: AnyObject?
+    var imageProvider: AnyObject?
 }
 
 /// What a `MarkdownView(String)` remembers between frames: the last source and its document. An idempotent

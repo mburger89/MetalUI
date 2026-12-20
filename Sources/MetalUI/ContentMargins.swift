@@ -17,10 +17,56 @@ public struct ContentMarginPlacement: Sendable, Hashable {
     public static let scrollIndicators = ContentMarginPlacement(kind: .scrollIndicators)
 }
 
+/// The scroller level each edge of the two placements was last written at (`CMG-H`), four bits an edge in one word: the
+/// scroll content's top, leading, bottom, trailing in bits 0..15 and the indicators' in 16..31. Level 15 is "pending": a write
+/// not yet given the level of the scope that applied it. (A word, not eight bytes: a bigger `ContentMargins` moved
+/// `theRedoneWorkFieldsAddNothingToAnIdleFrame`.) Nesting deeper than 14 scrollers reads as 14.
+struct EdgeStamps: Equatable, Sendable {
+    static let pending: UInt32 = 15
+    private var bits: UInt32 = 0
+
+    private static func shift(_ edge: Int, _ placement: Int) -> UInt32 { UInt32(placement * 16 + edge * 4) }
+
+    subscript(edge: Int, placement: Int) -> UInt32 {
+        get { (bits >> Self.shift(edge, placement)) & 15 }
+        set {
+            let shift = Self.shift(edge, placement)
+            bits = (bits & ~(15 << shift)) | ((newValue & 15) << shift)
+        }
+    }
+
+    /// `insets` with each edge not stamped `level` for `placement` zeroed.
+    static func keeping(_ insets: EdgeInsets, _ stamps: EdgeStamps, placement: Int, level: UInt32) -> EdgeInsets {
+        var kept = insets
+        if stamps[0, placement] != level { kept.top = Pixels(0) }
+        if stamps[1, placement] != level { kept.leading = Pixels(0) }
+        if stamps[2, placement] != level { kept.bottom = Pixels(0) }
+        if stamps[3, placement] != level { kept.trailing = Pixels(0) }
+        return kept
+    }
+
+    /// A nibble of 15 anywhere: a bit trick over the word (no loop, no range: an iterator allocated in a debug build).
+    var hasPending: Bool {
+        let both = bits & (bits >> 1) & (bits >> 2) & (bits >> 3)   // bit 4k set when nibble k is 15
+        return both & 0x1111_1111 != 0
+    }
+
+    mutating func settle(at level: UInt32) {
+        var slot: UInt32 = 0
+        let level = min(level, 14)
+        while slot < 32 {
+            if (bits >> slot) & 15 == Self.pending { bits = (bits & ~(15 << slot)) | (level << slot) }
+            slot += 4
+        }
+    }
+}
+
 /// What `contentMargins` writes into the environment: one inset per edge for each placement (`CMG-A`). Internal.
 struct ContentMargins: Equatable, Sendable {
     var scrollContent = EdgeInsets()
     var scrollIndicators = EdgeInsets()
+    /// Which scroller level wrote each edge (`CMG-H`): a scroller reads the edges written at its own level only.
+    var stamps = EdgeStamps()
 
     /// Whether every inset of both placements is zero (the unset state: a scroller then does what it always did).
     var isZero: Bool { scrollContent == EdgeInsets() && scrollIndicators == EdgeInsets() }
@@ -35,11 +81,33 @@ struct ContentMargins: Equatable, Sendable {
             if edges.contains(.trailing) { new.trailing = insets.trailing }
             return new
         }
-        switch placement.kind {
-        case .automatic: scrollContent = merged(scrollContent); scrollIndicators = merged(scrollIndicators)
-        case .scrollContent: scrollContent = merged(scrollContent)
-        case .scrollIndicators: scrollIndicators = merged(scrollIndicators)
+        func stamp(_ placement: Int) {
+            if edges.contains(.top) { stamps[0, placement] = EdgeStamps.pending }
+            if edges.contains(.leading) { stamps[1, placement] = EdgeStamps.pending }
+            if edges.contains(.bottom) { stamps[2, placement] = EdgeStamps.pending }
+            if edges.contains(.trailing) { stamps[3, placement] = EdgeStamps.pending }
         }
+        switch placement.kind {
+        case .automatic:
+            scrollContent = merged(scrollContent); scrollIndicators = merged(scrollIndicators); stamp(0); stamp(1)
+        case .scrollContent: scrollContent = merged(scrollContent); stamp(0)
+        case .scrollIndicators: scrollIndicators = merged(scrollIndicators); stamp(1)
+        }
+    }
+
+    /// Whether a write is waiting for the scope that applied it to give it its scroller level.
+    var hasPendingStamp: Bool { stamps.hasPending }
+
+    /// Gives every edge written by the transform just applied the scroller `level` the scope runs at (`CMG-H`).
+    mutating func settleStamps(at level: UInt8) { stamps.settle(at: UInt32(level)) }
+
+    /// The margins a scroller at `level` reads: an edge written at another level is zero (`CMG-H`).
+    func visible(at level: UInt8) -> ContentMargins {
+        let level = min(UInt32(level), 14)
+        var out = self
+        out.scrollContent = EdgeStamps.keeping(scrollContent, stamps, placement: 0, level: level)
+        out.scrollIndicators = EdgeStamps.keeping(scrollIndicators, stamps, placement: 1, level: level)
+        return out
     }
 }
 
@@ -65,8 +133,9 @@ extension ElementGroup {
     /// end the last content ends before the trailing one, and the content scrolls and draws **under** the margin
     /// region (a floating bar over a scroller). Margins add to the content's own padding. `scrollTo`, a
     /// `scrollPosition(id:)` anchor and a `defaultScrollAnchor` measure against the viewport minus the margins
-    /// (`CMG-D`). A modifier of a placement overrides one above it, per edge (`CMG-B`). No safe area is involved
-    /// (`PB-A`).
+    /// (`CMG-D`). A modifier of a placement overrides one above it, per edge (`CMG-B`). A scroller nested in another
+    /// scroller's content reads none of the outer's margins, only ones written on it or between the two (`CMG-H`). No safe
+    /// area is involved (`PB-A`).
     public func contentMargins(_ edges: Edge.Set = .all, _ insets: EdgeInsets,
                                for placement: ContentMarginPlacement = .automatic) -> EnvironmentScope<Self> {
         transformEnvironment(\.contentMargins) { $0.write(edges, insets, for: placement) }
@@ -93,7 +162,7 @@ extension Frame {
     /// The scroller's content node IS this one: its origin and size include the margins, so the clamp, the
     /// lazy windows, hit-testing and the anchors all measure the same extent.
     func paddedForContentMargins(_ content: LayoutNodeID) -> LayoutNodeID {
-        let margins = environmentTop.contentMargins.scrollContent
+        let margins = contentMarginsInEffect.scrollContent
         guard margins != EdgeInsets() else { return content }
         return requestNativePadding(child: content, insets: Edges(
             top: Double(margins.top.value), right: Double(margins.trailing.value),

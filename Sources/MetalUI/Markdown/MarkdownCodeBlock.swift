@@ -32,6 +32,70 @@ public protocol MarkdownCodeHighlighter: AnyObject {
     func highlight(code: String, language: String?, isClosed: Bool) -> [MarkdownCodeRun]
 }
 
+/// What a highlighter hands back for a line start so the view can ask for the runs after it later without the lines before
+/// it (`BM-R`): opaque to the view, meaningful to the highlighter that made it, for the code as it was when it made it.
+/// MetalUI-only.
+public struct MarkdownCodeResumeState: Sendable {
+    /// What the highlighter stored.
+    public var value: any Sendable
+
+    /// A state holding `value`.
+    public init(_ value: any Sendable) {
+        self.value = value
+    }
+}
+
+/// A line start of the code and the state a highlighter stood in there (`BM-R`). MetalUI-only.
+public struct MarkdownCodeCheckpoint: Sendable {
+    /// The UTF-8 byte offset of the line start.
+    public var offset: Int
+    /// The highlighter's state there.
+    public var state: MarkdownCodeResumeState
+
+    /// A checkpoint at `offset`.
+    public init(offset: Int, state: MarkdownCodeResumeState) {
+        self.offset = offset
+        self.state = state
+    }
+}
+
+/// An incremental highlighter's answer: the runs from the requested line start on, the states at the requested later line
+/// starts, and how far the runs are final (`BM-R`). MetalUI-only.
+public struct MarkdownIncrementalRuns: Sendable {
+    /// The runs from the requested start to the end of the code, as ``MarkdownCodeHighlighter/highlight(code:language:isClosed:)``
+    /// would give them for the whole code, none starting before the requested start (a run that crosses it, or a
+    /// checkpoint, is cut there).
+    public var runs: [MarkdownCodeRun]
+    /// The state at each requested offset the code reaches, ascending. A missing one only costs the view a longer
+    /// re-highlight the next time.
+    public var checkpoints: [MarkdownCodeCheckpoint]
+    /// The byte offset before which appending text to the code cannot change a run: runs that end before it are final. The
+    /// length of the code when no run looks ahead.
+    public var settledThrough: Int
+
+    /// An answer of `runs`, with `checkpoints`, final up to `settledThrough`.
+    public init(runs: [MarkdownCodeRun], checkpoints: [MarkdownCodeCheckpoint], settledThrough: Int) {
+        self.runs = runs
+        self.checkpoints = checkpoints
+        self.settledThrough = settledThrough
+    }
+}
+
+/// A highlighter that can resume at a line start, so a fence that streams in is coloured from where it last ended and
+/// not from its first byte (`BM-R`).
+///
+/// The view calls this instead of the whole-fence ``MarkdownCodeHighlighter/highlight(code:language:isClosed:)`` when the
+/// code now begins with every byte it had at the last call (same language and `isClosed`), passing the state this
+/// highlighter returned for the start of the last chunk; any other change, and a first call, are from 0 with no state. It
+/// shares the whole-fence call's rules: pure, no state of its own, and the answer for a text must not depend on the way it
+/// was reached. MetalUI-only.
+public protocol MarkdownIncrementalCodeHighlighter: MarkdownCodeHighlighter {
+    /// The runs for the code from the line start `start` on (0, with a `nil` state, for all of it), given the `state` this
+    /// highlighter returned for that line start, with the state at each of `offsets` (ascending line starts after `start`).
+    func highlight(code: String, language: String?, isClosed: Bool, from start: Int, state: MarkdownCodeResumeState?,
+                   checkpointsAt offsets: [Int]) -> MarkdownIncrementalRuns
+}
+
 /// The pure part of a code block: run normalisation and the cut into chunks of at most 32 lines (`BM-H`).
 enum MarkdownCodeSlicing {
     /// Lines per chunk. A streaming token changes only the last chunk, so it shapes at most this many lines
@@ -54,13 +118,21 @@ enum MarkdownCodeSlicing {
     /// `runs` sorted by start, clipped to `0 ..< byteCount` and against each other, snapped down to scalar
     /// boundaries, with empty runs dropped.
     static func normalized(_ runs: [MarkdownCodeRun], in bytes: [UInt8]) -> [MarkdownCodeRun] {
+        bytes.withUnsafeBufferPointer { normalized(runs, in: $0, from: 0) }
+    }
+
+    /// ``normalized(_:in:)`` for the bytes of a chunk run starting at the line start `start`: nothing is kept before it.
+    static func normalized(_ runs: [MarkdownCodeRun], in bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> [MarkdownCodeRun] {
         if runs.isEmpty { return [] }
         let sorted = runs.sorted { $0.range.lowerBound != $1.range.lowerBound
             ? $0.range.lowerBound < $1.range.lowerBound : $0.range.upperBound < $1.range.upperBound }
         var out: [MarkdownCodeRun] = []
         out.reserveCapacity(sorted.count)
-        var cursor = 0
-        for run in sorted {
+        var cursor = start
+        var next = 0
+        while next < sorted.count {
+            let run = sorted[next]
+            next += 1
             var lo = max(run.range.lowerBound, cursor), hi = min(run.range.upperBound, bytes.count)
             while lo > cursor, lo < bytes.count, bytes[lo] & 0xC0 == 0x80 { lo -= 1 }
             while hi > lo, hi < bytes.count, bytes[hi] & 0xC0 == 0x80 { hi -= 1 }
@@ -109,6 +181,74 @@ enum MarkdownCodeSlicing {
         return chunks
     }
 
+    /// The chunk starts of `bytes` from the chunk start `start` on: `start` itself, then the start of every 32nd line after it.
+    static func chunkStarts(in bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> [Int] {
+        var starts = [start]
+        var line = 0
+        var i = start
+        while i < bytes.count {
+            if bytes[i] == 10 {
+                line += 1
+                if line.isMultiple(of: linesPerChunk) { starts.append(i + 1) }
+            }
+            i += 1
+        }
+        return starts
+    }
+
+    /// Whether `text` is the bytes `range` of `bytes`.
+    static func bytes(_ bytes: UnsafeBufferPointer<UInt8>, _ range: Range<Int>, equal text: String) -> Bool {
+        var text = text
+        return text.withUTF8 { other in
+            guard other.count == range.count else { return false }
+            let a = UnsafeRawBufferPointer(rebasing: UnsafeRawBufferPointer(bytes)[range]), b = UnsafeRawBufferPointer(other)
+            var i = 0
+            while i + 8 <= a.count {   // eight bytes at a time
+                if a.loadUnaligned(fromByteOffset: i, as: UInt64.self) != b.loadUnaligned(fromByteOffset: i, as: UInt64.self) { return false }
+                i += 8
+            }
+            while i < a.count {
+                if a[i] != b[i] { return false }
+                i += 1
+            }
+            return true
+        }
+    }
+
+    /// The chunks of `bytes` that start at `starts` (the first numbered `firstIndex`), each with the `normal` runs that fall
+    /// in it. A chunk with the text and runs of `old[index]` is that very value, so comparing it is by identity and no
+    /// string is made for it. (`while` loops: a `for` over a sequence costs an allocation a step in a debug build, which the
+    /// cost pins read.)
+    static func chunks(in bytes: UnsafeBufferPointer<UInt8>, starts: [Int], firstIndex: Int, normal: [MarkdownCodeRun],
+                       reusing old: [Chunk]) -> [Chunk] {
+        var chunks: [Chunk] = []
+        chunks.reserveCapacity(starts.count)
+        var first = 0   // the first run that can still reach a later chunk
+        var offset = 0
+        while offset < starts.count {
+            let start = starts[offset]
+            let index = firstIndex + offset
+            let end = offset + 1 < starts.count ? starts[offset + 1] - 1 : bytes.count
+            while first < normal.count, normal[first].range.upperBound <= start { first += 1 }
+            var local: [ChunkRun] = []
+            var k = first
+            while k < normal.count, normal[k].range.lowerBound < end {
+                let r = normal[k].range
+                local.append(ChunkRun(range: (max(r.lowerBound, start) - start)..<(min(r.upperBound, end) - start),
+                                      style: normal[k].style))
+                k += 1
+            }
+            if index < old.count, old[index].runs == local, Self.bytes(bytes, start..<end, equal: old[index].text) {
+                chunks.append(old[index])
+            } else {
+                chunks.append(Chunk(index: index, text: String(decoding: UnsafeBufferPointer(rebasing: bytes[start..<end]), as: UTF8.self),
+                                    runs: local))
+            }
+            offset += 1
+        }
+        return chunks
+    }
+
     /// The styled content of a chunk: runs with a colour or background are their own segments.
     static func textContent(_ chunk: Chunk) -> TextContent {
         if chunk.runs.isEmpty { return .plain(chunk.text) }
@@ -127,6 +267,195 @@ enum MarkdownCodeSlicing {
     }
 }
 
+/// What one streaming fence remembers between builds (`BM-R`): its chunks and the highlighter's state at the start of each,
+/// so a token appended to the code re-cuts and re-highlights only the last chunk and the chunks before it are the same values
+/// (the `ForEach` compares them by identity). A memo, not state: every answer is checked against the code it is asked for
+/// (the bytes of the chunks held are compared with the start of the code), so asking twice, or in a rolled-back build,
+/// answers the same, and a memo that is stale, shared or lost costs a longer cut and never a wrong chunk. It holds the
+/// fence's own chunks and at most one state per chunk, and no copy of the code.
+final class MarkdownFenceSlices {
+    private var primed = false
+    private var language: String?
+    private var highlighter: (any MarkdownCodeHighlighter)?
+    private var chunks: [MarkdownCodeSlicing.Chunk] = []
+    /// The highlighter's state at the start of each chunk, kept only for an incremental highlighter; `nil` when it gave none
+    /// (chunk 0 starts with none).
+    private var states: [MarkdownCodeResumeState?] = []
+    /// The offset before which appended text cannot change a run.
+    private var settled = Int.max
+
+    /// How many chunks and highlighter states the memo holds (for tests).
+    var heldChunkCount: Int { chunks.count }
+    var heldStateCount: Int {
+        var count = 0
+        var i = 0
+        while i < states.count {
+            if states[i] != nil { count += 1 }
+            i += 1
+        }
+        return count
+    }
+
+    /// The chunks of `code` (a fence that is still open) coloured by `highlighter`.
+    func chunks(code: String, language: String?, highlighter: (any MarkdownCodeHighlighter)?) -> [MarkdownCodeSlicing.Chunk] {
+        var text = code
+        return text.withUTF8 { bytes in
+            slice(code, bytes, language: language, highlighter: highlighter)
+        }
+    }
+
+    private func slice(_ code: String, _ bytes: UnsafeBufferPointer<UInt8>, language: String?,
+                       highlighter: (any MarkdownCodeHighlighter)?) -> [MarkdownCodeSlicing.Chunk] {
+        let incremental = highlighter as? any MarkdownIncrementalCodeHighlighter
+        let sameKey = primed && self.language == language
+            && markdownHighlighterIdentity(self.highlighter) == markdownHighlighterIdentity(highlighter)
+        let old = sameKey ? chunks : []
+        // How much of what is held still stands: all of it for the same code, up to the last chunk when the code only grew.
+        var resume = 0
+        var from = 0
+        if !old.isEmpty {
+            let held = extent(of: old, in: bytes)
+            switch held.kind {
+            case .same: return old
+            case .grown where highlighter == nil || incremental != nil:
+                resume = old.count - 1
+                from = held.lastStart
+                while resume > 0, from > settled || (incremental != nil && states[resume] == nil) {
+                    resume -= 1
+                    from = start(of: resume, in: old)
+                }
+            case .grown, .changed: break
+            }
+        }
+        let tailStarts = MarkdownCodeSlicing.chunkStarts(in: bytes, from: from)
+        var runs: [MarkdownCodeRun] = []
+        var checkpoints: [MarkdownCodeCheckpoint] = []
+        var settledThrough = Int.max
+        if let incremental {
+            let answer = incremental.highlight(code: code, language: language, isClosed: false, from: from,
+                                               state: resume > 0 ? states[resume] : nil,
+                                               checkpointsAt: Array(tailStarts.dropFirst()))
+            runs = answer.runs
+            checkpoints = answer.checkpoints
+            settledThrough = answer.settledThrough
+        } else if let highlighter {
+            runs = highlighter.highlight(code: code, language: language, isClosed: false)
+        }
+        let normal = MarkdownCodeSlicing.normalized(runs, in: bytes, from: from)
+        let tail = MarkdownCodeSlicing.chunks(in: bytes, starts: tailStarts, firstIndex: resume, normal: normal, reusing: old)
+        if incremental != nil {
+            var kept = Array(states.prefix(resume))
+            var offset = 0
+            var next = 0
+            while offset < tailStarts.count {
+                if offset == 0 {
+                    kept.append(resume > 0 ? states[resume] : nil)
+                } else {
+                    while next < checkpoints.count, checkpoints[next].offset < tailStarts[offset] { next += 1 }
+                    kept.append(next < checkpoints.count && checkpoints[next].offset == tailStarts[offset] ? checkpoints[next].state : nil)
+                }
+                offset += 1
+            }
+            states = kept
+        } else {
+            states = []
+        }
+        chunks = old   // the held array is ours again: no second reference stands in the way of the cut below
+        chunks.removeSubrange(resume...)
+        chunks.append(contentsOf: tail)
+        settled = settledThrough
+        primed = true
+        self.language = language
+        self.highlighter = highlighter
+        return chunks
+    }
+
+    private enum Kind { case same, grown, changed }
+
+    /// Whether `bytes` is the held code (`same`), starts with it (`grown`) or neither, and where its last chunk starts.
+    private func extent(of old: [MarkdownCodeSlicing.Chunk], in bytes: UnsafeBufferPointer<UInt8>) -> (kind: Kind, lastStart: Int) {
+        var position = 0
+        var index = 0
+        while index < old.count {
+            let length = old[index].text.utf8.count
+            guard position + length <= bytes.count, MarkdownCodeSlicing.bytes(bytes, position..<(position + length), equal: old[index].text)
+            else { return (.changed, 0) }
+            if index == old.count - 1 { return (position + length == bytes.count ? .same : .grown, position) }
+            position += length
+            guard position < bytes.count, bytes[position] == 10 else { return (.changed, 0) }
+            position += 1
+            index += 1
+        }
+        return (.changed, 0)
+    }
+
+    /// The offset where chunk `index` of `old` starts: the lengths and separators before it.
+    private func start(of index: Int, in old: [MarkdownCodeSlicing.Chunk]) -> Int {
+        var position = 0
+        var i = 0
+        while i < index {
+            position += old[i].text.utf8.count + 1
+            i += 1
+        }
+        return position
+    }
+}
+
+/// The memos of the fences that are streaming, found by the block's ordinal (`BM-R`). **Not `@State`, and not a branch in the
+/// view**: a fence that holds `@State` costs 33 allocations a frame more than one that does not even while it is skipped,
+/// and an `if`/`else` between an open and a closed fence costs 22, so a closed fence on an idle frame would cost more than it
+/// did; a fence that finds its memo here is the same elements as before. The store is bounded (the last `capacity` fences
+/// that asked) and every memo is checked against the code it is asked for, so a collision between two fences, or a fence
+/// whose memo was dropped, costs one whole cut and never a wrong chunk. A fence that closes drops its memo.
+@MainActor
+enum MarkdownFenceMemos {
+    /// How many streaming fences are remembered: a window shows one or two at a time.
+    static let capacity = 8
+
+    struct Key: Hashable {
+        let block: Int
+        let codeIndex: Int
+        let highlighter: ObjectIdentifier?
+    }
+
+    private static var memos: [Key: MarkdownFenceSlices] = [:]
+    private static var order: [Key] = []
+
+    /// How many fences are remembered (for tests).
+    static var count: Int { memos.count }
+    static var isEmpty: Bool { memos.isEmpty }
+
+    /// The chunks of a fence: for an open one, from its memo; a closed fence is cut whole, as it always was, and drops its memo.
+    static func chunks(key: Key, code: String, language: String?, isClosed: Bool,
+                       highlighter: (any MarkdownCodeHighlighter)?) -> [MarkdownCodeSlicing.Chunk] {
+        guard !isClosed else {
+            if memos.removeValue(forKey: key) != nil { order.removeAll { $0 == key } }
+            let runs = highlighter?.highlight(code: code, language: language, isClosed: true) ?? []
+            return MarkdownCodeSlicing.chunks(code: code, runs: runs)
+        }
+        let memo: MarkdownFenceSlices
+        if let held = memos[key] {
+            memo = held
+            if order.last != key {
+                order.removeAll { $0 == key }
+                order.append(key)
+            }
+        } else {
+            memo = MarkdownFenceSlices()
+            memos[key] = memo
+            order.append(key)
+            if order.count > capacity { memos.removeValue(forKey: order.removeFirst()) }
+        }
+        return memo.chunks(code: code, language: language, highlighter: highlighter)
+    }
+
+    /// Forgets every memo (for tests).
+    static func removeAll() {
+        memos = [:]
+        order = []
+    }
+}
+
 /// Up to 32 lines of a fence as one monospaced text (`BM-H`). Equatable, so a chunk whose lines and colours
 /// did not change is not built again while the last chunk streams.
 struct MarkdownCodeChunk: Component, ProposalElementGroup, @MainActor Equatable {
@@ -136,6 +465,7 @@ struct MarkdownCodeChunk: Component, ProposalElementGroup, @MainActor Equatable 
 
     var content: some ProposalElementGroup {
         ProposalText(content: MarkdownCodeSlicing.textContent(chunk))
+            .keyingRichLayout()
             .font(font)
             .foregroundColor(foreground)
     }
@@ -145,9 +475,33 @@ struct MarkdownCodeChunk: Component, ProposalElementGroup, @MainActor Equatable 
     }
 }
 
+/// The chunks of a fence before its last, as one component (`BM-R`). Equatable on the chunk values, so while the last chunk
+/// streams a frame skips this whole group as one occurrence instead of asking each of its chunks (a skipped occurrence still
+/// costs a comparison, an identity and a layout record, and a fence of 100 KB has some 70). It grows by one chunk each 32
+/// lines, which rebuilds the group; the chunks in it are still equatable children, so only the new one is built.
+struct MarkdownSettledChunks: Component, ProposalElementGroup, @MainActor Equatable {
+    let chunks: [MarkdownCodeSlicing.Chunk]
+    let font: Font
+    let foreground: Color?
+
+    var content: some ProposalElementGroup {
+        let font = font, foreground = foreground
+        return VStack(alignment: .leading, spacing: Pixels(0)) {
+            ForEach(chunks, id: \.index) { chunk in
+                MarkdownCodeChunk(chunk: chunk, font: font, foreground: foreground).equatable()
+            }
+        }
+    }
+
+    static func == (l: MarkdownSettledChunks, r: MarkdownSettledChunks) -> Bool {
+        l.chunks == r.chunks && l.font == r.font && l.foreground == r.foreground
+    }
+}
+
 /// A fenced or indented code block: a rounded box around the chunks, in a horizontal scroller unless the theme
 /// wraps (`BM-H`). Equatable on the block and the highlighter's identity, so the highlighter runs once per
-/// change of this fence (`BM-F`).
+/// change of this fence (`BM-F`). A fence that is still open takes its chunks from a memo of the code as it last was, so a
+/// token re-cuts and re-colours the last chunk (`BM-R`).
 struct MarkdownCodeFence: Component, ProposalElementGroup, @MainActor Equatable {
     let language: String?
     let code: String
@@ -156,13 +510,15 @@ struct MarkdownCodeFence: Component, ProposalElementGroup, @MainActor Equatable 
     let highlighter: (any MarkdownCodeHighlighter)?
     /// This fence's position among the document's code blocks (`BM-L`), the suffix of the button's identifier.
     let codeIndex: Int
+    /// The block's ordinal among its siblings: with the position, what finds the fence's memo (`BM-R`).
+    let blockID: Int
     /// Read by the copy button's action (`BM-K`); an environment reading, so the fence stays comparable by its
     /// stored values (`EE-A`).
     @Environment(\.clipboard) var clipboard
 
     var content: some ProposalElementGroup {
-        let runs = highlighter?.highlight(code: code, language: language, isClosed: isClosed) ?? []
-        let chunks = MarkdownCodeSlicing.chunks(code: code, runs: runs)
+        let key = MarkdownFenceMemos.Key(block: blockID, codeIndex: codeIndex, highlighter: markdownHighlighterIdentity(highlighter))
+        let chunks = MarkdownFenceMemos.chunks(key: key, code: code, language: language, isClosed: isClosed, highlighter: highlighter)
         let theme = theme
         let column = VStack(alignment: .leading, spacing: Pixels(0)) {
             ForEach(chunks, id: \.index) { chunk in
@@ -198,7 +554,8 @@ struct MarkdownCodeFence: Component, ProposalElementGroup, @MainActor Equatable 
     }
 
     static func == (l: MarkdownCodeFence, r: MarkdownCodeFence) -> Bool {
-        l.codeIndex == r.codeIndex && l.code == r.code && l.language == r.language && l.isClosed == r.isClosed && l.theme == r.theme
+        l.codeIndex == r.codeIndex && l.blockID == r.blockID && l.code == r.code && l.language == r.language
+            && l.isClosed == r.isClosed && l.theme == r.theme
             && markdownHighlighterIdentity(l.highlighter) == markdownHighlighterIdentity(r.highlighter)
     }
 }

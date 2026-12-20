@@ -61,16 +61,15 @@ extension TestWindow {
     /// their alpha (``allGlyphs``, which also reaches text inside an opacity group or a masked clip). Compare
     /// through ``Hsla/toRgba()``, not `==`, against a colour written by another route. Paint order holds within the
     /// scene; text in an offscreen group (an ellipse clip, a blur) comes after the scene's own, as ``allGlyphs`` lists
-    /// it. MetalUI-only (`HT-B`, `HT-AE`).
+    /// it. Under `.offset` and `.scaleEffect` the scene's glyphs are already in window pixels; under a rotation or 3D effect the centre is taken through the scene's transform record (`HT-AG`). MetalUI-only (`HT-B`, `HT-AE`).
     public func drawnTextColors(in element: TestElement) -> [Hsla] {
         let scale = platformWindow.scaleFactor
         let frame = element.frame
         let left = Float(frame.origin.x.value) * scale, top = Float(frame.origin.y.value) * scale
         let right = left + Float(frame.size.width.value) * scale, bottom = top + Float(frame.size.height.value) * scale
         var runs: [Hsla] = []
-        for glyph in allGlyphs {
-            let cx = glyph.bounds.origin.x + glyph.bounds.size.width / 2
-            let cy = glyph.bounds.origin.y + glyph.bounds.size.height / 2
+        for (glyph, centre) in placedGlyphs() {
+            let (cx, cy) = centre
             guard cx >= left, cx < right, cy >= top, cy < bottom else { continue }
             let color = Hsla(h: glyph.color.h, s: glyph.color.s, l: glyph.color.l, a: glyph.color.a)
             if runs.last != color { runs.append(color) }
@@ -87,17 +86,55 @@ extension TestWindow {
     ///
     /// **Read from the frame's own scene, after the fact**: nothing is recorded while a frame draws, so a frame costs the same
     /// whether or not a test asks, and `MUIImage` is unchanged. It reaches quads in offscreen groups as ``allImages`` does.
-    /// MetalUI-only (`HT-B`, `HT-AF`).
+    /// The quad's centre is taken through the scene's transform record, so a rotated or offset card answers its own quads (`HT-AG`). MetalUI-only (`HT-B`, `HT-AF`).
     public func images(in element: TestElement) -> [MUIImage] {
         let scale = platformWindow.scaleFactor
         let frame = element.frame
         let left = Float(frame.origin.x.value) * scale, top = Float(frame.origin.y.value) * scale
         let right = left + Float(frame.size.width.value) * scale, bottom = top + Float(frame.size.height.value) * scale
-        return allImages.filter { image in
-            let cx = image.bounds.origin.x + image.bounds.size.width / 2
-            let cy = image.bounds.origin.y + image.bounds.size.height / 2
-            return cx >= left && cx < right && cy >= top && cy < bottom
+        return placedImages().filter { _, centre in
+            centre.x >= left && centre.x < right && centre.y >= top && centre.y < bottom
+        }.map(\.0)
+    }
+
+    /// Every glyph ``allGlyphs`` lists with the centre of its box in window device pixels, **after the transform record the
+    /// scene holds for it** (a rotation or a 3D effect keeps a glyph's bounds local and composes the map in the record; a
+    /// scale or an offset has moved the bounds already, `HT-AG`).
+    private func placedGlyphs() -> [(MUIGlyph, (Float, Float))] {
+        var out: [(MUIGlyph, (Float, Float))] = []
+        func collect(_ scene: Scene) {
+            for glyph in scene.glyphs {
+                out.append((glyph, Self.centre(of: glyph.bounds, transform: glyph.transform, in: scene)))
+            }
+            for group in scene.groupScenes { collect(group) }
         }
+        collect(scene)
+        return out
+    }
+
+    /// ``allImages`` with each quad's centre in window device pixels, as ``placedGlyphs()`` does for glyphs.
+    private func placedImages() -> [(MUIImage, (x: Float, y: Float))] {
+        var out: [(MUIImage, (x: Float, y: Float))] = []
+        func collect(_ scene: Scene) {
+            for image in scene.images {
+                let c = Self.centre(of: image.bounds, transform: image.filter >> 8, in: scene)
+                out.append((image, (c.0, c.1)))
+            }
+            for group in scene.groupScenes { collect(group) }
+        }
+        collect(scene)
+        return out
+    }
+
+    /// The centre of `bounds` mapped by the scene's transform record `index` (1 + its place in `scene.transforms`; 0 is none).
+    private static func centre(of bounds: MUIBounds, transform index: UInt32, in scene: Scene) -> (Float, Float) {
+        let x = bounds.origin.x + bounds.size.width / 2
+        let y = bounds.origin.y + bounds.size.height / 2
+        guard index > 0, Int(index) <= scene.transforms.count else { return (x, y) }
+        let m = scene.transforms[Int(index) - 1]
+        let w = (m.g != 0 || m.h != 0 || m.i != 0) ? m.g * x + m.h * y + m.i : 1
+        guard w > 0 else { return (x, y) }
+        return ((m.a * x + m.c * y + m.tx) / w, (m.b * x + m.d * y + m.ty) / w)
     }
 
     /// The element with the window's keyboard focus, or `nil`.

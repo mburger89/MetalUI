@@ -86,6 +86,13 @@ public final class TerminalSnapshotSource: @unchecked Sendable {
         }
     }
 
+    /// Asks the emulator for a full frame at the next publish and wakes the bound view (`TRM-BT`): a view mounted over a
+    /// source that an earlier view already drew from has no rows of its own, and the damage the source holds is only
+    /// what changed since then. One queued closure, once per mount.
+    package func requestFullFrame() {
+        perform { $0.needsFullFrame = true }
+    }
+
     // MARK: The binding to the view (package, Phase 5)
 
     /// Called when a snapshot is waiting and none was before: at most once until ``takeSnapshot()``. The view

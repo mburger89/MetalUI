@@ -117,10 +117,10 @@ private func rowTop(_ index: Int, _ height: Float) -> Float { 10 + height * Floa
             == rows(window).map { $0.frame }.map { [$0.origin.y.value, $0.size.height.value] })
 }
 
-/// **Divergence 259: SwiftUI scales the row's label font with the size (a 14, 16 and 19 point line for 11, 13 and 15 point text, probe `S`
+/// **Divergence 267: SwiftUI scales the row's label font with the size (a 14, 16 and 19 point line for 11, 13 and 15 point text, probe `S`
 /// `titleH`), MetalUI changes the row's height only: the label keeps the height it has.** Pinned so the divergence stays true: if the font
 /// ever scales, this fails and the row of `docs/divergences.md` is to be removed. Mutation: scale the label's font by the size.
-@Test @MainActor func theLabelKeepsItsFontAtEverySizeDivergence259() throws {
+@Test @MainActor func theLabelKeepsItsFontAtEverySizeDivergence267() throws {
     var heights: [Float] = []
     for (size, _) in sizes {
         let window = try outlineWindow(size: size)

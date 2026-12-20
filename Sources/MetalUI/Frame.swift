@@ -557,6 +557,11 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
     /// bit 1 a `.navigationDocument` was reported (a reported `nil` wins and clears the window's own
     /// `representedURL`), bit 2 a `.documentEdited` was reported, bit 4 its value. Post-order, the first wins.
     var collectedDocumentFlags: UInt8 = 0
+    /// How many scrollers' content the build is inside (`CMG-H`): a plain counter, bumped around a scroller's content in all three
+    /// passes by `inScrollerContent`; declared here, in the same Bool's padding, so `Frame` grows by nothing. `scopedValues` stamps a
+    /// content margin with it when a scope writes the margin, and a scroller reads (`contentMarginsInEffect`) only the edges stamped
+    /// with its own level.
+    private(set) var scrollerNesting: UInt8 = 0
 
     /// How many `TransactionScope`s are open around the element being
     /// visited — part of `.animation(_:value:)`'s store key, so two scopes
@@ -847,6 +852,7 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
         switch write {
         case .transform(let transform):
             transform(&values)
+            if values.contentMargins.hasPendingStamp { values.contentMargins.settleStamps(at: scrollerNesting) }   // `CMG-H`
             values.theme = environmentTop.theme
             values.textSystemBox = environmentTop.textSystemBox   // GT-D: a reset keeps the measurer's system
             // A scope that changes the scheme gets the window's variant for
@@ -1039,6 +1045,21 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
         environmentTop.backgroundProminence = .increased
         defer { environmentTop.backgroundProminence = saved }
         return body()
+    }
+
+    /// Runs `body`, a scroller's content, one scroller level deeper (`CMG-H`). Nothing is written to the environment.
+    func inScrollerContent<R>(_ body: () -> R) -> R {
+        scrollerNesting &+= 1
+        defer { scrollerNesting &-= 1 }
+        return body()
+    }
+
+    /// The content margins the scroller being built, painted or laid out reads (`CMG-H`): the edges written at its own
+    /// scroller level, never one written above an enclosing scroller (SwiftUI's nested scroller keeps its content where it
+    /// sits whatever the outer scroller's margins, probe `swiftui-nested-content-margins.swift` `C1`..`C4`; a margin written
+    /// on the nested scroller or between the two applies, `C6`). No margin set, or none inside a scroller: `environmentTop`'s.
+    var contentMarginsInEffect: ContentMargins {
+        environmentTop.contentMargins.visible(at: scrollerNesting)
     }
 
     /// A copy of the top, for a public reader: `pass.environment`, or a bind of
@@ -1390,6 +1411,23 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
     /// exactly like an ordinary level, by `popScrollContext`.
     func pushAbsentScrollContext() {
         scrollContextStack.append(nil)
+    }
+
+    /// Sets the innermost scroll context's `nest` in place and returns the one it held (`LZ-AB`): a lazy container tells the
+    /// containers inside its units where the unit is. No push, so no allocation; nothing happens outside every scroller.
+    func exchangeScrollNest(_ nest: ScrollNest?) -> ScrollNest? {
+        let depth = scrollContextStack.count
+        guard depth > 0, var context = scrollContextStack[depth - 1] else { return nil }
+        let old = context.nest
+        context.nest = nest
+        scrollContextStack[depth - 1] = context
+        return old
+    }
+
+    /// The window's content extent along `axis`, the bound a container nested in a lazy unit windows by on a cold frame, when the
+    /// scroller's own viewport is not yet known (`LZ-AB`): no viewport is larger.
+    func windowExtent(along axis: ScrollAxis) -> Double {
+        Double(axis == .vertical ? contentSize.height.value : contentSize.width.value)
     }
 
     /// Pops one level pushed by `pushScrollContext` or
@@ -3172,6 +3210,8 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
                               glyphs: capacityHints.sceneGlyphs + capacityHints.sceneGlyphs / 8)
         self.scopeCaptureHints = capacityHints.scopeCaptures   // `G51`
         self.startCapacities = currentCapacities()
+        // `HT-AG`: only while a test's text sink is installed, the latest frame answers where a run lands in the window.
+        if TextPlacementTap.sink != nil { TextPlacementTap.locate = { [weak self] x, y in self?.windowPosition(x: x, y: y) } }
     }
 
     /// The previous frame's collected counts of its first composite and mask scopes (`G51`), and this frame's, by opening order.

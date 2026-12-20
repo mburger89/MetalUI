@@ -205,7 +205,7 @@ func aFireCauseNamesTheWriterFrameOrSaysReleaseInlined() {
 
 @Suite(.serialized) @MainActor
 struct RetainedTraceWindowTests {
-    private func missLines(_ lines: [String]) -> [String] { lines.filter { $0.hasPrefix("retained paint miss") || $0.hasPrefix("retained prepaint miss") } }
+    private func missLines(_ lines: [String]) -> [String] { lines.filter { $0.contains(" retained paint miss") || $0.contains(" retained prepaint miss") } }
 
     /// 2 - a fixture's change frame names `serial` (both arms: the observed arm's getter session fires first and re-evaluates) and, for the observed arm, the writer; every line says
     /// `paint` or `prepaint`; the frame after a change misses nothing (lane 2, `DM-C`; it named a coverage half before, the second miss of `DM-B`). **Mutations:** `retainedPaintDecision` reading a private `valid` instead of
@@ -215,7 +215,7 @@ struct RetainedTraceWindowTests {
             let (window, model) = try doubleMissWindow(arm)
             RetainedTrace.unclassified = 0
             let change = collectTrace { _ = doubleMissStep(window, model, arm: arm, changed: [1, 4], to: 3) }
-            let paintMisses = missLines(change).filter { $0.hasPrefix("retained paint miss") }
+            let paintMisses = missLines(change).filter { $0.contains(" retained paint miss") }
             try #require(!paintMisses.isEmpty, "\(arm): a change misses")
             let named = paintMisses.compactMap(traceReasons)
             #expect(named.count == paintMisses.count && named.allSatisfy { !$0.isEmpty }, "\(arm): no empty list: \(paintMisses)")
@@ -270,7 +270,7 @@ struct RetainedTraceWindowTests {
             #expect(reasons?.isEmpty == false, "empty reason list: \(line)")
         }
         #expect(RetainedTrace.unclassified == 0, "unclassified misses: \(RetainedTrace.unclassified)")
-        #expect(all.allSatisfy { !$0.hasPrefix("retained miss") }, "every decision line says paint or prepaint")
+        #expect(all.allSatisfy { !$0.contains(" retained miss") }, "every decision line says paint or prepaint")
     }
 
     /// 5 - the writer behind an `observed` is named. Debug only: a release build inlines the setter (`DM-E`, probe

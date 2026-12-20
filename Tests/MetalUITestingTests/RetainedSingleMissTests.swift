@@ -55,7 +55,7 @@ struct RetainedSingleMissTests {
             let step = doubleMissStep(window, model, arm: .value, changed: [1], to: 3)
             settle = step.settle
         }
-        let second = lines.filter { $0.hasPrefix("retained paint miss") }.compactMap(traceReasons).filter { $0.contains { $0.hasPrefix("coverage") } }
+        let second = lines.filter { $0.contains(" retained paint miss") }.compactMap(traceReasons).filter { $0.contains { $0.hasPrefix("coverage") } }
         #expect(second == [["coverage.prepaint"]], "exactly the prepaint half is named: \(second)")
         #expect(settle.retainedMisses == 1)
     }
