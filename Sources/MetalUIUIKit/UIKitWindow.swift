@@ -15,6 +15,8 @@ final class UIKitWindow: NSObject, PlatformWindow {
     let services = UIKitServiceState()
     /// The text-input view and the keyboard tracker (`UT-A`, record 507).
     let textInput = UIKitTextInputState()
+    /// The container, clips, overlay, recognizers and focus of hosted native views (`UR-D`, stage 5); every field is empty until the first view.
+    let nativeViews = UIKitNativeViewState()
     /// Activation, the published tree and the elements VoiceOver and the other clients read (`UV-A`).
     private(set) lazy var accessibilityBridge = UIKitAccessibilityBridge(hostView: hostView)
     private var tick: ((Double) -> Void)?
@@ -154,6 +156,8 @@ final class UIKitWindow: NSObject, PlatformWindow {
         surface.resize(pixelSize: CGSize(width: max(b.width * CGFloat(scale), 1),
                                          height: max(b.height * CGFloat(scale), 1)),
                        scaleFactor: CGFloat(scale))
+        nativeViews.overlaySurface?.resize(pixelSize: CGSize(width: max(b.width * CGFloat(scale), 1), height: max(b.height * CGFloat(scale), 1)),
+                                           scaleFactor: CGFloat(scale))
         onResize?(size, scale)
         guard let tick, !isDrawingForLayout, scenePhase != .background else { return }
         isDrawingForLayout = true
