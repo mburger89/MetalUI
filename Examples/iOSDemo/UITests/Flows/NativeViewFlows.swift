@@ -55,18 +55,74 @@ import XCTest
     func testDragOnTheWebViewScrollsThePage() {
         let app = launch()
         let web = app.webViews.firstMatch
-        let heading = app.webViews.staticTexts["A page in a real WKWebView"]
         let rowBefore = firstRowY(app)
-        let relBefore = Double(heading.frame.minY - web.frame.minY)
         let w = web.frame
+        let offsetsBefore = logLines("NV web offset=").count
         Flow.drag(app, from: (Double(w.midX), Double(w.maxY) - 40), to: (Double(w.midX), Double(w.minY) + 60))
         Flow.sleep(1.0)
         let rowAfter = firstRowY(app)
-        let relAfter = Double(heading.frame.minY - web.frame.minY)
-        Flow.note("FLOW web drag: first row \(rowBefore) -> \(rowAfter), heading inside the web view \(relBefore) -> \(relAfter)")
+        let moved = logLines("NV web offset=").dropFirst(offsetsBefore).compactMap { Int($0.dropFirst(14)) }
+        Flow.note("FLOW web drag: first row \(rowBefore) -> \(rowAfter), the web view's offsets after the drag began \(moved)")
         Flow.shot("web-drag")
         XCTAssertLessThan(rowAfter, rowBefore - 50, "the page's first row moved up")
-        XCTAssertEqual(relAfter, relBefore, accuracy: 2, "the web view's own content did not scroll")
+        XCTAssertTrue(moved.allSatisfy { $0 <= 0 }, "the web view's own content did not scroll (it has nothing to scroll): \(moved)")
+    }
+
+    /// The inverse of the web drag above (`UT3`): a hosted scroll view keeps a drag it can still scroll. The second web view's page is
+    /// taller than its view, so a drag up on it scrolls its content and the page stays where it is.
+    func testDragOnAWebViewWithRoomScrollsItsContentAndNotThePage() {
+        let app = launch()
+        let echo = el(app, "nv-echo")
+        // Bring the second web view up: a drag that starts on MetalUI's own text scrolls the page.
+        let e = echo.frame
+        Flow.drag(app, from: (Double(e.midX), Double(e.midY)), to: (Double(e.midX), Double(e.midY) - 330))
+        Flow.sleep(1.0)
+        let web = app.webViews.element(boundBy: 1)
+        XCTAssertTrue(Flow.wait(5) { web.exists && web.frame.maxY < app.windows.firstMatch.frame.maxY - 20 }, "the tall web view is on screen: \(web.frame)")
+        let lastBefore = Double(el(app, "nv-last-row").frame.minY)
+        let w = web.frame
+        Flow.drag(app, from: (Double(w.midX), Double(w.maxY) - 20), to: (Double(w.midX), Double(w.minY) + 30))
+        Flow.sleep(1.0)
+        let lastAfter = Double(el(app, "nv-last-row").frame.minY)
+        let offsets = logLines("NV tall offset=").compactMap { Int($0.dropFirst(15)) }
+        Flow.note("FLOW tall web drag: the web view's offsets \(offsets.suffix(3)), last row \(lastBefore) -> \(lastAfter)")
+        Flow.shot("web-tall-drag")
+        XCTAssertGreaterThan(offsets.last ?? 0, 40, "the web view's own content scrolled")
+        XCTAssertEqual(lastAfter, lastBefore, accuracy: 1, "the page stayed put")
+    }
+
+    func testTapOnTheSwitchTogglesIt() {
+        let app = launch()
+        let sw = app.switches["hosted-switch"]
+        XCTAssertEqual(sw.value as? String, "0")
+        let (x, y) = centre(sw)
+        Flow.tap(app, x: x, y: y)
+        XCTAssertTrue(Flow.wait(3) { sw.value as? String == "1" }, "a tap toggled the switch (value \(sw.value ?? "?"))")
+        XCTAssertTrue(Flow.wait(3) { app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'switch: on'")).firstMatch.exists }, "the binding reached MetalUI")
+    }
+
+    func testHorizontalDragOnTheSwitchMovesItAndNotThePage() {
+        let app = launch()
+        let sw = app.switches["hosted-switch"]
+        let rowBefore = firstRowY(app)
+        let f = sw.frame
+        Flow.drag(app, from: (Double(f.minX) + 10, Double(f.midY)), to: (Double(f.maxX) + 20, Double(f.midY) - 6))
+        Flow.sleep(1.0)
+        Flow.note("FLOW switch horizontal drag: first row \(rowBefore) -> \(firstRowY(app)), switch value \(sw.value ?? "?")")
+        XCTAssertEqual(sw.value as? String, "1", "the thumb followed the finger")
+        XCTAssertEqual(firstRowY(app), rowBefore, accuracy: 1, "the page stayed put")
+    }
+
+    /// The control for the drags on hosted views: a drag that starts on MetalUI's own text scrolls the page, whatever the device.
+    func testDragOnMetalUITextScrollsThePage() {
+        let app = launch()
+        let rowBefore = firstRowY(app)
+        let e = el(app, "nv-echo").frame
+        Flow.drag(app, from: (Double(e.midX), Double(e.midY)), to: (Double(e.midX), Double(e.midY) - 250))
+        Flow.sleep(1.0)
+        Flow.shot("control-drag")
+        Flow.note("FLOW control drag: first row \(rowBefore) -> \(firstRowY(app)), echo \(e)")
+        XCTAssertLessThan(firstRowY(app), rowBefore - 50, "the page scrolled")
     }
 
     func testTapOnTheWebButtonReachesThePage() {

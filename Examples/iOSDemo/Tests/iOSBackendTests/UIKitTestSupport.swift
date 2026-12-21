@@ -21,6 +21,7 @@ enum UIKitTestSupport {
     static func window(points: CGSize, scale: CGFloat) throws -> UIKitWindow {
         guard let device = MTLCreateSystemDefaultDevice() else { throw Failure.noMetalDevice }
         let platform = UIKitPlatform(renderer: try Renderer(device: device))
+        platform.testingApplicationExists = true   // a bare `xctest` has no `UIApplication` (`UR-F`)
         let platformWindow = try platform.openWindow(
             title: "test", size: Size(width: Pixels(Float(points.width)), height: Pixels(Float(points.height))))
         guard let window = platformWindow as? UIKitWindow else { throw Failure.notAUIKitWindow }
@@ -36,9 +37,11 @@ enum UIKitTestSupport {
         let uikit: UIKitWindow
     }
 
-    static func app<Root: Element>(points: CGSize, scale: CGFloat, content: @escaping @MainActor () -> Root) throws -> AppRig {
+    static func app<Root: Element>(points: CGSize, scale: CGFloat, applicationExists: Bool = true,
+                                   content: @escaping @MainActor () -> Root) throws -> AppRig {
         guard let device = MTLCreateSystemDefaultDevice() else { throw Failure.noMetalDevice }
         let platform = UIKitPlatform(renderer: try Renderer(device: device))
+        platform.testingApplicationExists = applicationExists   // a bare `xctest` has no `UIApplication`; `false` is a launch before `UIApplicationMain` (`UR-F`)
         let app = App(platform: platform)
         let window = try app.openWindow(title: "test", size: Size(width: Pixels(Float(points.width)), height: Pixels(Float(points.height))),
                                         startsDisplayLink: false, content: content)

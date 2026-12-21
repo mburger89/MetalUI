@@ -3,6 +3,7 @@ import Testing
 import UIKit
 import MetalUI
 import MetalUIPlatform
+import MetalUITesting
 @testable import MetalUIUIKit
 
 // Stage 5 lane L2 (`UR-J`): what a `UIKitWindow` costs with and without a hosted view. The first test is measured on the base commit
@@ -84,26 +85,102 @@ private struct Measured: Equatable { var requests: Int; var allocations: Int }
     }
 }
 
-@Suite(.serialized) @MainActor struct NativeViewCostTests {
-    /// **A UIKit window with no hosted view costs what it did.** Measured on the base commit `adab4638a` (the stage 5 spec commit, over
-    /// `mobile` `09d82f6b`) before the host lane's first source change: the touch cost fixture in a 390 x 844 window at scale 3, four warm
-    /// redraws, then an idle redraw and a tap on "Go" (down, a frame, up, a frame) on the third window of three, as root's
-    /// `aDesktopWindowCostsWhatItDidWithTouchRouting` measures: 46 element requests for both, 2132 allocations idle and at most 4454 for
-    /// the tap (three runs: 4450, 4454, 4450; idle 2132 each). Mutation: the container made at window init.
-    @Test func aUIKitWindowWithNoHostedViewCostsWhatItDid() throws {
-        var idle = Measured(requests: 0, allocations: 0), tap = Measured(requests: 0, allocations: 0)
-        // One whole window first, so what the process keeps from a first window and a first tap is warm whichever test ran before.
-        let warm = try CostRig()
-        warm.draw()
-        warm.tap()
-        for _ in 0..<3 {
-            let rig = try CostRig()
-            idle = try rig.measure { rig.draw() }
-            tap = try rig.measure { rig.tap() }
-            #expect(rig.log.entries == ["go"])
+/// The control: the same fixture in the same 390 x 844 window at scale 3 over `HeadlessPlatform` (no UIKit, no Metal), measured the
+/// same way. Process and session noise (allocator and runtime state, which suites ran first) lands on it as on the UIKit window, so the
+/// UIKit window's **excess over it** is what is pinned.
+@MainActor private final class ControlRig {
+    let window: MetalUI.Window
+    let platformWindow: HeadlessPlatformWindow
+    let log = GoLog()
+    private(set) var requests = 0
+    private var clock = 1000.0
+
+    init() throws {
+        let log = self.log
+        let platform = HeadlessPlatform()
+        platform.nextWindowOptions = HeadlessPlatformWindow.Options(scaleFactor: 3, interfaceTraits: .touch)
+        let app = App(platform: platform)
+        window = try app.openWindow(title: "control", size: Size(width: Pixels(Float(phone.width)), height: Pixels(Float(phone.height))),
+                                    startsDisplayLink: false) {
+            ZStack(alignment: .topLeading) { TouchCostFixture(log: log) }
+                .frame(width: Pixels(Float(phone.width)), height: Pixels(Float(phone.height)), alignment: .topLeading)
         }
-        #expect(idle.requests == 46 && tap.requests == 46, "requests idle \(idle) tap \(tap)")
-        #expect(idle.allocations <= 2132 && tap.allocations <= 4454, "allocations idle \(idle) tap \(tap)")
+        platformWindow = try #require(platform.openedWindows.first)
+        window.testingOnFrameAdopted { [weak self] work in self?.requests += work.elementRequests }
+        retainedApp = app
+        for _ in 0..<4 { draw() }
+    }
+
+    private var retainedApp: App?
+
+    func draw() {
+        requests = 0
+        window.setNeedsRedraw()
+        window.drawFrameIfNeeded()
+    }
+
+    func touch(_ phase: TouchPhase, at point: Point<Pixels>) {
+        clock += 0.01
+        _ = platformWindow.onInput?(.touch(TouchEvent(id: 0, phase: phase, position: point, tapCount: 1, timestamp: clock)))
+        requests = 0
+        window.drawFrameIfNeeded()
+    }
+
+    func tap() {
+        let go = Point(x: Pixels(100), y: Pixels(15))
+        touch(.began, at: go)
+        touch(.ended, at: go)
+    }
+
+    func measure(_ body: () -> Void) throws -> Measured {
+        let allocations = try #require(countAllocations { body() })
+        return Measured(requests: requests, allocations: allocations)
+    }
+}
+
+@Suite(.serialized) @MainActor struct NativeViewCostTests {
+    /// **A UIKit window with no hosted view costs what it did**, as an excess over a control. The absolute allocation count of a
+    /// simulator window is not a measurement: the same base tree read 2132 / 4450, 2128 / 4444 and 1926 / 4041 in three sessions, and
+    /// a few more or fewer by which suite ran first. So the test builds the same fixture (the touch cost fixture, 390 x 844 at scale 3)
+    /// over `HeadlessPlatform` in the same process and pins what the UIKit window allocates **beyond it**, idle and for a tap on "Go"
+    /// (down, a frame, up, a frame), each the least of 60 idle redraws and of 400 taps on one window after eight warm redraws. Element
+    /// requests are exact: 46 for the UIKit window.
+    ///
+    /// Samples: 400 idle redraws and 1000 taps per window (the control reads 1942 idle, 1943 now and then). The UIKit window's own
+    /// idle frames spread over 2128 to 2139 in one process (Metal and UIKit allocate a little differently frame to frame), so a floor
+    /// over fewer samples misses the low end now and then and reads the excess 1 to 4 high.
+    ///
+    /// Measured on the base commit `adab4638a` (the stage 5 spec commit, over `mobile` `09d82f6b`): this file over `fdfebe37e`'s tree
+    /// with no hosting source, 400 / 1000 samples, `HeadlessPlatform` control, no env var: alone 186 / 376, 186 / 380, 186 / 376,
+    /// 186 / 380, 186 / 380; after `WindowGeometryTests` 186 / 380 four times and 188 / 380 once (idle excess / tap excess). Before the
+    /// sample counts were raised the base read idle 186 in 14 of 14 runs and tap 376, 377 or 380. The pins are the base's own
+    /// maximum, 188 and 380. Branch (this commit), the same measurement: after the hosting suite 186 / 380 in 6 of 6 runs (and three
+    /// more passing); alone, three passing runs; the full target through `scripts/ios-ci.sh` once. Mutation: one array allocated per
+    /// frame in the window's `renderer` getter (the draw entry) reads 190 idle and reddens it; one in `syncSurfaceGeometry` does not,
+    /// that function runs on a layout change only.
+    @Test func aUIKitWindowWithNoHostedViewCostsWhatItDid() throws {
+        let m = try Self.noHostCost()
+        #expect(m.idle.requests == 46 && m.tap.requests == 46, "requests \(m)")
+        #expect(m.idle.allocations - m.controlIdle.allocations <= 188, "idle \(m)")
+        #expect(m.tap.allocations - m.controlTap.allocations <= 380, "tap \(m)")
+    }
+
+    fileprivate struct NoHost { var idle, tap, controlIdle, controlTap: Measured }
+
+    fileprivate static func floor<R>(_ rig: R, _ idle: (R) throws -> Measured, _ tap: (R) throws -> Measured) throws -> (Measured, Measured) {
+        var i = Measured(requests: 0, allocations: .max), t = Measured(requests: 0, allocations: .max)
+        for _ in 0..<400 { let m = try idle(rig); if m.allocations < i.allocations { i = m } }
+        for _ in 0..<1000 { let m = try tap(rig); if m.allocations < t.allocations { t = m } }
+        return (i, t)
+    }
+
+    fileprivate static func noHostCost() throws -> NoHost {
+        let rig = try CostRig(), control = try ControlRig()
+        for _ in 0..<8 { rig.draw(); control.draw() }
+        let u = try floor(rig, { r in try r.measure { r.draw() } }, { r in try r.measure { r.tap() } })
+        let c = try floor(control, { r in try r.measure { r.draw() } }, { r in try r.measure { r.tap() } })
+        #expect(rig.log.entries.count == 1000 && control.log.entries.count == 1000)
+        return NoHost(idle: u.0, tap: u.1, controlIdle: c.0, controlTap: c.1)
     }
 
     /// **A window with no hosted view installs nothing** (spec §6.4, §13): after frames, a tap and a hardware key the host view has no
@@ -136,7 +213,7 @@ private struct Measured: Equatable { var requests: Int; var allocations: Int }
         let rig = try hostedRig { ProbeRep(fits: SizeD(width: 100, height: 50)) }
         let state = rig.uikit.nativeViews
         let drawn = rig.window.framesDrawn
-        for _ in 0..<30 { rig.window.drawFrameIfNeeded() }
+        for _ in 0..<120 { rig.window.drawFrameIfNeeded() }
         #expect(rig.window.framesDrawn == drawn, "no frame over thirty ticks")
         let applied = state.placementApplications
         #expect(applied >= 1)

@@ -76,6 +76,7 @@ extension UIKitWindow {
     private func ensureOverlay() {
         guard nativeViews.overlayView == nil, let container = nativeViews.container else { return }
         let surface = UIKitLayerSurface(device: windowRenderer.renderer.device)
+        surface.applicationExistsOverride = self.surface.applicationExistsOverride   // `UR-F`: the same stand-in as the primary surface
         let bounds = hostView.bounds.size
         let scale = CGFloat(scaleFactor)
         surface.resize(pixelSize: CGSize(width: max(bounds.width * scale, 1), height: max(bounds.height * scale, 1)), scaleFactor: scale)

@@ -32,7 +32,24 @@ final class UIKitLayerSurface: RenderSurface {
         layer.contentsScale = scaleFactor
     }
 
+    /// Whether the process has a `UIApplication` (`UR-F`). `App.openWindow` draws its first frame inside `main`, before `UIApplicationMain`;
+    /// every gesture recognizer made in that frame (a hosted scroll view's pan, a web view's, the host's own) was made while UIKit had no
+    /// application, so it never joined a gesture environment, and the first touch on it threw. A frame built before the application exists
+    /// is declined (`nextFrame` throws, `beginFrame()` answers `nil`, the window stays dirty), so nothing is built until the display link
+    /// first ticks inside the run loop. The tests run under a bare `xctest` with no application at all, so they stand in for one: set by
+    /// `UIKitPlatform.testingApplicationExists`.
+    var applicationExistsOverride: Bool?
+    private var applicationHasStarted = false
+    private var applicationExists: Bool {
+        if let forced = applicationExistsOverride { return forced }
+        if applicationHasStarted { return true }
+        // `UIApplication.shared` is declared non-null and traps before `UIApplicationMain`; the selector answers nil there.
+        applicationHasStarted = UIApplication.perform(NSSelectorFromString("sharedApplication")) != nil
+        return applicationHasStarted
+    }
+
     func nextFrame() throws -> SurfaceFrame {
+        guard applicationExists else { throw RenderSurfaceError.noDrawableAvailable }
         guard !isSuspended, let drawable = layer.nextDrawable() else { throw RenderSurfaceError.noDrawableAvailable }
         currentDrawable = drawable
         let view = SurfaceView(
