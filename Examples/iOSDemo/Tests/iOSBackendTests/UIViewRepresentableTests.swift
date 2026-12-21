@@ -5,7 +5,7 @@ import Testing
 import UIKit
 @testable import MetalUIUIKit
 
-// `UIViewRepresentable` (ruling `UR-A`, `UR-B`, `UR-C`, record 521 (provisional)): the public protocol and its context over a real
+// `UIViewRepresentable` (ruling `UR-A`, `UR-B`, `UR-C`, record 524): the public protocol and its context over a real
 // `UIKitWindow`. Before the UIKit host (stage 5 lane L2) the window does not conform to `NativeViewHosting`, so a hosted element
 // takes the non-hosting fallback (`NV-J`): made, updated, measured and dismantled, never attached. That is what these tests read,
 // through the public API and the rig only. SwiftUI's side is `docs/probes/swiftui-ios-uiviewrepresentable.swift` (`IR0`..`IR7`).

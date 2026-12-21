@@ -4,7 +4,7 @@ import MetalUILayout
 import MetalUIPlatform
 import UIKit
 
-/// SwiftUI's `UIViewRepresentable` (ruling `UR-A`, record 521 (provisional)): a `UIView` placed by MetalUI layout and kept per
+/// SwiftUI's `UIViewRepresentable` (ruling `UR-A`, record 524): a `UIView` placed by MetalUI layout and kept per
 /// identity, the iOS twin of `NSViewRepresentable`.
 ///
 /// ```swift

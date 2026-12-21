@@ -7,9 +7,8 @@ Base: `mobile` at `09d82f6b` (line numbers are from it; find by symbol name). In
 
 Rulings use the new prefix **`UR-`** (free on `mobile`, `master` and every `ios/*` branch, checked 2026-12-20), decisions file
 `docs/superpowers/2026-12-20-ios-native-views-decisions.md`, **next `UR-A`**. Divergence labels **1205–1214** (the iOS blocks end at
-1204; no branch reserves 1205 or above, checked on `mobile`, `master`, `ios/merge-master`). Record **521 (provisional)**: a parallel
-lane merging master renumbers the iOS records 506–509 to 517–520, so this stage's record is 521 once that lands; cite it as
-"record 521 (provisional)" until then. Human-check group **`IOSNV`**.
+1204; no branch reserves 1205 or above, checked on `mobile`, `master`, `ios/merge-master`). Record **524** (written as "521 (provisional)" until the merge of master into `mobile`
+renumbered the iOS records 506–509 to 520–523). Human-check group **`IOSNV`**.
 
 ## 1. Goal and scope
 

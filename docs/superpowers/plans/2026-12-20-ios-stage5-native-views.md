@@ -22,8 +22,8 @@ on hosted views (L3), and the UIKit halves of the overlay (L4), touch arbitratio
   `09d82f6b` plus the spec and plan commit. Each lane has its own worktree and branch cut from the integration branch at the commit its
   dependencies merged at (below). Merge back with `git merge --no-ff` in the order of the task graph. Never a bare `git stash`. Do not
   push unless the caller says so.
-- **The parallel renumbering.** Another lane merges master into `mobile` and renumbers iOS records 506–509 to 517–520. This stage's
-  record is **"record 521 (provisional)"** in every citation; the closeout lane fixes the number if it differs then.
+- **The parallel renumbering.** The merge of master into `mobile` renumbered the iOS records 506–509 to 520–523 (master's 506–519 keep
+  theirs). This stage's record is **524** (it was cited "521 (provisional)" while the plan ran).
 - **No existing test changes a number.** No field is added to `Frame`, `Hitbox`, `Handlers`, `RetainedRecord`, `FocusRegistry`,
   `Scene`, `AccessibilityNode` or `NativeViewPlacement`. `Platform.swift` and `PlatformWindow` are not edited. `NativeViewHosting`'s
   existing requirements are not changed (L3 adds a refining protocol).
@@ -104,7 +104,7 @@ on hosted views (L3), and the UIKit halves of the overlay (L4), touch arbitratio
 | L6 | iOS tests `UIKitNativeFocusTests.swift` | `UIKitNativeFocus.swift` (fills the stub); `UIKitHostView.swift` (the press guard); `UIKitWindow+TextInput.swift` (`ensureKeyboardTracker()` factored out); `UIKitSceneDelegate.swift` (the `UIWindow` subclass, only if L0's `UK5`/`UK6` call for it) |
 | L7 | root tests in `Tests/MetalUIPlatformTests/TouchAccessibilityMapTests.swift` (append); iOS tests `UIKitNativeAccessibilityTests.swift` | `TouchAccessibilityMap.swift` (the native item); `UIKitAccessibilityBridge.swift` (`object(for:)`, `hitTest`) |
 | L8 | `Examples/iOSDemo/Sources/iOSDemo/NativeViewsDemo.swift`; `Examples/iOSDemo/UITests/Flows/NativeViewFlows.swift` | `Examples/iOSDemo/Sources/iOSDemo/main.swift` (one `case`) |
-| L9 | `docs/superpowers/2026-12-20-ios-native-views-decisions.md`, `docs/record/521-ios-stage5-native-views.md` | `docs/divergences.md`, `docs/rules/divergence-labels.md`, `docs/rules/decision-prefixes.md`, `docs/ios.md`, `docs/verification/human-checks.md`, `docs/record/README.md`, `CLAUDE.md` + `AGENTS.md` |
+| L9 | `docs/superpowers/2026-12-20-ios-native-views-decisions.md`, `docs/record/524-ios-stage5-native-views.md` | `docs/divergences.md`, `docs/rules/divergence-labels.md`, `docs/rules/decision-prefixes.md`, `docs/ios.md`, `docs/verification/human-checks.md`, `docs/record/README.md`, `CLAUDE.md` + `AGENTS.md` |
 
 iOS tests live in `Examples/iOSDemo/Tests/iOSBackendTests/`; they reach `package` symbols (stage 4's tests already use
 `TouchAccessibilityKey`) and `@testable import MetalUIUIKit`. Hosting rigs: `UIKitTestSupport.app(points:scale:content:)` (a real `Window`
@@ -563,10 +563,10 @@ mapping to it as `blocks` and `text` are mapped), `UITests/Flows/NativeViewFlows
 
 **Goal:** the documents (the integrator may run it in the integration worktree instead of a lane).
 
-- [ ] **Step 1: decisions** `docs/superpowers/2026-12-20-ios-native-views-decisions.md`: header (prefix `UR-`, spec, plan, record 521
-  (provisional), probes, divergence block 1205–1214, **next unused id** line), one section per ruling `UR-A`..`UR-K` from the lanes' reports,
+- [ ] **Step 1: decisions** `docs/superpowers/2026-12-20-ios-native-views-decisions.md`: header (prefix `UR-`, spec, plan, record 524
+  (it was provisional 521), probes, divergence block 1205–1214, **next unused id** line), one section per ruling `UR-A`..`UR-K` from the lanes' reports,
   each with its evidence (probe arm, test name) and what it amends (`NV-*`, `UK-*`, `UT-*`, `UV-*`).
-- [ ] **Step 2: record** `docs/record/521-ios-stage5-native-views.md` (provisional number in its header with the renumbering note); a row
+- [ ] **Step 2: record** `docs/record/524-ios-stage5-native-views.md` (the renumbering note in its header); a row
   in `docs/record/README.md`.
 - [ ] **Step 3: divergences**: new rows for the labels the lanes took, amendments of spec §15's rows (platform column, ruling), 1138
   narrowed; `docs/rules/divergence-labels.md` gets the "1205–1214 reserved by UR" line (used and unused labels); the live count and next
