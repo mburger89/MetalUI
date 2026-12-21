@@ -166,3 +166,20 @@ private final class InsetsLog { var values: [EdgeInsets] = [] }
     let after = try #require(try w.elements(role: .alert).first).frame
     #expect(xywh(after) == xywh(before), "the alert stayed above the keyboard: \(xywh(after)) from \(xywh(before))")
 }
+
+/// **A page scroller scrolls its last row above the keyboard** (the iOS demo's native views page, whose 320-point spacer stood in for
+/// this). Mutation: the scroller's viewport ignores the keyboard (the root stays at the container's line).
+@Test @MainActor func aScrollersLastRowCanScrollAboveTheKeyboard() throws {
+    let w = try keyboardWindow(accessibility: true) {
+        ScrollView(.vertical) {
+            VStack(spacing: 0) {
+                Color.red.frame(height: Pixels(900)).id("top")
+                Color.blue.frame(height: Pixels(40)).accessibilityIdentifier("last")
+            }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    raise(w, 328)
+    for _ in 0..<10 { w.scroll(at: Point(x: Pixels(200), y: Pixels(300)), byDeltaX: 0, deltaY: -400); w.advance(by: 0.5) }
+    let last = try w.element(identifier: "last").frame
+    #expect(last.origin.y.value + last.size.height.value <= 874 - 328 + 0.5, "the last row ends above the keyboard's top: \(last)")
+}

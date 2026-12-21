@@ -96,7 +96,26 @@ private struct FocusHost: Component {
     func draw(_ n: Int = 2) { redraw(rig, n) }
 }
 
+/// What UIKit sends for a hardware key: a `UIPressesEvent` (UIKit's `UIPhysicalKeyboardEvent`) whose `type` is the private 4.
+@MainActor private final class PhysicalKeyboardEvent: UIPressesEvent {
+    let held: Set<UIPress>
+    init(_ presses: Set<UIPress>) { held = presses; super.init() }
+    override var type: UIEvent.EventType { UIEvent.EventType(rawValue: 4) ?? .touches }
+    override var allPresses: Set<UIPress> { held }
+}
+
 @Suite(.serialized) @MainActor struct UIKitNativeFocusTests {
+    /// **A hardware key is found in the event UIKit sends** (flow `testCommandKFiresTheShortcutWhileTheHostedFieldIsFocused`, measured:
+    /// `sendEvent` gets a `UIPhysicalKeyboardEvent` of `type` 4, never `.presses`, so the window's press path never ran and ⌘K reached
+    /// no Button). Mutation: `presses(in:)` back to `event.type == .presses`.
+    @Test func aHardwareKeyEventIsRecognisedByItsClassNotItsType() {
+        let press = UIPress()
+        let event = PhysicalKeyboardEvent([press])
+        #expect(event.type != .presses)
+        #expect(MetalUIUIWindow.presses(in: event) == [press])
+        #expect(MetalUIUIWindow.presses(in: UIEvent()) == nil)
+    }
+
     /// **Becoming first responder focuses the element** (`UR-H` 10.1): the notification asks the window who holds the responder; the
     /// hosted element becomes the window's focus and a `@FocusState` reads it. Mutation: the `textDidBeginEditing` observer dropped.
     @Test func becomingFirstResponderFocusesTheElement() throws {
