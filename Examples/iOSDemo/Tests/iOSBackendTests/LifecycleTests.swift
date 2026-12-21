@@ -51,6 +51,7 @@ import UIKit
     /// **URLs park until a handler is set, then arrive in order, once (`UK-C`).** Mutation: drop the `didSet`.
     @Test func openURLsParkUntilAHandlerIsSet() throws {
         let platform = UIKitPlatform(renderer: try Renderer(device: try #require(MTLCreateSystemDefaultDevice())))
+        platform.testingApplicationExists = true
         platform.receiveURLs(["a://1"])
         platform.receiveURLs(["b://2", "b://3"])
         var got: [[String]] = []
@@ -89,6 +90,7 @@ import UIKit
     /// `applyScenePhase(lastScenePhase)` in `openWindow`.
     @Test func aWindowOpenedWhileBackgroundedStartsBackground() throws {
         let platform = UIKitPlatform(renderer: try Renderer(device: try #require(MTLCreateSystemDefaultDevice())))
+        platform.testingApplicationExists = true
         platform.scenePhaseChanged(.background)
         let w = try #require(try platform.openWindow(
             title: "late", size: Size(width: Pixels(100), height: Pixels(100))) as? UIKitWindow)
