@@ -30,7 +30,10 @@ enum UIKitNativeTouchRules {
     /// is where the finger went down, in the coordinates of `space` (the host view's).
     static func keepsTheDrag(_ touched: UIView, translation: CGPoint, down: CGPoint = .zero, in space: UIView? = nil) -> Bool {
         let horizontal = abs(translation.x) > abs(translation.y)
-        var cursor: UIView? = touched
+        // A touch lands on an internal subview of a control or a scroll view (a `UISwitch`'s track and thumb, a `WKWebView`'s content view
+        // carry pans of their own): the control's tracking rule or the scroll view's room judges the drag, not its internals' pans
+        // (measured on iOS 27.3, `NativeViewFlows`: a vertical drag on a switch, on a web view with nothing to scroll).
+        var cursor: UIView? = touched.nearestJudge ?? touched
         while let view = cursor, !(view is UIKitHostedViewClip) {
             if let scroller = view as? UIScrollView { return scroller.canScroll(toward: translation, horizontal: horizontal) }
             if let control = view as? UIControl {
@@ -88,6 +91,17 @@ extension UIView {
     /// A view with an enabled pan recognizer of its own (a map, or an app's own drag) owns the drag.
     fileprivate var hasOwnPan: Bool {
         (gestureRecognizers ?? []).contains { $0 is UIPanGestureRecognizer && $0.isEnabled }
+    }
+
+    /// The nearest `UIControl` or `UIScrollView` from `self` up to the hosted view's wrapper, `self` included: the view whose own rule
+    /// judges a drag that starts on `self` or on something inside it.
+    fileprivate var nearestJudge: UIView? {
+        var cursor: UIView? = self
+        while let view = cursor, !(view is UIKitHostedViewClip) {
+            if view is UIControl || view is UIScrollView { return view }
+            cursor = view.superview
+        }
+        return nil
     }
 
     /// Whether `self` is a hosted view's wrapper or inside one.
@@ -218,6 +232,13 @@ final class UIKitNativeTouchDelayRecognizer: UIGestureRecognizer {
         if arbiter.verdict == .release { fail("released") }
     }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { fail("ended") }
+    /// UIKit fails a recognizer on an ancestor when one on a view below it begins (measured: a `WKWebView`'s two pans began at the slop
+    /// and failed both of ours with no further `touchesMoved`, though they were made to wait for the scroll recognizer). The arbiter
+    /// decides who keeps a drag, so a recognizer inside a hosted view never prevents ours.
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool {
+        !(preventingGestureRecognizer.view?.isInsideHostedClip ?? false)
+    }
+
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { fail("cancelled") }
     override func reset() { timer?.invalidate(); timer = nil }
 }
@@ -285,12 +306,19 @@ final class UIKitNativeTouchScrollRecognizer: UIGestureRecognizer {
         guard let touch = touches.first, let container = view else { return }
         handleEnded(key: ObjectIdentifier(touch).hashValue, at: touch.location(in: container), time: touch.timestamp, cancelled: true)
     }
+    /// UIKit fails a recognizer on an ancestor when one on a view below it begins (measured: a `WKWebView`'s two pans began at the slop
+    /// and failed both of ours with no further `touchesMoved`, though they were made to wait for the scroll recognizer). The arbiter
+    /// decides who keeps a drag, so a recognizer inside a hosted view never prevents ours.
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool {
+        !(preventingGestureRecognizer.view?.isInsideHostedClip ?? false)
+    }
     override func reset() { key = nil; begun = false }
 }
 
 /// The delegate of both recognizers (`UR-F`): they see only touches whose view is inside a hosted wrapper, run together, and the
-/// scroll recognizer goes before any pan recognizer inside a hosted view, so the hosted view's own scroll waits for the core's answer
-/// (a drag the view keeps makes the recognizer fail at once and the view's pan goes on).
+/// scroll recognizer goes before every recognizer inside a hosted view (a pan, and a control's own zero-duration long press too), so
+/// the hosted view's own scroll and a `UISwitch`'s toggle wait for the core's answer (a drag the view keeps makes the recognizer fail
+/// at once and theirs go on). Neither recognizer can be prevented by one inside a hosted view (`canBePrevented(by:)`).
 @MainActor
 final class UIKitNativeTouchDelegate: NSObject, UIGestureRecognizerDelegate {
     weak var delay: UIGestureRecognizer?
@@ -307,7 +335,7 @@ final class UIKitNativeTouchDelegate: NSObject, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-        gestureRecognizer === scroll && other is UIPanGestureRecognizer && (other.view?.isInsideHostedClip ?? false)
+        gestureRecognizer === scroll && (other.view?.isInsideHostedClip ?? false)
     }
 }
 

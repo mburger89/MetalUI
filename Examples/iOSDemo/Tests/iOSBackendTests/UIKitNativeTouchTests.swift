@@ -130,6 +130,83 @@ private let slopPast: CGFloat = 30   // well past the 10-point slop
         #expect(arbiter.yieldedToTheView == (scrolls ? 0 : 1))
     }
 
+    /// **A control's internal views do not keep a drag the control would not** (`UT7`, measured with real touches on iOS 27.3): a touch on
+    /// a `UISwitch` lands on one of its internal subviews, and those carry recognizers of their own, so "a view with its own pan keeps
+    /// the drag" kept every vertical drag and the page never scrolled. The nearest control judges the drag by its tracking axis.
+    /// Mutation: the walk starting at the touched view (not the nearest control) reddens the vertical arm; the control rule dropped reddens the horizontal one.
+    @Test(arguments: [true, false]) func aControlsInternalPanDoesNotKeepADragAcrossItsAxis(horizontal: Bool) throws {
+        let inner = UIView()
+        inner.addGestureRecognizer(UIPanGestureRecognizer())
+        let control = UISwitch()
+        control.addSubview(inner)   // a stand-in for the switch's internal track view
+        let rig = try scrolledRig(size: SizeD(width: 200, height: 40)) { control }
+        let (_, scroll, _) = try recognizers(rig)
+        let clip = try #require(clips(rig).first)
+        let start = center(of: clip)
+        scroll.handleBegan(key: 1, at: start, time: 1, view: inner)
+        scroll.handleMoved(key: 1, at: CGPoint(x: start.x + (horizontal ? slopPast : 4), y: start.y - (horizontal ? 0 : slopPast)), time: 1.02)
+        #expect((scroll.lastVerdict == .scroll) == !horizontal, "\(horizontal ? "horizontal" : "vertical"): \(scroll.lastVerdict)")
+    }
+
+    /// **A hosted control's own recognizers wait for the scroll recognizer, whatever kind they are** (`UR-F`, measured on iOS 27.3: a
+    /// `UISwitch` carries a zero-duration `UILongPressGestureRecognizer` that began at touch-down, and UIKit, finding ours unable to run
+    /// beside it, failed both of ours 13 ms in with no move delivered; so a vertical drag on the switch never reached MetalUI's scroller
+    /// and the switch toggled). A recognizer that waits for ours cannot begin first. A tap, a long press and a pan inside a hosted view
+    /// all wait; one outside it does not; the delay recognizer is waited for by none.
+    /// Mutation: the rule back to "a pan" reddens the long-press and tap arms.
+    @Test func everyRecognizerInsideAHostedViewWaitsForTheScrollRecognizer() throws {
+        let rig = try scrolledRig { ProbeView() }
+        let delegate = try #require(rig.uikit.nativeViews.touchHandler as? UIKitNativeTouchDelegate)
+        let (delay, scroll, _) = try recognizers(rig)
+        let clip = try #require(clips(rig).first)
+        let inside: [UIGestureRecognizer] = [UILongPressGestureRecognizer(), UITapGestureRecognizer(), UIPanGestureRecognizer()]
+        for recognizer in inside { clip.hosted.addGestureRecognizer(recognizer) }
+        let outside = UILongPressGestureRecognizer()
+        rig.uikit.hostView.addGestureRecognizer(outside)
+        for recognizer in inside {
+            #expect(delegate.gestureRecognizer(scroll, shouldBeRequiredToFailBy: recognizer), "\(type(of: recognizer)) inside")
+            #expect(!delegate.gestureRecognizer(delay, shouldBeRequiredToFailBy: recognizer))
+        }
+        #expect(!delegate.gestureRecognizer(scroll, shouldBeRequiredToFailBy: outside))
+    }
+
+    /// **A scroll view's content view with a pan of its own does not keep a drag the scroll view cannot scroll** (`UT3`, measured with a
+    /// real `WKWebView` on iOS 27.3: its content view carries pans, and "a view with its own pan keeps the drag" kept every drag on a page
+    /// with nothing to scroll). The nearest scroll view judges: no room, the page scrolls; room, the view keeps it.
+    /// Mutation: the walk starting at the touched view reddens the no-room arm.
+    @Test(arguments: [false, true]) func aScrollViewsContentViewPanDoesNotKeepADragTheScrollViewCannotScroll(room: Bool) throws {
+        let inner = UIScrollView()
+        inner.contentSize = CGSize(width: 200, height: room ? 1200 : 100)
+        let content = UIView()
+        content.addGestureRecognizer(UIPanGestureRecognizer())   // a web view's content view
+        inner.addSubview(content)
+        let rig = try scrolledRig(size: SizeD(width: 200, height: 300)) { inner }
+        let (_, scroll, _) = try recognizers(rig)
+        let clip = try #require(clips(rig).first)
+        let start = center(of: clip)
+        scroll.handleBegan(key: 1, at: start, time: 1, view: content)
+        scroll.handleMoved(key: 1, at: CGPoint(x: start.x, y: start.y - slopPast), time: 1.02)
+        #expect((scroll.lastVerdict == .scroll) == !room, "room \(room): \(scroll.lastVerdict)")
+    }
+
+    /// **Our recognizers are never prevented by one inside a hosted view** (`UR-F`, measured: a `WKWebView`'s two pans began at the slop
+    /// and UIKit failed both of ours with no further move, so a drag on a web view with nothing to scroll never reached MetalUI's
+    /// scroller). UIKit lets a recognizer on a view below fail one above it unless the upper one says it cannot be prevented.
+    /// Mutation: the override removed reddens the inside arms.
+    @Test func noRecognizerInsideAHostedViewPreventsOurs() throws {
+        let rig = try scrolledRig { ProbeView() }
+        let (delay, scroll, _) = try recognizers(rig)
+        let clip = try #require(clips(rig).first)
+        let inside = UIPanGestureRecognizer()
+        clip.hosted.addGestureRecognizer(inside)
+        let outside = UIPanGestureRecognizer()
+        rig.uikit.hostView.addGestureRecognizer(outside)
+        for ours in [delay, scroll] as [UIGestureRecognizer] {
+            #expect(!ours.canBePrevented(by: inside), "\(type(of: ours)) by a pan inside a hosted view")
+            #expect(ours.canBePrevented(by: outside), "\(type(of: ours)) by one elsewhere")
+        }
+    }
+
     /// **A hosted scroll view keeps a drag it can scroll, hands one it cannot to MetalUI's scroller** (`UT3`): along its axis with
     /// room, the inner view keeps it; across its axis the page scrolls; a new drag at the inner end scrolls the page. Mutation: the
     /// scroll-view rule always keeping (or never keeping) the drag reddens named arms.
