@@ -5,7 +5,7 @@ import MetalUITesting
 import MetalUITestSupport
 import Testing
 
-// Record 522 gap closeout 2 (`UV-F`): `Window` installs `onAccessibilityTextClient` on a platform window that scrolls for a client,
+// Record 523 gap closeout 2 (`UV-F`): `Window` installs `onAccessibilityTextClient` on a platform window that scrolls for a client,
 // and answers the client of the node asked about. The UIKit bridge's side is `iOSBackendTests`; this is the core's.
 
 private let options = HeadlessPlatformWindow.Options(accessibilityClientActive: true, hostsTextInput: true)

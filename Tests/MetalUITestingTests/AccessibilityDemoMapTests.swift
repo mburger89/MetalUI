@@ -7,7 +7,7 @@ import MetalUITesting
 import MetalUITestSupport
 import Testing
 
-// Record 522, Task 6 (`UV-B`, `UV-C`, `UV-D`): the touch accessibility map and the core's scroll entry against the real demo
+// Record 523, Task 6 (`UV-B`, `UV-C`, `UV-D`): the touch accessibility map and the core's scroll entry against the real demo
 // trees, not hand-made ones. Counts and ids, never time. Every window has a client, so the tree is published every frame.
 
 @MainActor private func settle(_ w: TestWindow, frames: Int = 6) { for _ in 0..<frames { w.window.setNeedsRedraw(); w.tick() } }
@@ -251,7 +251,7 @@ func theMenusDemosPopoverDoesNotScrollItsPage() throws {
 }
 
 /// **A presented popover's layout frame stays small: the menus demo with its popover open lays out in a debug stack ceiling (`HP-O`,
-/// record 522 "Fix after integration (CI, second run)").** `PopoverModifier.layOutPopover` sits on the recursive layout path, and one
+/// record 523 "Fix after integration (CI, second run)").** `PopoverModifier.layOutPopover` sits on the recursive layout path, and one
 /// function holding the `AnchoredPresentation` temporaries of all four kinds grew it until a Windows worker (1 MiB) overflowed.
 /// `StackMeter` is a no-op in release, where the test is skipped. Read on macOS arm64: 782 848 bytes, 848 928 with the four kinds inline
 /// in `layOutPopover` as before. **Mutation:** build the four kinds inline in `layOutPopover` again (reddens at 848 928).

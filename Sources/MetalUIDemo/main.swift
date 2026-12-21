@@ -144,7 +144,7 @@ func runDemo() throws { // swiftlint:disable:this function_body_length cyclomati
     // page, a popover and an alert over it. macOS only; elsewhere the window says so.
     let nativeViewDemo = ProcessInfo.processInfo.environment["METALUI_NATIVE_VIEW_DEMO"] == "1"
 
-    // Touch controls (`UC-A`..`UC-L`, record 521, human checks group IOS3): the controls of the SwiftUI gallery's `controls` page in
+    // Touch controls (`UC-A`..`UC-L`, record 522, human checks group IOS3): the controls of the SwiftUI gallery's `controls` page in
     // the same order. On a desktop window they are the desktop's; on iOS (`Examples/iOSDemo`) they take SwiftUI's iOS look.
     let touchControlsDemo = ProcessInfo.processInfo.environment["METALUI_TOUCH_CONTROLS_DEMO"] == "1"
 

@@ -2,7 +2,7 @@ import MetalUICore
 import MetalUI
 import MetalUIPlatform
 
-// The headless window as a recorder of text-input hosting (`UT-A`, record 520): it implements the seam honestly, shows no keyboard
+// The headless window as a recorder of text-input hosting (`UT-A`, record 521): it implements the seam honestly, shows no keyboard
 // and records every client and change the window gave it, so a test reads what a platform would have been asked. It hosts only when
 // `Options.hostsTextInput` is set.
 extension HeadlessPlatformWindow: TextInputHosting {

@@ -5,7 +5,7 @@ import MetalUIPlatform
 import MetalUITesting
 import Testing
 
-// iOS stage 2, Task 9 (`UT-H`, record 520): the keyboard as a safe area. The expected frames are probe `IOS-P6`'s and `IOS-P9`'s
+// iOS stage 2, Task 9 (`UT-H`, record 521): the keyboard as a safe area. The expected frames are probe `IOS-P6`'s and `IOS-P9`'s
 // (`docs/probes/swiftui-ios-text-probes.swift`): a 402 x 874 window with insets top 62 and bottom 34, the keyboard's top at 546 (328
 // high). A headless window that hosts text input stands for iOS; each test names the mutation that reddens it.
 

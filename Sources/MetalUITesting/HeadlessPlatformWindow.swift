@@ -79,7 +79,7 @@ public final class HeadlessPlatformWindow: PlatformWindow {
         /// AppKit's answer) or at write time (`false`, SDL's); ``HeadlessPlatformWindow/clipboardExportCount``
         /// counts the exports (`CP-F`).
         public var clipboardExportsLazily: Bool
-        /// Whether the window answers as a host of text input, as the iOS backend does (`UT-A`, record 520): `Window` then keeps
+        /// Whether the window answers as a host of text input, as the iOS backend does (`UT-A`, record 521): `Window` then keeps
         /// a text-input runtime and gives this window a client for the focused text. `false`, AppKit's and SDL's answer, makes no
         /// runtime.
         public var hostsTextInput: Bool
@@ -202,7 +202,7 @@ public final class HeadlessPlatformWindow: PlatformWindow {
     /// Installed by `Window`; asked by ``simulateCloseRequest()``.
     public var onCloseRequest: (() -> Bool)?
 
-    // MARK: Text input (`UT-A`, record 520)
+    // MARK: Text input (`UT-A`, record 521)
 
     /// Every client the window gave this window, in order (`nil`: none), recorded by `HeadlessPlatformWindow+TextInput.swift`.
     package internal(set) var textInputClients: [(any TextInputClient)?] = []

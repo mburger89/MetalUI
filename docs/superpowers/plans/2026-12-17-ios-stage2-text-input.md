@@ -682,7 +682,7 @@ owning task's file.
 
 - [ ] `docs/superpowers/2026-12-17-ios-text-input-decisions.md`: the rulings from the reports, the probes behind them, "Carried".
   `docs/rules/decision-prefixes.md`: the `UT-` row's next id.
-- [ ] `docs/record/520-ios-stage2-text-input.md` and the index row.
+- [ ] `docs/record/521-ios-stage2-text-input.md` and the index row.
 - [ ] `docs/divergences.md`: the spec's §8 as confirmed; retire 1161 and 1163 (or narrow it); the live count; free labels back in
   `docs/rules/divergence-labels.md`.
 - [ ] `docs/verification/human-checks.md`, group `IOST`: Pinyin and Kana marked text, dictation, hardware repeat, Scribble, the iPad's

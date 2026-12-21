@@ -6,7 +6,7 @@ import MetalUITesting
 import MetalUITestSupport
 import Testing
 
-// iOS stage 2, Task 11 (`UT-J`, record 520): what a joined selection costs. A keystroke and an arrow in a 5,000-block page cost what
+// iOS stage 2, Task 11 (`UT-J`, record 521): what a joined selection costs. A keystroke and an arrow in a 5,000-block page cost what
 // they cost in a 50-block one; a window with no joined selection holds nothing and `TextInputDesktopCostTests` pins its frames.
 
 // The allocation counter is libmalloc's (`MetalUITestSupport`, Darwin only).

@@ -1,6 +1,6 @@
 import MetalUICore
 
-// The keyboard's traits as the core and a platform both see them (iOS stage 2, `UT-G`, record 520). These types compile on
+// The keyboard's traits as the core and a platform both see them (iOS stage 2, `UT-G`, record 521). These types compile on
 // every platform and do nothing where no keyboard is shown. Task 8 writes the doc comments of the public ones.
 
 /// The keyboard a text field asks for. The case names are `UIKeyboardType`'s, since the core does not import UIKit.

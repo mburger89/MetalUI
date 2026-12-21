@@ -60,12 +60,15 @@ public final class PseudoTerminal: @unchecked Sendable {
     private var pending: [WriteEntry] = []   // writeQueue only
     private var writeClosed = false      // writeQueue only: `close()`'s block has run
     private var pendingHead = 0           // bytes of pending[0] already written
-    private var fdUsers = 0               // sources whose cancel handler has yet to run (lock)
+    /// Closes the master when the last source using it has finished. A source's cancel handler holds this, not
+    /// the pty, so it still closes the descriptor after the pty is gone.
+    private let gate: DescriptorGate
 
     private var reapSource: DispatchSourceProtocol?
 
     private init(master: Int32, pid: Int32, mechanism: Mechanism, sharedReaper: Bool) {
         self.master = master
+        self.gate = DescriptorGate(master)
         self.pid = pid
         self.mechanismUsed = mechanism
         self.writeQueue = DispatchQueue(label: "MetalUITerminal.PseudoTerminal.write")
@@ -73,8 +76,21 @@ public final class PseudoTerminal: @unchecked Sendable {
         startReaper(sharedReaper: sharedReaper)
     }
 
+    // Does `close()`'s work without letting `self` escape: a block queued from here would retain a deinitializing
+    // object and trap, and every block that held the pty has already finished or been released. Nothing else
+    // reaches the fields, so no lock is taken.
     deinit {
-        close()
+        closed = true
+        let read = readSource
+        if readSuspended { read?.cancel(); read?.resume() } else { read?.cancel() }
+        let teardown = DropTeardown(writeSource: writeSource, writeSourceResumed: writeSourceResumed,
+                                    dropped: pending.compactMap(\.completion), reapSource: reapSource, pid: pid)
+        writeQueue.async { teardown.finishWrites() }
+        if teardown.reapSource != nil {
+            // The weak handler would find no pty: reap the child here so it does not stay a zombie.
+            teardown.reapSource?.setEventHandler { teardown.reapIfExited() }
+            if !reaped { teardown.reapIfExited() }
+        }
     }
 
     /// Starts `executable` on a new pty of `size`.
@@ -119,6 +135,9 @@ public final class PseudoTerminal: @unchecked Sendable {
     /// The child's process identifier (also its process group and session).
     public var processID: Int32 { pid }
 
+    /// The master descriptor, for tests that watch it close.
+    package var masterDescriptor: Int32 { master }
+
     // MARK: Reading
 
     /// Calls `handler` on `queue` whenever the pty has output or has ended.
@@ -153,14 +172,14 @@ public final class PseudoTerminal: @unchecked Sendable {
             self.lock.unlock()
             handler()
         }
-        source.setCancelHandler { [weak self] in self?.sourceFinished() }
+        source.setCancelHandler { [gate] in gate.finish() }
         lock.lock()
         if closed {
             lock.unlock()
             // Never resumed: a source needs no cancel handler to be released.
             return
         }
-        fdUsers += 1
+        gate.add()
         readSource = source
         lock.unlock()
         source.resume()
@@ -259,8 +278,8 @@ public final class PseudoTerminal: @unchecked Sendable {
     private func startWriteSource() {
         let source = DispatchSource.makeWriteSource(fileDescriptor: master, queue: writeQueue)
         source.setEventHandler { [weak self] in self?.drainWrites() }
-        source.setCancelHandler { [weak self] in self?.sourceFinished() }
-        fdUsers += 1
+        source.setCancelHandler { [gate] in gate.finish() }
+        gate.add()
         writeSource = source   // created suspended: `writeSourceResumed` is false
     }
 
@@ -345,16 +364,6 @@ public final class PseudoTerminal: @unchecked Sendable {
         return closed
     }
 
-    // The master closes when the last source that uses it has finished; a pty
-    // closed before any read handler was installed has only the write source.
-    private func sourceFinished() {
-        lock.lock()
-        fdUsers -= 1
-        let last = fdUsers == 0
-        lock.unlock()
-        if last { _ = sysClose(master) }
-    }
-
     // MARK: Reaping
 
     // `sharedReaper` forces Linux's below-5.3 fallback so a test can run it; macOS has one mechanism.
@@ -408,6 +417,61 @@ public final class PseudoTerminal: @unchecked Sendable {
         source?.cancel()
         for continuation in waiting { continuation.resume(returning: outcome) }
         return true
+    }
+}
+
+/// Counts the sources that use the master and closes it when the last one has finished; a pty closed before any
+/// read handler was installed has only the write source.
+private final class DescriptorGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private let master: Int32
+    private var users = 0
+
+    init(_ master: Int32) { self.master = master }
+
+    func add() { lock.lock(); users += 1; lock.unlock() }
+
+    func finish() {
+        lock.lock()
+        users -= 1
+        let last = users == 0
+        lock.unlock()
+        if last { _ = sysClose(master) }
+    }
+}
+
+/// What `deinit` hands to blocks that outlive the pty. Dispatch's source types are not `Sendable` on Linux, so
+/// they travel inside this class, as the pty itself does.
+private final class DropTeardown: @unchecked Sendable {
+    let writeSource: DispatchSourceWrite?
+    let writeSourceResumed: Bool
+    let dropped: [@Sendable () -> Void]
+    let reapSource: DispatchSourceProtocol?
+    let pid: Int32
+
+    init(writeSource: DispatchSourceWrite?, writeSourceResumed: Bool, dropped: [@Sendable () -> Void],
+         reapSource: DispatchSourceProtocol?, pid: Int32) {
+        self.writeSource = writeSource
+        self.writeSourceResumed = writeSourceResumed
+        self.dropped = dropped
+        self.reapSource = reapSource
+        self.pid = pid
+    }
+
+    /// On the write queue: cancels the write source, then runs the dropped completions in order.
+    func finishWrites() {
+        if let writeSource {
+            // A suspended source must be resumed before it can be cancelled.
+            writeSource.cancel()
+            if !writeSourceResumed { writeSource.resume() }
+        }
+        for completion in dropped { completion() }
+    }
+
+    /// Reaps the child if it has exited and then cancels the reap source.
+    func reapIfExited() {
+        var raw: Int32 = 0
+        if waitpid(pid, &raw, WNOHANG) != 0 { reapSource?.cancel() }
     }
 }
 

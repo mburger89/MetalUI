@@ -3,7 +3,7 @@
 Rulings for the on-screen keyboard and `UITextInput` on iOS and iPadOS, designed in
 [`specs/2026-12-17-ios-stage2-text-input.md`](specs/2026-12-17-ios-stage2-text-input.md) (plan
 [`plans/2026-12-17-ios-stage2-text-input.md`](plans/2026-12-17-ios-stage2-text-input.md), record
-[`../record/520-ios-stage2-text-input.md`](../record/520-ios-stage2-text-input.md)). Parent design:
+[`../record/521-ios-stage2-text-input.md`](../record/521-ios-stage2-text-input.md)). Parent design:
 [`specs/2026-12-05-ios-ipados-design.md`](specs/2026-12-05-ios-ipados-design.md) §6; stage 1's rulings are
 [`2026-12-05-ios-backend-decisions.md`](2026-12-05-ios-backend-decisions.md) (`UK-`), stage 4's
 [`2026-12-17-ios-voiceover-decisions.md`](2026-12-17-ios-voiceover-decisions.md) (`UV-`).

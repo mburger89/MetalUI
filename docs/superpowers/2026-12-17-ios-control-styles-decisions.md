@@ -307,7 +307,7 @@ with a 15-point label for mini and small, 20 by 15 for large), `tintedFill` of t
 while on and no fill while off, the label in the accent. **At the integration it was reconciled with `UC-F`'s bordered `Button`:**
 the same padding, capsule and colour, so an on toggle and a bordered button of one label measure the same
 (`theButtonStyleIsTheBorderedButtonsLook`). The first version drew its fill as a `Decoration` with corner radius 1000, which drew
-nothing on a device (the screenshot finding of record 521); it is a `Capsule` background now (`theButtonStyleFillsOnlyWhenOn`).
+nothing on a device (the screenshot finding of record 522); it is a `Capsule` background now (`theButtonStyleFillsOnlyWhenOn`).
 **A toggle inside a `Menu`** is the native item whatever the look (`aToggleInAMenuIsUnchanged`, `aToggleInATappedMenuIsUnchanged`:
 `Toggle._menuNodes` reports its state, `isOn`, to the item).
 

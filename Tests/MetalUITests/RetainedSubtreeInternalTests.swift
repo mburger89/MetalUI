@@ -213,7 +213,7 @@ private let stateTableChannels: [String: Channel] = [
     "scrollPhases": .prepaintOnly,
     // `UK-E`: read by prepaint and paint to present a touch scroll's overscroll, but every change is a write of the scroller's own `ScrollState` (the key).
     "overscroll": .keyed,
-    // `UT-A` (record 520): the text-input runtime exists only on a hosting platform window and is constant for a frame; the joined-selection
+    // `UT-A` (record 521): the text-input runtime exists only on a hosting platform window and is constant for a frame; the joined-selection
     // registry (`UT-J`) is made by its modifier and written by the members' prepaints, Task 11 reclassifies it if it must.
     "textInput": .frameLocal, "joinedText": .prepaintOnly,
     // The attempt's undo log (`RK-AI`): armed by the window for a build that may be abandoned, closed by the sweep or the rollback.

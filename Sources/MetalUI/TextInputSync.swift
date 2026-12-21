@@ -3,7 +3,7 @@ import MetalUIPlatform
 import MetalUIScene
 import MetalUITextSystem
 
-// iOS stage 2, `UT-A` (record 520): `Window`'s side of the text-input seam. Every entry point starts with one optional check of
+// iOS stage 2, `UT-A` (record 521): `Window`'s side of the text-input seam. Every entry point starts with one optional check of
 // `stateTable.textInput` (or `joinedText`), so a window with no host pays nothing (`aWindowWithoutATextHostCostsWhatItDid`).
 
 /// What a host was last told about the client: compared with a fresh reading to find what changed.
