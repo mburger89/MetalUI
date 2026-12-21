@@ -199,6 +199,8 @@ struct NativeViewsPage: Component {
                 TextField("A MetalUI field", text: $sheetText).accessibilityIdentifier("nv-metalui-field")
                 HostedMap().frame(maxWidth: .infinity).frame(height: Pixels(200)).accessibilityIdentifier("nv-map")
                 Text("Row below the hosted views").accessibilityIdentifier("nv-last-row")
+                // Room to scroll the fields above a shown keyboard (the page ends 153 points below its first screen otherwise).
+                Spacer().frame(height: Pixels(320))
             }
             .padding(Pixels(16))
         }

@@ -31,8 +31,16 @@ import XCTest
 
     func testHostedFieldToMetalUIFieldKeepsTheKeyboard() {
         let app = launch()
+        // The page does not scroll to keep a field above the keyboard, and the MetalUI field sits at y 681 on an iPhone while a
+        // shown keyboard starts at about 517 (measured with screenshots): a tap at the field landed on the keyboard, on its "V" key
+        // or on the QuickType word "The" (the hosted field read "Vm" and "The m"). So the page is scrolled to put both fields
+        // above the keyboard first, and the tap waits until the keyboard has stopped rising.
+        let echo = el(app, "nv-echo")
+        Flow.drag(app, from: (Double(echo.frame.midX), Double(echo.frame.midY)), to: (Double(echo.frame.midX), Double(echo.frame.midY) - 320))
+        Flow.sleep(1.0)
         app.textFields["hosted-field"].tap()
         XCTAssertTrue(Flow.wait(5) { app.keyboards.firstMatch.exists })
+        Flow.sleep(1.5)
         let mui = el(app, "nv-metalui-field")
         Flow.tap(app, x: Double(mui.frame.midX), y: Double(mui.frame.midY))
         var vanished = false

@@ -199,11 +199,16 @@ final class MetalUIUIWindow: UIWindow {
     /// The HID usages whose began press MetalUI claimed, so the matching ended and cancelled presses are dropped too.
     private var claimed = Set<Int>()
 
+    /// The presses of a hardware-key event. A key arrives as a `UIPhysicalKeyboardEvent`: a `UIPressesEvent` whose `type` is the
+    /// private 4, not `.presses` (measured on iOS 27.3 by the ⌘K flow, where the old `event.type == .presses` test never matched,
+    /// so no hosted view's shortcut ever ran), so the class decides, never `event.type`.
+    static func presses(in event: UIEvent) -> Set<UIPress>? { (event as? UIPressesEvent)?.allPresses }
+
     override func sendEvent(_ event: UIEvent) {
-        guard event.type == .presses, let presses = (event as? UIPressesEvent)?.allPresses,
+        guard let presses = Self.presses(in: event),
               let owner = UIKitPlatform.current?.windows.first(where: { $0.hostView.window === self }),
               owner.nativeViews.focusToken != nil else { super.sendEvent(event); return }
-        var swallowed = !presses.isEmpty
+        var swallowed = presses.contains { $0.phase != .stationary }
         for press in presses {
             guard let key = press.key else { swallowed = false; continue }
             let usage = key.keyCode.rawValue
@@ -216,6 +221,8 @@ final class MetalUIUIWindow: UIWindow {
                 } else { swallowed = false }
             case .ended, .cancelled:
                 if !claimed.contains(usage) { swallowed = false }
+            case .stationary:
+                break   // a key still held (the ⌘ of ⌘K) rides along in the event and decides nothing
             default:
                 if !claimed.contains(usage) { swallowed = false }
             }
