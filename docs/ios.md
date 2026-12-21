@@ -11,8 +11,8 @@ tvOS, watchOS and visionOS stay out of scope.
 iPad's trackpad, mouse and hardware keyboard, the clipboard, file pickers and alerts. Menus as `UIMenu` and multiple windows are later stages; the soft keyboard and `UITextInput` are stage 2 (below). What stage 1 leaves different from SwiftUI is `docs/divergences.md` rows 1155 to 1164.
 
 **The stages.** 1 the backend (this page's first paragraph; rulings `UK-`); 2 text input (`UT-`, the on-screen keyboard and
-`UITextInput`); 3 control styles (`UC-`, touch-sized controls and native menus); 4 VoiceOver (below; rulings `UV-`, record 523). Stages
-2 and 3 are on their own branches. Multiple windows and Dynamic Type come later.
+`UITextInput`); 3 control styles (`UC-`, touch-sized controls and native menus); 4 VoiceOver (below; rulings `UV-`, record 523); 5 native view hosting
+(`UIViewRepresentable`, rulings `UR-`, record 524, "Native views" below). Multiple windows and Dynamic Type come later.
 
 **Stage 3 is SwiftUI's iOS look, control by control** (`UC-A`..`UC-L`, record 522): on a touch window a control with no style
 written looks and measures as SwiftUI's iPad does. It covers the text styles at all twelve Dynamic Type sizes and the default
@@ -213,6 +213,28 @@ one object and two observers.
   movement and the edit rotor are UIKit's; an unfocused `TextEditor` is read by line (`UIAccessibilityReadingContent`); a secure field
   gives bullets. Measured only through XCUITest (probe `docs/probes/ios/ui/p12-text-ax`); VoiceOver's own text movement is human check `IOSVO12`.
 - Not built: a link rotor, custom rotors, magic tap, localised words.
+
+## Native views: `UIViewRepresentable` (stage 5)
+
+A `UIView` (a `WKWebView`, an `MKMapView`, a `UITextField`, a `PKCanvasView`) is hosted with the same `UIViewRepresentable` and
+`UIViewRepresentableContext` SwiftUI has (`UR-A`..`UR-L`,
+[`superpowers/2026-12-20-ios-native-views-decisions.md`](superpowers/2026-12-20-ios-native-views-decisions.md), record 524). It is
+public only on iOS and iPadOS (`#if canImport(MetalUIUIKit)`); `UIViewControllerRepresentable` is not offered (divergence 1205).
+
+- **Placement.** MetalUI lays the view out (hugging 750 and compression 748 are the thresholds, its alignment rect is its frame),
+  clips it, fades it and moves it with scrolling, each frame in the same transaction as MetalUI's pixels. A rotation or a resize puts
+  it at its final frame at once (divergence 1210). Content MetalUI draws over a hosted view (a popover, a sheet, a menu) goes into a
+  second transparent layer above it, created by the first frame that needs it.
+- **Touches.** The view takes the touches nothing in MetalUI outranks it for. Inside a MetalUI scroller a touch is held 0.15 s and a
+  drag past 10 points scrolls MetalUI's scroller unless the view keeps it (a `UIScrollView` with room, a view with its own pan, a
+  control along its axis: a switch or segmented control horizontally, a slider from its thumb). SwiftUI gestures on the representable do
+  not run from its touches (divergence 1206).
+- **Focus and keys.** A hosted `UITextField` joins `@FocusState`; moving focus to a MetalUI field keeps the keyboard up. A ⌘ or ⌃
+  shortcut and a plain key's `onKeyPress` run before a hosted responder, except its own editing chords (⌘A, ⌘C, ⌘X, ⌘V, ⌘Z).
+- **VoiceOver and XCUITest** read the hosted view in place; `.accessibilityHidden(true)` removes it (divergence 1211).
+- **No hosted view is made before the application exists** (`UR-L`): the first frame waits for `UIApplicationMain`.
+- **Demo and flows.** `METALUI_DEMO=native` (`NativeViewsDemo.swift`: web views, a map, a field, a switch, a slider, an inner scroll
+  view); `Examples/iOSDemo/UITests/run-flows.sh <UDID> NativeViewFlows` drives it with real touches and keys. Human checks `IOSNV`.
 
 ## Not yet
 

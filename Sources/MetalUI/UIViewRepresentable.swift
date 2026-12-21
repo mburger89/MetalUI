@@ -80,7 +80,7 @@ public struct UIViewRepresentableContext<Representable: UIViewRepresentable> {
     /// documentation says. Otherwise it runs `changes` inside `UIView.animate` with the animation's duration and the nearest
     /// UIKit curve (`linear` and the three eases map to their UIKit options, a spring to a spring with its damping ratio, any
     /// other curve to ease-in-out) and calls `completion` from UIKit's completion handler. The curve is the nearest UIKit
-    /// one, not the animation's own (divergence 1209, pending probe arm `IR7`).
+    /// one, not the animation's own (divergence 1209, probe arm `IR7b`: SwiftUI puts no `CAAnimation` on the view).
     public func animate(changes: () -> Void, completion: (() -> Void)? = nil) {
         guard let animation = transaction.animation else {
             changes()

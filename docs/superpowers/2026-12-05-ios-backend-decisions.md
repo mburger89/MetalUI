@@ -32,6 +32,13 @@ moves in the commit that appends a ruling; read the last `## UK-` heading.)
 6. A layout pass that changes the view's size or scale (rotation, Stage Manager, a fold) resizes the
    drawable, reports `onResize` once, and draws a frame synchronously, as AppKit does in a live resize.
 
+**Amended by stage 5 (`UR-L`, record 524).** The recognizers `UIKitHostView` makes in its `init` (the iPad pointer's hover and
+two-finger scroll in `UK-G`, the pinch in `UK-F`) were created before `UIApplicationMain`, because `App.openWindow` drew the first frame
+inside `main`, and **never joined UIKit's gesture environment, so they never fired.** Two things changed: `UIKitLayerSurface.nextFrame`
+declines every frame until a `UIApplication` exists (the display link draws the first frame once the run loop runs), and the host view
+re-adds its own recognizers in `didMoveToWindow`. Pointer hover, trackpad scroll and pinch on a real iPad are human check `IOSNV9`
+(an agent cannot run it).
+
 ## UK-B — the iOS probe harness and the stage-1 constants
 
 **Decision.** SwiftUI is the design authority on iOS too, so the touch, scroll and safe-area constants

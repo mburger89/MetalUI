@@ -15,7 +15,7 @@
 #   UNUSED    a family no census row maps to
 #   PROBE     a class-A family whose probe file is missing from docs/probes/
 #   ARM       a class-A family whose arm id does not occur in its probe file
-#   TEST      a class-A family whose test name has no `func <name>(` in Tests/
+#   TEST      a class-A family whose test name has no `func <name>(` in Tests/ or Examples/iOSDemo/Tests/
 #   CITE      a class-A family whose arm id is not named by its cited test: the
 #             id must occur (as a whole token) in the comment, attribute and
 #             blank lines directly above `func <name>(` or in the function's
@@ -114,7 +114,7 @@ awk -F'\t' -v live=" $LIVE " -v census=$CENSUS '
     CHECKA)
       if [[ ! -f docs/probes/$b ]]; then print -r -- "PROBE	$a	$b"
       elif ! grep -qE "(^|[^A-Za-z0-9])$c([^A-Za-z0-9]|\$)" docs/probes/$b; then print -r -- "ARM	$a	$b	$c"; fi
-      tf=$(grep -rlE "func $d\(" Tests --include='*.swift' --exclude-dir=.build | head -1)
+      tf=$(grep -rlE "func $d\(" Tests Examples/iOSDemo/Tests --include='*.swift' --exclude-dir=.build | head -1)
       if [[ -z $tf ]]; then print -r -- "TEST	$a	$d"
       elif ! awk -v name="func $d(" -v arm="$c" '
           { line[NR] = $0 }
