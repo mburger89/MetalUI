@@ -94,13 +94,16 @@ public struct PlatformMenuItem: Sendable, Equatable {
     /// What an accessibility client reads as the item's name instead of its title (`MN-AQ`), from the item's
     /// `.accessibilityLabel`; `nil` when none (the title is read). The visible title is unchanged.
     public var accessibilityLabel: String?
+    /// Whether the item is drawn as destructive, from `Button(role: .destructive)` (`UC-D`). Only UIKit styles it
+    /// (red); AppKit's and the drawn panel's own menus do not (`MN-AW`).
+    public var isDestructive: Bool
 
     /// An item; enabled, off, with no shortcut, standard action, identifier, help, image or
-    /// accessibility label unless given.
+    /// accessibility label unless given, and not destructive.
     public init(id: Int, kind: Kind, title: String, isEnabled: Bool = true, isOn: Bool = false,
                 shortcut: PlatformKeyEquivalent? = nil, standardAction: StandardMenuAction? = nil,
                 accessibilityIdentifier: String? = nil, help: String? = nil, image: PlatformMenuImage? = nil,
-                accessibilityLabel: String? = nil) {
+                accessibilityLabel: String? = nil, isDestructive: Bool = false) {
         self.id = id
         self.kind = kind
         self.title = title
@@ -112,6 +115,7 @@ public struct PlatformMenuItem: Sendable, Equatable {
         self.help = help
         self.image = image
         self.accessibilityLabel = accessibilityLabel
+        self.isDestructive = isDestructive
     }
 }
 
@@ -133,15 +137,20 @@ public struct PlatformMenu: Sendable, Equatable {
     public var anchorTop: Float?
     /// The clear space between a flipped menu's bottom edge and `anchorTop`.
     public var anchorGap: Float
+    /// The width of the button a pull-down opens from, in the coordinates of the `position` it is presented at; `nil`
+    /// for a menu at a point (`UC-D`). UIKit presents a pull-down from a rectangle of this width, starting at
+    /// `position.x` and `anchorTop`; the other platforms ignore it.
+    public var anchorWidth: Float?
 
     /// A menu of `items` under `token`.
     public init(token: Int, title: String = "", items: [PlatformMenuItem], anchorTop: Float? = nil,
-                anchorGap: Float = 3) {
+                anchorGap: Float = 3, anchorWidth: Float? = nil) {
         self.token = token
         self.title = title
         self.items = items
         self.anchorTop = anchorTop
         self.anchorGap = anchorGap
+        self.anchorWidth = anchorWidth
     }
 
     /// The item whose `accessibilityIdentifier` is `identifier`, searched

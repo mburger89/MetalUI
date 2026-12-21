@@ -13,3 +13,6 @@ DerivedData/
 /.superpowers
 CLAUDE.local.md
 _site/
+
+# xcodebuild -derivedDataPath at the root (stage 4 T8 committed one by mistake)
+/build/

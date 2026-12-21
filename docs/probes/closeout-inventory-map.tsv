@@ -227,8 +227,15 @@ F	primary-modifier	M	-	-	-	-	SG-B	Modifiers.primary (EventModifiers.primary): th
 F	design-families	M	-	-	-	-	SG-C SF-B	SystemFonts.designFamilies and resolver(designFamilies:): each system-font design (.monospaced/.serif/.rounded) registered lazily as the first installed family of its per-platform list on the portable text system
 F	drawn-chrome-height	M	-	-	-	-	SG-F MD-K	Window.drawnChromeHeight: the height MetalUI draws above the root (the SDL toolbar strip), 0 where the platform shows its own; an explicit minSize/maxSize is measured below it
 F	quick-look-preview	D	swiftui-quick-look-preview.swift	Q1	aURLOpensTheSeamsPreviewAndNilHidesIt	263	SV-BD	quickLookPreview(_:) and quickLookPreview(_:in:) (on ElementGroup, so on both vocabularies): the shared Quick Look preview opens on the URL while the binding is non-nil, another URL replaces the item, nil closes it, the user's close writes nil (Q2), the list form opens on the selection's index and paging writes the selection (Q3), a selection outside the items opens the first and is rewritten (Q4), removing the modifier leaves an open preview alone (Q6); AppKit only: elsewhere the binding is written nil (263); PlatformWindow.showQuickLook/hideQuickLook (defaulted), PlatformQuickLook, QuickLookEvent, InputEvent.quickLook
-F	platform-services-seam	M	-	-	-	-	SV-B SV-E SV-G SV-S	PlatformWindow.presentFileDialog/presentAlert/dismissPresentation/setContentSizeLimits (defaultless), PlatformFileType/PlatformFileDialog/FileDialogResultEvent/PlatformAlert/PlatformAlertButton/AlertResultEvent, InputEvent.pointerExited/.fileDialogResult/.alertResult, AccessibilityRole.popUpButton/.alert: a native dialog or alert, or "draw it yourself", answered as queued input
+F	platform-services-seam	M	-	-	-	-	SV-B SV-E SV-G SV-S	PlatformWindow.presentFileDialog/presentAlert/dismissPresentation/setContentSizeLimits (defaultless), PlatformFileType/PlatformFileDialog/FileDialogResultEvent/PlatformAlert/PlatformAlertButton/PlatformAlertStyle/AlertResultEvent, InputEvent.pointerExited/.fileDialogResult/.alertResult, AccessibilityRole.popUpButton/.alert: a native dialog or alert, or "draw it yourself", answered as queued input
 F	input-apis-seam	M	-	-	-	-	CI-E CI-I CI-J CI-V	InputPhase, MouseEvent.buttonNumber, ScrollEvent.phase/momentumPhase/isPrecise/location and its full initialiser, MagnifyEvent/RotateEvent, InputEvent.rightMouseDragged/.otherMouseDown/.otherMouseDragged/.otherMouseUp/.magnify/.rotate, PlatformPointerStyle/PlatformResizeEdge, PlatformWindow.setPointerStyle (defaultless): the platform seam for other buttons, trackpad gestures, scroll phases and the pointer style
+F	scroll-deceleration	M	-	-	-	-	UK-G	ScrollDeceleration and rubberBand: UIKit's deceleration and rubber-band formulas, which the iOS backend runs itself for trackpad momentum and overscroll; MetalUI-only, not a SwiftUI API
+F	touch-input-seam	M	-	-	-	-	UK-D	InputEvent.touch with TouchEvent/TouchPhase (a finger or pencil: id, phase, position, tapCount, timestamp), turned by Window into pointer events with a touch input source (no hover callback, tooltip or pointer style; a 44-point target, a 0.15 s press delay inside a scroller, a long press opens a context menu), and the TestWindow touch verbs touchDown/touchMove/touchUp/touchCancel/tap/longPress; MetalUI-only: SwiftUI has no touch event type, a UIKit backend sends it and AppKit and SDL never do
+F	uikit-platform	M	-	-	-	-	UK-A	MetalUIUIKit: UIKitPlatform (init(renderer:), run, the Platform requirements), the iOS and iPadOS platform; MetalUI-only, not a SwiftUI API
+F	scene-phase	M	-	-	-	-	UK-C	ScenePhase and EnvironmentValues.scenePhase (SwiftUI's order, .active by default and on every desktop frame), PlatformScenePhase, PlatformWindow.scenePhase/onScenePhaseChange (defaulted), HeadlessPlatformWindow.simulateScenePhase and TestWindow.setScenePhase; UIKitPlatformError.oneSceneOnly
+F	safe-area	A	swiftui-ios-safe-area.swift	IOS-A1	iosA1ARootColorLaysOutInsideTheSafeArea	-	UK-H	ignoresSafeArea(_:edges:), safeAreaInset(edge:alignment:spacing:content:) (both edge types, spacing 8 by default), safeAreaPadding (EdgeInsets, Edge.Set + length, length), SafeAreaRegions, HorizontalEdge and GeometryProxy.safeAreaInsets: a root laid out inside the window's insets, a view touching a safe edge grown by ignoresSafeArea, a shape-style background under the bars, a scroller's clip to the window and its content resting on the safe line; .keyboard is accepted and has no effect until stage 2 (divergence label assigned by Task 10); every desktop frame costs what it did
+F	safe-area-platform	M	-	-	-	-	UK-H	PlatformWindow.safeAreaInsets/onSafeAreaInsetsChange (defaulted: zero, never reports), HeadlessPlatformWindow.simulateSafeAreaInsets, TestWindow.setSafeAreaInsets, UIKitWindow's insets from the host view
+F	interface-traits	M	-	-	-	-	UC-A	PlatformInterfaceTraits (idiom, compact width, text size), PlatformWindow.interfaceTraits/onInterfaceTraitsChange (defaulted: desktop, never reports), HeadlessPlatformWindow.Options.interfaceTraits/simulateInterfaceTraits and TestWindow.setInterfaceTraits; the window stamps the environment only off .desktop
 F	app-shell-seam	M	-	-	-	-	AS-B AS-C AS-E AS-G AS-H AS-J AS-O	CloseRequestReply, PlatformTitleBarStyle, AppKitPlatform.onTerminateRequest/replyToTerminateRequest/terminate/onOpenURLs, and the seven PlatformWindow and four Platform requirements (defaultless): the platform seam for the close veto, the terminate hook, the edited marker and represented file, the hidden title bar and its band drag, and open-document events (MetalUI-only: SwiftUI has no such seam)
 F	window-chrome	M	-	-	-	175 276 425 426	CW-A CW-B CW-C CW-D CW-E CW-F CW-G CW-H CW-I CW-J CW-K CW-L CW-M CW-N CW-O CW-P CW-Q	Window chrome on SDL (item S1, lane 1): Window.drawsWindowControls/minimize()/toggleZoom()/isZoomed, PlatformWindowAction and the four defaultless PlatformWindow requirements (setWindowDragRegions, performWindowAction, hasNativeWindowControls, isZoomed), ChromeHitSnapshot/ChromeHit (the hit-test specification the SDL bridge's C copy is checked against), HeadlessPlatform.Options.sdlChrome and its read-backs; MetalUI-only: SwiftUI has no window-control API (probe swiftui-window-chrome.swift N1-N4)
 F	test-snapshot	M	-	-	-	-	HT-AB CT-A CT-D	TestWindow.glyphAtlas/HeadlessWindowRenderer.lastAtlas, TestWindow.allGlyphs, allRects and allImages (CT-A, CT-D: those of the offscreen groups too) and the macOS-only MetalUITestingSnapshot (TestWindow.snapshot()/snapshotPNG()): a headless window to pixels through the Metal renderer; MetalUI-only: SwiftUI has no headless window
@@ -337,6 +344,20 @@ F	equatable-component	A	swiftui-incremental-invalidation.swift	ES	anOwnStateWrit
 F	projection-effects	A	swiftui-projection-effects.swift	R1	rotation3DEffectMatchesTheMeasuredPerspective	1068	PJ-A PJ-B PJ-C PJ-E PJ-F PJ-H PJ-I PJ-J PJ-K	ProjectionTransform (nine Double fields, row vectors with a w column, invert/inverted/concatenating), and rotation3DEffect/projectionEffect/transformEffect in both vocabularies: layout unchanged, hit testing and geometry follow the projected quad, a corner behind the eye draws nothing, right-to-left conjugated; drawn through an 80-byte record on Metal and SDL, CPU rasters resampled (1065), shadow/blur/material limits (1066, 1067), overflow behind the eye dropped (1069)
 F	accessibility-display	A	swiftui-accessibility-display.swift	V0	aBareEnvironmentAndRenderFrameReadSwiftUIsAccessibilityDisplayDefaults	1075 1076 1078 1079	AD-A AD-B AD-D AD-I AD-J	EnvironmentValues.colorSchemeContrast/accessibilityDifferentiateWithoutColor/accessibilityInvertColors/accessibilityShowBorders/accessibilityShowButtonShapes/accessibilityDimFlashingLights/accessibilityPlayAnimatedImages (get-only outside the module) and legibilityWeight (writable), ColorSchemeContrast, LegibilityWeight: platform-stamped, read by no built-in view; a bare value reads standard, false and nil (V0, playAnimatedImages false); the underscored setters show SwiftUI's built-ins reacting to contrast, show borders and bold text (C0, C1, B1, L1: divergences 1076, 1078, 1079), not to differentiate or invert (D1, I1) (record §05)
 F	accessibility-display-seam	M	-	-	-	1075	AD-C AD-F AD-G AD-H	AccessibilityDisplaySettings and the PlatformWindow.accessibilityDisplaySettings/onAccessibilityDisplaySettingsChange pair (defaultless): MetalUI's own seam (SwiftUI has none); SDLPlatform answers the standard values and never fires (1075)
+# iOS stage 2 text input (record 521), ahead of the catch-all rows of their targets:
+M	MetalUIPlatform	TextInputTraits.swift	.*	.*	.*	text-input-traits
+M	MetalUITesting	HeadlessPlatformWindow.swift	(HeadlessPlatformWindow\.Options|Options)	hostsTextInput	.*	text-input-host-headless
+M	MetalUIPlatform	Platform.swift	(PlatformWindow|-|PlatformScenePhase)	(scenePhase|onScenePhaseChange|PlatformScenePhase)	.*	scene-phase
+M	MetalUI	ScenePhase.swift	.*	.*	.*	scene-phase
+M	MetalUITesting	(HeadlessPlatformWindow|TestWindow).swift	(HeadlessPlatformWindow|TestWindow)	(scenePhase|onScenePhaseChange|simulateScenePhase|setScenePhase)	.*	scene-phase
+M	MetalUIPlatform	Platform.swift	(PlatformWindow|-)	(safeAreaInsets|onSafeAreaInsetsChange)	.*	safe-area-platform
+M	MetalUITesting	(HeadlessPlatformWindow|TestWindow).swift	(HeadlessPlatformWindow|TestWindow)	(safeAreaInsets|onSafeAreaInsetsChange|simulateSafeAreaInsets|setSafeAreaInsets)	.*	safe-area-platform
+M	MetalUIPlatform	Platform.swift	(PlatformWindow|-)	(interfaceTraits|onInterfaceTraitsChange)	.*	interface-traits
+M	MetalUIPlatform	InterfaceTraits.swift	.*	.*	.*	interface-traits
+M	MetalUITesting	(HeadlessPlatformWindow|TestWindow).swift	(HeadlessPlatformWindow|HeadlessPlatformWindow\.Options|TestWindow)	(interfaceTraits|onInterfaceTraitsChange|simulateInterfaceTraits|setInterfaceTraits)	.*	interface-traits
+M	MetalUI	SafeArea.swift	.*	.*	.*	safe-area
+M	MetalUI	GeometryChange.swift	GeometryProxy	safeAreaInsets	.*	safe-area
+M	MetalUIUIKit	UIKitPlatform.swift	(-|UIKitPlatformError)	(UIKitPlatformError|oneSceneOnly)	.*	scene-phase
 M	MetalUI	WindowChrome.swift	Window	makeKeyAndOrderFront	.*	window-activation
 M	MetalUI	AppShell.swift	App	activate	.*	window-activation
 M	MetalUI	AppShell.swift	App	(activationPolicy|onReopen)	.*	activation-policy
@@ -355,12 +376,14 @@ M	MetalUITesting	HeadlessPlatform.swift	HeadlessPlatform	(activate|activateCalls
 M	MetalUITesting	HeadlessPlatform.swift	HeadlessPlatform	(activationPolicies|setActivationPolicy|onReopen|simulateReopen)	.*	activation-policy
 M	MetalUITesting	HeadlessPlatform.swift	HeadlessPlatform	keepsRunningWithoutWindows	.*	stays-open-without-windows
 M	MetalUI	WindowChrome.swift	.*	.*	.*	window-chrome
+M	MetalUIPlatform	ScrollDeceleration.swift	.*	.*	.*	scroll-deceleration
 M	MetalUIPlatform	ChromeHit.swift	.*	.*	.*	window-chrome
 M	MetalUIPlatform	Platform.swift	PlatformWindow	(setWindowDragRegions|performWindowAction|hasNativeWindowControls|isZoomed)	.*	window-chrome
 M	MetalUIPlatform	Platform.swift	(-|PlatformWindowAction)	(PlatformWindowAction|minimize|toggleZoom)	.*	window-chrome
 M	MetalUITesting	HeadlessPlatformWindow.swift	HeadlessPlatformWindow(\.Options)?	(usesWindowDragRegions|hasNativeWindowControls|isZoomed|hiddenTitleBarInsets|sdlChrome|windowDragRegions|windowDragRegionPublishes|windowActions|setWindowDragRegions|performWindowAction)	.*	window-chrome
 M	MetalUITesting	TestWindow.swift	TestWindow	(windowDragRegions|windowActions)	.*	window-chrome
 M	MetalUITesting	TestWindow.swift	TestWindow	(glyphAtlas|allGlyphs|allRects|allImages)	.*	test-snapshot
+M	MetalUITesting	TestWindowTouch.swift	.*	.*	.*	touch-input-seam
 M	MetalUITesting	HeadlessWindowRenderer.swift	HeadlessWindowRenderer	lastAtlas	.*	test-snapshot
 M	MetalUITestingSnapshot	TestWindowSnapshot.swift	(TestWindow|-)	(snapshot|snapshotPNG|SnapshotError|noMetalDevice|noFrame|encodingFailed)	.*	test-snapshot
 M	MetalUI	AccessibilityAdjustment.swift	.*	.*	.*	accessibility-modifiers
@@ -759,6 +782,8 @@ M	MetalUIPlatform	Platform.swift	PlatformWindow	(presentFileDialog|presentAlert|
 M	MetalUIPlatform	InputEvent.swift	InputEvent	(pointerExited|fileDialogResult|alertResult)	.*	platform-services-seam
 M	MetalUIPlatform	AccessibilityTree.swift	AccessibilityRole	(popUpButton|alert)	.*	platform-services-seam
 M	MetalUIPlatform	InputEvent.swift	InputEvent	(rightMouseDragged|otherMouseDown|otherMouseDragged|otherMouseUp|magnify|rotate)	.*	input-apis-seam
+M	MetalUIPlatform	InputEvent.swift	InputEvent	touch	.*	touch-input-seam
+M	MetalUIPlatform	InputEvent.swift	(-|TouchEvent|TouchPhase)	(TouchEvent|TouchPhase|began|moved|ended|cancelled|id|phase|position|tapCount|timestamp|init)	.*	touch-input-seam
 M	MetalUIPlatform	InputEvent.swift	(-|InputPhase|MagnifyEvent|RotateEvent)	(InputPhase|MagnifyEvent|RotateEvent|none|mayBegin|began|changed|ended|cancelled|position|magnification|rotation|phase|modifiers|timestamp|init)	.*	input-apis-seam
 M	MetalUIPlatform	InputEvent.swift	MouseEvent	buttonNumber	.*	input-apis-seam
 M	MetalUIPlatform	InputEvent.swift	MouseEvent	timestamp	.*	mouse-event-timestamp
@@ -789,6 +814,7 @@ M	MetalUIAppKit	AppKitPlatform.swift	AppKitPlatform	(onTerminateRequest|replyToT
 M	MetalUIAppKit	AppKitPlatform.swift	AppKitPlatform	setMenuBar	.*	menu-bar
 M	MetalUIAppKit	AppKitPlatform.swift	AppKitPlatform	setApplicationIcon	.*	app-icon
 M	MetalUIAppKit	.*	.*	.*	.*	render
+M	MetalUIUIKit	.*	.*	.*	.*	uikit-platform
 M	MetalUIScene	.*	.*	.*	.*	scene
 M	MetalUIText	.*	.*	.*	.*	text-system
 M	MetalUITextSystem	.*	.*	.*	.*	text-system
@@ -923,6 +949,20 @@ M	MetalUI	TableColumn.swift	.*	.*	.*	table-columns
 M	MetalUI	TableEnvironment.swift	.*	.*	.*	table-headers-visibility
 F	menu-indicator	D	swiftui-menu-indicator.swift	I0	hiddenRemovesTheIndicatorAndTheOthersKeepIt	256	MN-AV MN-AW	menuIndicator(_:) on every element group: .hidden removes the chevron and its width from a Menu and a .menu Picker through containers, .automatic and .visible keep it for text, Label and image-only labels; a hidden icon menu keeps its chrome (256); a destructive menu item is drawn like any other, as SwiftUI's (MN-AW)
 M	MetalUI	MenuIndicator.swift	ElementGroup	menuIndicator	.*	menu-indicator
+
+# iOS stage 2, text input (record 521): the keyboard's traits and the headless host option. Task 8 adds the modifiers' rows.
+F	text-input-traits	A	ios/ui/p10-traits/App.swift	P10	eachModifierReachesTheFieldsTraits	-	UT-G UT-A	KeyboardType, SubmitLabel and TextInputAutocapitalization: the trait vocabulary of the keyboard modifiers, compiled on every platform and shown only where a platform hosts text input
+F	text-input-host-headless	M	-	-	-	-	UT-A	HeadlessPlatformWindow.Options.hostsTextInput: a headless window answering as a host of text input, as the iOS backend does
+M	MetalUI	JoinedTextSource.swift	(FieldTextPosition|FieldTextSelection)	.*	.*	joined-text-selection
+M	MetalUI	JoinedTextSource.swift	-	(FieldTextPosition|FieldTextSelection|JoinedTextSource)	.*	joined-text-selection
+M	MetalUI	JoinedTextModifiers.swift	(ElementGroup|ProposalElementGroup)	(joinedTextField|joinedTextSelection)	.*	joined-text-selection
+F	joined-text-selection	M	-	-	-	-	UT-J	joinedTextSelection(_:source:) and joinedTextField(_:): one selection binding across the text fields of a lazy stack, an app-owned JoinedTextSource that orders and edits them; the binding moves the focus, the container holds it while the selection spans fields or its field is not shown; FieldTextPosition, FieldTextSelection (MetalUI-only, every platform)
+M	MetalUI	TextInputTraitModifiers.swift	ElementGroup	scrollDismissesKeyboard	.*	scroll-dismisses-keyboard
+M	MetalUI	TextInputTraitModifiers.swift	-	ScrollDismissesKeyboardMode	.*	scroll-dismisses-keyboard
+M	MetalUI	TextInputTraitModifiers.swift	ScrollDismissesKeyboardMode	.*	.*	scroll-dismisses-keyboard
+M	MetalUI	TextInputTraitModifiers.swift	ElementGroup	.*	.*	text-input-trait-modifiers
+F	text-input-trait-modifiers	A	ios/ui/p10-traits/App.swift	P10	eachModifierReachesTheFieldsTraits	-	UT-G	keyboardType, submitLabel, textInputAutocapitalization and autocorrectionDisabled under SwiftUI's names: custom environment keys joined into a hosted field's TextInputTraits; compiled on every platform, shown only where a platform hosts a keyboard (SwiftUI probe IOS-P10 not yet landed, so the family is M, not A)
+F	scroll-dismisses-keyboard	A	ios/ui/p8-dismiss/App.swift	P8	aScrollerDismissesTheKeyboardAsTheProbeSays	-	UT-I	scrollDismissesKeyboard(_:) and ScrollDismissesKeyboardMode: a finger's drag in a scroller ends editing at once (immediately), when it lifts over the keyboard (interactively) or never (never; automatic in a scroller of fields); a TextEditor takes automatic as interactively
 F	sidebar-row-size	D	swiftui-sidebar-row-size.swift	S	eachSizeGivesItsRowHeightAndNothingElseMoves	259	OG-R	SidebarRowSize and EnvironmentValues.sidebarRowSize: .small, .medium and .large are 24, 32 and 40 point rows of the outline and content List and nothing else moves (indent 12, label x, chevron cell, highlight inset 10 and radius 8); unwritten follows the system Sidebar icon size (NSTableViewDefaultSizeMode, medium unset) on macOS, medium elsewhere; the row label keeps its font and an icon Label does not scale (259)
 M	MetalUI	SidebarRowSize.swift	-	SidebarRowSize	.*	sidebar-row-size
 M	MetalUI	SidebarRowSize.swift	EnvironmentValues	sidebarRowSize	.*	sidebar-row-size

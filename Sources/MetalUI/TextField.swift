@@ -320,13 +320,17 @@ public struct TextField: Element, StyledElement {
     /// The style this field draws in: its own, else the environment's
     /// (`MD-B` item 2).
     func resolvedStyle(in environment: EnvironmentValues) -> TextFieldStyle {
-        fieldStyle ?? environment.textFieldStyle
+        let style = fieldStyle ?? environment.textFieldStyle
+        // `UC-G`: on a touch window an automatic field is the bare text (`IOS-F1`).
+        return environment.usesTouchStyles && style.kind == .automatic ? .plain : style
     }
 
     /// The chrome's content insets in `environment` (`MD-D`): 6 by 4 (3.5 at
     /// `.small`) for a bordered style, none for `.plain`.
     func chromeInsets(in environment: EnvironmentValues) -> (horizontal: Double, vertical: Double) {
-        FieldChrome.insets(resolvedStyle(in: environment), environment.controlSize)
+        let style = resolvedStyle(in: environment)
+        if environment.usesTouchStyles && style.isBordered { return FieldChrome.touchInsets }   // `UC-G` (`IOS-F2`)
+        return FieldChrome.insets(style, environment.controlSize)
     }
 
     /// Runs on return; without it return is not claimed and keeps bubbling.
@@ -424,15 +428,23 @@ public struct TextField: Element, StyledElement {
     @MainActor
     func geometry(bounds: Bounds<Pixels>, state: TextEditState, system: any TextSystem,
                   font: FontKey) -> Geometry {
+        Self.geometry(text: text, isSecure: isSecure, bounds: bounds, state: state, system: system, font: font)
+    }
+
+    /// ``geometry(bounds:state:system:font:)`` of a given text: the one reading the painter, the prepaint and the text-input client
+    /// (`UT-D`, which lays out the text as edited, not as the last frame saw it) share.
+    @MainActor
+    static func geometry(text: String, isSecure: Bool, bounds: Bounds<Pixels>, state: TextEditState, system: any TextSystem,
+                         font: FontKey) -> Geometry {
         let state = state.clamped(to: text.count)
         let characters = Array(text)
         let lineHeight = Self.lineHeight(font: font, system: system)
-        let shown = shownText   // one bullet per grapheme when secure: the offsets map 1:1 (`SCF-A`)
+        let shown = isSecure ? Self.mask(text) : text   // one bullet per grapheme when secure: the offsets map 1:1 (`SCF-A`)
         let textOffsets = system.caretOffsets(shown, font: font)
         var display = shown
         var offsets = textOffsets
         var caretIndex = state.head
-        var selection = state.selection
+        var selection = state.joinedSelection ?? state.selection   // a joined selection draws focused or not (`UT-J`)
         var composition: Range<Int>?
         if !isSecure && !state.composition.text.isEmpty {   // a secure field has no marked text (`SCF-E`)
             let marked = Array(state.composition.text)
@@ -483,9 +495,9 @@ public struct TextField: Element, StyledElement {
         }
         // Text, caret and scroll are laid out in the chrome's content rect
         // (`MD-D` item 3); the hitbox, focus and accessibility keep `bounds`.
-        let geometry = geometry(bounds: FieldChrome.contentRect(bounds, chromeInsets(in: pass.environment)),
-                                state: state, system: system,
-                                font: resolvedFont(in: pass.environment, system: system))
+        let content = FieldChrome.contentRect(bounds, chromeInsets(in: pass.environment))
+        let font = resolvedFont(in: pass.environment, system: system)
+        let geometry = geometry(bounds: content, state: state, system: system, font: font)
         // The scroll follows the caret. Written here, in the phase, as
         // `ScrollChrome` writes its clamped offset back: it is a function of
         // the caret and the width, so it converges in one frame and writes
@@ -506,7 +518,9 @@ public struct TextField: Element, StyledElement {
                            size: Size(width: Pixels(1), height: Pixels(Float(geometry.lineHeight)))),
                 ownEffects: decoration.renderEffects, bounds: bounds),
             onChange: onChange, onSubmit: submit,
-            selectionSink: selectionWriter, secure: isSecure)
+            selectionSink: selectionWriter, secure: isSecure,
+            hosted: pass.hostedTextExtras(content: content, bounds: bounds, font: font, system: system, wrapWidth: nil,
+                                          secure: isSecure))
         // `DA-C`: fills what was not declared, so an identifier or hint written on the field
         // does not cost it its role and text. A secure field publishes bullets, never its text (`SCF-F`).
         handlers.axNode.fillControl(role: isSecure ? .secureTextField : .textField,
@@ -521,8 +535,8 @@ public struct TextField: Element, StyledElement {
                                   focused: Bool, pass: inout PrepaintPass) {
         let system = pass.frame.textSystem
         let content = FieldChrome.contentRect(bounds, chromeInsets(in: pass.environment))
-        let g = MultilineText.geometry(text: text, bounds: content, state: state, system: system,
-                                       font: resolvedFont(in: pass.environment, system: system), focused: focused)
+        let font = resolvedFont(in: pass.environment, system: system)
+        let g = MultilineText.geometry(text: text, bounds: content, state: state, system: system, font: font, focused: focused)
         if focused && (g.scrollY != state.scrollY || g.revealed) {
             pass.withState(id, initial: TextEditState(), unchanged: ==) {   // compared (`RW-J`)
                 $0.scrollY = g.scrollY
@@ -546,7 +560,9 @@ public struct TextField: Element, StyledElement {
         handlers.textInput = TextInputTarget(
             text: text, caretOffsets: [], originX: originX, caretRect: caretArea,
             onChange: onChange, onSubmit: submit, selectionSink: selectionWriter, lines: textLines, originY: originY,
-            lineHeight: g.lineHeight, maxScrollY: g.maxScrollY, verticalField: true)
+            lineHeight: g.lineHeight, maxScrollY: g.maxScrollY, verticalField: true,
+            hosted: pass.hostedTextExtras(content: content, bounds: bounds, font: font, system: system,
+                                          wrapWidth: Double(content.size.width.value), secure: false))
         // The role stays a text field (`VT-D`); `DA-C` as above.
         handlers.axNode.fillControl(role: .textField, label: placeholder.isEmpty ? nil : placeholder, value: text)
         pass.registerAndScope(handlers, decoration, at: bounds, for: id) { }
@@ -620,7 +636,7 @@ public struct TextField: Element, StyledElement {
                 pass.fill(rect(g.offsets[marked.lowerBound], g.offsets[marked.upperBound],
                                y: g.lineY + g.lineHeight - 1, height: 1), color: textColor)
             }
-            if focused && g.selection.isEmpty {
+            if focused && g.selection.isEmpty && !pass.hostDrawsCaret(for: id) {   // the host draws its own (`UT-C`)
                 let caret = g.offsets[g.caretIndex]
                 pass.fill(rect(caret, caret + 1, y: g.lineY, height: g.lineHeight), color: textColor)
             }
@@ -651,7 +667,7 @@ public struct TextField: Element, StyledElement {
         MultilineText.paintLines(g, placeholder: placeholder, font: font, system: system, textColor: textColor,
                                  placeholderColor: MultilineText.placeholderColor(placeholderColor, in: pass.environment, dim: dim),
                                  wrapWidth: Double(content.size.width.value), clip: clip, cull: clip,
-                                 focused: focused, pass: &pass)
+                                 focused: focused && !pass.hostDrawsCaret(for: id), pass: &pass)   // the host draws its own caret (`UT-C`)
     }
 }
 

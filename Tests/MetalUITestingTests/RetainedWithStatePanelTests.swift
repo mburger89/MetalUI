@@ -402,9 +402,9 @@ func aScriptedSessionOnThePanelsArmEqualsAFreshWindowEveryFrame() throws {
 /// of `ListSelectionController`'s store, so `List.swift` reads 1, and the content list's own store (`ListContent.swift`) is the other.**
 @Test func everyStateWriteSiteIsClassified() throws {
     let expected: [String: (plain: Int, compared: Int, reads: Int, seeds: Int)] = [
-        "AnimatedColor.swift": (2, 0, 0, 0), "AnimatedStyle.swift": (2, 0, 0, 0), "FocusState.swift": (1, 0, 0, 0),
+        "AccessibilityScroll.swift": (1, 0, 0, 0), "AnimatedColor.swift": (2, 0, 0, 0), "AnimatedStyle.swift": (2, 0, 0, 0), "FocusState.swift": (1, 0, 0, 0),
         "Frame.swift": (5, 0, 0, 0), "LazyCore.swift": (0, 1, 0, 0), "LazyGrid.swift": (0, 1, 0, 0), "List.swift": (1, 2, 0, 0), "ListContent.swift": (1, 0, 0, 0), "ProposalScrollView.swift": (0, 0, 1, 0),
-        "ScrollChrome.swift": (0, 1, 3, 0), "ScrollKeys.swift": (1, 0, 0, 0), "ScrollPosition.swift": (0, 0, 1, 0), "ScrollThumbInput.swift": (1, 0, 0, 0), "ScrollView.swift": (0, 0, 1, 0), "TestingHooks.swift": (1, 0, 0, 0),
+        "ScrollChrome.swift": (0, 1, 3, 0), "ScrollKeys.swift": (1, 0, 0, 0), "ScrollPosition.swift": (0, 0, 1, 0), "ScrollThumbInput.swift": (1, 0, 0, 0), "ScrollView.swift": (0, 0, 1, 0), "TestingHooks.swift": (1, 0, 0, 0), "TouchScroll.swift": (2, 0, 0, 0),
         "State.swift": (0, 0, 0, 1), "TableBody.swift": (2, 1, 1, 0), "TableSelection.swift": (1, 1, 0, 0),
         // A page key (`KF-AO`, record 456): the scroller's offset is written plain from input only, as the wheel's is (`Window`'s write), never in a phase.
         // A cell-mode table's edit (`TCM-F`, record 394): the body's prepaint reads `refocus` and clears it once an edit has ended while its
@@ -424,6 +424,12 @@ func aScriptedSessionOnThePanelsArmEqualsAFreshWindowEveryFrame() throws {
         // The text hover (`CV-AS`): its input side writes the hover track plain (one site) and reads it; the prepaint's timers go through `CodeView`'s compared write.
         // A scroller's thumb (`XS-W`, record 455): `Window.writeScrollThumb`'s one plain write is input only (a press, a drag event, a release, a
         // hover transition, a held page's tick), never a phase; the transcript's frames write nothing (`ScrollThumbCostTests`).
+        // A joined selection (`UT-J`, record 521): a drag that leaves its member scrolls the scroller around it by one plain write per drag event (input only, never a phase).
+        "JoinedText.swift": (1, 0, 0, 0),
+        // A finger's scroll of a code view (`UT-E`, record 521): the touch reads the view's pending offsets once per event to know its room (input only, never a phase).
+        "TextTouch.swift": (0, 0, 1, 0),
+        // The reveal of a focused field (`UT-I`, record 521): one plain write of the scroller's offset after a frame, never a phase.
+        "TextReveal.swift": (1, 0, 0, 0),
         "Code/CodeEditSession.swift": (1, 0, 1, 0), "Code/CodeTextHover.swift": (1, 0, 1, 0), "Code/CodeView.swift": (2, 1, 2, 0), "Code/CodeViewPlan.swift": (0, 0, 2, 0), "TextEditor.swift": (1, 1, 2, 0), "TextEditorHighlights.swift": (0, 1, 0, 0), "TextField.swift": (1, 2, 3, 0), "Window.swift": (7, 0, 0, 0)
     ]
     let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

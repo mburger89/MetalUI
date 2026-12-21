@@ -305,8 +305,11 @@ extension ScrollPositionBinding {
     @MainActor
     func finishPrepaint(_ id: GlobalElementID, scroller: ScrollerFrame, since mark: Int, pass: PrepaintPass) {
         let notes = pass.frame.scrollTargetNotes[mark...].filter { $0.scroller == id }
+        // `UK-E`: a touch scroll's overscroll is drawn, never reported: the position is the clamped one.
+        let reported = pass.frame.stateTable.overscroll == nil ? scroller.offset
+            : min(max(0, scroller.offset), max(0, scroller.contentExtent - scroller.viewportExtent))
         pass.frame.scrollRequestQueue.positions.update(id, ScrollPositionRegistry.Entry(
-            targets: Array(notes), axis: scroller.axis, offset: scroller.offset,
+            targets: Array(notes), axis: scroller.axis, offset: reported,
             viewport: scroller.viewportExtent, content: scroller.contentExtent, anchor: anchor,
             inset: scroller.inset, write: write, read: read, accepts: accepts,
             needsReport: false,

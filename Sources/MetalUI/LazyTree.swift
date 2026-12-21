@@ -324,6 +324,9 @@ extension DisclosureGroupBody {
     /// id, so the row is member 0 and the `if`'s slot member 1 of the stack's level; the stack itself is bypassed.
     func lazyTreeFlattenBody(into sources: inout [any LazyUnitSource], parent: GlobalElementID,
                              pass: inout LayoutPass) -> Bool {
+        // `UC-E`: a touch list's groups are flattened by `TouchListRows.swift`'s copy of this function, so the desktop's is
+        // the code it was (a nested `?:` or an `if` chain here cost a desktop list allocations a group).
+        if ListRowChrome.isTouch { return touchListFlattenBody(into: &sources, parent: parent, pass: &pass) }
         var cursor = sources.count
         let id = enterComponent(under: parent, at: &cursor, pass: &pass)
         let stack = GlobalElementID.child(of: id, at: 0, name: nil)   // the body's `VStack` (no name)

@@ -374,7 +374,9 @@ extension ProposalElementGroup {
     /// Places `style`, filling this view's bounds, behind it — SwiftUI's `background(_:)` over any
     /// ``ShapeStyle`` (`SS-C`): `background(style, in: Rectangle())`.
     public func background<S: ShapeStyle>(_ style: S) -> BackgroundModifier<Self, ShapeView<Rectangle>> {
-        BackgroundModifier(content: self) { Rectangle().fill(style) }
+        var modifier = BackgroundModifier(content: self) { Rectangle().fill(style) }
+        modifier.extendsUnderBars = true   // `UK-H`: the ShapeStyle overload goes under the bars (probe `IOS-A4a`)
+        return modifier
     }
 
     /// Draws a border of `style` over this subtree without changing its layout (`SS-C`). A border is one

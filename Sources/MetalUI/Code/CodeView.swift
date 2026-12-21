@@ -399,7 +399,9 @@ public struct CodeView: Element, StyledElement {
                                              y: Pixels(Float(caret?.top ?? plan.originY) / scaleF)),
                                size: Size(width: Pixels(1), height: Pixels(Float(plan.pitchPx) / scaleF)))
         handlers.textInput = TextInputTarget(code: session,
-                                             caretRect: frame.effectBoundingBox(of: caretRect, ownEffects: decoration.renderEffects, bounds: bounds))
+                                             caretRect: frame.effectBoundingBox(of: caretRect, ownEffects: decoration.renderEffects, bounds: bounds),
+                                             hosted: pass.hostedTextExtras(content: bounds, bounds: bounds, font: plan.font, system: frame.textSystem,
+                                                                                   wrapWidth: nil, secure: false, plain: true))
         handlers = handlers.copyingSelection(of: buffer, state: selectionSource)
         // One `.textArea` node, built only while an accessibility client is present (`CV-U`).
         if frame.collectsAccessibility {

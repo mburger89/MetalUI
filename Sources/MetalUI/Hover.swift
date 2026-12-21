@@ -233,6 +233,9 @@ extension Window {
     /// sites are this method's. `releasing`: the event is a button's release,
     /// which ends a press's hold on the style (`CI-H` item 6).
     func updateHover(at point: Point<Pixels>?, reportsMoves: Bool, releasing: Bool = false) {
+        // A finger hovers nothing (`UK-D`): `Button`'s pressed look reads `active` and the pointer position, not this set, so
+        // no `HoverAttachment` callback runs and no pointer style is set while a touch is down or being turned into events.
+        if inputSource == .touch || touchSession != nil { return }
         updateHoveredRegions(at: point, reportsMoves: reportsMoves)
         updatePointerStyle(at: point, releasing: releasing)
     }

@@ -39,6 +39,8 @@ struct MenuNode {
     var image: MenuNodeImage?
     /// The item's declared `.accessibilityLabel` (`MN-AQ`); an empty one is none.
     var accessibilityLabel: String?
+    /// Whether the item is a `Button(role: .destructive)` (`UC-D`): UIKit's menu draws it red.
+    var isDestructive = false
 }
 
 /// A menu item's symbol and the tint it was evaluated under (`MN-AP`): `.tint` on the item or a scope above it
@@ -161,7 +163,8 @@ extension Button: MenuContent where Label: MenuItemLabel {
                                     accessibilityIdentifier: handlers.axNode.declarations.identifier,
                                     help: handlers.contextual?.help,
                                     image: parts.symbol.map { MenuNodeImage(symbol: $0, tint: context.tint) },
-                                    accessibilityLabel: declaredMenuLabel(handlers))])
+                                    accessibilityLabel: declaredMenuLabel(handlers),
+                                    isDestructive: role == .destructive)])
     }
 }
 

@@ -34,7 +34,7 @@ enum MultilineText {
         let lineHeight = TextField.lineHeight(font: font, system: system)
         let textLines = TextEditor.lineModel(text, width: width, font: font, system: system)
         var display = text, displayLines = textLines
-        var caretIndex = state.head, selection = state.selection
+        var caretIndex = state.head, selection = state.joinedSelection ?? state.selection   // a joined selection draws focused or not (`UT-J`)
         var composition: Range<Int>?
         if !state.composition.text.isEmpty {
             let marked = Array(state.composition.text)

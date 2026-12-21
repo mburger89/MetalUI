@@ -215,7 +215,8 @@ struct MenuSession {
                                         isOn: node.isOn, shortcut: shortcut,
                                         accessibilityIdentifier: node.accessibilityIdentifier, help: node.help,
                                         image: node.image?.platform(resolveTint),
-                                        accessibilityLabel: node.accessibilityLabel)
+                                        accessibilityLabel: node.accessibilityLabel,
+                                        isDestructive: node.isDestructive)
             }
         }
     }
@@ -326,7 +327,7 @@ extension Window {
                                        resolveTint: { $0.resolved(theme: theme, scheme: colorScheme).toRgba() })
         lastMenuToken += 1
         let menu = PlatformMenu(token: lastMenuToken, items: items, anchorTop: anchor?.top,
-                              anchorGap: anchor?.gap ?? 3)
+                              anchorGap: anchor?.gap ?? 3, anchorWidth: anchor?.width)
         menuSession = nil
         if presentMenuOnPlatform(menu, at: point) {
             menuSession = MenuSession(token: menu.token, menu: menu, isNative: true, levels: [], actions: actions,
@@ -358,7 +359,8 @@ extension Window {
                            y: Pixels(record.bounds.origin.y.value + record.bounds.size.height.value))
         return openContextMenu(record.attachment, isEnabled: record.isEnabled, declaringID: id, at: corner,
                                openingPress: false, initialHighlight: initialHighlight,
-                               anchor: MenuFlipAnchor(top: record.bounds.origin.y.value, gap: flipGap))
+                               anchor: MenuFlipAnchor(top: record.bounds.origin.y.value, gap: flipGap,
+                                                      width: record.bounds.size.width.value))
     }
 
     /// Dismisses an open in-window menu — a resize, the window losing key
@@ -717,4 +719,6 @@ extension Window {
 struct MenuFlipAnchor: Equatable {
     var top: Float
     var gap: Float
+    /// The button's width, which UIKit presents a pull-down from (`UC-D`); `nil` when there is no button.
+    var width: Float?
 }

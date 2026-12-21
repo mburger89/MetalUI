@@ -12,6 +12,9 @@ struct ErasedSelection: Hashable, @unchecked Sendable {
 struct TextEditState: Equatable, Sendable {
     /// Where a selection started; equal to `head` when nothing is selected.
     var anchor = 0
+    /// The part of a selection across joined fields that falls in this one, drawn whether or not the field is focused
+    /// (`UT-J`, record 521). `nil` for every field outside a joined selection.
+    var joinedSelection: Range<Int>?
     /// The caret — the end of the selection that moves.
     var head = 0
     /// An input method's marked text, shown at the caret until committed.
@@ -55,6 +58,7 @@ struct TextEditState: Equatable, Sendable {
         var copy = self
         copy.anchor = min(max(anchor, 0), count)
         copy.head = min(max(head, 0), count)
+        if let joined = joinedSelection { copy.joinedSelection = min(joined.lowerBound, count)..<min(joined.upperBound, count) }
         return copy
     }
 }
@@ -647,7 +651,7 @@ enum TextEditing {
 /// The optional parts of a `TextInputTarget` in **one** class box (`SL-M`, `CV-W`): Return's handler, a bound
 /// field's selection sink and a code view's edit session. Each used to be a box of its own; one pointer is what
 /// keeps `Handlers` at its pin (`handlersGainsOneReferenceMember`), and a new part lands here and not as a member.
-final class TextTargetHooks {
+class TextTargetHooks {
     /// Return's handler (a single-line field).
     let submit: (@MainActor () -> Void)?
     /// A bound field's way to write its selection (`SL-B`): receives the range and the text it is in,
@@ -738,6 +742,12 @@ struct TextInputTarget {
     /// The external text input when this target is a terminal's (`TRM-BC`).
     var external: ExternalTextInput? { hooks?.external }
 
+    /// What a hosted or joined field's prepaint recorded (`UT-A`): its text metrics and its place in a joined selection. `nil` for
+    /// every field of a window with no host and no joined selection.
+    private var hostedExtras: HostedTextExtras? { (hooks as? HostedTextTargetHooks)?.extras }
+    var metrics: TextInputMetrics? { hostedExtras?.metrics }
+    var joined: JoinedMember? { hostedExtras?.joined }
+
     // A multi-line field's (ruling TI-H); `lines` is nil for a `TextField`.
     var lines: TextLineModel? = nil
     /// Window y of line 0's top — the content's top minus the scroll.
@@ -750,14 +760,19 @@ struct TextInputTarget {
          onChange: @escaping @MainActor (String) -> Void, onSubmit: (@MainActor () -> Void)?,
          selectionSink: (@MainActor (Range<Int>, String) -> AnyHashable)? = nil,
          lines: TextLineModel? = nil, originY: Double = 0, lineHeight: Double = 0, maxScrollY: Double = 0,
-         verticalField: Bool = false, secure: Bool = false) {
+         verticalField: Bool = false, secure: Bool = false, hosted: HostedTextExtras? = nil) {
         self.text = text
         self.caretOffsets = caretOffsets
         self.originX = originX
         self.caretRect = caretRect
         self.onChange = onChange
-        self.hooks = onSubmit == nil && selectionSink == nil && !verticalField && !secure ? nil
-            : TextTargetHooks(submit: onSubmit, sink: selectionSink, vertical: verticalField, secure: secure)
+        if let hosted {   // a hosted or joined field's box is the subclass that carries what its prepaint recorded (`UT-A`)
+            self.hooks = HostedTextTargetHooks(extras: hosted, submit: onSubmit, sink: selectionSink, vertical: verticalField,
+                                               secure: secure)
+        } else {
+            self.hooks = onSubmit == nil && selectionSink == nil && !verticalField && !secure ? nil
+                : TextTargetHooks(submit: onSubmit, sink: selectionSink, vertical: verticalField, secure: secure)
+        }
         self.lines = lines
         self.originY = originY
         self.lineHeight = lineHeight
@@ -766,13 +781,14 @@ struct TextInputTarget {
 
     /// A code view's target (`CV-W`): no string, no offsets; the session does the editing, `caretRect` is the
     /// input method's area.
-    init(code session: CodeEditSession, caretRect: Bounds<Pixels>) {
+    init(code session: CodeEditSession, caretRect: Bounds<Pixels>, hosted: HostedTextExtras? = nil) {
         self.text = ""
         self.caretOffsets = []
         self.originX = 0
         self.caretRect = caretRect
         self.onChange = { _ in }
-        self.hooks = TextTargetHooks(submit: nil, sink: nil, code: session)
+        self.hooks = hosted.map { HostedTextTargetHooks(extras: $0, submit: nil, sink: nil, code: session) }
+            ?? TextTargetHooks(submit: nil, sink: nil, code: session)
     }
 
     /// A target whose text is edited outside MetalUI (`TRM-BC`); `caretRect` is replaced by the input's `caret()` on

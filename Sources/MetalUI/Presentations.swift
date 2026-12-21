@@ -128,6 +128,8 @@ struct AlertContent {
     let title: String
     let message: String?
     let buttons: [AlertButtons.Resolved]
+    /// Built by `confirmationDialog` (ruling `UK-I`): the platform request's style.
+    var isConfirmation = false
 }
 
 /// One presentation scope's record of the last build (`SV-K` item 2).
@@ -335,7 +337,8 @@ extension Window {
             let content = make()
             presentations.inFlight = .scope(key: record.key, token: token, record: record, alert: content)
             let alert = PlatformAlert(token: token, title: content.title, message: content.message,
-                                      buttons: content.buttons.map(\.platform))
+                                      buttons: content.buttons.map(\.platform),
+                                      style: content.isConfirmation ? .confirmationDialog : .alert)
             if !presentAlertOnPlatform(alert) {
                 drawnAlert = DrawnAlert(token: token, title: content.title, message: content.message,
                                         buttons: content.buttons,

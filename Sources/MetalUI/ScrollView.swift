@@ -549,7 +549,7 @@ public struct ScrollView<Content: ElementGroup>: Element {
                                      inset: chrome.contentInset)
         var result: Content.GroupPrepaint?
         let noteMark = pass.frame.scrollTargetNoteCount
-        pass.clipped(to: bounds, offsetBy: chrome.translation(offset: offset, cross: crossOffset),
+        pass.clipped(to: pass.frame.scrollClip(bounds, viewport: layout.viewportNode), offsetBy: chrome.translation(offset: offset, cross: crossOffset),
                     cornerRadii: Corners(all: cornerRadius)) {
             pass.inScroller(scroller) {
                 result = pass.frame.inScrollerContent { content.prepaintGroup(layout: &layout.inner, pass: &pass) }   // `CMG-H`
@@ -574,7 +574,7 @@ public struct ScrollView<Content: ElementGroup>: Element {
         // row scrolled to the very top or bottom is cut by the same curve
         // rather than painting square into a corner the background left
         // transparent. Ruling CL-A.
-        pass.clipped(to: bounds, offsetBy: chrome.translation(offset: offset, cross: crossOffset),
+        pass.clipped(to: pass.frame.scrollClip(bounds, viewport: layout.viewportNode), offsetBy: chrome.translation(offset: offset, cross: crossOffset),
                     cornerRadii: Corners(all: cornerRadius)) {
             pass.frame.inScrollerContent { content.paintGroup(layout: &layout.inner, prepaint: &prepaint, pass: &pass) }   // `CMG-H`
         }

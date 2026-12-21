@@ -168,10 +168,17 @@ struct ColorWell: Element, StyledElement {
     struct Layout { var node: LayoutNodeID }
 
     mutating func requestLayout(_ id: GlobalElementID, pass: inout LayoutPass) -> (LayoutNodeID, Layout) {
-        let node = pass.lowerLegacyLeaf(style, declared: style, site: .colorPicker) {
-            pass.frame.requestNativeLeaf { _ in
-                LayoutMeasurement(size: SizeD(width: Self.width, height: Self.height))
+        let environment = pass.frame.environmentTop
+        if environment.usesTouchStyles {   // `UC-L`: a round well, 36 points, 28 at compact width
+            let side = Double(Self.touchSide(environment))
+            let node = pass.lowerLegacyLeaf(style, declared: style, site: .colorPicker) {
+                pass.frame.requestNativeLeaf { _ in LayoutMeasurement(size: SizeD(width: side, height: side)) }
             }
+            return (node, Layout(node: node))
+        }
+        // Not one closure over the touch test: a capture the desktop does not need is an allocation a frame (the base's count).
+        let node = pass.lowerLegacyLeaf(style, declared: style, site: .colorPicker) {
+            pass.frame.requestNativeLeaf { _ in LayoutMeasurement(size: SizeD(width: Self.width, height: Self.height)) }
         }
         return (node, Layout(node: node))
     }
@@ -202,6 +209,7 @@ struct ColorWell: Element, StyledElement {
         var decorated = decoration
         // The focus ring (`IX-H` item 2), unless the caller declared one.
         if decorated.focusBorder == nil { decorated.focusBorder = controlRing(pass.frame.environmentTop) }
+        if pass.frame.environmentTop.usesTouchStyles { return paintTouchWell(decorated, in: bounds, id: id, pass: &pass) }   // `UC-L`
         let color = color
         pass.paintDecoration(decorated, in: bounds, for: id) {
             pass.fill(bounds, color: pass.theme[.surface], cornerRadii: Corners(all: Pixels(5)),

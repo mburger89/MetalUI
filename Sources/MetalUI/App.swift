@@ -3,6 +3,10 @@ import AppKit
 import Metal
 import MetalUIAppKit
 #endif
+#if canImport(MetalUIUIKit)
+import Metal
+import MetalUIUIKit
+#endif
 
 // MetalUI is the umbrella module: a client writes `import MetalUI` and gets the
 // geometry, unit and colour types its elements must name, the `Style` values
@@ -107,6 +111,27 @@ public final class App {
         self.platform = platform
         installMenuBar()   // MN-I item 4
         installShellHandlers()   // AS-C item 6, AS-G item 4
+    }
+    #elseif canImport(MetalUIUIKit)
+    /// An app on the system default Metal device with UIKit and CoreText;
+    /// throws `AppError.noMetalDevice` when the system has no Metal device.
+    public convenience init() throws {
+        // `FP-V`, as on macOS: Metal's device and pipelines are built on a background thread.
+        let job = BackgroundPipelines { () throws -> (any MTLDevice, RendererPipelines) in
+            guard let device = MTLCreateSystemDefaultDevice() else { throw AppError.noMetalDevice }
+            return (device, try Renderer.makePipelines(device: device))
+        }
+        let (device, pipelines) = try job.join()
+        self.init(platform: UIKitPlatform(renderer: try Renderer(device: device, pipelines: pipelines)),
+                  textSystem: nil)
+    }
+
+    /// An app on `platform` drawing text with `textSystem` (`nil`: CoreText).
+    public init(platform: any Platform, textSystem: (@MainActor () -> any TextSystem)? = nil) {
+        self.makeTextSystem = textSystem
+        self.platform = platform
+        installMenuBar()
+        installShellHandlers()
     }
     #else
     /// An app on `platform` — `Backends/SDL`'s `SDLPlatform` — drawing text
@@ -284,7 +309,7 @@ public final class App {
     }
 }
 
-#if canImport(MetalUIAppKit)
+#if canImport(MetalUIAppKit) || canImport(MetalUIUIKit)
 /// A job run on a global queue whose result ``join()`` waits for (`FP-V`):
 /// the Metal setup overlapping `NSApplication.shared`.
 private final class BackgroundPipelines<Value>: @unchecked Sendable {

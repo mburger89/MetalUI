@@ -335,6 +335,12 @@ struct FocusRegistry {
     /// The text field registered under `id` this frame (ruling TI-B).
     func textTarget(for id: GlobalElementID) -> TextInputTarget? { textTargets[id] }
 
+    /// Calls `body` with the joined-selection id and element of each text target a joined member's prepaint recorded this frame
+    /// (`UT-J`). Walks the text targets only, never the tree; a window with no joined selection never calls it.
+    func forEachJoinedMember(_ body: (AnyHashable, GlobalElementID) -> Void) {
+        for (id, target) in textTargets { if let joined = target.joined { body(joined.id, id) } }
+    }
+
     /// How many ids declared themselves focusable — test observability, and the
     /// only way to assert that registration happened for an element that binds
     /// no key handler.

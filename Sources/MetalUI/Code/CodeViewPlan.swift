@@ -1451,17 +1451,19 @@ extension CodeView {
                 }
                 // 8. The caret: a bar a point wide at the head, while the view has focus and nothing is selected.
                 if plan.allSelections.isEmpty {
-                    if plan.selection.isEmpty, pass.isFocused(id), let caret = plan.caretPosition(), caretIsShown(id, pass: &pass) {
+                    if plan.selection.isEmpty, pass.isFocused(id), !pass.hostDrawsCaret(for: id), let caret = plan.caretPosition(), caretIsShown(id, pass: &pass) {   // the host draws the primary caret (`UT-C`)
                         let width = max(1, Int(scaleD.rounded()))
                         pass.fill(rect(caret.x, caret.top, caret.x + width, caret.top + plan.pitchPx),
                                   color: pass.resolve(theme.caret ?? theme.foreground))
                     }
                 } else if pass.isFocused(id) {   // `CV-BG`: a caret for every visible empty selection, all in one blink phase
+                    let hostDrawsPrimary = pass.hostDrawsCaret(for: id)
                     var shown: Bool?
                     var rowCursor = 0
                     var k = plan.visibleSelections.lowerBound
                     while k < plan.visibleSelections.upperBound {
                         let isPrimary = k == plan.primaryIndex
+                        if isPrimary && hostDrawsPrimary { k += 1; continue }   // the host draws the primary caret (`UT-C`); the others stay MetalUI's
                         let selection = isPrimary ? plan.selection : plan.allSelections[k].range
                         let head = isPrimary ? plan.head : plan.allSelections[k].head
                         k += 1

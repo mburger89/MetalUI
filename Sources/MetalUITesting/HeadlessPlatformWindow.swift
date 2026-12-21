@@ -1,4 +1,5 @@
 import MetalUI
+import MetalUIPlatform
 import MetalUIScene
 
 /// A `PlatformWindow` with no screen behind it (ruling `HT-D`): it implements
@@ -78,6 +79,12 @@ public final class HeadlessPlatformWindow: PlatformWindow {
         /// AppKit's answer) or at write time (`false`, SDL's); ``HeadlessPlatformWindow/clipboardExportCount``
         /// counts the exports (`CP-F`).
         public var clipboardExportsLazily: Bool
+        /// Whether the window answers as a host of text input, as the iOS backend does (`UT-A`, record 521): `Window` then keeps
+        /// a text-input runtime and gives this window a client for the focused text. `false`, AppKit's and SDL's answer, makes no
+        /// runtime.
+        public var hostsTextInput: Bool
+        /// The traits the window opens with (`UC-A`): a desktop's; `.touch` shows iOS styles on any host.
+        public var interfaceTraits: PlatformInterfaceTraits
 
         /// SDL's answers under `.hiddenTitleBar` (`CW-B`…`CW-F`): the style applies, drag regions are used,
         /// there are no native window buttons, and the insets are the band, 32, and the three-button
@@ -99,7 +106,10 @@ public final class HeadlessPlatformWindow: PlatformWindow {
                     usesWindowDragRegions: Bool = false, hasNativeWindowControls: Bool = true,
                     isZoomed: Bool = false, hiddenTitleBarInsets: Edges<Pixels>? = nil,
                     clipboardExportsLazily: Bool = true, appliesTitleBarMetrics: Bool = true,
-                    appliesWindowBackdrop: Bool = true) {
+                    appliesWindowBackdrop: Bool = true, hostsTextInput: Bool = false,
+                    interfaceTraits: PlatformInterfaceTraits = .desktop) {
+            self.hostsTextInput = hostsTextInput
+            self.interfaceTraits = interfaceTraits
             self.appliesTitleBarMetrics = appliesTitleBarMetrics
             self.appliesWindowBackdrop = appliesWindowBackdrop
             self.appearance = appearance
@@ -137,6 +147,7 @@ public final class HeadlessPlatformWindow: PlatformWindow {
         self.accessibilityReduceTransparency = options.accessibilityReduceTransparency
         self.accessibilityDisplaySettings = options.accessibilityDisplaySettings
         self.isZoomed = options.isZoomed
+        self.interfaceTraits = options.interfaceTraits
         self.headlessRenderer = HeadlessWindowRenderer(scaleFactor: options.scaleFactor)
         self.title = title
         self.titleWrites = []
@@ -191,6 +202,17 @@ public final class HeadlessPlatformWindow: PlatformWindow {
     /// Installed by `Window`; asked by ``simulateCloseRequest()``.
     public var onCloseRequest: (() -> Bool)?
 
+    // MARK: Text input (`UT-A`, record 521)
+
+    /// Every client the window gave this window, in order (`nil`: none), recorded by `HeadlessPlatformWindow+TextInput.swift`.
+    package internal(set) var textInputClients: [(any TextInputClient)?] = []
+    /// Every change the window reported for its client other than through a call this host made, in order.
+    package internal(set) var textInputChanges: [TextInputChange] = []
+    /// The keyboard's overlap as a test sets it (`setKeyboardOverlap(_:)`).
+    package internal(set) var keyboardOverlapValue = KeyboardOverlap(height: Pixels(0), isMoving: false)
+    /// Installed by `Window`; `setKeyboardOverlap(_:)` calls it.
+    package var onKeyboardOverlapChangeHandler: (() -> Void)?
+
     // MARK: Native views (`NV-J`, record 488)
 
     /// Whether this window answers as a host of native views (`true`, AppKit's answer) or as one that cannot (`false`, SDL's:
@@ -220,6 +242,11 @@ public final class HeadlessPlatformWindow: PlatformWindow {
     /// window asked for (`NV-D`).
     package internal(set) var nativeOverlayCuts: [SceneCut?] = []
     package internal(set) var nativeOverlayVisibility: [Bool] = []
+    /// Installed by `Window` (`UV-D`): the headless window scrolls for an accessibility client as a touch window does, so the
+    /// wiring is reachable from the root package. Nothing calls it unless a test does.
+    package var onAccessibilityScroll: ((AccessibilityScrollRequest) -> AccessibilityScrollStatus?)?
+    /// Installed by `Window` (`UV-F`): the core's client for a text node, asked only by a reading client (a test).
+    package var onAccessibilityTextClient: ((AccessibilityNodeID) -> (any TextInputClient)?)?
     /// Installed by `Window`; ``simulateAccessibilityRequest(_:)`` calls it.
     /// With ``Options/accessibilityClientActive`` the first handler installed
     /// is sent `.activate` at once (`HT-D` item 4).
@@ -625,6 +652,39 @@ public final class HeadlessPlatformWindow: PlatformWindow {
         onControlActiveStateChange?(state)
     }
 
+    /// The scene phase; `.active` until ``simulateScenePhase(_:)``.
+    public private(set) var scenePhase: PlatformScenePhase = .active
+    /// Installed by `Window`; ``simulateScenePhase(_:)`` calls it.
+    public var onScenePhaseChange: ((PlatformScenePhase) -> Void)?
+
+    /// The interface traits; the options' until ``simulateInterfaceTraits(_:)`` (`UC-A`).
+    public private(set) var interfaceTraits: PlatformInterfaceTraits = .desktop
+    /// Installed by `Window`; ``simulateInterfaceTraits(_:)`` calls it.
+    public var onInterfaceTraitsChange: ((PlatformInterfaceTraits) -> Void)?
+
+    /// Changes the interface traits and notifies (`UC-A`).
+    public func simulateInterfaceTraits(_ traits: PlatformInterfaceTraits) {
+        interfaceTraits = traits
+        onInterfaceTraitsChange?(traits)
+    }
+
+    /// The safe-area insets; zero until ``simulateSafeAreaInsets(_:)`` (ruling `UK-H`).
+    public private(set) var safeAreaInsets = Edges<Pixels>(all: Pixels(0))
+    /// Installed by `Window`; ``simulateSafeAreaInsets(_:)`` calls it.
+    public var onSafeAreaInsetsChange: ((Edges<Pixels>) -> Void)?
+
+    /// Changes the safe-area insets and notifies (ruling `UK-H`).
+    public func simulateSafeAreaInsets(_ insets: Edges<Pixels>) {
+        safeAreaInsets = insets
+        onSafeAreaInsetsChange?(insets)
+    }
+
+    /// Changes the scene phase and notifies (ruling `UK-C`).
+    public func simulateScenePhase(_ phase: PlatformScenePhase) {
+        scenePhase = phase
+        onScenePhaseChange?(phase)
+    }
+
     /// Changes Reduce Motion and notifies.
     public func simulateReduceMotionChange(to value: Bool) {
         accessibilityReduceMotion = value
@@ -663,3 +723,5 @@ public final class HeadlessPlatformWindow: PlatformWindow {
         onAccessibilityRequest?(request) ?? false
     }
 }
+
+extension HeadlessPlatformWindow: AccessibilityScrollHosting {}
