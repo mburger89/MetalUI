@@ -46,9 +46,9 @@ struct ProbeRep: PlatformViewRepresentable {
 let hostPhone = CGSize(width: 390, height: 844)
 
 /// A window over `content` pinned to the top-left of a phone-sized frame, drawn until quiet.
-@MainActor func hostedRig(scale: CGFloat = 3, points: CGSize = hostPhone,
+@MainActor func hostedRig(scale: CGFloat = 3, points: CGSize = hostPhone, applicationExists: Bool = true,
                           @ElementBuilder _ content: @escaping @MainActor () -> some ElementGroup) throws -> UIKitTestSupport.AppRig {
-    let rig = try UIKitTestSupport.app(points: points, scale: scale) {
+    let rig = try UIKitTestSupport.app(points: points, scale: scale, applicationExists: applicationExists) {
         ZStack {
             ZStack(alignment: .topLeading) { content() }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).ignoresSafeArea()
@@ -91,6 +91,25 @@ let hostPhone = CGSize(width: 390, height: 844)
         #expect(clip.hosted.bounds.width == 51, "the view draws 51 wide: \(clip.hosted.frame)")
         #expect(clip.frame.width == 51, "the clip is not narrower than the view: \(clip.frame)")
         #expect(clip.hosted.alignmentRect(forFrame: clip.hosted.frame).width == 49, "the alignment rect is the layout's: \(clip.hosted.frame)")
+    }
+
+    /// **No hosted view is made before the application exists** (`UR-F`). `App.openWindow` draws its first frame inside `main`, before
+    /// `UIApplicationMain`; every recognizer made in it (the container's, a hosted scroll view's pan) never joins a gesture environment
+    /// and the first touch on it throws. The surface declines every frame until the process has a `UIApplication`, so the window stays
+    /// dirty and builds nothing. With the application standing in as absent: no frame, no view made, no container; then the application
+    /// exists, one frame makes the view, once, with its recognizers in a window.
+    /// Mutation: `UIKitLayerSurface.nextFrame` not asking `applicationExists` reddens the first arms (the view is made at open).
+    @Test func noHostedViewIsMadeBeforeTheApplicationExists() throws {
+        var made = 0
+        let rig = try hostedRig(applicationExists: false) { ProbeRep(make: { made += 1; return ProbeView() }, fits: SizeD(width: 100, height: 50)) }
+        #expect(made == 0, "nothing is built while no application exists")
+        #expect(rig.uikit.nativeViews.container == nil && rig.window.framesDrawn == 0)
+        #expect(rig.window.needsRedraw, "the declined frame leaves the window dirty for the display link")
+        rig.uikit.surface.applicationExistsOverride = true   // the run loop is running
+        redraw(rig)
+        #expect(made == 1 && clips(rig).count == 1, "the first frame after launch makes the view")
+        let hosted = try #require(clips(rig).first).hosted
+        #expect(hosted.window != nil)
     }
 
     /// **The container is made by the first hosted view, above the Metal layer, below the text input view** (spec §6.1). Before the

@@ -14,11 +14,16 @@ public final class UIKitPlatform: Platform {
     /// A platform whose windows draw with `renderer` (one renderer, so one set of pipelines, for every window).
     public init(renderer: Renderer) { self.renderer = renderer }
 
+    /// Stands in for the process having (`true`) or not having (`false`) a `UIApplication`, for the windows opened after it is set; `nil`
+    /// asks UIKit. The tests run under a bare `xctest` with no application (`UR-F`, ``UIKitLayerSurface``).
+    package var testingApplicationExists: Bool?
+
     /// Opens a window: one `UIKitWindow` whose host view fills the launched `UIWindow`. Throws
     /// ``UIKitPlatformError/oneSceneOnly`` while a window exists (`UK-A`, `UK-C`).
     public func openWindow(title: String, size: Size<Pixels>) throws -> any PlatformWindow {
         guard windows.isEmpty else { throw UIKitPlatformError.oneSceneOnly }
         let window = UIKitWindow(device: renderer.device, renderer: renderer, title: title)
+        window.surface.applicationExistsOverride = testingApplicationExists
         window.applyScenePhase(lastScenePhase)   // a window opened while backgrounded starts `.background`
         window.onDidClose = { [weak self, weak window] in
             guard let self, let window else { return }
