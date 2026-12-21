@@ -34,6 +34,35 @@ extension TestWindow {
         return dialog
     }
 
+    /// The Quick Look preview the window last asked its platform to show and
+    /// has not asked to hide (`SV-BD`); `nil` when none is open, or when
+    /// `showsQuickLook` is off.
+    public var quickLookPreview: PlatformQuickLook? { platformWindow.quickLookShown }
+
+    /// Every Quick Look preview the window asked its platform to show, in order (`SV-BD`).
+    public var platformQuickLookRequests: [PlatformQuickLook] { platformWindow.quickLookRequests }
+
+    /// How many times the window asked its platform to hide the Quick Look preview (`SV-BD`).
+    public var platformQuickLookHides: Int { platformWindow.quickLookHides }
+
+    /// The user closes the Quick Look preview, then draws (`SV-BD`). Throws
+    /// ``TestHarnessError/nothingPresented(_:)`` with none open.
+    public func closeQuickLookPreview() throws {
+        guard quickLookPreview != nil else { throw TestHarnessError.nothingPresented("Quick Look preview") }
+        platformWindow.userClosedQuickLook()
+        send(.quickLook(.closed))
+        tick()
+    }
+
+    /// The user pages the Quick Look preview to the file at `index`, then draws
+    /// (`SV-BD`). Throws ``TestHarnessError/nothingPresented(_:)`` with none open.
+    public func pageQuickLookPreview(to index: Int) throws {
+        guard quickLookPreview != nil else { throw TestHarnessError.nothingPresented("Quick Look preview") }
+        platformWindow.userPagedQuickLook(to: index)
+        send(.quickLook(.index(index)))
+        tick()
+    }
+
     /// The menu the window presented natively that is not yet answered; `nil`
     /// when the window draws its menus (`presentsMenusNatively` off — drive
     /// the drawn menu through the tree).

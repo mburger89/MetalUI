@@ -5,7 +5,7 @@ import MetalUIPlatform
 import MetalUITesting
 import Testing
 
-// iOS stage 2, Task 1 (`UT-A`, record 507): the seam between `Window` and a platform that hosts text input, driven by a fake
+// iOS stage 2, Task 1 (`UT-A`, record 521): the seam between `Window` and a platform that hosts text input, driven by a fake
 // client factory on a headless window that hosts (`Options.hostsTextInput`). The real clients are Tasks 5, 6 and 12.
 
 /// A `String`-backed client: a document of one line, nothing laid out.

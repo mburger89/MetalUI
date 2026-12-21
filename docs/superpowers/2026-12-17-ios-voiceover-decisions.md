@@ -3,12 +3,12 @@
 Rulings for the touch accessibility bridge, designed in
 [`specs/2026-12-17-ios-stage4-voiceover.md`](specs/2026-12-17-ios-stage4-voiceover.md) (plan
 [`plans/2026-12-17-ios-stage4-voiceover.md`](plans/2026-12-17-ios-stage4-voiceover.md), record
-[`../record/509-ios-stage4-voiceover.md`](../record/509-ios-stage4-voiceover.md)). Parent design:
+[`../record/523-ios-stage4-voiceover.md`](../record/523-ios-stage4-voiceover.md)). Parent design:
 [`specs/2026-12-05-ios-ipados-design.md`](specs/2026-12-05-ios-ipados-design.md) §6; stage 1's rulings are
 [`2026-12-05-ios-backend-decisions.md`](2026-12-05-ios-backend-decisions.md) (`UK-`).
 
 Prefix **`UV-`**, lettered. **Next unused: `UV-G`.** (`UV-A`..`UV-F` are below, in order; this line moves in the commit that
-appends a ruling; read the last `## UV-` heading.) Divergence labels 1195 to 1202 are used, 1203 and 1204 are unused
+appends a ruling; read the last `## UV-` heading.) Divergence labels 1195 to 1203 are used (1203, the secure bullets, at gap closeout 2), 1204 is unused
 (`docs/rules/divergence-labels.md`).
 
 **Classes:** A matches SwiftUI on iOS, M is MetalUI's own mechanism with no SwiftUI counterpart, D differs (a divergence row).
@@ -214,7 +214,7 @@ up. **0.5 s is a choice, not a measurement;** a human check listens to a stream.
 
 ## UV-F — text navigation (Task 8)
 
-Plan Task 8, on stage 2 (`UT-A`, record 507; spec §4). Class A in what a person meets (a SwiftUI field *is* a `UITextField`: the element
+Plan Task 8, on stage 2 (`UT-A`, record 521; spec §4). Class A in what a person meets (a SwiftUI field *is* a `UITextField`: the element
 and the `UITextInput` are one object), M in how (the text input view is vended in place of the plain element). No divergence: labels
 1203 and 1204 stay unused.
 
@@ -265,7 +265,7 @@ reading protocol.
 
 **Tests.** `AccessibilityTextTests` (eight): `theFocusedFieldIsTheTextInputView`, `blurGivesTheElementBack`, `aSecureFieldNeverGivesItsText`,
 `anEditorReadsByLine`, `aJoinedSelectionKeepsEachBlock`, `noClientMeansNoTextWork`, `aChangeOfObjectIsAFocusMove`,
-`aFocusedFieldIsLeftToTheKeyboardsReveal`, each with a mutation that reddens it (record 509 addendum). `theFocusedTextFieldCarriesTheEditingTrait`
+`aFocusedFieldIsLeftToTheKeyboardsReveal`, each with a mutation that reddens it (record 523 addendum). `theFocusedTextFieldCarriesTheEditingTrait`
 and the XCUITest flows (`typeText`) hold.
 
 **Carried.** What VoiceOver does with the vended view (character, word and line movement, selection, the edit rotor, the echo of a typed

@@ -1,4 +1,4 @@
-// iOS stage 2, `UT-D` (record 507): the map between a field's grapheme offsets (what `TextEditState` counts in) and the UTF-16 offsets
+// iOS stage 2, `UT-D` (record 521): the map between a field's grapheme offsets (what `TextEditState` counts in) and the UTF-16 offsets
 // of the document a `TextInputClient` shows UIKit.
 
 /// The UTF-16 offset of every grapheme boundary of a text: `graphemeCount + 1` numbers, the first 0 and the last the text's UTF-16 length.

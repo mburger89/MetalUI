@@ -1,7 +1,7 @@
 import MetalUICore
 import MetalUIPlatform
 
-// iOS stage 2, Task 12 (`UT-K`, record 507): the client of a joined selection. UIKit sees the members the last frame produced as one
+// iOS stage 2, Task 12 (`UT-K`, record 521): the client of a joined selection. UIKit sees the members the last frame produced as one
 // document, their texts joined by "\n". Offsets are UTF-16 units over a prefix sum of the shown run, so the work is the run's, never
 // the source's size. An edit inside one member goes to that member's field client; an edit that crosses members goes to the source
 // through `replaceJoined`. The app's binding is the truth: an end of the selection whose member is not shown is clamped to the run's

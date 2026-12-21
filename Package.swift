@@ -239,7 +239,7 @@ var targets: [Target] = [
         // UTF-8 chunks, an edit stream, undo, selections and a find engine.
         // Imports only Observation (no Foundation, no MetalUICore); portable.
         .target(name: "MetalUICodeBuffer"),
-        .testTarget(name: "MetalUICodeBufferTests", dependencies: ["MetalUICodeBuffer"]),
+        .testTarget(name: "MetalUICodeBufferTests", dependencies: ["MetalUICodeBuffer", "MetalUITestSupport"]),
 
         // Block Markdown (ruling BM-A): CommonMark block structure and GFM
         // tables over UTF-8 bytes, with an append that re-parses only the last

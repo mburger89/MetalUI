@@ -10,7 +10,7 @@ Record: `../record/90-shadow-cache.md` (written in the Record phase).
 Branch `perf/shadow-cache` from `2155f1e`; divergence labels reserved for this
 branch: **205–214**.
 
-**Next unused id: `PF-O`.** (Moves in the commit that appends a ruling; read
+**Next unused id: `PF-P`.** (Moves in the commit that appends a ruling; read
 the last `## PF-` heading, not this line, if they disagree.)
 
 Evidence (each header carries its recorded output and how to run it):
@@ -531,3 +531,38 @@ pixels` logs in record §90.
 **Cost if wrong.** A shadow at a half-pixel position at 2× can differ from
 2155f1e by one level at a few edge pixels; the record's numbers and L1.5 bound
 it.
+
+## PF-O — The CPU blur and its scratch are written for an unoptimized build too (amends PF-F item 1; record 513, class M, no divergence)
+
+A test run that makes hundreds of fresh `TestWindow`s (Bismuth's report) spent about 21 % of its main-thread samples in
+`BoxBlur` and 5 % in `AlphaCompositor.union`, in a debug build. Measured on a 600 x 400 page of three cards carrying a shadow, a
+blur and a material with a shadow, three frames, no pixel read (`TestWindowBlurCostTests`): 50 windows took 17.9 to 20.4 s in
+debug, 0.13 s in release; 87 % of the main thread's samples were `BoxBlur.blur`.
+
+1. **Why not defer the blur until a pixel is read (the first choice).** The headless renderer reads no pixel of a texture
+   (`HeadlessWindowRenderer` counts `width * height` of each new `ImageTexture`; only a GPU upload, `AppKitIcon` and a test read
+   `ImageTexture.pixels`), so the bytes are never consumed in a window that reads none. But the blurred mask is cached as an
+   `AlphaMask` (`RasterCache.coverage`) and tinted into an `ImageTexture` whose `pixels` is a public stored `let` of a `Sendable`
+   class; deferring means a lazy, locked `pixels`, a lazily blurred coverage entry whose rectangle is known before its bytes, and
+   a thunk per cached raster (allocations on every miss, on a shared path every app pays). Rejected as a larger and riskier
+   change than the cost warrants once item 2 is measured; carried (item 4).
+2. **The cost was code shape, not the algorithm.** Unoptimized, `for x in 0..<w` goes through `Range`'s generic iterator
+   (`formIndex(after:)`, witness-table and metadata lookups) one element at a time, and `[Int32].append(contentsOf: repeatElement(0,
+   count:))`, which `RasterScratch` used to zero its planes, allocates as it walks: 4,508,843 allocations for the fixture's first
+   window. The passes, the narrowing, `AlphaCompositor.union` and `RasterScratch.zero` are `while` loops over unsafe pointers,
+   byte for byte the same arithmetic. `@_optimize(speed)` on the four hot functions was measured and gave nothing (20.7 s against
+   20.4), so it is not used.
+3. **Measured (debug, 50 windows):** 17.9 to 20.4 s to 2.9 to 3.0 s; allocations of one fresh window's three frames 4,508,843 to
+   406,352; release unchanged (0.13 to 0.14 s both). The CPU work is master's exactly (153,792 pixels blurred and 144,000 rasterized
+   on the first frame, none after), steady frames and a page with no blur or shadow cost master's element requests and allocations,
+   and the textures' bytes are master's (a hash of all three, `theBlurredTexturesAreMastersBytes`). A real window's texture is made
+   in the same frame as before.
+4. **Carried.** A test option or a lazy `ImageTexture.pixels` could remove the remaining blur (about 45 % of the debug main thread
+   after this ruling, half of it the plane zero-fill); take it when a profile after this ruling still shows it, with
+   `TestWindow` unchanged by default and the pixel tests untouched.
+
+**Evidence.** Record 513; `TestWindowBlurCostTests`, `aTakenBufferIsExactlyCountZerosWhateverTheSlotHeld`,
+`theFastBoxBlurEqualsTheReferenceByteForByte`, `theFastUnionEqualsTheReferenceByteForByte`, `aPooledBoxBlurEqualsTheReferenceByteForByte`.
+
+**Cost if wrong.** A mutation of a loop bound changes bytes and is caught by the three byte-for-byte pins; the debug timing is a
+measurement, not a pin (the allocation pin is).

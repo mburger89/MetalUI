@@ -1,7 +1,7 @@
 import MetalUICore
 import MetalUIPlatform
 
-// iOS stage 2, Task 7 (`UT-E`, record 507): touch in text. On a window whose platform hosts text input a finger never presses or
+// iOS stage 2, Task 7 (`UT-E`, record 521): touch in text. On a window whose platform hosts text input a finger never presses or
 // drags text in the core: a press on text is the host's (UIKit's recognizers place the caret and select on a focused field), a lift
 // within the slop focuses an unfocused field with the caret of `TextTapCaret`, and a drag that starts on text that scrolls itself
 // (an editor, a focused vertical field, a code view) scrolls it, by the wheel events the field already takes, with a coast after the

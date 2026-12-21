@@ -75,7 +75,7 @@ CoreText).
 > reversed `PB-A` for iOS and iPadOS: they are supported through a native
 > UIKit backend (`MetalUIUIKit`), designed in
 > `docs/superpowers/specs/2026-12-05-ios-ipados-design.md` and built by the
-> stage 1 plan (rulings `UK-A`..`UK-I`, record 506, `docs/ios.md`). tvOS,
+> stage 1 plan (rulings `UK-A`..`UK-I`, record 520, `docs/ios.md`). tvOS,
 > watchOS and visionOS stay outside the boundary with `PB-A`'s reasons
 > unchanged for them.
 

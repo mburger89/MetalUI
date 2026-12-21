@@ -13,7 +13,7 @@ struct TextEditState: Equatable, Sendable {
     /// Where a selection started; equal to `head` when nothing is selected.
     var anchor = 0
     /// The part of a selection across joined fields that falls in this one, drawn whether or not the field is focused
-    /// (`UT-J`, record 507). `nil` for every field outside a joined selection.
+    /// (`UT-J`, record 521). `nil` for every field outside a joined selection.
     var joinedSelection: Range<Int>?
     /// The caret — the end of the selection that moves.
     var head = 0
@@ -37,6 +37,8 @@ struct TextEditState: Equatable, Sendable {
     /// clear by the mouse wheel so a wheel scroll is not snapped back.
     var scrollY = 0.0
     var revealsCaret = true
+    /// The app's highlight ranges for the text last seen (`MD-AB`); empty for an editor with none.
+    var highlights = TextEditorHighlightCache()
     /// The last binding value the field applied or published (`SL-B`): a binding
     /// equal to it is not an instruction. `nil` until a bound field sees one.
     var seenBinding: ErasedSelection?

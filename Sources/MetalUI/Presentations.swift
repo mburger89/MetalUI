@@ -113,6 +113,8 @@ enum PresentationRequest {
     /// A `Menu` the code opens (`MN-AK`): reconciled by `reconcileMenuBindings`, not presented as a sheet —
     /// no slot in flight, so it neither waits for nor blocks a dialog.
     case menu(isEnabled: Bool, content: @MainActor () -> MenuItems)
+    /// A `.quickLookPreview` (`SV-BD`): reconciled by `reconcileQuickLook`, holds no dialog slot (`QuickLook.swift`).
+    case quickLook(QuickLookRequest)
 }
 
 extension PresentationRequest {
@@ -236,6 +238,10 @@ final class PresentationRegistry {
     /// The records of the last adopted build, in registration order.
     var records: [PresentationRecord] = []
     var inFlight: InFlight?
+    /// The Quick Look preview the window asked its platform for, `nil` while none (`SV-BD`).
+    var quickLook: QuickLookSession?
+    /// A cost test's control: master's scan, without `reconcileQuickLook` (`SV-BD`).
+    var usesMasterScanForTesting = false
     private var lastToken = 0
 
     init() {}
@@ -289,8 +295,22 @@ extension Window {
             }
         }
         reconcileMenuBindings()
-        guard presentations.inFlight == nil,
-              let record = presentations.records.first(where: { $0.isShown && !$0.request.isMenu }) else { return }
+        // One scan for both: the first shown preview (`SV-BD`) and the first shown dialog or alert.
+        var quickLook: PresentationRecord?
+        var presentable: PresentationRecord?
+        if presentations.usesMasterScanForTesting {
+            presentable = presentations.records.first(where: { $0.isShown && !$0.request.isMenu })
+        } else {
+            for record in presentations.records where record.isShown {
+                if record.request.isQuickLook {
+                    if quickLook == nil { quickLook = record }
+                } else if presentable == nil, !record.request.isMenu {
+                    presentable = record
+                }
+            }
+            reconcileQuickLook(quickLook)
+        }
+        guard presentations.inFlight == nil, let record = presentable else { return }
         present(record)
     }
 
@@ -311,8 +331,8 @@ extension Window {
                     complete(.failed(.unavailable))
                 }
             }
-        case .menu:
-            break   // reconciled by `reconcileMenuBindings`, never presented here
+        case .menu, .quickLook:
+            break   // reconciled by `reconcileMenuBindings` and `reconcileQuickLook`, never presented here
         case .alert(let make):
             let content = make()
             presentations.inFlight = .scope(key: record.key, token: token, record: record, alert: content)

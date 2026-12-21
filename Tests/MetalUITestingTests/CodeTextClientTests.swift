@@ -9,7 +9,7 @@ import Testing
 import MetalUITestSupport
 #endif
 
-// iOS stage 2, Task 6 (`UT-A`, `UT-D`, record 507): the client of a `CodeView`, over its `CodeEditSession`, on a headless window that
+// iOS stage 2, Task 6 (`UT-A`, `UT-D`, record 521): the client of a `CodeView`, over its `CodeEditSession`, on a headless window that
 // hosts text input. Each test names the mutation that reddens it.
 
 @MainActor private struct CodeFixture {

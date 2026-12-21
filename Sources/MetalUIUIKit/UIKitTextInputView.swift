@@ -3,7 +3,7 @@ import UIKit
 import MetalUICore
 import MetalUIPlatform
 
-/// The one view that adopts `UITextInput` for the focused text (`UT-B`, iOS stage 2, record 507).
+/// The one view that adopts `UITextInput` for the focused text (`UT-B`, iOS stage 2, record 521).
 ///
 /// It is a transparent subview of the host view that covers the focused text's visible rectangle and draws nothing: MetalUI draws the
 /// text and the selection fill, UIKit the caret, the handles, the loupe, the edit menu and the correction highlight (`UT-C`). It is

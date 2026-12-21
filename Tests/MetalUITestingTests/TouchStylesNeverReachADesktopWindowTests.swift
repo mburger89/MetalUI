@@ -5,7 +5,7 @@ import MetalUIPlatform
 import MetalUITesting
 import Testing
 
-// **Stage 3's touch styles never reach a desktop window** (`UC-A`, record 508). The touch controls page
+// **Stage 3's touch styles never reach a desktop window** (`UC-A`, record 522). The touch controls page
 // (`METALUI_TOUCH_CONTROLS_DEMO=1`, the controls of the SwiftUI gallery's `controls` page in its order) laid out and drawn in a
 // window with no touch traits draws the rectangles it drew at `d4d9ee3f`, the commit stage 3 started from. The literal below
 // was measured there, on a detached worktree with this file and `TouchControlsDemo.swift`'s page copied in (the page uses only

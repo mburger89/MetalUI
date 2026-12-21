@@ -1371,6 +1371,11 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             self.handleToolbarAction(action)
             self.setNeedsRedraw()
             return true
+        // Quick Look's own moves (`SV-BD`): the binding follows.
+        case .quickLook(let event):
+            self.handleQuickLook(event)
+            self.setNeedsRedraw()
+            return true
         // Hover (`SV-N` item 4): every pointer event and the pointer
         // leaving the window recompute the hovered set from input. Claims
         // nothing.
@@ -3535,6 +3540,13 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     }
     func dismissPresentationOnPlatform(token: Int) {
         platformWindow.dismissPresentation(token: token)
+    }
+    /// The platform's Quick Look (`SV-BD`), for `QuickLook.swift`.
+    func showQuickLookOnPlatform(_ preview: PlatformQuickLook) -> Bool {
+        platformWindow.showQuickLook(preview)
+    }
+    func hideQuickLookOnPlatform() {
+        platformWindow.hideQuickLook()
     }
 
     /// The platform's toolbar (`MD-J` item 2), for `Toolbar.swift`.

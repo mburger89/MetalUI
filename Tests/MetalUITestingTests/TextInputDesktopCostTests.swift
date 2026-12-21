@@ -7,7 +7,7 @@ import Testing
 import MetalUITestSupport
 #endif
 
-// iOS stage 2, `UT-A` (record 507): a window with no text host costs what it cost before the seam. The literals are the
+// iOS stage 2, `UT-A` (record 521): a window with no text host costs what it cost before the seam. The literals are the
 // numbers measured on `05cc46b7` (`mobile` at `8826425a` merged into `ios/text-input`) with this file's body, before any
 // edit of `Window.swift`, `StateTable.swift` or the field sources. The element counts are exact; the allocation counts
 // are ceilings at the highest value seen over repeated runs.
@@ -87,6 +87,10 @@ private let ceilings: [Kind: (idle: Int, typing: Int)] = [
 /// **Mutation:** a stub that allocates before its `stateTable.textInput` guard (an array or closure built), or a hook that
 /// does work on a window with no host, raises an allocation count; an element request added to a field's path raises a literal.
 @Test(arguments: Kind.allCases) @MainActor private func aWindowWithoutATextHostCostsWhatItDid(_ kind: Kind) async throws {
+    // A first measurement in the process is discarded: whichever kind the runner starts with pays one or two allocations for a
+    // process-wide lazy first use (measured: 1397 against 1396, a field 1191 against 1190, order-dependent, with the hash seed and
+    // without it), so the counted one is the second, which no ordering moves. The ceilings are unchanged (gap closeout 2).
+    _ = try await measure(kind)
     let c = try await measure(kind)
     #expect(c.idle == (0, 1, 0), "\(kind) idle \(c.idle)")
     #if canImport(Darwin)

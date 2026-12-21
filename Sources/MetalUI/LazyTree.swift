@@ -48,6 +48,76 @@ func lazyTreeCapableType(_ type: Any.Type) -> Bool {
     return result
 }
 
+@MainActor private var lazyLevelCapableCache: [ObjectIdentifier: Bool] = [:]
+
+/// Testing only: off, `lazyLevelCapableType` answers `false` as master's code did (it did not exist), so a test can measure
+/// the cost of the level check against a same-process control (record 508, "CI toolchain"). One static read per call.
+@MainActor package var lazyLevelCheckEnabled = true
+
+/// Whether `type` holds an `if`, `if`/`else` or `switch` member at the level a lazy container reads (`LZ-AA`): directly, or
+/// through a `Pair`, a tuple or adopted legacy content. Such a member is windowed through the tree reading
+/// (its slot reserved, its units under it) instead of making the container eager. Decided from the type alone and NOT
+/// looking inside a `ForEach` or a `Component`: those are read as before, one unit per element or member, so a container
+/// with no conditional at its own level, and every `ForEach` element, costs exactly what it did.
+@MainActor
+func lazyLevelCapableType(_ type: Any.Type) -> Bool {
+    guard lazyLevelCheckEnabled else { return false }
+    let key = ObjectIdentifier(type)
+    if let known = lazyLevelCapableCache[key] { return known }
+    let result: Bool
+    if let level = type as? any LazyLevelType.Type {
+        result = level.lazyLevelCapable
+    } else {
+        result = false
+    }
+    lazyLevelCapableCache[key] = result
+    return result
+}
+
+@MainActor private var lazyReadsAsTreeCache: [ObjectIdentifier: Bool] = [:]
+
+/// `lazyTreeCapableType(type) || lazyLevelCapableType(type)` behind one cached lookup, as the guards on a frame's path
+/// paid one before `LZ-AA` (two lookups cost +4 allocations a frame on Swift 6.4.0). Off (`lazyLevelCheckEnabled`) it is
+/// master's single `lazyTreeCapableType` lookup.
+@MainActor
+func lazyReadsAsTree(_ type: Any.Type) -> Bool {
+    guard lazyLevelCheckEnabled else { return lazyTreeCapableType(type) }
+    let key = ObjectIdentifier(type)
+    if let known = lazyReadsAsTreeCache[key] { return known }
+    let result = lazyTreeCapableType(type) || lazyLevelCapableType(type)
+    lazyReadsAsTreeCache[key] = result
+    return result
+}
+
+@MainActor
+protocol LazyLevelType {
+    static var lazyLevelCapable: Bool { get }
+}
+
+extension OptionalGroup: LazyLevelType {
+    static var lazyLevelCapable: Bool { true }
+}
+
+extension EitherGroup: LazyLevelType {
+    static var lazyLevelCapable: Bool { true }
+}
+
+extension Pair: LazyLevelType {
+    static var lazyLevelCapable: Bool { lazyLevelCapableType(First.self) || lazyLevelCapableType(Second.self) }
+}
+
+extension TupleGroup: LazyLevelType {
+    static var lazyLevelCapable: Bool {
+        var found = false
+        for member in repeat (each Member).self { found = found || lazyLevelCapableType(member) }
+        return found
+    }
+}
+
+extension LegacyContent: LazyLevelType {
+    static var lazyLevelCapable: Bool { lazyLevelCapableType(Content.self) }
+}
+
 @MainActor
 private func componentIsTreeCapable<C: Component>(_ type: C.Type) -> Bool {
     // An `Animatable` component interpolates in its own entry (`VA-I`), which the flattening does not run.
@@ -103,7 +173,7 @@ protocol LazyTreeFlattenable {
 @MainActor
 func lazyFlattenRoot<G: ProposalElementGroup>(_ group: G, parent: GlobalElementID,
                                               pass: inout LayoutPass) -> [any LazyUnitSource]? {
-    guard lazyTreeCapableType(G.self) else { return lazyFlatten(group) }
+    guard lazyReadsAsTree(G.self) else { return lazyFlatten(group) }
     var sources: [any LazyUnitSource] = []
     return lazyFlattenTree(group, into: &sources, parent: parent, pass: &pass) ? sources : nil
 }
@@ -113,7 +183,9 @@ func lazyFlattenRoot<G: ProposalElementGroup>(_ group: G, parent: GlobalElementI
 @MainActor
 func lazyFlattenTree<G: ElementGroup>(_ group: G, into sources: inout [any LazyUnitSource],
                                       parent: GlobalElementID, pass: inout LayoutPass) -> Bool {
-    guard lazyTreeCapableType(G.self) else { return lazyFlattenPlain(group, into: &sources) }
+    guard lazyReadsAsTree(G.self) else {
+        return lazyFlattenPlain(group, into: &sources)
+    }
     if let tree = group as? any LazyTreeFlattenable {
         return tree.lazyTreeFlatten(into: &sources, parent: parent, pass: &pass)
     }

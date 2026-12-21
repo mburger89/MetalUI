@@ -1,4 +1,6 @@
-# 507 — iOS stage 2: text input (`UT-A`..`UT-N`, class A, M and D with divergences 1165 to 1174)
+# 521 — iOS stage 2: text input (`UT-A`..`UT-N`, class A, M and D with divergences 1165 to 1174)
+
+**Renumbered four times, 507 to 518 to 519 to 520 to 521.** First when `ios/merge-master` merged master `7a56125e` on 2026-12-20 (master had published its own records 506 to 516), then master `1601c2154` (its record 517 is `517-sidebar-row-size.md`), then master `6d92a0ae6` (its record 518 is `518-terminal-musl.md`), then master `bd953c747` (its record 519 is `519-pty-deinit-close.md`); the later merge renumbers. Citations of "record 507" that mean this record now read 521; master's own record 507 keeps its number.
 
 Branch `ios/text-int` (the integration of `ios/text-input` tasks 1 to 12, `ios/text-reveal` and `ios/text-ui`, merged with `mobile`
 `b32c4a78`, so with stage 4). MetalUI's own text fields work with the iOS keyboard on iPhone and iPad: autocorrect, marked text,
@@ -352,3 +354,7 @@ Linux's root job failed three things of this stage. `JoinedTextTests` typed `⌘
 ### CI, third run
 
 `JoinedText.joinedMemberKey` took the member's second select-all only for `key.modifiers == .command`, so on Linux and Windows (where the shortcut modifier is Ctrl, `Modifiers.primary`) the second Ctrl+A did nothing; it now reads `.primary`. This is a source bug, not a test one: `commandASelectsTheMemberAndASecondOneAll` (typing `.primary`) reddens on Linux and Windows with the literal `.command` and passes with the fix. On macOS `.primary == .command`, so no macOS mutation can show it; the test ran green there, and it was not run on Linux (Docker was down).
+
+## Gap closeout 2
+
+Audit of every iOS-stage allocation pin (21 tests, each alone, three runs with `SWIFT_DETERMINISTIC_HASHING=1` and three without): all hold in both modes except `TextInputDesktopCostTests.aWindowWithoutATextHostCostsWhatItDid`, which failed about two runs in three with and without the seed, also on the base without this branch's change. The typing frame of a `.verticalField` read 1397 against its ceiling 1396 and an `.editor` 1388 against 1387 (a field 1191 against 1190): a process-wide lazy first use costs the kind the runner happens to start with one allocation (measured by splitting the count: the whole of it is in `typeText`, the trailing `tick()` costs 0). The test now discards a first measurement of its kind and counts the second: 15 of 15 runs green with the seed and 15 of 15 without, ceilings unchanged (two attempts first, extra keystrokes in the measured text, moved the state the ceilings were measured on and read 1287 / 1542, and were dropped). Tests with exact `==` pins (luck-prone only if the machine's allocator changes): `aDesktopFrameCostsWhatItDid` (5339), `aDesktopWindowCostsWhatItDidWithTouchRouting` (1943 / 2106), `aDesktopScrollerCostsWhatItDid` (2729 / 2779).

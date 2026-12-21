@@ -4,7 +4,7 @@ import MetalUICore
 import MetalUIPlatform
 import Observation
 
-// iOS stage 2, Task 6 (`UT-A`, `UT-D`, record 507): the clients of a `CodeView` and of the terminal's `ExternalTextInput`.
+// iOS stage 2, Task 6 (`UT-A`, `UT-D`, record 521): the clients of a `CodeView` and of the terminal's `ExternalTextInput`.
 //
 // The code client shows UIKit the buffer as one UTF-16 document with the input method's marked text inserted where it is drawn,
 // and reads **only the ranges UIKit asks for** (`CodeSnapshot` converts offsets through the rope's own counts), so a 5 MB buffer

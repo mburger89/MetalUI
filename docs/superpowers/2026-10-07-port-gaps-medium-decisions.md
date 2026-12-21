@@ -961,3 +961,52 @@ fill included.
 4. The 12-point default font stays divergence 133 (narrowed to the font). No new label.
 
 **Cost if wrong.** Text 5 points off; none per frame (arithmetic on the text rect).
+
+---
+
+## MD-AB — `TextEditor.textEditorHighlights(_:)`: app-derived colour ranges over a plain `String` (class M)
+
+**Request.** MetalFlow (a peer app): an editable `TextEditor` over a `String` with `{{token}}` markers whose ranges draw
+with a foreground and/or background, recomputed from the text on every edit. Foreground and background only.
+
+**Class M, no probe, no divergence.** SwiftUI's editable styled text is `TextEditor(text: Binding<AttributedString>)`,
+which the requester declined; nothing in SwiftUI's `TextEditor` over a `String` colours a range, so there is nothing to
+measure and nothing to differ from.
+
+**Ruling.**
+
+1. `TextEditor.textEditorHighlights(_ highlights: @escaping @MainActor (String) -> [TextEditorHighlight]) -> TextEditor`
+   (the name differs from `textEditorStyle` only in the noun; it is an instance method on `TextEditor`, like
+   `textEditorStyle(_:)` item 1 of `MD-F`, so it is called before the styled modifiers) and
+   `TextEditorHighlight(_ range: Range<String.Index>, foreground: Color? = nil, background: Color? = nil)`.
+2. **A stored field, not an environment write.** A closure is not comparable, so an environment key could not tell a
+   retained subtree it changed (`EE-F`); a `nil` field on the view costs nothing (measured: an editor with no
+   highlights costs `TextEditorInsetCostTests`' numbers unchanged).
+3. **The closure runs when the text first appears and after each change to it, never per frame.** Its result is resolved
+   to `Character` offsets and kept in the editor's own `TextEditState` (`highlights`, a `TextEditorHighlightCache`),
+   written in prepaint by one compared write only when the text differs from the one it was computed for (one array per
+   editor, released with the state). `TextEditorHighlightCache` compares equal by text alone: the result is a function of
+   the text, and comparing the colours cost allocations on every frame's compared writes. A cache in its own state slot
+   was tried first: the table keys state by element id alone, so a second type at the editor's id is a miss.
+4. **Painting** (`MultilineText.paintLines`, shared with a vertical `TextField` but only the editor passes highlights):
+   per display line, a rectangle per highlight piece with a background, then the selection fill over it, then the glyphs,
+   split into runs only where a foreground applies; a line with no foreground is drawn as one run as before. A range
+   across a wrap fills each line's part. While an input method's marked text is shown, the offsets past the replaced
+   selection move with the text and the marked text keeps its underline in the text colour.
+5. **Invalid input never traps.** A range is clamped into the text it is applied to (a `String.Index` from a longer string
+   clamps to the end), moved outward to grapheme boundaries, and dropped when empty; a highlight with neither colour is
+   dropped; of overlapping ranges the later one wins each colour it sets.
+6. **A line holding a right-to-left character is drawn unhighlighted** (Hebrew, Arabic and the other right-to-left blocks, or a
+   right-to-left control), line by line; the other lines of the same text are highlighted. The text systems place such a
+   line's glyphs in visual order and name no source character for a glyph, and `TextSystem.caretOffsets` are not visual
+   positions there (bidirectional carets are out of scope, its documentation says), so neither a glyph's colour nor a
+   rectangle for a logical range could be told without guessing. The first version assigned glyphs by pen position and
+   coloured the wrong word of a Hebrew line (measured on CoreText: the token's 4 glyphs plain and 7 others coloured); it is
+   not carried until a text system names a glyph's source character. The right-to-left offsets are found once with the
+   cache.
+7. **Not carried:** bold, atomic tokens, click handling, corner radius or padding on a background, highlights on right-to-left lines.
+
+**Cost.** No highlights: master's counts (the existing cost tests hold); a provider that finds nothing costs its control exactly. With highlights, against a same-process control, element requests are equal and the closure is not called on idle frames, caret moves or selection changes. A redraw costs, per token, a background rectangle and a glyph run each side of it (measured: one token +17 allocations, a background alone +21, three tokens +100, a typing frame +29). The pieces are cut with no allocation and the glyph runs are slices of one placement of the line.
+
+**Cost if wrong.** A highlight a frame late after an edit; the closure per frame; a state slot lost on a text replace.
+

@@ -53,6 +53,7 @@ private let frameChannels: [String: Channel] = [
     "unrestorableChannels": .frameLocal,   // `RK-AM`: a channel the attempt wrote that no rollback undoes makes the redo window-wide
     "wantsAnotherFrame": .ledger, "hasActiveAnimations": .ledger, "timeVaryingNotes": .ledger,
     "transactionTop": .keyed, "transactionDepth": .keyed, "lifecycleDepth": .buildOnly,
+    "scrollerNesting": .frameLocal,   // `CMG-H`: a counter balanced in each pass around a scroller's content
     "effectScopesPushed": .frameLocal, "compositeScopesPushed": .frameLocal,
     "groupsComposited": .frameLocal, "groupsBaked": .frameLocal, "groupsFlattenedOversize": .frameLocal,   // GO-C counters
     "filterGroups": .frameLocal, "filtersFlattenedOversize": .frameLocal,   // GF-B counters
@@ -212,7 +213,7 @@ private let stateTableChannels: [String: Channel] = [
     "scrollPhases": .prepaintOnly,
     // `UK-E`: read by prepaint and paint to present a touch scroll's overscroll, but every change is a write of the scroller's own `ScrollState` (the key).
     "overscroll": .keyed,
-    // `UT-A` (record 507): the text-input runtime exists only on a hosting platform window and is constant for a frame; the joined-selection
+    // `UT-A` (record 521): the text-input runtime exists only on a hosting platform window and is constant for a frame; the joined-selection
     // registry (`UT-J`) is made by its modifier and written by the members' prepaints, Task 11 reclassifies it if it must.
     "textInput": .frameLocal, "joinedText": .prepaintOnly,
     // The attempt's undo log (`RK-AI`): armed by the window for a build that may be abandoned, closed by the sweep or the rollback.

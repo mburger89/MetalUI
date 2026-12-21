@@ -79,3 +79,7 @@ Rulings: `docs/superpowers/2026-11-16-terminal-decisions.md`; frozen and draft s
 **Background change** (`TRM-BU`, record 495). `TerminalViewModel.draw` clears to the scheme background on a new target and when the background differs from the last draw's; a palette change that keeps the background only repaints the rows.
 
 **Render statistics** (`TRM-BV`, record 497). `TerminalView.renderStatistics(of:)` reads a mounted terminal's draw counters (`TerminalRenderStatistics`) by its accessibility node, for other packages' tests; no field on the view, one weak registry entry per mount, nothing per frame.
+
+**musl** (`TRM-BW`, record 518). `MetalUITerminal` and `CPseudoTerminal` build with the static Linux SDK (musl 1.2.5): `PseudoTerminal`'s syscall helpers branch Darwin, Glibc, Musl, and musl spawns through the `fork` path (`posix_spawn` stays Apple and glibc 2.34+). Nothing a platform-specific import names may be written as `Glibc.` alone.
+
+**Drop without close** (`TRM-BX`, record 519). A `PseudoTerminal`'s `deinit` queues no block that captures `self` (that traps); it does `close()`'s work on copied values, the cancel handlers hold a `DescriptorGate` so the master still closes, and the child is still reaped.

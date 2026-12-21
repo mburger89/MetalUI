@@ -1,4 +1,6 @@
-# 508 — iOS stage 3: SwiftUI's iOS look, control by control (`UC-A`..`UC-L`, divergences 1175 to 1194)
+# 522 — iOS stage 3: SwiftUI's iOS look, control by control (`UC-A`..`UC-L`, divergences 1175 to 1194)
+
+**Renumbered four times, 508 to 519 to 520 to 521 to 522.** First when `ios/merge-master` merged master `7a56125e` on 2026-12-20 (master had published its own records 506 to 516), then master `1601c2154` (its record 517 is `517-sidebar-row-size.md`), then master `6d92a0ae6` (its record 518 is `518-terminal-musl.md`), then master `bd953c747` (its record 519 is `519-pty-deinit-close.md`); the later merge renumbers. Citations of "record 508" that mean this record now read 522; master's own record 508 keeps its number.
 
 Branch `ios/controls-int` (every task lane merged, base `d4d9ee3f` on `mobile`). A MetalUI window whose platform reports touch traits gives its
 controls SwiftUI's iPad look and measures: text styles and Dynamic Type, buttons, list rows, native `UIMenu` menus, text fields, the divider's hit
@@ -236,3 +238,7 @@ all three simulators green). The core's answer path was right.
 ### CI, third run
 
 `touchStylesNeverReachADesktopWindow` failed on Linux and Windows at rects 21 to 30: the two chevron buttons (`Image(systemName: "chevron.left")`) are 24 wide with the portable icon metrics and 34 with SF Symbols, and the row they centre moves 10 points; the base's literal was measured on macOS. No touch style reaches the desktop window (the rest of the page is equal rect for rect). Off Apple (`!(canImport(AppKit) || canImport(UIKit))`) the expected rects are the macOS literal with those ten entries replaced by the values CI measured, identical on Linux and Windows; the comparison is exact everywhere. Not run on Linux; the macOS arm is unchanged and passes, and its documented mutation still applies.
+
+## Gap closeout 2
+
+The secure field's bullets, carried with no label left, are divergence 1203 (the UV block's spare; the block line in `docs/rules/divergence-labels.md` and the counts say so, 312 live and next label 263 when it was written, 315 and 268 after the merges of master). The dark screenshots of the touch controls page (iPad (A16), light and dark) show the page background as the theme's surface (about #171B2E) and the prominent button's blue lighter than iOS's #0A84FF; both are covered by divergence 1175 ("the accent is `.tint`, else the theme's `.accent` token ... and the page behind is the theme's surface, not `systemBackground`").

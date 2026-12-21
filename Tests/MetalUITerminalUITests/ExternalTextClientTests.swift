@@ -6,7 +6,7 @@ import Testing
 @testable import MetalUI
 @testable import MetalUITerminalUI
 
-// iOS stage 2, Task 6 (`UT-A`, record 507): the terminal's client, over `ExternalTextInput`. The keyboard and marked text only: the
+// iOS stage 2, Task 6 (`UT-A`, record 521): the terminal's client, over `ExternalTextInput`. The keyboard and marked text only: the
 // document is the marked text, keys go through `handleInput` and reach the terminal's `onInput` as bytes.
 
 @MainActor private func hostedTerminal() async throws -> (TestWindow, TermRig.Log, ExternalTextClient, TextInputRuntime) {

@@ -99,7 +99,7 @@ extension DisclosureGroupBody {
             Image(systemName: open ? "chevron.down" : "chevron.right")
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(.secondary)
-                .frame(width: Pixels(Float(ListRowMetrics.desktop.chevronCell)), height: Pixels(Float(ListRowMetrics.desktop.rowHeight)))
+                .frame(width: Pixels(Float(ListRowMetrics.desktop.chevronCell)), height: Pixels(Float(ListRowChrome.metrics.rowHeight)))
                 .onClick {
                     // ⌥-click cascades like ⌥→ and ⌥← (`P-C1`). An `onClick`, not a tap gesture: only a click reads the
                     // modifiers of the mouse-up (`ClickDispatch`).
@@ -319,7 +319,10 @@ final class ListContentEngine<SelectionValue: Hashable, Content: ProposalElement
         }
         var controllerOf: ListSelectionController<SelectionValue>?
         var values: [GlobalElementID: SelectionValue] = [:]
-        let metrics = pass.frame.environmentTop.usesTouchStyles ? ListRowMetrics.touch : ListRowMetrics.desktop   // `UC-E`
+        // `OG-R`: a sidebar row's size sets a desktop row's height, read once for the whole list (the rows are uniform, so
+        // windowing stays O(visible)); a touch list's rows are SwiftUI's iPad ones, whatever the size (`UC-E`).
+        var metrics = pass.frame.environmentTop.usesTouchStyles ? ListRowMetrics.touch : ListRowMetrics.desktop   // `UC-E`
+        if !metrics.isChevronTrailing { metrics.rowHeight = pass.frame.environmentTop.sidebarRowSize.rowHeight }
         engine.unitWrapper = { [hierarchical, selection] box, context, pass in
             guard !box.nodes.isEmpty else { return box }
             let leading = metrics.leading(depth: box.depth, isHeader: box.isDisclosureHeader, hierarchical: hierarchical)

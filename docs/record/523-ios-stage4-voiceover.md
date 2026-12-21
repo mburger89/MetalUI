@@ -1,4 +1,6 @@
-# 509 — iOS stage 4: VoiceOver (`UV-A`..`UV-F`)
+# 523 — iOS stage 4: VoiceOver (`UV-A`..`UV-F`)
+
+**Renumbered four times, 509 to 520 to 521 to 522 to 523.** First when `ios/merge-master` merged master `7a56125e` on 2026-12-20 (master had published its own records 506 to 516), then master `1601c2154` (its record 517 is `517-sidebar-row-size.md`), then master `6d92a0ae6` (its record 518 is `518-terminal-musl.md`), then master `bd953c747` (its record 519 is `519-pty-deinit-close.md`); the later merge renumbers. Citations of "record 509" that mean this record now read 523; master's own record 509 keeps its number.
 
 Branch `ios/voiceover` (tasks 1 to 6 merged from the task branches, on `mobile` `8826425a`). A MetalUI app on iPhone and iPad works with
 VoiceOver, Switch Control, Voice Control, Full Keyboard Access and XCUITest. Design `docs/superpowers/specs/2026-12-17-ios-stage4-voiceover.md`,
@@ -181,7 +183,7 @@ view, and a `FrameTiming` measurement of a streaming reply on a device.
 
 ## Addendum: Task 8, text navigation (`UV-F`)
 
-Done on `mobile` at `a3ab441b` (stage 2 merged, record 507). Ruling `UV-F`; no divergence (1203 and 1204 stay unused).
+Done on `mobile` at `a3ab441b` (stage 2 merged, record 521). Ruling `UV-F`; no divergence (1203 and 1204 stay unused).
 
 - **The experiment** (`docs/probes/ios/ui/p12-text-ax`, two identical runs, iPhone Air iOS 27.2): a `UITextInput` view in a custom
   container vended (a) as the element, (b) named by `accessibilityTextInputResponder` on our element. Both gave one element in order,
@@ -226,3 +228,7 @@ Windows' root job overflowed its 1 MiB test-worker stack in `theMenusDemosPopove
 ### CI, third run
 
 `aClosedFenceAndAnAppWithNoMarkdownCostWhatTheyDid` read 4,094 write allocations against 4,092 in CI's macOS full run (the first run with `SWIFT_DETERMINISTIC_HASHING=1`); it passes alone and in the 2,788-test `MetalUITestingTests` run here, so it was not reproduced. Measured here: a write's count depends on the text written and on process history (a warm-up write inside the same window moved the first count 4,092 to 4,100), and the first write after other suites can pay one-time process growth. `plainApp` now runs a warm-up copy of itself (an unrelated text, "with 7 ticks", uncounted, discarded) before the measured window, then counts the first write of "with 1 ticks", a text new to the process: 4,092, the pin unchanged (`firstWriteAllocations <= 4_092`). Added: a steady pin, the least of four writes of already-shaped texts, 2,216 measured, `<= 2_218`. No pin raised. Mutations: first pin 4,091 and steady pin 2,215 each redden the test. The 2-allocation margin of the first pin is zero, so the unreproduced CI drift is only addressed if the warm-up covers it.
+
+## Gap closeout 2
+
+`UV-F`'s `onAccessibilityTextClient` wiring now has a direct test in the root package: `HeadlessPlatformWindow` conforms to `AccessibilityScrollHosting`, and `AccessibilityTextClientWiringTests.theWindowAnswersTheClientOfTheNodeAUIKitReaderAsksAbout` pins that `Window` installs the closure, answers the asked node's own client (focused or not), answers nil for a non-text node and makes no client while it only draws. Two mutations redden it: the install line removed, and the focused element's client answered for every node. Divergence 1203 (the secure field's bullets) is used from this note; 1204 stays unused.

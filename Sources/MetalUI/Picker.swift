@@ -136,6 +136,15 @@ public struct Picker<SelectionValue: Hashable, Content: ElementGroup>: Element, 
         self.init(label: Text(verbatim: String(title)), selection: selection, content: content)
     }
 
+    /// A picker whose title is the `Text` `label` builds — SwiftUI's `Picker(selection:content:label:)` (`DA-G`, probe
+    /// `swiftui-menu-picker-label.swift` `P3`, `P5`). The label is drawn before the pop-up button as the title string
+    /// is (`P1`) and `.labelsHidden()` removes it, naming the button instead (`P5`). Only a `Text` label is carried
+    /// (divergence 264: SwiftUI shows a `Label`'s title and drops its icon, `P10`).
+    public init(selection: Binding<SelectionValue>, @ElementBuilder content: () -> Content,
+                @ElementBuilder label: () -> Text) {
+        self.init(label: label(), selection: selection, content: content)
+    }
+
     private init(label: Text, selection: Binding<SelectionValue>, @ElementBuilder content: () -> Content) {
         var style = Style()
         style.flexDirection = .row
