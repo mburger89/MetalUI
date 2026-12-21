@@ -82,7 +82,10 @@ final class UIKitHostView: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window != nil { _ = becomeFirstResponder() } else { stopMomentum(); releaseKeys() }
+        if window != nil {
+            registerGestureRecognizersWithTheWindow()   // `UR-F`: made before `UIApplicationMain`, they have no gesture environment
+            _ = becomeFirstResponder()
+        } else { stopMomentum(); releaseKeys() }
     }
 
     override func resignFirstResponder() -> Bool {

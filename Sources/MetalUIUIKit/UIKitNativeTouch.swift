@@ -328,6 +328,23 @@ final class UIKitNativeTrackpadDelegate: NSObject, UIGestureRecognizerDelegate {
     }
 }
 
+extension UIView {
+    /// Hands every gesture recognizer of this view, and of every view below it when `deep`, to the window's gesture environment again
+    /// (`UR-F`). `openWindow` draws the first frame inside `main`, before `UIApplicationMain`, so the host view's recognizers, the
+    /// container's two and the recognizers inside every hosted view that frame made (a scroll view's pan, a web view's) are made
+    /// while UIKit has no application: they are never registered, and no move into a window registers them. UIKit then throws on
+    /// the first touch on a hosted view (`NSInternalInconsistencyException` "sourceNode" or "targetNode" while building the failure
+    /// edges, or `_delayTouchesForEvent:inPhase:` inserting nil). Re-adding them once the view has a window registers them
+    /// (measured, `NativeViewFlows`).
+    func registerGestureRecognizersWithTheWindow(deep: Bool = false) {
+        for recognizer in gestureRecognizers ?? [] {
+            removeGestureRecognizer(recognizer)
+            addGestureRecognizer(recognizer)
+        }
+        if deep { for subview in subviews { subview.registerGestureRecognizersWithTheWindow(deep: true) } }
+    }
+}
+
 extension UIKitWindow: NativeTouchHosting {
     var onNativeTouch: (@MainActor (TouchEvent) -> NativeTouchVerdict)? {
         get { nativeViews.onNativeTouch }

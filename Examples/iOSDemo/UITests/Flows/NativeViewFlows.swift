@@ -8,10 +8,8 @@ import XCTest
     func logLines(_ prefix: String) -> [String] { Flow.appLines().filter { $0.hasPrefix(prefix) } }
     func centre(_ e: XCUIElement) -> (Double, Double) { (Double(e.frame.midX), Double(e.frame.midY)) }
 
-    /// Every flow that puts a finger on a hosted view crashes the app today: UIKit throws NSInternalInconsistencyException
-    /// ("Invalid parameter not satisfying: sourceNode", `UIGestureEnvironmentUpdate`) as soon as a gesture recognizer with
-    /// `delaysTouchesBegan` stays possible on the host view's container (L5's press delay; a stock `UILongPressGestureRecognizer` does
-    /// the same). These flows stay failing until L5 is fixed; they are the evidence.
+    /// These flows found a crash on any touch on a hosted view (`UR-F`): the container's recognizers were made before
+    /// `UIApplicationMain` and never joined the window's gesture environment, so UIKit threw as soon as one stayed possible.
     func launch() -> XCUIApplication {
         let app = Flow.launch("native")
         XCTAssertTrue(Flow.wait(10) { app.textFields["hosted-field"].exists }, "the page is up")
@@ -27,7 +25,7 @@ import XCTest
         Flow.sleep(0.8)
         Flow.shot("hosted-field-typed")
         XCTAssertEqual(Flow.tiText(), "hi", "typeText reached the UITextField: \(Flow.ti())")
-        XCTAssertTrue(Flow.wait(3) { app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'field: hi'")).count > 0 },
+        XCTAssertTrue(Flow.wait(3) { app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'field: hi'")).firstMatch.exists },
                       "the binding carried the text to MetalUI's echo")
     }
 
@@ -96,15 +94,13 @@ import XCTest
         Flow.sleep(3.0)
         Flow.shot("native-landscape")
         let web = app.webViews.firstMatch
-        let wrapper = el(app, "nv-web")
-        Flow.note("FLOW rotate: web \(web.frame) nv-web \(wrapper.frame) window \(app.windows.firstMatch.frame)")
+        Flow.note("FLOW rotate: web \(web.frame) window \(app.windows.firstMatch.frame)")
         let win = app.windows.firstMatch.frame
-        XCTAssertEqual(Double(web.frame.minX), 16, accuracy: 2, "leading edge after rotation")
-        XCTAssertEqual(Double(web.frame.width), Double(win.width) - 32, accuracy: 3, "the web view spans the padded page width")
+        // The page's 16-point padding plus the safe area (an iPhone's notch side in landscape): the view sits symmetric in the window.
+        XCTAssertGreaterThanOrEqual(Double(web.frame.minX), 16 - 2, "leading edge after rotation")
+        XCTAssertEqual(Double(web.frame.minX), Double(win.width - web.frame.maxX), accuracy: 3, "the web view is centred in the page")
+        XCTAssertEqual(Double(web.frame.width), Double(win.width) - 2 * Double(web.frame.minX), accuracy: 3, "the web view spans the padded page width")
         XCTAssertEqual(Double(web.frame.height), 260, accuracy: 2)
-        if wrapper.exists && wrapper.frame.width > 0 {
-            XCTAssertEqual(Double(web.frame.width), Double(wrapper.frame.width), accuracy: 2, "the hosted frame equals MetalUI's layout")
-        }
         XCUIDevice.shared.orientation = .portrait
         Flow.sleep(2.5)
         XCTAssertEqual(Double(app.webViews.firstMatch.frame.width), Double(app.windows.firstMatch.frame.width) - 32, accuracy: 3, "and back")

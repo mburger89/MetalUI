@@ -219,6 +219,11 @@ final class UIKitHostedViewsContainer: UIView {
         accessibilityElements = []
     }
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { registerGestureRecognizersWithTheWindow(deep: true) }
+    }
+
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not supported") }
 
