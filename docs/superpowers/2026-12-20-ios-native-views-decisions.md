@@ -289,7 +289,8 @@ label on the representable is set on the view (`UA2a`), an identifier lands on i
 between two MetalUI `TextField`s with `.focused`, a `UISwitch`, a `UISlider`, an inner `UIScrollView`, a ⌘K shortcut button and MetalUI
 rows, with a popover, a sheet and an alert over the page and 320 points of room below the last row (the keyboard flow scrolls the
 fields above the keyboard). The app target imports `WebKit` and `MapKit`; `MetalUIDemoContent` is unchanged (spec §18 Q5). 16 XCUITest
-flows in `Examples/iOSDemo/UITests/Flows/NativeViewFlows.swift` drive it with real touches and keys.
+flows in `Examples/iOSDemo/UITests/Flows/NativeViewFlows.swift` drive it with real touches and keys (15 run; `testVoiceOverFindsTheHostedViews`
+is skipped by design, VoiceOver being driven by the host-side harness).
 
 ## UR-L — no hosted view before the application exists
 
