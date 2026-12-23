@@ -34,9 +34,9 @@ import MetalUITestSupport
     init<Root: Element>(_ content: @escaping @MainActor () -> Root) throws {
         (window, platform) = try makeFakeWindowOnDefaultDevice(size: 200, startsDisplayLink: true, content: content)
         window.testingOnFrameAdopted { [weak self] work in self?.requests += work.elementRequests }
-        store.wallClock = { [unowned self] in
-            wallReads += 1
-            return Date(timeIntervalSinceReferenceDate: wall)
+        store.wallClock = { [weak self] in
+            self?.wallReads += 1
+            return Date(timeIntervalSinceReferenceDate: self?.wall ?? 0)
         }
         store.scheduler = { [weak self] date, fire in
             self?.schedules += 1
