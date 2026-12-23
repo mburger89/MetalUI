@@ -15,14 +15,18 @@ refused calls included. Apps: `@Environment(\.revealFile)` (`RevealFileAction`, 
 `RevealFileTests` 4 (the environment action from a button, refusals and recording, off a window, an `.equatable()`
 row that reads the action stays skipped), `RevealFileSeamTests` 2 (AppKit's predicate; a conformer with no
 `revealFile`), `sdlRevealFileOpensTheParentFolderOfAnExistingFile` in `Backends/SDL` (seam replaced: nothing opens),
-`RevealFileCostTests` 1. **No test opens Finder, a file manager or a browser.**
+`RevealFileCostTests` 1 (the control below). **No test opens Finder, a file manager or a browser.**
 
-Cost: thirty text rows, idle redraw 61 element requests and 7753 allocations, the frame after an `@Observable` write
-61 and 20501, the same on master `bd953c74` (measured with the same test file in a detached worktree) and on this
-branch, three runs each, under `SWIFT_DETERMINISTIC_HASHING=1`. **A first fixture failed CI's macOS job**: ten rows
-of `Button`s, clicks and accessibility queries counted 6930 / 13220 on this Mac (macOS 27.2) and 6950 / 13672 on the
-hosted runner, requests equal (51). Which part differs by host was not isolated; the fixture now has `CMG-H`'s shape
-(text rows, no controls, clicks or queries), whose pins agree on both.
+Cost, as a **same-process control** (`readingTheRevealActionWithoutCallingItCostsNothing`): thirty `.equatable()` text
+rows declaring `@Environment(\.revealFile)` against the same rows declaring `@Environment(\.displayScale)`, least of three
+fresh windows each. Idle 1 element request both and 5408 allocations both; the frame after an `@Observable` write 61
+requests both and 28090 allocations both (this Mac, debug). The test requires reading at or below the control, and the
+requests exactly. **Not the control:** rows declaring no `@Environment` cost 4928 / 27580, because any declared property
+costs 16 allocations a row (17 after a write), whatever it reads.
+
+**No absolute allocation pin.** Two fixtures pinned master `bd953c74`'s counts, measured on this Mac and equal to the
+branch's here (controls and clicks: 51 requests, 6930 / 13220; text rows: 61, 7753 / 20501); both failed CI's macOS
+`build` job on allocations only (the first read 6950 / 13672 there). This Mac's toolchain differs from CI's.
 
 ## Mutations (each restored)
 | Mutation | Red |
@@ -35,8 +39,8 @@ hosted runner, requests equal (51). Which part differs by host was not isolated;
 | getter hands the action no opener | `aButtonRevealsAnExistingFileThroughTheEnvironment` |
 | default answers `true` | `aPlatformWindowWithoutAFileViewerAnswersFalse` |
 | requirement removed from `PlatformWindow` (static default) | the same two |
-| `Equatable` conformance removed | `anEquatableRowThatReadsTheActionIsStillSkipped` |
-| a `URLOpener` made per frame | `aWindowThatNeverRevealsAFileCostsWhatItDid` (7754 / 20502), `anEquatableRowThatReadsTheActionIsStillSkipped` |
+| `Equatable` conformance removed | `anEquatableRowThatReadsTheActionIsStillSkipped`, `readingTheRevealActionWithoutCallingItCostsNothing` |
+| a `URLOpener` made per frame | `aWindowThatNeverRevealsAFileCostsWhatItDid` (reading rows not skipped: 61 requests, 14661 against 5590), `anEquatableRowThatReadsTheActionIsStillSkipped` |
 | SDL: the file itself sent; existence check dropped; `isFileURL` dropped | `sdlRevealFileOpensTheParentFolderOfAnExistingFile` (each) |
 
 ## Counts
