@@ -17,9 +17,12 @@ row that reads the action stays skipped), `RevealFileSeamTests` 2 (AppKit's pred
 `revealFile`), `sdlRevealFileOpensTheParentFolderOfAnExistingFile` in `Backends/SDL` (seam replaced: nothing opens),
 `RevealFileCostTests` 1. **No test opens Finder, a file manager or a browser.**
 
-Cost: ten rows of text and button, idle redraw 51 element requests and 6930 allocations, the frame after a `@State`
-write 51 and 13220, the same on master `bd953c74` (measured with the same test file in a detached worktree) and on
-this branch, three runs each, under `SWIFT_DETERMINISTIC_HASHING=1`.
+Cost: thirty text rows, idle redraw 61 element requests and 7753 allocations, the frame after an `@Observable` write
+61 and 20501, the same on master `bd953c74` (measured with the same test file in a detached worktree) and on this
+branch, three runs each, under `SWIFT_DETERMINISTIC_HASHING=1`. **A first fixture failed CI's macOS job**: ten rows
+of `Button`s, clicks and accessibility queries counted 6930 / 13220 on this Mac (macOS 27.2) and 6950 / 13672 on the
+hosted runner, requests equal (51). Which part differs by host was not isolated; the fixture now has `CMG-H`'s shape
+(text rows, no controls, clicks or queries), whose pins agree on both.
 
 ## Mutations (each restored)
 | Mutation | Red |
@@ -33,7 +36,7 @@ this branch, three runs each, under `SWIFT_DETERMINISTIC_HASHING=1`.
 | default answers `true` | `aPlatformWindowWithoutAFileViewerAnswersFalse` |
 | requirement removed from `PlatformWindow` (static default) | the same two |
 | `Equatable` conformance removed | `anEquatableRowThatReadsTheActionIsStillSkipped` |
-| a `URLOpener` made per frame | `aWindowThatNeverRevealsAFileCostsWhatItDid` (6931 / 13221) |
+| a `URLOpener` made per frame | `aWindowThatNeverRevealsAFileCostsWhatItDid` (7754 / 20502), `anEquatableRowThatReadsTheActionIsStillSkipped` |
 | SDL: the file itself sent; existence check dropped; `isFileURL` dropped | `sdlRevealFileOpensTheParentFolderOfAnExistingFile` (each) |
 
 ## Counts
