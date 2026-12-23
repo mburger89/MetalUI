@@ -7,7 +7,7 @@ next sequential label or the next unused label of its milestone's block. Update 
 
 Moved verbatim from `CLAUDE.md` on 2026-11-18, one entry per item:
 
-- 268 used by `LZ-AC` (a lazy container keeps the row on top where SwiftUI shows an inserted first item: the offset inside a header above the stack, or a released end-anchored scroller at its top); the next label is 269
+- 268 used by `LZ-AC` (a lazy stack nested in a lazy unit under a header in that same unit keeps its row where SwiftUI shows an inserted first item); the next label is 269
 - 267 used by `OG-R` (`sidebarRowSize` sets the row height only: the label's font and an icon `Label` do not scale; no `listStyle`, `defaultMinListRowHeight` or `listRowInsets`, so 28 points is not reachable)
 - 256 used by `MN-AV` (an image-only `Menu` with `menuIndicator(.hidden)` keeps its button chrome and height; no `menuStyle`)
 - 263 used by `SV-BD` (`quickLookPreview` off macOS: no Quick Look, the binding is written `nil`)

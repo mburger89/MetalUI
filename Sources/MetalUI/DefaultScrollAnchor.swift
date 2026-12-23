@@ -59,6 +59,13 @@ struct DefaultScrollAnchors: Sendable, Equatable {
         (initialFraction(axis) ?? 0) >= 1 || (sizeChangesFraction(axis) ?? 0) >= 1 || (alignmentFraction(axis) ?? 0) >= 1
     }
 
+    /// `LZ-AC`: whether a scroller with an end anchor along `axis` is still at that end (or has nothing to scroll), where a
+    /// data change keeps the row on top; scrolled away from it, the scroller answers as one with no anchor. On the anchors,
+    /// not on `ScrollChrome`: building a chrome allocates in the debug build.
+    func holdsEnd(_ axis: ScrollAxis, memory: ScrollAnchorMemory, raw: Double) -> Bool {
+        anchorsAnEnd(axis) && (!memory.lastScrollable || raw >= memory.lastEnd - ScrollChrome.endTolerance)
+    }
+
     /// Each role's anchor along `axis`: the fraction of the free extent that lies before the content.
     func initialFraction(_ axis: ScrollAxis) -> Double? { Self.along(initial ?? general, axis) }
     func sizeChangesFraction(_ axis: ScrollAxis) -> Double? { Self.along(sizeChanges ?? general, axis) }

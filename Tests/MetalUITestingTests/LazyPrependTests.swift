@@ -27,9 +27,9 @@ import Testing
 
 private enum Axis2: CaseIterable { case horizontal, vertical }
 
-private enum Modifier { case none, position, anchorStart, anchorBottom, targets }
+private enum Modifier { case none, position, anchorStart, anchorBottom, anchorBottomInitial, targets }
 
-private enum Shape { case stack, header, grid }
+private enum Shape { case stack, header, grid, nested, nestedRow }
 
 extension TestWindow {
     /// One frame that draws the model as it now is. A write to an `@Observable` model dirties the window through a
@@ -95,6 +95,36 @@ extension TestWindow {
                     LazyVStack(spacing: Pixels(0)) { ForEach(model.items, id: \.self) { item($0, false, across: 200) } }
                 }
             }
+        case .nested:
+            // A header and a lazy stack, each a unit of an outer lazy stack (probe `n1`, `n2`).
+            if horizontal {
+                LazyHStack(spacing: Pixels(0)) {
+                    Color.red.frame(width: Pixels(40), height: Pixels(200))
+                    LazyHStack(spacing: Pixels(0)) { ForEach(model.items, id: \.self) { item($0, true, across: 200) } }
+                }
+            } else {
+                LazyVStack(spacing: Pixels(0)) {
+                    Color.red.frame(width: Pixels(200), height: Pixels(40))
+                    LazyVStack(spacing: Pixels(0)) { ForEach(model.items, id: \.self) { item($0, false, across: 200) } }
+                }
+            }
+        case .nestedRow:
+            // The header and the stack in ONE unit of an outer lazy stack (probe `n3`, `n4`).
+            if horizontal {
+                LazyHStack(spacing: Pixels(0)) {
+                    HStack(spacing: Pixels(0)) {
+                        Color.red.frame(width: Pixels(40), height: Pixels(200))
+                        LazyHStack(spacing: Pixels(0)) { ForEach(model.items, id: \.self) { item($0, true, across: 200) } }
+                    }
+                }
+            } else {
+                LazyVStack(spacing: Pixels(0)) {
+                    VStack(spacing: Pixels(0)) {
+                        Color.red.frame(width: Pixels(200), height: Pixels(40))
+                        LazyVStack(spacing: Pixels(0)) { ForEach(model.items, id: \.self) { item($0, false, across: 200) } }
+                    }
+                }
+            }
         case .grid:
             let tracks = [GridItem(.fixed(Pixels(100)), spacing: Pixels(0)), GridItem(.fixed(Pixels(100)), spacing: Pixels(0))]
             if horizontal {
@@ -115,6 +145,7 @@ extension TestWindow {
         case .position: scroll = scroll.scrollPosition(id: binding)
         case .anchorStart: scroll = scroll.defaultScrollAnchor(horizontal ? .leading : .top)
         case .anchorBottom: scroll = scroll.defaultScrollAnchor(horizontal ? .trailing : .bottom)
+        case .anchorBottomInitial: scroll = scroll.defaultScrollAnchor(horizontal ? .trailing : .bottom, for: .initialOffset)
         case .none, .targets: break
         }
         return scroll
@@ -163,7 +194,7 @@ extension TestWindow {
     /// The scroller's offset: from an old item still drawn, the items before it in the data and the header.
     func offset() throws -> Int {
         let all = try starts()
-        let header = shape == .header ? 40 : 0
+        let header = shape == .header || shape == .nested || shape == .nestedRow ? 40 : 0
         let perLine = shape == .grid ? 2 : 1
         let (id, start) = try #require(all.min { $0.key < $1.key })
         let index = try #require(model.items.firstIndex(of: id))
@@ -232,8 +263,8 @@ extension TestWindow {
     #expect(wheeled.box.id == 0 && wheeled.box.writes == writes)
 }
 
-/// Arms `h`, `h1`, `h2`: a header before the stack. `h1` is divergence 268: SwiftUI shows the new item with the offset
-/// inside the header; MetalUI, which asks for the SCROLLER at its top, keeps the old first item.
+/// Arms `h`, `h1`, `h2`: a header before the stack. What matters is the STACK being scrolled, not the scroller: with the
+/// offset inside the header (`h1`) the new item is shown and the offset kept.
 @Test(arguments: Axis2.allCases) @MainActor private func aHeaderAboveTheStack(_ axis: Axis2) throws {
     let top = try Fixture(axis, .none, .header)
     top.insert()
@@ -241,11 +272,39 @@ extension TestWindow {
     let inside = try Fixture(axis, .none, .header)
     inside.scroll(20)
     inside.insert()
-    #expect(try inside.state() == "offset 80 lead 100(-40)", "h1, divergence 268")
+    #expect(try inside.state() == "offset 20 lead 100(20)", "h1")
+    for _ in 0..<4 { inside.window.tick() }
+    #expect(try inside.state() == "offset 20 lead 100(20)", "h1 settled")
+    let edge = try Fixture(axis, .none, .header)
+    edge.scroll(41)
+    edge.insert()
+    #expect(try edge.state() == "offset 101 lead 0(-1)", "one point into the stack")
     let middle = try Fixture(axis, .none, .header)
     middle.scroll(330)
     middle.insert()
     #expect(try middle.state() == "offset 390 lead 4(-50)", "h2")
+}
+
+/// Arms `n1`, `n2`: the stack is a unit of an outer lazy stack, so it asks the nest where the viewport's top is.
+@Test(arguments: Axis2.allCases) @MainActor private func aNestedStackAsksWhetherItIsScrolledInto(_ axis: Axis2) throws {
+    let above = try Fixture(axis, .none, .nested)
+    above.scroll(20)
+    above.insert()
+    #expect(try above.state() == "offset 20 lead 100(20)", "n1")
+    let into = try Fixture(axis, .none, .nested)
+    into.scroll(330)
+    into.insert()
+    #expect(try into.state() == "offset 390 lead 4(-50)", "n2")
+    // `n3`, divergence 268: under a header in the SAME unit the stack only knows the unit's start, so it keeps its row.
+    // SwiftUI shows the new item with the offset kept.
+    let sameUnit = try Fixture(axis, .none, .nestedRow)
+    sameUnit.scroll(20)
+    sameUnit.insert()
+    #expect(try sameUnit.state() == "offset 80 lead 100(-40)", "n3, divergence 268")
+    let row = try Fixture(axis, .none, .nestedRow)
+    row.scroll(330)
+    row.insert()
+    #expect(try row.state() == "offset 390 lead 4(-50)", "n4")
 }
 
 /// Arms `i`..`i7`: lazy grids of two tracks over 40 items.
@@ -271,19 +330,35 @@ extension TestWindow {
     #expect(try written.state() == "offset 60 lead 0(0)+1(0)", "i7")
 }
 
-/// Arm `j1` and the pinned end: a bottom-anchored scroller keeps what it kept before (`LZ-AC` leaves a transcript alone).
-/// SwiftUI shows the new item once released and at offset 0 (divergence 268); MetalUI keeps the old first item there.
-@Test(arguments: Axis2.allCases) @MainActor private func anEndAnchoredScrollerIsLeftAlone(_ axis: Axis2) throws {
+/// Arm `j1` and the pinned end: a bottom-anchored scroller keeps its row while it follows or is at its end; scrolled away
+/// to its top it shows the new item, as SwiftUI's does.
+@Test(arguments: Axis2.allCases) @MainActor private func anEndAnchoredScrollerHoldsOnlyAtItsEnd(_ axis: Axis2) throws {
     let pinned = try Fixture(axis, .anchorBottom)
     #expect(try pinned.offset() == 1000)
     pinned.insert()
     for _ in 0..<4 { pinned.window.tick() }
     #expect(try pinned.offset() == 1060, "pinned at the end")
+    // Content that does not fill the viewport is at its end: the row stays, as before.
+    let short = try Fixture(axis, .anchorBottom, count: 2)
+    let start = try short.starts()[0]
+    short.insert()
+    for _ in 0..<4 { short.window.tick() }
+    #expect(try short.starts()[0] == start, "short content keeps the last rows at the end")
+    // At the end again but no longer following it (`.initialOffset` only), under a header the offset is still inside: the
+    // end anchor holds the row although the stack is not scrolled into.
+    let returned = try Fixture(axis, .anchorBottomInitial, .header, count: 3)
+    #expect(try returned.offset() == 20)
+    returned.scroll(-20)
+    returned.scroll(20)
+    returned.insert()
+    #expect(try returned.state() == "offset 80 lead 100(-40)", "at the end, not following")
     let released = try Fixture(axis, .anchorBottom)
     released.scroll(-2000)
     #expect(try released.offset() == 0)
     released.insert()
-    #expect(try released.state() == "offset 60 lead 0(0)", "j1, divergence 268")
+    #expect(try released.state() == "offset 0 lead 100(0)", "j1")
+    for _ in 0..<4 { released.window.tick() }
+    #expect(try released.state() == "offset 0 lead 100(0)", "j1 settled")
 }
 
 /// A two-axis scroller: a horizontal stack asks for ITS axis's offset, whatever the other is scrolled to.
@@ -303,6 +378,31 @@ extension TestWindow {
     }
     for _ in 0..<4 { window.tick() }
     window.scroll(at: pt(100, 100), byDeltaX: 0, deltaY: -100)
+    for _ in 0..<4 { window.tick() }
+    rows.items.insert(100, at: 0)
+    window.redrawNow()
+    let new = try window.element(label: "100").frame
+    #expect(new.origin.x.value + new.size.width.value / 2 == 30, "\(new)")
+}
+
+/// The horizontal slot asks about its own end: a two-axis scroller sitting at its bottom does not hold a horizontal
+/// stack that is at its leading edge.
+@Test @MainActor func aTwoAxisScrollersBottomDoesNotHoldItsHorizontalStack() throws {
+    let rows = Rows()
+    let window = try harnessWindow(size: sz(200, 200)) {
+        VStack(spacing: Pixels(0)) {
+            ProposalScrollView([.horizontal, .vertical]) {
+                VStack(spacing: Pixels(0)) {
+                    Color.red.frame(width: Pixels(200), height: Pixels(600))
+                    LazyHStack(spacing: Pixels(0)) {
+                        ForEach(rows.items, id: \.self) { ProposalText("\($0)").frame(width: Pixels(60), height: Pixels(200)) }
+                    }
+                }
+            }.defaultScrollAnchor(.bottom)
+        }
+    }
+    for _ in 0..<4 { window.tick() }
+    window.scroll(at: pt(100, 100), byDeltaX: 4000, deltaY: 0)   // the horizontal axis back to its leading edge
     for _ in 0..<4 { window.tick() }
     rows.items.insert(100, at: 0)
     window.redrawNow()

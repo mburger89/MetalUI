@@ -167,7 +167,7 @@ public struct ScrollContext: Sendable {
     /// journal's arrays of it grow sooner).
     private var nestedInLazyUnit = false
     /// Whether a windowing reader keeps the row on top even with the scroller at its top (`LZ-AC`): the scroller's
-    /// `scrollPosition(id:)` binding holds an id, or a `defaultScrollAnchor` anchors an end of its content. In the same
+    /// `scrollPosition(id:)` binding holds an id, or it is at an end a `defaultScrollAnchor` anchors. In the same
     /// padding as the nest, so the context is no larger.
     var holdsRowAtTop = false
     private var nestedValue: Float = 0
@@ -192,7 +192,7 @@ public struct ScrollContext: Sendable {
         guard other == .horizontal, let cross else { return nil }
         var horizontal = ScrollContext(offset: cross.offset, viewportExtent: cross.viewportExtent, axis: .horizontal)
         horizontal.followsEnd = cross.followsEnd
-        horizontal.holdsRowAtTop = holdsRowAtTop
+        horizontal.holdsRowAtTop = cross.holdsRowAtTop
         return horizontal
     }
 
@@ -228,6 +228,8 @@ struct ScrollAxisContext: Sendable, Equatable {
     var offset: Double
     var viewportExtent: Double
     var followsEnd: Bool
+    /// `ScrollContext.holdsRowAtTop` for this axis (`LZ-AC`).
+    var holdsRowAtTop = false
 }
 
 /// A clipped, scrollable viewport over content taller (or wider) than itself.
@@ -411,8 +413,10 @@ public struct ScrollView<Content: ElementGroup>: Element {
         // straight out with no local IUO to hoist it through.
         var context = ScrollContext(offset: rawOffset, viewportExtent: lastViewportExtent, axis: axis)
         context.followsEnd = chrome.layoutFollowsEnd(scrollState, raw: rawOffset)   // `DSA-C`
-        context.holdsRowAtTop = holdsID || defaultAnchors.anchorsAnEnd(axis)   // `LZ-AC`
-        if chrome.crossAxis { context.cross = chrome.crossContext(scrollState, now: pass.frame.timestamp, scale: pass.frame.scaleFactor) }   // `XS-H`
+        context.holdsRowAtTop = holdsID || defaultAnchors.holdsEnd(axis, memory: scrollState.anchor, raw: rawOffset)   // `LZ-AC`
+        if chrome.crossAxis {
+            context.cross = chrome.crossContext(scrollState, holdsID: holdsID, now: pass.frame.timestamp, scale: pass.frame.scaleFactor)   // `XS-H`
+        }
         let (children, inner) = pass.withScrollContext(context) {
             pass.frame.inScrollerContent { content.requestGroupLayout(under: id, at: &cursor, pass: &pass) }   // `CMG-H`
         }

@@ -14,7 +14,9 @@
 // `CGEvent`-made scroll event straight to the scroll view (`scrollWheel(with:)`, nothing posted): only those make SwiftUI
 // write a `scrollPosition` binding or release a `defaultScrollAnchor`. The insert is an `ObservableObject` write without
 // animation, of one item (id 100) or, in `i5`..`i7`, two (100, 101). `header` arms (`h`) put a 40-long view before the
-// stack in the same scroller; `grid` arms (`i`, `j`) are a `LazyVGrid`/`LazyHGrid` of two 100-wide tracks over 40 items.
+// stack in the same scroller; `grid` arms (`i`, `j`) are a `LazyVGrid`/`LazyHGrid` of two 100-wide tracks over 40 items;
+// `nested` arms (`n1`, `n2`) wrap the header and the stack in an outer lazy stack, each its own unit, and `n3`, `n4` put
+// both in one eager stack that is the outer lazy stack's only unit.
 //
 // The arms after `g2` were added with ruling `LZ-AC`; the whole run was repeated twice, identical.
 //
@@ -36,6 +38,10 @@
 //    one item does not move the offset.
 // 7. defaultScrollAnchor(.bottom): after a clip-view scroll to 0 the scroller is still pinned and jumps to the end (j);
 //    released by a wheel and at offset 0 it shows the new item (j1).
+//
+// 8. Nested in a lazy stack (n1..n4) the answer is the same as in 5: with the offset inside a header above the inner
+//    stack the new item shows and the offset is kept, whether the header is a unit of its own (n1) or shares the stack's
+//    unit (n3); scrolled into the inner stack it anchors (n2, n4).
 //
 // WHOLE STDOUT:
 //
@@ -107,6 +113,14 @@
 //   h2 header middle H eager: offset 330 lead 4(-50) -> offset 330 lead 3(-50)
 //   h2 header middle V Lazy: offset 330 lead 4(-50) -> offset 390 lead 4(-50)
 //   h2 header middle V eager: offset 330 lead 4(-50) -> offset 330 lead 3(-50)
+//   n1 nested, offset 20 above the stack H Lazy: offset 20 lead 0(20) -> offset 20 lead 100(20)
+//   n2 nested middle H Lazy: offset 330 lead 4(-50) -> offset 390 lead 4(-50)
+//   n3 header and stack in one unit, offset 20 H Lazy: offset 20 lead 0(20) -> offset 20 lead 100(20)
+//   n4 header and stack in one unit, middle H Lazy: offset 330 lead 4(-50) -> offset 390 lead 4(-50)
+//   n1 nested, offset 20 above the stack V Lazy: offset 20 lead 0(20) -> offset 20 lead 100(20)
+//   n2 nested middle V Lazy: offset 330 lead 4(-50) -> offset 390 lead 4(-50)
+//   n3 header and stack in one unit, offset 20 V Lazy: offset 20 lead 0(20) -> offset 20 lead 100(20)
+//   n4 header and stack in one unit, middle V Lazy: offset 330 lead 4(-50) -> offset 390 lead 4(-50)
 //   i grid offset 0 H Lazy: offset 0 lead 0(0)+1(0) -> offset 0 lead 0(0)+100(0)
 //   i grid offset 0 V Lazy: offset 0 lead 0(0)+1(0) -> offset 0 lead 0(0)+100(0)
 //   i1 grid scrolled then back to 0 H Lazy: offset 0 lead 0(0)+1(0) -> offset 0 lead 0(0)+8(0)+9(0)+100(0)
@@ -147,7 +161,7 @@ struct Mark: NSViewRepresentable {
 }
 enum Kind: String, CaseIterable { case lazy = "Lazy", eager = "eager" }
 enum Mod: String { case none, position, anchor, targets, bottom }
-enum Shape { case stack, header, grid }
+enum Shape { case stack, header, grid, nested, nestedRow }
 
 struct Probe: View {
     @ObservedObject var m: Model
@@ -171,6 +185,13 @@ struct Probe: View {
         case .header:
             let head = SwiftUI.Color.red.frame(width: horizontal ? 40 : 200, height: horizontal ? 200 : 40)
             if horizontal { HStack(spacing: 0) { head; stack } } else { VStack(spacing: 0) { head; stack } }
+        case .nested, .nestedRow:
+            // an outer lazy stack around the header and the stack: each its own unit (`n1`, `n2`), or both in ONE unit (`n3`, `n4`)
+            let head = SwiftUI.Color.red.frame(width: horizontal ? 40 : 200, height: horizontal ? 200 : 40)
+            if shape == .nested {
+                if horizontal { LazyHStack(spacing: 0) { head; stack } } else { LazyVStack(spacing: 0) { head; stack } }
+            } else if horizontal { LazyHStack(spacing: 0) { HStack(spacing: 0) { head; stack } } }
+            else { LazyVStack(spacing: 0) { VStack(spacing: 0) { head; stack } } }
         case .grid:
             if horizontal { LazyHGrid(rows: tracks, spacing: 0) { gridCells } }
             else { LazyVGrid(columns: tracks, spacing: 0) { gridCells } }
@@ -292,6 +313,12 @@ enum Start { case atZero, middle, scrolledBack, fits, small, write0, write5, one
         for horizontal in [true, false] {
             for kind in Kind.allCases { arm(name, start, mod, horizontal, kind, .header) }
         }
+    }
+    for horizontal in [true, false] {
+        arm("n1 nested, offset 20 above the stack", .twenty, .none, horizontal, .lazy, .nested)
+        arm("n2 nested middle", .middle, .none, horizontal, .lazy, .nested)
+        arm("n3 header and stack in one unit, offset 20", .twenty, .none, horizontal, .lazy, .nestedRow)
+        arm("n4 header and stack in one unit, middle", .middle, .none, horizontal, .lazy, .nestedRow)
     }
     let grids: [(String, Start, Mod)] = [
         ("i grid offset 0", .atZero, .none), ("i1 grid scrolled then back to 0", .scrolledBack, .none),

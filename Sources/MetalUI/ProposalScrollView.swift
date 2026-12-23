@@ -100,8 +100,10 @@ public struct ProposalScrollView<Content: ProposalElementGroup>: Element {
         defer { position?.endLayout(pass: &pass) }
         var context = ScrollContext(offset: rawOffset, viewportExtent: lastViewportExtent, axis: axis)
         context.followsEnd = chrome.layoutFollowsEnd(scrollState, raw: rawOffset)   // `DSA-C`
-        context.holdsRowAtTop = holdsID || defaultAnchors.anchorsAnEnd(axis)   // `LZ-AC`
-        if chrome.crossAxis { context.cross = chrome.crossContext(scrollState, now: pass.frame.timestamp, scale: pass.frame.scaleFactor) }   // `XS-H`
+        context.holdsRowAtTop = holdsID || defaultAnchors.holdsEnd(axis, memory: scrollState.anchor, raw: rawOffset)   // `LZ-AC`
+        if chrome.crossAxis {
+            context.cross = chrome.crossContext(scrollState, holdsID: holdsID, now: pass.frame.timestamp, scale: pass.frame.scaleFactor)   // `XS-H`
+        }
         let (children, contentLayout) = pass.withScrollContext(context) {
             pass.frame.inScrollerContent { content.requestProposalGroupLayout(under: id, at: &cursor, pass: &pass) }   // `CMG-H`
         }

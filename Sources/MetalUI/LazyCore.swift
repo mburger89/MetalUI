@@ -203,11 +203,12 @@ enum LazyLinePlanner {
         var shift = 0.0
         var rebuilt = false
         func rebuild() {
-            // `LZ-AC`: with the scroller at its top a data change keeps no row in place, so an insert at the start is seen
-            // (SwiftUI, probe `swiftui-lazy-prepend.swift`). A content `List` (`keepsRowAtTop`, divergence 146), an end-anchored
-            // scroller and one whose position binding holds an id keep the row on top as before.
-            if lazyTopResetEnabled && context.offset <= 0.5 && !context.followsEnd && !context.holdsRowAtTop && !keepsRowAtTop {
-                // The viewport's top is in line 0 at the content's start, before and after: nothing shifts.
+            // `LZ-AC`: with the CONTAINER not scrolled into (the viewport's top at or before its leading edge: `rawTop`, the
+            // nest's value for a nested one) a data change keeps no row in place, so an insert at the start is seen (SwiftUI,
+            // probe `swiftui-lazy-prepend.swift`, under a header too). A content `List` (`keepsRowAtTop`, divergence 146), a
+            // scroller following or at an anchored end and one whose position binding holds an id keep the row on top.
+            if lazyTopResetEnabled && rawTop <= 0.5 && !context.followsEnd && !context.holdsRowAtTop && !keepsRowAtTop {
+                // Line 0 is on top before and after: nothing shifts.
                 index.rebuild(ids: (0..<count).lazy.map(key))
                 anchorIndex = 0
             } else {
