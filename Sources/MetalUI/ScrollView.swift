@@ -166,6 +166,10 @@ public struct ScrollContext: Sendable {
     /// `Float` in the padding after `followsEnd`, so the context is no larger than it was (a larger one cost allocations: the
     /// journal's arrays of it grow sooner).
     private var nestedInLazyUnit = false
+    /// Whether a windowing reader keeps the row on top even with the scroller at its top (`LZ-AC`): the scroller's
+    /// `scrollPosition(id:)` binding holds an id, or a `defaultScrollAnchor` anchors an end of its content. In the same
+    /// padding as the nest, so the context is no larger.
+    var holdsRowAtTop = false
     private var nestedValue: Float = 0
 
     var nest: ScrollNest? {
@@ -188,6 +192,7 @@ public struct ScrollContext: Sendable {
         guard other == .horizontal, let cross else { return nil }
         var horizontal = ScrollContext(offset: cross.offset, viewportExtent: cross.viewportExtent, axis: .horizontal)
         horizontal.followsEnd = cross.followsEnd
+        horizontal.holdsRowAtTop = holdsRowAtTop
         return horizontal
     }
 
@@ -206,7 +211,7 @@ public struct ScrollContext: Sendable {
 extension ScrollContext: Equatable {
     /// Equal when the scroller's own numbers and the nest are: a graft that read a nested window replays only while it is the same.
     public static func == (a: ScrollContext, b: ScrollContext) -> Bool {
-        a.offset == b.offset && a.viewportExtent == b.viewportExtent && a.axis == b.axis && a.followsEnd == b.followsEnd
+        a.offset == b.offset && a.viewportExtent == b.viewportExtent && a.axis == b.axis && a.followsEnd == b.followsEnd && a.holdsRowAtTop == b.holdsRowAtTop
             && a.cross == b.cross && a.nest == b.nest
     }
 }
@@ -396,7 +401,7 @@ public struct ScrollView<Content: ElementGroup>: Element {
         lastViewportExtent = scrollState.viewportExtent
 
         var cursor = 0
-        position?.beginLayout(id, pass: &pass)   // `SP-A`: injects a write's `scrollTo`, opens target tracking
+        let holdsID = position?.beginLayout(id, pass: &pass) ?? false   // `SP-A`: injects a write's `scrollTo`, opens target tracking
         defer { position?.endLayout(pass: &pass) }
         // Pushed before the subtree is built and popped after, via `defer`
         // inside `withScrollContext` — the same shape as `clipped(to:offsetBy:)`,
@@ -406,6 +411,7 @@ public struct ScrollView<Content: ElementGroup>: Element {
         // straight out with no local IUO to hoist it through.
         var context = ScrollContext(offset: rawOffset, viewportExtent: lastViewportExtent, axis: axis)
         context.followsEnd = chrome.layoutFollowsEnd(scrollState, raw: rawOffset)   // `DSA-C`
+        context.holdsRowAtTop = holdsID || defaultAnchors.anchorsAnEnd(axis)   // `LZ-AC`
         if chrome.crossAxis { context.cross = chrome.crossContext(scrollState, now: pass.frame.timestamp, scale: pass.frame.scaleFactor) }   // `XS-H`
         let (children, inner) = pass.withScrollContext(context) {
             pass.frame.inScrollerContent { content.requestGroupLayout(under: id, at: &cursor, pass: &pass) }   // `CMG-H`

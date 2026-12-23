@@ -54,6 +54,11 @@ struct DefaultScrollAnchors: Sendable, Equatable {
 
     var isEmpty: Bool { general == nil && initial == nil && sizeChanges == nil && alignment == nil }
 
+    /// Whether any role anchors the trailing end of the content along `axis` (a bottom-anchored transcript, `LZ-AC`).
+    func anchorsAnEnd(_ axis: ScrollAxis) -> Bool {
+        (initialFraction(axis) ?? 0) >= 1 || (sizeChangesFraction(axis) ?? 0) >= 1 || (alignmentFraction(axis) ?? 0) >= 1
+    }
+
     /// Each role's anchor along `axis`: the fraction of the free extent that lies before the content.
     func initialFraction(_ axis: ScrollAxis) -> Double? { Self.along(initial ?? general, axis) }
     func sizeChangesFraction(_ axis: ScrollAxis) -> Double? { Self.along(sizeChanges ?? general, axis) }

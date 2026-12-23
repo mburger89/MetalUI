@@ -127,6 +127,9 @@ struct LazyLinePlan {
     var localTop = 0.0
 }
 
+/// Test seam (`LZ-AC`): off, a data change at the top keeps the row on top as before, the control the cost test compares with.
+@MainActor package var lazyTopResetEnabled = true
+
 @MainActor
 enum LazyLinePlanner {
     /// `variableWindow` over lines (spec 3.2).
@@ -140,7 +143,7 @@ enum LazyLinePlanner {
     /// placed at its OLD offset (`VL-G` item 3, `VL-O`).
     static func plan(lineCount count: Int, key: (Int) -> AnyHashable, stored: LazyOrigin?, origin: Double,
                      context: ScrollContext?, axis: ScrollAxis, windowExtent: Double = 0,
-                     stateTable: StateTable) -> LazyLinePlan {
+                     keepsRowAtTop: Bool = false, stateTable: StateTable) -> LazyLinePlan {
         let storedIndex = stored?.extents as? RowExtentIndex<AnyHashable>
         if let storedIndex { stateTable.restorable(storedIndex) }   // `RK-AJ`: this plan may rebuild it, and an attempt may be abandoned
         guard let context = context?.along(axis) else {   // `XS-H`: a two-axis scroller's horizontal slot for a horizontal container
@@ -200,8 +203,17 @@ enum LazyLinePlanner {
         var shift = 0.0
         var rebuilt = false
         func rebuild() {
-            anchorIndex = rebuildKeepingAnchor(index, oldAnchor: anchorIndex, count: count, key: key)
-            shift = index.offset(of: anchorIndex) - anchorY
+            // `LZ-AC`: with the scroller at its top a data change keeps no row in place, so an insert at the start is seen
+            // (SwiftUI, probe `swiftui-lazy-prepend.swift`). A content `List` (`keepsRowAtTop`, divergence 146), an end-anchored
+            // scroller and one whose position binding holds an id keep the row on top as before.
+            if lazyTopResetEnabled && context.offset <= 0.5 && !context.followsEnd && !context.holdsRowAtTop && !keepsRowAtTop {
+                // The viewport's top is in line 0 at the content's start, before and after: nothing shifts.
+                index.rebuild(ids: (0..<count).lazy.map(key))
+                anchorIndex = 0
+            } else {
+                anchorIndex = rebuildKeepingAnchor(index, oldAnchor: anchorIndex, count: count, key: key)
+                shift = index.offset(of: anchorIndex) - anchorY
+            }
             total = index.totalExtent
             rebuilt = true
         }
