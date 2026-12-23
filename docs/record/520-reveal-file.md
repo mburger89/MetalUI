@@ -40,7 +40,7 @@ branch's here (controls and clicks: 51 requests, 6930 / 13220; text rows: 61, 77
 | default answers `true` | `aPlatformWindowWithoutAFileViewerAnswersFalse` |
 | requirement removed from `PlatformWindow` (static default) | the same two |
 | `Equatable` conformance removed | `anEquatableRowThatReadsTheActionIsStillSkipped`, `readingTheRevealActionWithoutCallingItCostsNothing` |
-| a `URLOpener` made per frame | `aWindowThatNeverRevealsAFileCostsWhatItDid` (reading rows not skipped: 61 requests, 14661 against 5590), `anEquatableRowThatReadsTheActionIsStillSkipped` |
+| a `URLOpener` made per frame | `readingTheRevealActionWithoutCallingItCostsNothing` (reading rows not skipped: 61 requests, 14661 against 5590), `anEquatableRowThatReadsTheActionIsStillSkipped` |
 | SDL: the file itself sent; existence check dropped; `isFileURL` dropped | `sdlRevealFileOpensTheParentFolderOfAnExistingFile` (each) |
 
 ## Counts
