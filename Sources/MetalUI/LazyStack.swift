@@ -200,7 +200,7 @@ struct LazyStackEngine<Content: ProposalElementGroup> {
         let plan = LazyLinePlanner.plan(lineCount: table.count, key: table.key, stored: stored,
                                         origin: stored?.offset ?? 0, context: pass.scrollContext,
                                         axis: scrollAxis, windowExtent: pass.frame.windowExtent(along: scrollAxis),
-                                        stateTable: pass.frame.stateTable)
+                                        keepsRowAtTop: cachesFlatten, stateTable: pass.frame.stateTable)   // `LZ-AC`: a content `List`
         table.begin(parent: id, pass: &pass)
         var boxes: [LazyUnitBox] = []
         boxes.reserveCapacity(plan.window.count)

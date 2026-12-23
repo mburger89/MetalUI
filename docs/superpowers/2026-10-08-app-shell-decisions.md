@@ -1196,7 +1196,7 @@ two runs, identical output; the screen was locked, which did not change the wind
 
 Mutations (record 502): see the record.
 
-## AS-Y — `revealFile`: show a file in the system's file viewer (Plexus; record 520)
+## AS-Y — `revealFile`: show a file in the system's file viewer (Plexus; record 521)
 
 **Need.** Plexus's Library has a "Show in Finder" button per file. SwiftUI has no reveal action (probe
 `swiftui-reveal-file.sh`, two identical runs: 0 lines in SwiftUI and SwiftUICore); AppKit's is
@@ -1218,6 +1218,6 @@ Mutations (record 502): see the record.
 6. **`RevealFileAction` is `Equatable` by its window** (it holds no closure), so an `.equatable()` component that
    reads it is still skipped; `OpenURLAction` is not, by `LI-C`.
 
-Mutations: record 520.
+Mutations: record 521.
 
 **Next unused id: `AS-Z`.**

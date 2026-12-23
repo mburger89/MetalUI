@@ -5,7 +5,7 @@ import MetalUITestSupport
 import Observation
 import Testing
 
-// Record 520 (`AS-Y`): reading `\.revealFile` without calling it costs what reading any other environment value costs.
+// Record 521 (`AS-Y`): reading `\.revealFile` without calling it costs what reading any other environment value costs.
 // A **same-process control**: the same tree of `.equatable()` rows, each declaring one `@Environment` property and
 // reading it in its body, `\.revealFile` against `\.displayScale`. No absolute allocation pin: those differ by host (a
 // first version pinned master's counts measured on one Mac and failed CI's macOS job). Element requests are pinned

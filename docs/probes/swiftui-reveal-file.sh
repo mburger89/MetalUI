@@ -1,6 +1,6 @@
 #!/bin/zsh
 # SwiftUI probe: is there a public SwiftUI API that shows a file in the system's file viewer? (ruling AS-Y,
-# record 520). A static probe of the macOS SDK's SwiftUI and SwiftUICore interfaces, the authority for what is
+# record 521). A static probe of the macOS SDK's SwiftUI and SwiftUICore interfaces, the authority for what is
 # public. HOW TO RUN: zsh docs/probes/swiftui-reveal-file.sh
 # RECORDED OUTPUT (two identical runs, macOS 27.2 SDK):
 #   SwiftUI: 0 reveal or file-viewer lines

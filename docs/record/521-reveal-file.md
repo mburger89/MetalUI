@@ -1,6 +1,7 @@
-# 520 — `revealFile`: show a file in the system's file viewer (`feat/reveal-file`)
+# 521 — `revealFile`: show a file in the system's file viewer (`feat/reveal-file`)
 
-Date 2026-12-23, master `bd953c74`. Ruling `AS-Y`, class M, no divergence; Plexus ("Show in Finder" per Library file).
+Date 2026-12-23, master `bd953c74`, merged up onto record 520 (master `7309e327`); written as record 520 and renumbered at
+the merge, `lazy-prepend-at-top` having landed that number first. Ruling `AS-Y`, class M, no divergence; Plexus ("Show in Finder" per Library file).
 Probe `docs/probes/swiftui-reveal-file.sh` (two identical runs): SwiftUI and SwiftUICore declare no reveal or
 file-viewer API.
 

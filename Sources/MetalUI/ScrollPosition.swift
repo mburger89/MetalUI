@@ -278,9 +278,10 @@ extension ProposalScrollView {
 
 extension ScrollPositionBinding {
     /// The scroller's layout half (before its content is built): injects the `scrollTo` for a binding value
-    /// the scroller did not put there, and opens the tracking scope.
+    /// the scroller did not put there, and opens the tracking scope. Returns whether the binding holds an id, the
+    /// app's or one the scroller reported: a lazy container then keeps the row on top across a data change (`LZ-AC`).
     @MainActor
-    func beginLayout(_ id: GlobalElementID, pass: inout LayoutPass) {
+    func beginLayout(_ id: GlobalElementID, pass: inout LayoutPass) -> Bool {
         let registry = pass.frame.scrollRequestQueue.positions
         let current = read()
         let known = registry.knownValue(of: id)
@@ -293,6 +294,7 @@ extension ScrollPositionBinding {
             pass.frame.pendingPositionKnown[id] = current
         }
         pass.frame.positionTrackingDepth += 1
+        return current != nil
     }
 
     /// Closes the scope `beginLayout` opened.

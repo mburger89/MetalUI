@@ -50,7 +50,7 @@ private func linkWindow() throws -> (SDLPlatform, SDLWindow) {
     #expect(!window.openURL("mailto:a@b.org"), "the seam's refusal is the answer")
 }
 
-/// **AS-Y** (record 520). `revealFile` sends the file's **parent folder** as a `file://` URL to the same seam, and
+/// **AS-Y** (record 521). `revealFile` sends the file's **parent folder** as a `file://` URL to the same seam, and
 /// refuses a missing file and a non-file URL whose path exists. Mutations: send the file itself, drop the existence
 /// check, drop the `isFileURL` check.
 @MainActor

@@ -5,7 +5,7 @@ import Testing
 @testable import MetalUI
 @testable import MetalUIAppKit
 
-// Record 520 (`AS-Y`): the platform seam. **Nothing here calls `AppKitWindow.revealFile(_:)` on a file that exists**:
+// Record 521 (`AS-Y`): the platform seam. **Nothing here calls `AppKitWindow.revealFile(_:)` on a file that exists**:
 // it would bring Finder to the front. The part that can be tested is what is refused before `NSWorkspace`.
 
 /// **AS-Y 5.** AppKit hands `NSWorkspace` only a file URL that names something: a file, or a directory. A missing

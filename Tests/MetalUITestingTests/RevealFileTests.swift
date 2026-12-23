@@ -3,7 +3,7 @@ import MetalUI
 import MetalUITesting
 import Testing
 
-// Record 520 (`AS-Y`): `\.revealFile` and `Window.revealFile(_:)` ask the window's platform to show a file. The
+// Record 521 (`AS-Y`): `\.revealFile` and `Window.revealFile(_:)` ask the window's platform to show a file. The
 // headless window records each URL and answers whether it is a file that exists; **nothing is opened**. Plain imports:
 // what an app's test target can write.
 
