@@ -127,6 +127,9 @@ struct LazyLinePlan {
     var localTop = 0.0
 }
 
+/// Test seam (`LZ-AC`): off, a data change at the top keeps the row on top as before, the control the cost test compares with.
+@MainActor package var lazyTopResetEnabled = true
+
 @MainActor
 enum LazyLinePlanner {
     /// `variableWindow` over lines (spec 3.2).
@@ -140,7 +143,7 @@ enum LazyLinePlanner {
     /// placed at its OLD offset (`VL-G` item 3, `VL-O`).
     static func plan(lineCount count: Int, key: (Int) -> AnyHashable, stored: LazyOrigin?, origin: Double,
                      context: ScrollContext?, axis: ScrollAxis, windowExtent: Double = 0,
-                     stateTable: StateTable) -> LazyLinePlan {
+                     keepsRowAtTop: Bool = false, stateTable: StateTable) -> LazyLinePlan {
         let storedIndex = stored?.extents as? RowExtentIndex<AnyHashable>
         if let storedIndex { stateTable.restorable(storedIndex) }   // `RK-AJ`: this plan may rebuild it, and an attempt may be abandoned
         guard let context = context?.along(axis) else {   // `XS-H`: a two-axis scroller's horizontal slot for a horizontal container
@@ -200,8 +203,18 @@ enum LazyLinePlanner {
         var shift = 0.0
         var rebuilt = false
         func rebuild() {
-            anchorIndex = rebuildKeepingAnchor(index, oldAnchor: anchorIndex, count: count, key: key)
-            shift = index.offset(of: anchorIndex) - anchorY
+            // `LZ-AC`: with the CONTAINER not scrolled into (the viewport's top at or before its leading edge: `rawTop`, the
+            // nest's value for a nested one) a data change keeps no row in place, so an insert at the start is seen (SwiftUI,
+            // probe `swiftui-lazy-prepend.swift`, under a header too). A content `List` (`keepsRowAtTop`, divergence 146), a
+            // scroller following or at an anchored end and one whose position binding holds an id keep the row on top.
+            if lazyTopResetEnabled && rawTop <= 0.5 && !context.followsEnd && !context.holdsRowAtTop && !keepsRowAtTop {
+                // Line 0 is on top before and after: nothing shifts.
+                index.rebuild(ids: (0..<count).lazy.map(key))
+                anchorIndex = 0
+            } else {
+                anchorIndex = rebuildKeepingAnchor(index, oldAnchor: anchorIndex, count: count, key: key)
+                shift = index.offset(of: anchorIndex) - anchorY
+            }
             total = index.totalExtent
             rebuilt = true
         }

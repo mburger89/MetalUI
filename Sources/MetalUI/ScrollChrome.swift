@@ -79,10 +79,11 @@ struct ScrollChrome {
 
     /// The horizontal slot of the `ScrollContext` a two-axis scroller publishes (`XS-H`): the glide-aware raw offset, last frame's
     /// viewport extent and whether the axis follows its end (`XS-J`, per axis).
-    func crossContext(_ state: ScrollState, now: Double, scale: Float) -> ScrollAxisContext {
+    func crossContext(_ state: ScrollState, holdsID: Bool, now: Double, scale: Float) -> ScrollAxisContext {
         let raw = Self.layoutCrossOffset(state, now: now, scale: scale)
         return ScrollAxisContext(offset: raw, viewportExtent: state.cross.viewportExtent,
-                                 followsEnd: crossChrome.layoutFollowsEnd(memory: state.cross.anchor, raw: raw))
+                                 followsEnd: crossChrome.layoutFollowsEnd(memory: state.cross.anchor, raw: raw),
+                                 holdsRowAtTop: holdsID || anchors.holdsEnd(.horizontal, memory: state.cross.anchor, raw: raw))
     }
 
     /// The horizontal slot of the `ScrollerFrame` a two-axis scroller prepaints its content in (`XS-H`).
