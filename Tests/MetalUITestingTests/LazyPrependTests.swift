@@ -31,6 +31,15 @@ private enum Modifier { case none, position, anchorStart, anchorBottom, targets 
 
 private enum Shape { case stack, header, grid }
 
+extension TestWindow {
+    /// One frame that draws the model as it now is. A write to an `@Observable` model dirties the window through a
+    /// main-actor hop off Apple platforms (CI's Linux run), so a bare `tick()` there could draw nothing new.
+    @MainActor fileprivate func redrawNow() {
+        window.setNeedsRedraw()
+        tick()
+    }
+}
+
 @MainActor private struct Fixture {
     let window: TestWindow
     let model: Model
@@ -120,14 +129,14 @@ private enum Shape { case stack, header, grid }
     /// Writes the app's own id into the position binding and settles.
     func write(_ id: Int?) {
         box.id = id
-        model.items = model.items   // dirties the window
+        window.window.setNeedsRedraw()
         for _ in 0..<4 { window.tick() }
     }
 
     /// The first frame after inserting `ids` at the start.
     func insert(_ ids: [Int] = [100]) {
         model.items.insert(contentsOf: ids, at: 0)
-        window.tick()
+        window.redrawNow()
     }
 
     /// Where each drawn item starts along the scroll axis, relative to the viewport's leading edge.
@@ -296,7 +305,7 @@ private enum Shape { case stack, header, grid }
     window.scroll(at: pt(100, 100), byDeltaX: 0, deltaY: -100)
     for _ in 0..<4 { window.tick() }
     rows.items.insert(100, at: 0)
-    window.tick()
+    window.redrawNow()
     let new = try window.element(label: "100").frame
     #expect(new.origin.x.value + new.size.width.value / 2 == 30, "\(new)")
 }
@@ -318,7 +327,8 @@ private enum Shape { case stack, header, grid }
     for _ in 0..<4 { window.tick() }
     let before = try window.element(label: "0").frame.origin.y.value
     rows.items.insert(100, at: 0)
-    for _ in 0..<4 { window.tick() }
+    window.redrawNow()
+    for _ in 0..<3 { window.tick() }
     let after = try window.element(label: "0").frame.origin.y.value
     // The list scrolled by the new row's height, so row 0 is where it was, less the 10-point inset only the first row has.
     // Shown, the new row would put row 0 a whole row lower.
@@ -340,11 +350,11 @@ private enum Shape { case stack, header, grid }
     for _ in 0..<4 { window.tick() }
     if held {
         box.id = 0
-        rows.items = rows.items
+        window.window.setNeedsRedraw()
         for _ in 0..<4 { window.tick() }
     }
     rows.items.insert(100, at: 0)
-    window.tick()
+    window.redrawNow()
     let frame = try window.element(label: held ? "0" : "100").frame
     #expect(frame.origin.y.value + frame.size.height.value / 2 == 30, "\(frame)")
 }
