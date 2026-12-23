@@ -1,3 +1,4 @@
+import Foundation
 import MetalUICore
 import MetalUIPlatform
 
@@ -50,6 +51,14 @@ extension Window {
     /// ``App/activate()`` for that, as a notification click does.
     public func makeKeyAndOrderFront() {
         platformWindow.orderFrontAndMakeKey()
+    }
+
+    /// Shows the file at `url` in the system's file viewer and answers whether the request was made (ruling
+    /// `AS-Y`, MetalUI-only). AppKit selects it in Finder; Linux and Windows open its folder without selecting it.
+    /// `false` for a URL that is not a file URL or names nothing. A view reads `@Environment(\.revealFile)`.
+    @discardableResult
+    public func revealFile(_ url: URL) -> Bool {
+        platformWindow.revealFile(url)
     }
 
     /// Maximises the window, or restores it when it is zoomed (ruling `CW-C`, MetalUI-only): AppKit's

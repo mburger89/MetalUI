@@ -1427,6 +1427,21 @@ final class AppKitWindow: NSObject, PlatformWindow, NSWindowDelegate {
         return url
     }
 
+    /// Selects the file at `url` in Finder (`NSWorkspace.activateFileViewerSelecting(_:)`, ruling `AS-Y`); `false`
+    /// for a URL that is not a file URL or names nothing (`revealTarget(for:)`). **No test reaches this method past
+    /// the refusal**: it would bring Finder to the front.
+    func revealFile(_ url: URL) -> Bool {
+        guard let target = Self.revealTarget(for: url) else { return false }
+        NSWorkspace.shared.activateFileViewerSelecting([target])
+        return true
+    }
+
+    /// The URL `revealFile(_:)` hands `NSWorkspace`, or `nil` when `url` is not a file URL or nothing is there.
+    static func revealTarget(for url: URL) -> URL? {
+        guard url.isFileURL, FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return url
+    }
+
     /// The layer surface, still reachable for the platform tests that draw
     /// into it directly; `Window` draws through ``renderer`` (ruling RS-C).
     var surface: any RenderSurface { metalSurface }
