@@ -1,3 +1,4 @@
+import Foundation
 import MetalUI
 import MetalUIScene
 
@@ -242,6 +243,9 @@ public final class HeadlessPlatformWindow: PlatformWindow {
     /// Every URL `openURL(_:)` was asked to open, in order (a link click's default action, `LI-D`). Nothing is
     /// opened: a test reads this instead of a browser.
     public private(set) var openedURLs: [String] = []
+    /// Every URL `revealFile(_:)` was asked to show, in order, refused ones included (`AS-Y`). Nothing is shown:
+    /// a test reads this instead of a file viewer.
+    public private(set) var revealedFiles: [URL] = []
     /// Every `setTextInputArea` argument, in order; a non-`nil` last entry
     /// means a text field has the caret.
     public private(set) var textInputAreas: [Bounds<Pixels>?] = []
@@ -482,6 +486,13 @@ public final class HeadlessPlatformWindow: PlatformWindow {
     public func openURL(_ url: String) -> Bool {
         openedURLs.append(url)
         return true
+    }
+
+    /// Records the URL in ``revealedFiles`` and answers whether it is a file URL naming something that exists, as a
+    /// platform with a file viewer would (`AS-Y`).
+    public func revealFile(_ url: URL) -> Bool {
+        revealedFiles.append(url)
+        return url.isFileURL && FileManager.default.fileExists(atPath: url.path)
     }
 
     /// Counts the call and does what a platform that honoured it does (`WA-A`, `HT-X` 1): a minimised

@@ -674,6 +674,15 @@ public final class SDLWindow: PlatformWindow {
     /// Every URL ``openURL(_:)`` accepted, in order.
     public private(set) var openedURLRequests: [String] = []
 
+    /// Opens the **folder holding** the file at `url` in the system's file viewer (ruling `AS-Y`): `SDL_OpenURL` of
+    /// its parent directory as a `file://` URL, through ``openURL(_:)`` (so ``openedURLRequests`` records it and a
+    /// test's ``openURLRequest`` replaces the native call). SDL has no call that selects a file, so **the file is
+    /// not selected**. `false`, and nothing sent, for a URL that is not a file URL or names nothing.
+    public func revealFile(_ url: URL) -> Bool {
+        guard url.isFileURL, FileManager.default.fileExists(atPath: url.path) else { return false }
+        return openURL(url.deletingLastPathComponent().absoluteString)
+    }
+
     /// Replaces `SDL_OpenURL` (a test's seam; `nil`, the default, is the native call).
     var openURLRequest: (@MainActor (String) -> Bool)?
 

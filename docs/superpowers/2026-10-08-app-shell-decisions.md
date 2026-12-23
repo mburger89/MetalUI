@@ -1196,4 +1196,28 @@ two runs, identical output; the screen was locked, which did not change the wind
 
 Mutations (record 502): see the record.
 
-**Next unused id: `AS-Y`.**
+## AS-Y — `revealFile`: show a file in the system's file viewer (Plexus; record 520)
+
+**Need.** Plexus's Library has a "Show in Finder" button per file. SwiftUI has no reveal action (probe
+`swiftui-reveal-file.sh`, two identical runs: 0 lines in SwiftUI and SwiftUICore); AppKit's is
+`NSWorkspace.activateFileViewerSelecting(_:)`.
+
+**Ruling** (class M, MetalUI-only, no divergence).
+
+1. **`PlatformWindow.revealFile(_ url: URL) -> Bool`, defaulted to `false`** (unlike `openURL`, `LI-D`: a
+   platform with no file viewer is a fair platform, and a new required member would break outside conformers).
+2. **AppKit** refuses a URL that is not a file URL or names nothing (`revealTarget(for:)`), else selects the file
+   in Finder and answers `true`.
+3. **SDL** (Linux, Windows) refuses the same, else `SDL_OpenURL`s the parent directory as a `file://` URL through
+   `openURL(_:)`: the folder opens and **the file is not selected** (SDL3 has no call for that).
+4. **Headless** records every URL in `revealedFiles`, refused ones included (as `openedURLs` records every open),
+   and answers whether it is a file URL naming something that exists.
+5. **App surface:** `EnvironmentValues.revealFile` (a `RevealFileAction`, get-only) and `Window.revealFile(_:)`,
+   both `@discardableResult`. The action reuses the window's `URLOpener` stamp (`LI-D`): no new stamp, no field on
+   a hot struct, no per-frame work. Off a window it answers `false`.
+6. **`RevealFileAction` is `Equatable` by its window** (it holds no closure), so an `.equatable()` component that
+   reads it is still skipped; `OpenURLAction` is not, by `LI-C`.
+
+Mutations: record 520.
+
+**Next unused id: `AS-Z`.**

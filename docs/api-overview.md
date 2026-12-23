@@ -267,7 +267,7 @@ view-level underline, kerning and the rest do not reach them (`TM-H`). `Text(Att
 `AttributeScopes.MetalUIAttributes` (SwiftUI's key names over MetalUI's types,
 per-key dynamic-member subscripts) and Foundation's `link`; on Apple platforms
 also `inlinePresentationIntent`. Links are styled in the accent and clickable
-(`OpenURLAction`, `\.openURL`: the nearest action runs on a click, the default opens the URL through the window's platform; one `.link` accessibility child per run; inert under `.disabled`, 218); underlines and strikethroughs are the face's unsnapped bands (152);
+(`OpenURLAction`, `\.openURL`: the nearest action runs on a click, the default opens the URL through the window's platform; one `.link` accessibility child per run; inert under `.disabled`, 218); beside it, MetalUI-only `\.revealFile` and `Window.revealFile(_:)` show a file in the system's file viewer (`AS-Y`: selected in Finder on macOS, its folder opened on Linux and Windows; `false` for a missing or non-file URL); underlines and strikethroughs are the face's unsnapped bands (152);
 only 34 named entities decode (153) — A / D. The seam is `StyledText` and three
 defaultless `TextSystem` requirements (`MetalUITextSystem`) — M.
 
