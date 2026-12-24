@@ -30,12 +30,29 @@ final class TimelineStore {
 
     /// Seconds added to a display-link timestamp to make a date (`KF-K` item
     /// 4): successive dates differ exactly by tick differences. `nil` until
-    /// taken — at the first NONZERO timestamp, as `Date.now − timestamp`
+    /// taken — at the first NONZERO timestamp, as `now − timestamp`
     /// (`KF-Y` item 1: a window's first frame, drawn before its first tick,
     /// carries timestamp 0, which is not on the link's timebase); until then a
-    /// date is the wall clock. Tests set it (0: a date's
-    /// `timeIntervalSinceReferenceDate` is the timestamp).
-    var clockOffset: TimeInterval?
+    /// date is the wall clock. Taken again when the wall clock has left it
+    /// behind (``reanchorIfDrifted(at:)``, `KF-AT`). Setting it pins it: a
+    /// test's offset (0: a date's `timeIntervalSinceReferenceDate` is the
+    /// timestamp) or a simulated clock's is never taken again.
+    var clockOffset: TimeInterval? {
+        get { offset }
+        set {
+            offset = newValue
+            isPinned = newValue != nil
+        }
+    }
+    private var offset: TimeInterval?
+    private var isPinned = false
+
+    /// The wall clock (`KF-AT`); tests shift it against their timestamps.
+    package var wallClock: () -> Date = Date.init
+
+    /// How far a date may drift from the wall clock before the offset is taken
+    /// again (`KF-AT`): more than frame jitter, far less than a sleep.
+    static let maximumDrift: TimeInterval = 0.5
 
     /// Whether ``useSimulatedClock(anchor:)`` put this store on the harness's clock (`DX-A`); the window's
     /// surface deadlines (`TRM-R`) follow it.
@@ -115,17 +132,63 @@ final class TimelineStore {
 
     /// `timestamp` as a date (`KF-K` item 4, `KF-Y` item 1).
     func date(at timestamp: Double) -> Date {
-        if let clockOffset { return Date(timeIntervalSinceReferenceDate: timestamp + clockOffset) }
-        let now = Date()
+        if let offset { return Date(timeIntervalSinceReferenceDate: timestamp + offset) }
+        let now = wallClock()
         guard timestamp != 0 else { return now }
-        clockOffset = now.timeIntervalSinceReferenceDate - timestamp
+        offset = now.timeIntervalSinceReferenceDate - timestamp
         return now
+    }
+
+    /// Set while a display-link tick's frame is drawn (`KF-AU`): only then is the frame's timestamp now.
+    var drawsFromTick = false
+
+    /// The date of the frame carrying `timestamp` (`KF-AU`). A frame drawn outside a tick (an input's, `FP-M`)
+    /// carries the last tick's timestamp, however old, so it is dated by the wall clock, never before that
+    /// tick's date (a tick's timestamp is when its frame is to be shown), and takes no offset from it. A pinned
+    /// offset (a test, the simulated clock) dates every frame from its timestamp.
+    private func frameDate(at timestamp: Double) -> Date {
+        if drawsFromTick || isPinned { return date(at: timestamp) }
+        let now = wallClock()
+        guard let offset else { return now }
+        return max(now, Date(timeIntervalSinceReferenceDate: timestamp + offset))
+    }
+
+    /// A display-link tick, before the frame it may draw (`KF-AT`): a link's
+    /// clock stands still while the machine sleeps and does not follow a change
+    /// of the wall clock, so a date more than ``maximumDrift`` from the wall
+    /// clock takes the offset again. Only a tick is checked: a frame drawn for
+    /// an input event carries the last tick's timestamp, however old (its dates are the wall clock's, `KF-AU`).
+    ///
+    /// On a re-anchor a cursor whose shown date is now ahead of the clock is
+    /// dropped (its iterator cannot rewind; the next build asks the schedule
+    /// again), the pending wake is cancelled (its delay was measured on the old
+    /// clock) and one frame is asked for, which schedules the next wake. A
+    /// forward jump keeps the cursors: they advance to the last entry not after
+    /// now.
+    func reanchorIfDrifted(at timestamp: Double) {
+        guard let offset, !isPinned, timestamp != 0 else { return }
+        let now = wallClock()
+        guard abs(now.timeIntervalSinceReferenceDate - timestamp - offset) > Self.maximumDrift else { return }
+        self.offset = now.timeIntervalSinceReferenceDate - timestamp
+        guard !cursors.isEmpty || pendingWake != nil else { return }
+        // An `.animation` cursor has no iterator; its `shown` is its start.
+        cursors = cursors.filter { $0.value.shown <= now }
+        pendingWake?.cancel()
+        pendingWake = nil
+        requestFrame()
+    }
+
+    /// The window's `@State` write path, named for the trace (`FP-S`).
+    private func requestFrame() {
+        stateTable?.writer = DirtyOwner(named: "TimelineSchedule")
+        stateTable?.onWrite?()
+        stateTable?.writer = nil
     }
 
     /// The context for the timeline at `owner` this build, and whether it is
     /// live (`.animation`, not paused: the caller notes an active animation).
     ///
-    /// - `.animation` (`KF-K` item 2): the frame's date; paused, the date it
+    /// - `.animation` (`KF-K` item 2): the frame's date (`KF-AU`); paused, the date it
     ///   first appeared; with `minimumInterval`, stepped in whole intervals
     ///   from the first appearance.
     /// - every other schedule (`KF-K` item 3): the last entry not after now —
@@ -142,7 +205,7 @@ final class TimelineStore {
             : GlobalElementID.child(of: owner, at: 0, name: ElementID("$timeline\(depth)#\(occurrence)"))
         touched.insert(key)
 
-        let now = date(at: timestamp)
+        let now = frameDate(at: timestamp)
         let type = ObjectIdentifier(S.self)
         if let animation = schedule as? AnimationTimelineSchedule {
             let start: Date
@@ -223,9 +286,7 @@ final class TimelineStore {
         let cancel = scheduler(earliest) { [weak self] in
             guard let self else { return }
             self.pendingWake = nil
-            self.stateTable?.writer = DirtyOwner(named: "TimelineSchedule")   // `FP-S`
-            self.stateTable?.onWrite?()
-            self.stateTable?.writer = nil
+            self.requestFrame()
         }
         pendingWake = (earliest, cancel)
     }

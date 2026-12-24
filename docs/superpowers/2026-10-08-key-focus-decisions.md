@@ -1202,3 +1202,28 @@ Next unused id: `KF-AT`.
 
 Tests: `aCommandItemWaitsOutAnInputMethodsComposition` (3 cases); mutation in record 504.
 
+## KF-AT — the timeline clock takes its offset again when the wall clock leaves it behind (Bismuth; record 522; amends `KF-K` item 4)
+
+Next unused id: `KF-AU`.
+
+1. **The finding.** `KF-K` item 4 takes one offset, `now − timestamp`, at the first nonzero display-link timestamp and never again. The link's clock (and SDL's tick clock) stands still while the machine sleeps and does not follow a change of the wall clock, so after a wake every date lagged by the time slept. A scheduled timeline's next entry, converted through that offset, was already past on the wall clock the `Task` sleeps on: the wake fired at once, the frame it drew scheduled the same entry again, and **the window drew on every tick** (300 of 300 ticks against about 5). A caret's or surface text's deadline (`noteDeadline`, `CV-AC`) took the same path.
+2. **The rule.** On each display-link tick, before its frame, `TimelineStore.reanchorIfDrifted(at:)` compares the wall clock with `timestamp + offset`; more than **0.5 s** apart, either way, the offset becomes `now − timestamp`. Within 0.5 s it is kept, so successive dates still differ exactly by tick differences (`KF-K` item 4's purpose). Class A: SwiftUI's `context.date` is the wall clock. No probe: a sleep cannot be probed headlessly.
+3. **Only a tick is checked, not `date(at:)`.** A frame drawn for an input event carries the last tick's timestamp, however old (`FP-M`), and a deadline lies ahead of its frame (`TW-A`): either would move the offset by its own distance from now.
+4. **Never a pinned offset.** Setting `clockOffset` (a test) pins it; `useSimulatedClock` (`DX-A`) sets it that way. Anchoring does not.
+5. **On a re-anchor**, only when a timeline or a deadline is live: a cursor whose shown date is now ahead of the clock is dropped (an iterator cannot rewind, and a stepped `.animation` would hold its start), so the next build asks its schedule again; a cursor behind is kept and advances to the last entry not after now (`KF-K` item 3, at most 10,000 entries a build, so a long sleep over a short period converges over a few frames); the pending wake is cancelled (its delay was measured before the change) and one frame is asked for, which schedules the next.
+6. **Limits, carried.** A schedule whose own start is later than the new time (a `.periodic` from a stored launch date, the clock set back past it) shows the date it was asked again until that start, as `PeriodicTimelineSchedule.entries(from:)` defines. A paused `.animation` timeline that first appeared after the new time takes the new time. A change of the time while the window draws nothing is seen at the next tick, at the latest when the pending wake's sleep ends. `SurfaceRedrawState`'s timed requests hold wall-clock dates directly, so a clock set back delays one already pending by as much.
+
+Tests: `TimelineClockDriftTests` (9); mutations in record 522.
+
+## KF-AU — a frame drawn outside a tick dates its timelines by the wall clock (record 525; amends `KF-K` item 4 and `KF-AT` item 3)
+
+Next unused id: `KF-AV`.
+
+1. **The finding.** A frame drawn for an input at an idle window (`FP-M`) carries the last display-link tick's timestamp, however old: the link was paused. Timeline dates were `timestamp + offset`, so a timeline appearing on that frame got a date as old as the pause. A paused `.animation` timeline kept it for as long as it stayed paused; a periodic row showed it until its wake, already past, drew another frame.
+2. **The rule.** Only a tick's frame is dated by its timestamp (`TimelineStore.drawsFromTick`, set by the tick closure around its draw). Any other build (an input's immediate draw, the resize draw of a hosted native view, an app's `drawFrameIfNeeded()`) dates its timelines `max(wallClock(), timestamp + offset)`: now, and never before the last tick's date, whose timestamp is when that frame is to be shown. Class A: SwiftUI's `context.date` is the current date. No probe: an idle display link cannot be probed headlessly.
+3. **Only a tick anchors.** A build outside a tick with no offset yet takes none from its old timestamp: a stale one is wrong by the pause, and the next tick would take it again and draw an extra frame.
+4. **A pinned offset** (a test's, the simulated clock of `DX-A`) dates every frame from its timestamp, as before. `date(at:)` is unchanged, so deadlines (`noteDeadline`) and surface clocks are untouched.
+5. **Limits, carried.** `noteDeadline` on a frame outside a tick still converts the old timestamp: with an offset, a code view's caret or hover deadline is already past and costs one extra tick frame; without one it still anchors from it, which the next tick corrects (`KF-AT`). `Frame.timestamp` itself is still the last tick's on such a frame, so what reads it (animation start times among them) is not changed by this ruling.
+
+Tests: `TimelineInputFrameDateTests`; mutations in record 525.
+

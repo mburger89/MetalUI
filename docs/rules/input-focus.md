@@ -191,7 +191,11 @@ node, `$geometry<depth>` a `LifecycleStore` key, never a `StateTable` slot): the
 prepaint and the action runs in the lifecycle drain, so the first presented frame carries what it
 wrote (`KF-J`); a decoration after it is a layer of its own outside the measurement (`ES-J`, divergence 120 retired). `TimelineView(.animation)` calls `noteActiveAnimation()`, never
 `requestAnotherFrame()`; other schedules wake the window once through `TimelineStore`
-(`$timeline<depth>`, `AnimationStore`; `KF-K`). **`for` over an opaque-returning helper in a
+(`$timeline<depth>`, `AnimationStore`; `KF-K`). The offset from the link's clock to the wall clock is taken again when a
+display-link tick finds them more than 0.5 s apart (a sleep, a changed time), never in a test's or simulated clock (`KF-AT`); check a
+new offset only on a tick, since other frames and deadlines carry timestamps that are not now. A frame drawn outside a tick (input, `FP-M`)
+dates its timelines by the wall clock, never before the last tick's date, and takes no offset (`KF-AU`); only a tick's frame is dated by its
+timestamp (`TimelineStore.drawsFromTick`). **`for` over an opaque-returning helper in a
 builder is a Swift 6.4 defect, not fixable in the builder** (`KF-M`, guard C1): use `ForEach` or a
 concrete helper.
 
