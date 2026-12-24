@@ -1202,3 +1202,15 @@ Next unused id: `KF-AT`.
 
 Tests: `aCommandItemWaitsOutAnInputMethodsComposition` (3 cases); mutation in record 504.
 
+## KF-AT — the timeline clock takes its offset again when the wall clock leaves it behind (Bismuth; record 522; amends `KF-K` item 4)
+
+Next unused id: `KF-AU`.
+
+1. **The finding.** `KF-K` item 4 takes one offset, `now − timestamp`, at the first nonzero display-link timestamp and never again. The link's clock (and SDL's tick clock) stands still while the machine sleeps and does not follow a change of the wall clock, so after a wake every date lagged by the time slept. A scheduled timeline's next entry, converted through that offset, was already past on the wall clock the `Task` sleeps on: the wake fired at once, the frame it drew scheduled the same entry again, and **the window drew on every tick** (300 of 300 ticks against about 5). A caret's or surface text's deadline (`noteDeadline`, `CV-AC`) took the same path.
+2. **The rule.** On each display-link tick, before its frame, `TimelineStore.reanchorIfDrifted(at:)` compares the wall clock with `timestamp + offset`; more than **0.5 s** apart, either way, the offset becomes `now − timestamp`. Within 0.5 s it is kept, so successive dates still differ exactly by tick differences (`KF-K` item 4's purpose). Class A: SwiftUI's `context.date` is the wall clock. No probe: a sleep cannot be probed headlessly.
+3. **Only a tick is checked, not `date(at:)`.** A frame drawn for an input event carries the last tick's timestamp, however old (`FP-M`), and a deadline lies ahead of its frame (`TW-A`): either would move the offset by its own distance from now.
+4. **Never a pinned offset.** Setting `clockOffset` (a test) pins it; `useSimulatedClock` (`DX-A`) sets it that way. Anchoring does not.
+5. **On a re-anchor**, only when a timeline or a deadline is live: a cursor whose shown date is now ahead of the clock is dropped (an iterator cannot rewind, and a stepped `.animation` would hold its start), so the next build asks its schedule again; a cursor behind is kept and advances to the last entry not after now (`KF-K` item 3, at most 10,000 entries a build, so a long sleep over a short period converges over a few frames); the pending wake is cancelled (its delay was measured before the change) and one frame is asked for, which schedules the next.
+6. **Limits, carried.** A schedule whose own start is later than the new time (a `.periodic` from a stored launch date, the clock set back past it) shows the date it was asked again until that start, as `PeriodicTimelineSchedule.entries(from:)` defines. A paused `.animation` timeline that first appeared after the new time takes the new time. A change of the time while the window draws nothing is seen at the next tick, at the latest when the pending wake's sleep ends. `SurfaceRedrawState`'s timed requests hold wall-clock dates directly, so a clock set back delays one already pending by as much.
+
+Tests: `TimelineClockDriftTests` (9); mutations in record 522.
