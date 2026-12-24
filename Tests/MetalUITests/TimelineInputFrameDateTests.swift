@@ -167,7 +167,8 @@ private let epoch = Date(timeIntervalSinceReferenceDate: 0)
     rig.run(5)
     let lastTick = rig.timestamp
     rig.press(after: 3600)
-    #expect(logs.paused.dates.last == Date(timeIntervalSinceReferenceDate: lastTick + anchor)
+    // `AN-AL`: the frame's timestamp is the link's time now, the last tick's moved on by the pacing clock (1 s here).
+    #expect(logs.paused.dates.last == Date(timeIntervalSinceReferenceDate: lastTick + 1 + anchor)
         .timeIntervalSinceReferenceDate)
     #expect(rig.wallReads == 0)
 }

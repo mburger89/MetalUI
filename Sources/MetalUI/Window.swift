@@ -488,6 +488,10 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     package private(set) var displayLinkInterval: UInt64?
     /// When the last frame was committed, by `immediateInputClock`; stamped only while ``drawsImmediatelyOnInput``.
     private var lastCommitForPacing: UInt64?
+    /// What the pacing clock read at a display-link tick, and that tick's timestamp (`AN-AL`): from the pair,
+    /// ``frameTimestamp()`` knows the link's time on a frame drawn outside a tick. Noted only while the window
+    /// draws on input, on a tick's committed frame (the commit's own read) and on a tick that pauses the link.
+    private var linkTime: (clock: UInt64, timestamp: Double)?
     /// Inside `drawFrameIfNeeded` past its guard: an immediate draw never nests in a frame (`FP-L`).
     private(set) var isDrawingFrame = false
 
@@ -1920,6 +1924,9 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 return
             }
             // Nothing to do: let the display idle rather than spinning.
+            if drawsImmediatelyOnInput, animationStore.timeline.drawsFromTick, !testingDisablesLinkTime {
+                noteLinkTime(immediateInputClock())   // `AN-AL`: one read, then the link pauses
+            }
             platformWindow.setDisplayLinkPaused(true)
             pausesEntered += 1
             frameTiming?.discardTick()   // `FP-L`: an idle tick must not become a later, tickless frame's tick
@@ -2180,9 +2187,30 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         adoptSurfaceRedraw(of: frame, scale: drawScaleFactor)
         timing?.commitFrame()   // `FP-B`: stamped the moment `finishFrame` returned
         framesDrawn += 1
-        if drawsImmediatelyOnInput { lastCommitForPacing = immediateInputClock() }   // `FP-M` pacing
+        if drawsImmediatelyOnInput {
+            let now = immediateInputClock()
+            lastCommitForPacing = now   // `FP-M` pacing
+            if animationStore.timeline.drawsFromTick { noteLinkTime(now) }   // `AN-AL`
+        }
         noteAtlasPressureAfterFrame()
         timing?.deliverFrame()   // `FP-D`: after the frame, outside every phase
+    }
+
+    /// `AN-AL`: `clock` was read during the tick at `lastTick`.
+    private func noteLinkTime(_ clock: UInt64) {
+        guard !testingDisablesLinkTime else { return }
+        linkTime = (clock, lastTick)
+    }
+
+    /// The timestamp of the frame about to be built (`AN-AL`): an animation that starts on it starts here. A
+    /// tick's frame takes the tick's. A frame drawn outside a tick (an input's, `FP-M`) would otherwise carry the
+    /// last tick's, as old as the link has been paused, and an animation started on it would be over at the next
+    /// tick; it takes the link's time now, the tick's timestamp moved on by the pacing clock's run since.
+    private func frameTimestamp() -> Double {
+        guard !animationStore.timeline.drawsFromTick, drawsImmediatelyOnInput, let linkTime else { return lastTick }
+        let now = immediateInputClock()
+        guard now > linkTime.clock else { return lastTick }
+        return linkTime.timestamp + Double(now - linkTime.clock) / 1_000_000_000
     }
 
     /// What a full frame leaves for the next surface-only one (`TRM-P` item 5).
@@ -2446,6 +2474,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // A build can be redone only if it can replay a prepaint (`RK-M`): then the channels it mutates before
         // adoption are checkpointed, which costs a few reference copies and nothing otherwise.
         let checkpoint = memos.prepaintReplayAllowed && memos.ledgerEntries > 0 ? animationStore.checkpoint() : nil
+        let timestamp = frameTimestamp()   // `AN-AL`: once, so a redone attempt has the same time
         // One attempt at the frame. A replayed prepaint that meets a paint-time ambient that differs abandons the
         // attempt after paint (`RK-C`); the window then builds it again with every prepaint replay off (`RK-D`).
         func buildFrame() -> Frame {
@@ -2458,7 +2487,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                               theme: theme,
                               lightTheme: lightTheme,
                               darkTheme: darkTheme,
-                              timestamp: lastTick,
+                              timestamp: timestamp,
                               mousePosition: lastMousePosition,
                               activeElement: active,
                               focusedElement: focusHandedIn,
@@ -3300,6 +3329,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
 
     /// Whether a field's Page Up and Page Down leave the scroller around it alone (`KF-AO`); a test's control twin.
     var testingDisablesScrollKeys = false
+    var testingDisablesLinkTime = false
 
     /// The pointer style last sent to the platform, or `nil` when unknown —
     /// before the first pointer event, and after the pointer left the window

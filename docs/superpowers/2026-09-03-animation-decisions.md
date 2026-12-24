@@ -6,10 +6,10 @@ helpers in two phases, `hasActiveAnimations` and the widened idle guard.
 
 Prefixed **`AN-`** and **lettered** (`AN-A`, `AN-B`, …) per this repo's
 convention — **a bare `AN-3` is a typo, not a citation**, the same note every
-other milestone's decisions doc carries. Next unused letter is `AN-AL`
+other milestone's decisions doc carries. Next unused letter is `AN-AM`
 (`AN-X`…`AN-AH`: plan task 13, 2026-09-30, at the end of this document;
 `AN-AH` is its critic round, `AN-AI` its lane 1, `AN-AJ` its lane 2, `AN-AK`
-its lane 3).
+its lane 3; `AN-AL` is record 526, 2026-12-24).
 
 Read alongside `docs/superpowers/specs/2026-09-03-animation-design.md` (its §3,
 §5 and §6 are corrected in place by rulings recorded here), the binding design
@@ -2270,3 +2270,16 @@ document the Record phase copies.
 **Cost if wrong.** Item 5 is the visible one: a ghost overlapping a sibling
 that moved into its place draws above it where SwiftUI (by index) may draw
 below; a probe arm with an opaque sibling would settle it.
+
+## AN-AL — a frame drawn outside a tick carries the link's time now (record 526; amends `KF-AU` items 4 and 5)
+
+Next unused id: `AN-AM`.
+
+1. **The finding.** A frame drawn at once for input at an idle window (`FP-M`) carried the last display-link tick's timestamp, as old as the link had been paused. Everything that starts on a frame starts at its timestamp, so `withAnimation` in a key or click handler, an `.animation(_:value:)` the write reaches, an insertion or removal transition, a spring, an animated `scrollTo` and the phase and keyframe animators started in the past and were over at the next tick: width 10, then 100.
+2. **The rule.** A tick's frame takes the tick's timestamp, as before. A frame built outside a tick takes the link's time now: the timestamp of a noted tick moved on by the pacing clock's run since (`Window.frameTimestamp()`; `FrameTiming.now()`, monotonic, stands still in sleep as the link's clock does). One value per draw, a redone attempt included. Obviously SwiftUI's: an animation runs its duration from the event. No probe: an idle display link cannot be probed headlessly.
+3. **What is noted, and what it costs.** The pair (pacing clock, tick timestamp) is noted only while the window draws on input (AppKit; `FP-M`): on a tick's committed frame, from the read `FP-M`'s pacing already makes, and on a tick that pauses the link, one monotonic read per idle transition. A link that stops without pausing (an occluded window) leaves the last drawn tick's pair. **Never from an input's own frame**: its commit is read a build later than the time it was given, so chained input frames would drift earlier by each build. No element request, no allocation, no wall-clock read, nothing on an idle window.
+4. **The frame's time, not a second one.** Changing `Frame.timestamp` itself, not only animation starts: a start at "now" sampled at the old time would be negative, and every other reader of a non-tick frame wanted now too (record 526 lists them).
+5. **`KF-AU` item 4** still holds: a pinned offset dates a timeline from the frame's timestamp, which on such a frame is now the estimate. **`KF-AU` item 5** is closed where the window draws on input: `noteDeadline` converts a current timestamp, so a code view's caret or hover deadline is no longer already past.
+6. **Limits, carried.** A window that does not draw on input (SDL, `METALUI_IMMEDIATE_INPUT=0`, the test harness) is unchanged: its input draws on the next tick, whose timestamp is current; an app's own `drawFrameIfNeeded()` or a resize draw there still carries the last tick's. An input before the window's first tick keeps timestamp 0. `TimelineView` dates keep `KF-AU`'s wall-clock arm.
+
+Tests: `InputAnimationStartTests`; mutations in record 526.
