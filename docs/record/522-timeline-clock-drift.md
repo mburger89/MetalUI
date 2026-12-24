@@ -1,6 +1,6 @@
 # 522 — the timeline clock follows the wall clock after a sleep (`fix/timeline-clock-drift`)
 
-Date 2026-12-23, master `7309e327`. Ruling `KF-AT` (amends `KF-K` item 4), class A, no divergence. Reported by Bismuth from reading the source. Merged up onto record 521 (master `22507742`, reveal-file), docs only.
+Date 2026-12-23, master `7309e327`. Ruling `KF-AT` (amends `KF-K` item 4), class A, no divergence. Reported by Bismuth from reading the source. Merged up onto record 521 (master `22507742`, reveal-file), then onto record 524 (master `e70c9402`, pipeline-join-thread), docs only.
 
 ## Difference
 SwiftUI's `TimelineView` context date is the wall clock. MetalUI's was `timestamp + offset`, the offset taken once, and the display link's clock does not advance while the Mac sleeps (nor does SDL's tick clock) or follow a change of the time. No probe: a sleep cannot be probed headlessly.
