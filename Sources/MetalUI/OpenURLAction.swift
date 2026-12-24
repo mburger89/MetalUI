@@ -73,6 +73,9 @@ final class URLOpener {
     init(platformWindow: any PlatformWindow) { self.platformWindow = platformWindow }
 
     func open(_ url: URL) -> Bool { platformWindow?.openURL(url.absoluteString) ?? false }
+
+    /// Shows a file in the system's viewer (`AS-Y`): `RevealFileAction` reuses this window stamp.
+    func reveal(_ url: URL) -> Bool { platformWindow?.revealFile(url) ?? false }
 }
 
 struct OpenURLKey: EnvironmentKey {

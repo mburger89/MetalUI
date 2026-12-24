@@ -1,3 +1,4 @@
+import Foundation
 import MetalUICore
 import MetalUIScene
 
@@ -380,6 +381,18 @@ public protocol PlatformWindow: AnyObject {
     /// than silently never opening a link. Pinned by `aPlatformWindowWithoutOpenURLDoesNotCompile`.
     /// **Migration**: a conformer outside this repository adds `func openURL(_ url: String) -> Bool { false }`.
     func openURL(_ url: String) -> Bool
+
+    /// Shows the file at `url` in the system's file viewer and answers whether the request was made (ruling
+    /// `AS-Y`, MetalUI-only: an app's "Show in Finder" button). A `url` that is not a file URL, or names nothing
+    /// that exists, is refused (`false`). AppKit: `NSWorkspace.activateFileViewerSelecting(_:)`, which selects the
+    /// file in Finder; SDL (Linux, Windows): `SDL_OpenURL` of the file's parent directory, which opens the folder
+    /// and **does not select the file**. The headless window records it. An app calls it through
+    /// `EnvironmentValues.revealFile` or `Window.revealFile(_:)`.
+    ///
+    /// Defaulted to `false`: a platform with no file viewer shows nothing.
+    /// **Migration**: a conformer outside this repository that has one adds
+    /// `func revealFile(_ url: URL) -> Bool`.
+    func revealFile(_ url: URL) -> Bool
 
     /// Brings this window in front of the application's other windows and makes it the key window,
     /// restoring it first if it is minimised (ruling `WA-A`). `Window.makeKeyAndOrderFront()` calls it.
@@ -868,4 +881,8 @@ extension PlatformWindow {
 
     /// The default: the platform cannot show a backdrop (`WB-C`).
     public func setWindowBackdrop(_ backdrop: WindowBackdrop) -> Bool { false }
+
+    /// The default: the platform cannot show a file, so nothing is asked (`AS-Y`). **Migration**: a conformer
+    /// with a file viewer writes its own.
+    public func revealFile(_ url: URL) -> Bool { false }
 }

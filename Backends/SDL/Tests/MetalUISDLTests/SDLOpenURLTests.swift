@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import MetalUICore
 import MetalUIPlatform
@@ -47,4 +48,25 @@ private func linkWindow() throws -> (SDLPlatform, SDLWindow) {
     #expect(window.openedURLRequests == ["https://x.org/a?b=c"])
     window.openURLRequest = { _ in false }
     #expect(!window.openURL("mailto:a@b.org"), "the seam's refusal is the answer")
+}
+
+/// **AS-Y** (record 521). `revealFile` sends the file's **parent folder** as a `file://` URL to the same seam, and
+/// refuses a missing file and a non-file URL whose path exists. Mutations: send the file itself, drop the existence
+/// check, drop the `isFileURL` check.
+@MainActor
+@Test func sdlRevealFileOpensTheParentFolderOfAnExistingFile() throws {
+    let (platform, window) = try linkWindow()
+    _ = platform
+    var sent: [String] = []
+    window.openURLRequest = { sent.append($0); return true }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("metalui-reveal-\(UUID().uuidString)",
+                                                                              isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = folder.appendingPathComponent("a b.txt")
+    try Data("x".utf8).write(to: file)
+    #expect(window.revealFile(file))
+    #expect(!window.revealFile(folder.appendingPathComponent("missing")))
+    #expect(!window.revealFile(try #require(URL(string: "https://example.com/"))))
+    #expect(sent == [folder.absoluteString], "\(sent)")
 }
