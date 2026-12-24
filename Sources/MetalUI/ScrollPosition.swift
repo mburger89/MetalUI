@@ -17,6 +17,9 @@ import MetalUILayout
 // injects a `scrollTo` for it into the CURRENT frame (`Frame.injectScrollRequest`), so it resolves like any
 // `scrollTo` and a redone frame injects it again.
 
+/// Test seam (`SP-S`): off, an anchor's own move is reported as before, the control the cost test compares with.
+@MainActor package var anchorMovesAreSilentEnabled = true
+
 /// A scroller's position binding with the `Binding<ID?>` erased.
 struct ScrollPositionBinding {
     var read: @MainActor () -> AnyHashable?
@@ -52,6 +55,10 @@ final class ScrollPositionRegistry {
         var viewport: Double
         var content: Double
         var anchor: UnitPoint?
+        /// The offset the scroller held before this prepaint resolved it, when the scroller has a default anchor
+        /// (`SP-S`); `nil` otherwise. A glide needs no exception: the `scrollTo` that starts one already asked for
+        /// the report its landing makes.
+        var unscrolled: Double?
         /// The scroll-content margins along the axis (`CMG-D`): the visible region is the viewport minus them.
         var inset: (start: Double, end: Double) = (0, 0)
         var write: @MainActor (AnyHashable?) -> Void
@@ -83,13 +90,17 @@ final class ScrollPositionRegistry {
 
     /// Prepaint's commit (`SP-P`): the offset `scroller` presented this frame. One that differs from the last
     /// frame's flags the scroller for the report after the frame, whichever path moved it; a frame that did not
-    /// move it changes nothing and costs no write.
+    /// move it changes nothing and costs no write. On a scroller with a default anchor a move no scroll made - the
+    /// stored offset was still last frame's, and prepaint's anchor or clamp moved it - is not a report (`SP-S`,
+    /// probe `AP`: SwiftUI writes nothing on appearance, an append, a removal or a resize). The frame that made
+    /// such a move built its lazy window around the offset before it, so its targets would not cover it either.
     func update(_ scroller: GlobalElementID, _ entry: Entry) {
         var entry = entry
         if let existing = entries[scroller] {
             if existing.needsReport { entry.needsReport = true }
             entry.landing = existing.landing
-            if abs(existing.offset - entry.offset) > 0.01, !existing.landing { entry.needsReport = true }
+            let anchored = entry.unscrolled.map { abs($0 - existing.offset) <= 0.01 } ?? false   // `SP-S`
+            if abs(existing.offset - entry.offset) > 0.01, !existing.landing, !anchored { entry.needsReport = true }
         }
         if !entry.gliding { entry.landing = false }
         entries[scroller] = entry
@@ -252,6 +263,8 @@ extension ScrollView {
     ///   animated glide, a clamp - and becomes the target whose anchor point (its leading edge; with `anchor`, that
     ///   fraction of its extent) is nearest the viewport's anchor point, as SwiftUI's does. It is written once
     ///   after the frame that moved the scroller, only when the id changes, never from layout, prepaint or paint.
+    ///   With ``ScrollView/defaultScrollAnchor(_:)`` the anchor's own moves write nothing, as SwiftUI's write
+    ///   nothing (`SP-S`): not at appearance, and not when content appended at a held end scrolls the view.
     ///   A target too short to reach the leading edge at the end of the content is not the position of a leading
     ///   anchor (it is of `.bottom`).
     /// - Writing: setting `id` scrolls to that target, its leading edge (or `anchor`'s point) at the viewport's,
@@ -303,14 +316,23 @@ extension ScrollPositionBinding {
         pass.frame.positionTrackingDepth -= 1
     }
 
+    /// Read before prepaint resolves the offset (`SP-S`, `Entry.unscrolled`). `stored`, not `readState`: the resolve
+    /// that follows registers the scroller's read, and this one costs no allocation.
+    @MainActor
+    func unscrolledOffset(_ id: GlobalElementID, anchors: DefaultScrollAnchors, pass: PrepaintPass) -> Double? {
+        guard anchorMovesAreSilentEnabled, !anchors.isEmpty else { return nil }
+        return pass.frame.stateTable.stored(id, as: ScrollState.self)?.offset
+    }
+
     /// The scroller's prepaint half: hands the window the targets this frame noted.
     @MainActor
-    func finishPrepaint(_ id: GlobalElementID, scroller: ScrollerFrame, since mark: Int, pass: PrepaintPass) {
+    func finishPrepaint(_ id: GlobalElementID, scroller: ScrollerFrame, since mark: Int, unscrolled: Double?,
+                        pass: PrepaintPass) {
         let notes = pass.frame.scrollTargetNotes[mark...].filter { $0.scroller == id }
         pass.frame.scrollRequestQueue.positions.update(id, ScrollPositionRegistry.Entry(
             targets: Array(notes), axis: scroller.axis, offset: scroller.offset,
             viewport: scroller.viewportExtent, content: scroller.contentExtent, anchor: anchor,
-            inset: scroller.inset, write: write, read: read, accepts: accepts,
+            unscrolled: unscrolled, inset: scroller.inset, write: write, read: read, accepts: accepts,
             needsReport: false,
             gliding: pass.readState(id, initial: ScrollState()).glide != nil))
     }
