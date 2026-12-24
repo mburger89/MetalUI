@@ -58,6 +58,8 @@ public struct Button<Label: ElementGroup>: Element, StyledElement {
     /// This button's own style (`.buttonStyle(_:)` directly on a `Button`), nearer than the environment's.
     var ownStyle: ResolvedButtonStyle?
     var shortcut: KeyboardShortcut?
+    /// Whether `shortcut` runs again on each key repeat (`KF-AV`).
+    var shortcutRepeats = true
     /// The border shape this layout resolved (`BY-L`): painted at the bounds' own height, so a capsule is half of the
     /// real height, not of the strut's minimum.
     private var borderShape: ButtonBorderShape = .automatic
@@ -133,7 +135,7 @@ public struct Button<Label: ElementGroup>: Element, StyledElement {
         }
         // The shortcut runs whatever a click runs (`IX-F`); it rides the focus
         // registry, behind the one disabled gate.
-        composed.keyboardShortcut = shortcut.map { ShortcutTarget($0, action: activate) }
+        composed.keyboardShortcut = shortcut.map { ShortcutTarget($0, repeats: shortcutRepeats, action: activate) }
         return composed
     }
 
@@ -372,17 +374,14 @@ extension Button {
     /// `keyboardShortcut(_:modifiers:)` with a whole shortcut, such as
     /// `.defaultAction` (Return) or `.cancelAction` (Escape).
     public func keyboardShortcut(_ shortcut: KeyboardShortcut) -> Self {
-        var copy = self
-        copy.shortcut = shortcut
-        return copy
+        keyboardShortcut(shortcut, repeats: true)
     }
 
     /// `keyboardShortcut(_:)` that removes the shortcut when `nil`.
     public func keyboardShortcut(_ shortcut: KeyboardShortcut?) -> Self {
-        var copy = self
-        copy.shortcut = shortcut
-        return copy
+        keyboardShortcut(shortcut, repeats: true)
     }
+
 }
 
 extension Button where Label == Text {

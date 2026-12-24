@@ -112,7 +112,7 @@ private let f10 = "\u{f70d}"
         Stage(name: "command table (the KF-X decline)", focus: 0, event: key("j", .primary),
               arrange: { w in
                   let go: @MainActor @Sendable () -> Void = {}
-                  w.window.commandShortcuts = { [(KeyboardShortcut("j"), go)] }
+                  w.window.commandShortcuts = { [CommandShortcut(shortcut: KeyboardShortcut("j"), action: go)] }
               },
               observe: { _, m in m.log == ["cap j"] ? false : m.log.contains("cap j") }),
         Stage(name: "field editing keys", focus: 1, event: key("\u{7f}"),
@@ -244,7 +244,7 @@ private let f10 = "\u{f70d}"
     defer { withExtendedLifetime(w) {} }
     try w.focus(0)
     let command: @MainActor @Sendable () -> Void = { m.log.append("command") }
-    w.window.commandShortcuts = { [(KeyboardShortcut("q", modifiers: toggle), command)] }
+    w.window.commandShortcuts = { [CommandShortcut(shortcut: KeyboardShortcut("q", modifiers: toggle), action: command)] }
     w.platform.simulateInput(key("q", toggle))
     #expect(m.log == ["command"], "skipped capture: \(m.log)")
     m.log = []

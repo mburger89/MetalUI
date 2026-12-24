@@ -1,6 +1,6 @@
 # 528 — Writing `AXValue` on a text field changes the text
 
-2026-12-24, branch `fix/text-field-ax-value`, from master `8f4cf5c19`. Ruling `AB-AI` (accessibility bridge decisions).
+2026-12-24, branch `fix/text-field-ax-value`, from master `8f4cf5c19`, merged up onto record 523 (master `4ee632c4`), then onto record 527 (master `bcfce5a2`). Ruling `AB-AI` (accessibility bridge decisions).
 
 ## The report
 
