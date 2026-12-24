@@ -1,6 +1,6 @@
 # 527 — a shortcut that runs once per press (`feat/shortcut-no-repeat`)
 
-Date 2026-12-24, master `60d17e26`. Ruling `KF-AV`, class M, no divergence. Plexus: with a job queue, holding ⌘R adds one job per key repeat. 526 is another open branch's (#544).
+Date 2026-12-24, master `60d17e26`, merged up onto records 523, 525 and 526 (master `4ee632c4`) (totals before the merge-up). Ruling `KF-AV`, class M, no divergence. Plexus: with a job queue, holding ⌘R adds one job per key repeat.
 
 ## SwiftUI
 `docs/probes/swiftui-command-repeat.swift`: a held shortcut runs its action once per repeat (menu items, standard Undo, window buttons), and nothing turns that off. Not measured with a key window (screen locked) or hardware keys.
