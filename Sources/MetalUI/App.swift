@@ -285,18 +285,24 @@ public final class App {
 }
 
 #if canImport(MetalUIAppKit)
-/// A job run on a global queue whose result ``join()`` waits for (`FP-V`):
-/// the Metal setup overlapping `NSApplication.shared`.
-private final class BackgroundPipelines<Value>: @unchecked Sendable {
+/// A job run on a thread of its own whose result ``join()`` waits for (`FP-V`,
+/// `FP-Y`): the Metal setup overlapping `NSApplication.shared`. Never a GCD
+/// queue: an exhausted worker pool (stalled AppKit window animations on a
+/// locked Mac) would leave ``join()`` waiting forever. The thread exits when
+/// the work returns.
+final class BackgroundPipelines<Value>: @unchecked Sendable {
     private let group = DispatchGroup()
     private var result: Result<Value, any Error>?
 
     init(_ work: @escaping @Sendable () throws -> Value) {
         group.enter()
-        DispatchQueue.global(qos: .userInitiated).async { [self] in
+        let thread = Thread { [self] in
             result = Result { try work() }
             group.leave()
         }
+        thread.name = "MetalUI.pipelines"
+        thread.qualityOfService = .userInitiated
+        thread.start()
     }
 
     func join() throws -> Value {
