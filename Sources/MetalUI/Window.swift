@@ -1576,7 +1576,9 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 self?.advanceScrollPhases(to: t)   // a notch's wait runs out (`SP-R`)
                 self?.advanceTooltip(to: t)   // the tooltip's timer, on the same footing (MN-P item 2)
                 self?.dirtyContext = nil
+                self?.animationStore.timeline.drawsFromTick = true   // `KF-AU`: this frame's timestamp is now
                 self?.drawFrameIfNeeded()
+                self?.animationStore.timeline.drawsFromTick = false
             }
         }
 

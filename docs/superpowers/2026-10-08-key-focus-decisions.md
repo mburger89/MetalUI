@@ -1214,3 +1214,16 @@ Next unused id: `KF-AU`.
 6. **Limits, carried.** A schedule whose own start is later than the new time (a `.periodic` from a stored launch date, the clock set back past it) shows the date it was asked again until that start, as `PeriodicTimelineSchedule.entries(from:)` defines. A paused `.animation` timeline that first appeared after the new time takes the new time. A change of the time while the window draws nothing is seen at the next tick, at the latest when the pending wake's sleep ends. `SurfaceRedrawState`'s timed requests hold wall-clock dates directly, so a clock set back delays one already pending by as much.
 
 Tests: `TimelineClockDriftTests` (9); mutations in record 522.
+
+## KF-AU — a frame drawn outside a tick dates its timelines by the wall clock (record 525; amends `KF-K` item 4 and `KF-AT` item 3)
+
+Next unused id: `KF-AV`.
+
+1. **The finding.** A frame drawn for an input at an idle window (`FP-M`) carries the last display-link tick's timestamp, however old: the link was paused. Timeline dates were `timestamp + offset`, so a timeline appearing on that frame got a date as old as the pause. A paused `.animation` timeline kept it for as long as it stayed paused; a periodic row showed it until its wake, already past, drew another frame.
+2. **The rule.** Only a tick's frame is dated by its timestamp (`TimelineStore.drawsFromTick`, set by the tick closure around its draw). Any other build (an input's immediate draw, the resize draw of a hosted native view, an app's `drawFrameIfNeeded()`) dates its timelines `max(wallClock(), timestamp + offset)`: now, and never before the last tick's date, whose timestamp is when that frame is to be shown. Class A: SwiftUI's `context.date` is the current date. No probe: an idle display link cannot be probed headlessly.
+3. **Only a tick anchors.** A build outside a tick with no offset yet takes none from its old timestamp: a stale one is wrong by the pause, and the next tick would take it again and draw an extra frame.
+4. **A pinned offset** (a test's, the simulated clock of `DX-A`) dates every frame from its timestamp, as before. `date(at:)` is unchanged, so deadlines (`noteDeadline`) and surface clocks are untouched.
+5. **Limits, carried.** `noteDeadline` on a frame outside a tick still converts the old timestamp: with an offset, a code view's caret or hover deadline is already past and costs one extra tick frame; without one it still anchors from it, which the next tick corrects (`KF-AT`). `Frame.timestamp` itself is still the last tick's on such a frame, so what reads it (animation start times among them) is not changed by this ruling.
+
+Tests: `TimelineInputFrameDateTests`; mutations in record 525.
+
