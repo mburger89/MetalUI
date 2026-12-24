@@ -29,6 +29,10 @@ final class AccessKitAdapter: @unchecked Sendable {
         case customAction(UInt64, Int)
         /// A `SET_VALUE` on a node, with its numeric value (`HS-K`).
         case setValue(UInt64, Double)
+        /// A `SET_VALUE` on a node, with a string (`AB-AI`).
+        case setText(UInt64, String)
+        /// A `REPLACE_SELECTED_TEXT` on a node, with its text (`AB-AI`).
+        case replaceSelectedText(UInt64, String)
     }
 
     /// `nativeWindow` is `mui_window_native_handle`'s answer — required on
@@ -172,18 +176,28 @@ final class AccessKitAdapter: @unchecked Sendable {
     /// it. Pure, so a test can hand it a request as AccessKit builds one.
     static func queued(from request: accesskit_action_request) -> Queued? {
         guard let action = AccessKitSnapshot.action(request.action) else { return nil }
-        // A set-value names the number in the action data (`HS-K`); one without it names no action at all.
+        // A set-value names the number (`HS-K`) or the string (`AB-AI`) in the action data; one without either names no
+        // action at all. The string is copied here: the request frees it.
         if action == .setValue {
-            guard request.data.has_value, request.data.value.tag == ACCESSKIT_ACTION_DATA_NUMERIC_VALUE
-            else { return nil }
-            return .setValue(request.target_node, request.data.value.numeric_value)
+            guard request.data.has_value else { return nil }
+            if request.data.value.tag == ACCESSKIT_ACTION_DATA_NUMERIC_VALUE {
+                return .setValue(request.target_node, request.data.value.numeric_value)
+            }
+            return string(request).map { .setText(request.target_node, $0) }
         }
+        if action == .replaceSelectedText { return string(request).map { .replaceSelectedText(request.target_node, $0) } }
         guard action == .customAction else { return .action(action, request.target_node) }
         // A custom action names its index in the action data (`IX-AD`); one
         // without it names no action at all.
         guard request.data.has_value, request.data.value.tag == ACCESSKIT_ACTION_DATA_CUSTOM_ACTION
         else { return nil }
         return .customAction(request.target_node, Int(request.data.value.custom_action))
+    }
+
+    private static func string(_ request: accesskit_action_request) -> String? {
+        guard request.data.has_value, request.data.value.tag == ACCESSKIT_ACTION_DATA_VALUE,
+              let value = request.data.value.value else { return nil }
+        return String(cString: value)
     }
 
     private static let deactivation: accesskit_deactivation_handler_callback = { _ in }
@@ -317,6 +331,7 @@ final class AccessKitAdapter: @unchecked Sendable {
         case .expand: ACCESSKIT_ACTION_EXPAND.rawValue
         case .collapse: ACCESSKIT_ACTION_COLLAPSE.rawValue
         case .setValue: ACCESSKIT_ACTION_SET_VALUE.rawValue
+        case .replaceSelectedText: ACCESSKIT_ACTION_REPLACE_SELECTED_TEXT.rawValue
         }
         return UInt8(value)
     }
@@ -326,7 +341,7 @@ extension AccessKitSnapshot {
     /// The snapshot action an AccessKit action code means, if MetalUI has one.
     static func action(_ code: UInt8) -> Action? {
         [Action.click, .focus, .increment, .decrement, .customAction, .showContextMenu, .expand, .collapse,
-         .setValue]
+         .setValue, .replaceSelectedText]
             .first { AccessKitAdapter.code($0) == code }
     }
 }

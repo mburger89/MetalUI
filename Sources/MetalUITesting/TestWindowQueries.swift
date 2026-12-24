@@ -179,6 +179,17 @@ extension TestWindow {
         return handled
     }
 
+    /// Replaces an editable field's or editor's text as an assistive tool does (`AccessibilityRequest.setText`, ruling
+    /// `AB-AI`), then draws one frame. Answers whether the window handled it (`false` for an element that does not
+    /// advertise `.setText`: a disabled field, anything that is not editable).
+    @discardableResult
+    public func setAccessibilityValue(_ text: String, on element: TestElement) throws -> Bool {
+        _ = try accessibilityTree
+        let handled = platformWindow.simulateAccessibilityRequest(.setText(element.id, text))
+        tick()
+        return handled
+    }
+
     /// Moves keyboard focus to `element` as a screen reader does
     /// (`AccessibilityRequest.focus`), then draws one frame. An element the
     /// last frame found unfocusable keeps focus where it was.

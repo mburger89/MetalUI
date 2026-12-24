@@ -442,16 +442,41 @@ struct MainThreadAnswer<T>: @unchecked Sendable { let value: T }
             }
         }
     }
+    // A split divider takes a number (`HS-K`), an editable field a string (`AB-AI`).
     override func setAccessibilityValue(_ value: Any?) {
         // Boxed for the hop's `Sendable` check, as `setAccessibilitySelectedRows` does.
-        let boxed = MainThreadAnswer(value: (value as? NSNumber)?.doubleValue)
+        let boxed = MainThreadAnswer(value: (number: (value as? NSNumber)?.doubleValue, text: Self.string(value)))
         mainActorAnswer(self, fallback: ()) { element in
-            guard let number = boxed.value else { return }
-            _ = element.perform(.setValue, .setValue(element.id, number))
+            if element.node.actions.contains(.setText) {
+                guard let text = boxed.value.text else { return }
+                _ = element.perform(.setText, .setText(element.id, text))
+            } else {
+                guard let number = boxed.value.number else { return }
+                _ = element.perform(.setValue, .setValue(element.id, number))
+            }
         }
     }
+    override func setAccessibilitySelectedText(_ text: String?) {
+        mainActorAnswer(self, fallback: ()) { element in
+            guard let text, element.node.textSelection != nil else { return }
+            _ = element.perform(.setText, .replaceSelectedText(element.id, text))
+        }
+    }
+    override func setAccessibilitySelectedTextRange(_ range: NSRange) {
+        mainActorAnswer(self, fallback: ()) { element in
+            guard element.node.textSelection != nil, range.location != NSNotFound, range.location >= 0, range.length >= 0
+            else { return }
+            let (end, overflow) = range.location.addingReportingOverflow(range.length)
+            _ = element.perform(.setText, .setSelectedTextRange(element.id, range.location..<(overflow ? Int.max : end)))
+        }
+    }
+    /// A string value a client wrote, plain or attributed.
+    private nonisolated static func string(_ value: Any?) -> String? {
+        (value as? String) ?? (value as? NSAttributedString)?.string
+    }
     // A selectable `Text` (`TXS-G`, probe `X1`): the three text-area attributes, on every selectable `Text` — the range
-    // `{NSNotFound, 0}` with nothing selected. The selection is read-only here: a client cannot set it (divergence).
+    // `{NSNotFound, 0}` with nothing selected. A selectable `Text`'s selection is read-only here (divergence); an editable
+    // field's is settable (`AB-AI`).
     override func accessibilitySelectedTextRange() -> NSRange {
         mainActorAnswer(self, fallback: NSRange(location: NSNotFound, length: 0)) { element in
             guard let selection = element.node.textSelection?.range else { return NSRange(location: NSNotFound, length: 0) }
@@ -833,7 +858,12 @@ struct MainThreadAnswer<T>: @unchecked Sendable { let value: T }
         case #selector(NSAccessibilityElement.accessibilityMinValue),
              #selector(NSAccessibilityElement.accessibilityMaxValue): node.numericRange != nil ? true : nil
         case #selector(NSAccessibilityElement.accessibilityOrientation): node.orientation != nil ? true : nil
-        case #selector(NSAccessibilityElement.setAccessibilityValue(_:)): node.role == .splitter ? allows(.setValue) : nil
+        // Never the default answer for a setter (`AB-AI`): it would tell a client a write worked that reaches nothing.
+        case #selector(NSAccessibilityElement.setAccessibilityValue(_:)):
+            allows(node.role == .splitter ? .setValue : .setText)
+        case #selector(NSAccessibilityElement.setAccessibilitySelectedText(_:)),
+             #selector(NSAccessibilityElement.setAccessibilitySelectedTextRange(_:)):
+            allows(.setText) && node.textSelection != nil
         // An outline row's disclosure attributes (`OG-F`): only a row inside an outline has them; `AXDisclosing` is
         // settable only on a group row the window would expand or collapse (a disabled list advertises neither).
         case #selector(NSAccessibilityElement.accessibilityDisclosureLevel),

@@ -155,6 +155,10 @@ public struct AccessibilityActions: OptionSet, Equatable, Sendable {
     /// The node's numeric value can be set directly — a split view's divider (`HS-K`; AppKit a settable `AXValue`,
     /// AccessKit `SET_VALUE`).
     public static let setValue = AccessibilityActions(rawValue: 1 << 6)
+    /// An editable text field's or editor's text can be written (`AB-AI`): its whole text always (AppKit a settable
+    /// `AXValue`, AccessKit `SET_VALUE` with a string), and, where the node also publishes its `textSelection`, the selected
+    /// text and the selected range (AppKit `AXSelectedText` and `AXSelectedTextRange`, AccessKit `REPLACE_SELECTED_TEXT`).
+    public static let setText = AccessibilityActions(rawValue: 1 << 7)
 }
 
 /// A selectable `Text`'s text-area state for an accessibility client (ruling `TXS-G`): the node answers the selected-range,
@@ -240,7 +244,8 @@ public struct AccessibilityNode: Equatable {
     public var headerRowCount: Int?
     /// The direction a column header's column sorts, when it leads the table's sort order (`TBL-T`); `nil` otherwise.
     public var sortDirection: AccessibilitySortDirection?
-    /// A selectable `Text`'s selection (`TXS-G`): non-`nil` makes the node answer AppKit's selected-text-range, selected-text
+    /// A selectable `Text`'s selection (`TXS-G`), or an editable field's (`AB-AI`: a `TextEditor`, a focused `TextField` or
+    /// `SecureField`): non-`nil` makes the node answer AppKit's selected-text-range, selected-text
     /// and number-of-characters; AccessKit publishes none (divergence); `nil` for every other node.
     public var textSelection: AccessibilityTextSelection?
 
@@ -402,4 +407,18 @@ public enum AccessibilityRequest: Equatable {
     /// **Migration** (`HS-K`): an exhaustive `switch` over `AccessibilityRequest` or `AccessibilityRole` outside this
     /// package adds the new cases or a `default:`.
     case setValue(AccessibilityNodeID, Double)
+    /// Replace an editable field's whole text (`AB-AI`; AppKit `setAccessibilityValue(_:)` with a string, AccessKit
+    /// `SET_VALUE` with a string): the field's binding, `onChange` and undo follow as for typed text, the caret ends after the
+    /// text, and `onSubmit` does not run. Refused for a node that does not advertise `.setText`.
+    ///
+    /// **Migration** (`AB-AI`): an exhaustive `switch` over `AccessibilityRequest` outside this package adds the three new
+    /// cases or a `default:`.
+    case setText(AccessibilityNodeID, String)
+    /// Replace an editable field's selection with this text (`AB-AI`; AppKit `setAccessibilitySelectedText(_:)`, AccessKit
+    /// `REPLACE_SELECTED_TEXT`). Refused for a node that does not advertise `.setText` or publishes no `textSelection` (an
+    /// unfocused `TextField`).
+    case replaceSelectedText(AccessibilityNodeID, String)
+    /// Select this range of an editable field's text, in UTF-16 units of the node's value (`AB-AI`; AppKit
+    /// `setAccessibilitySelectedTextRange(_:)`). Refused for a range past the end of the text, and as `replaceSelectedText` is.
+    case setSelectedTextRange(AccessibilityNodeID, Range<Int>)
 }

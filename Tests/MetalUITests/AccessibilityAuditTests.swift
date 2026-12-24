@@ -439,10 +439,10 @@ private struct AuditControls: Component {
         ("Size", AuditNode(.radioGroup, label: "Size")),
         ("Small", AuditNode(.radioButton, label: "Small", value: "1", selected: true, actions: press)),
         ("Large", AuditNode(.radioButton, label: "Large", value: "0", actions: press)),
-        ("Search", AuditNode(.textField, label: "Search", value: "abc")),
-        ("Notes", AuditNode(.textArea, label: "Notes", value: "line")),
+        ("Search", AuditNode(.textField, label: "Search", value: "abc", actions: .setText)),
+        ("Notes", AuditNode(.textArea, label: "Notes", value: "line", actions: .setText)),
         ("Tap me", AuditNode(.staticText, value: "Tap me")),
-        ("Name", AuditNode(.textField, label: "Name", value: ""))
+        ("Name", AuditNode(.textField, label: "Name", value: "", actions: .setText))
     ]
     for (reading, row) in expected {
         let node = try tree.one(reading).node
@@ -776,12 +776,12 @@ private func markerValue(_ key: String, _ id: AccessibilityNodeID, _ node: Acces
     let textInput = try #require(trees["textinput"])
     let expected: [AuditNode] = [
         AuditNode(.staticText, value: "Text input"),
-        AuditNode(.textField, label: "Type here: an input method, a selection, copy and paste", value: ""),
-        AuditNode(.textField, label: "A second field — Tab does not move here; click it", value: ""),
+        AuditNode(.textField, label: "Type here: an input method, a selection, copy and paste", value: "", actions: .setText),
+        AuditNode(.textField, label: "A second field — Tab does not move here; click it", value: "", actions: .setText),
         AuditNode(.staticText, value: "(the first field echoes here)"),
-        AuditNode(.secureTextField, label: "Password", value: ""),   // `SCF-F`: the demo's secure field
+        AuditNode(.secureTextField, label: "Password", value: "", actions: .setText),   // `SCF-F`: the demo's secure field
         AuditNode(.staticText, value: "Password: 0 characters"),
-        AuditNode(.textArea, label: "A multi-line editor: return, up and down, the wheel", value: "")
+        AuditNode(.textArea, label: "A multi-line editor: return, up and down, the wheel", value: "", actions: .setText)
     ]
     #expect(textInput.auditRows == expected, "the text-input demo: \(textInput.auditRows)")
     #expect(textInput.focused == nil, "nothing focused at first")
