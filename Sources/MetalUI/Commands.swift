@@ -204,13 +204,21 @@ enum MenuBarStyle {
     case drawn
 }
 
+/// One enabled command shortcut: what `Window.dispatchCommandShortcut` matches and runs.
+struct CommandShortcut {
+    var shortcut: KeyboardShortcut
+    /// `false` for `.keyboardShortcut(..., repeats: false)` (`KF-AV`).
+    var repeats = true
+    var action: @MainActor () -> Void
+}
+
 /// One evaluation of the menu bar (spec §3.6): its menus, every enabled command
 /// item's action by id, and the enabled command shortcuts in menu order.
 @MainActor
 struct MenuBarModel {
     var menus: [PlatformMenu] = []
     var actions: [Int: @MainActor () -> Void] = [:]
-    var shortcuts: [(KeyboardShortcut, @MainActor () -> Void)] = []
+    var shortcuts: [CommandShortcut] = []
     /// The shortcuts of disabled command items, which still own their chord against a focused field (`KF-AR` item 3).
     var disabledShortcuts: [KeyboardShortcut] = []
     /// The ids of `Toggle` items, which a drawn menu publishes as
@@ -381,11 +389,13 @@ struct MenuBarModel {
                 if case .toggle = node.kind { toggles.insert(id) }
                 if isEnabled, let run = node.run {
                     actions[id] = run
-                    if let shortcut = node.shortcut { shortcuts.append((shortcut, run)) }
+                    if let shortcut = node.shortcut {
+                        shortcuts.append(CommandShortcut(shortcut: shortcut, repeats: node.repeats, action: run))
+                    }
                 } else if let shortcut = node.shortcut {
                     disabledShortcuts.append(shortcut)
                 }
-                return PlatformMenuItem(id: id, kind: .action, title: node.title, isEnabled: isEnabled,
+                var item = PlatformMenuItem(id: id, kind: .action, title: node.title, isEnabled: isEnabled,
                                         isOn: node.isOn,
                                         shortcut: node.shortcut.map {
                                             PlatformKeyEquivalent(key: String($0.key.character).lowercased(),
@@ -393,6 +403,8 @@ struct MenuBarModel {
                                         },
                                         accessibilityIdentifier: node.accessibilityIdentifier, help: node.help,
                                         image: node.image?.platform(MenuNodeImage.defaultTintResolver))
+                item.ignoresKeyRepeat = !node.repeats && node.shortcut != nil
+                return item
             }
         }
     }
@@ -473,7 +485,7 @@ extension App {
 
     /// The enabled command shortcuts, in menu order (`MN-J` item 1), evaluated
     /// now: what every window of this app's command stage matches.
-    func enabledCommandShortcuts() -> [(KeyboardShortcut, @MainActor () -> Void)] {
+    func enabledCommandShortcuts() -> [CommandShortcut] {
         evaluateMenuBar().shortcuts
     }
 
@@ -481,6 +493,6 @@ extension App {
     /// main-menu key equivalent takes it before the text view's `keyDown`, a disabled item's included (probe `D1`).
     func commandItemOwns(_ key: KeyEvent) -> Bool {
         let bar = evaluateMenuBar()
-        return bar.shortcuts.contains { $0.0.matches(key) } || bar.disabledShortcuts.contains { $0.matches(key) }
+        return bar.shortcuts.contains { $0.shortcut.matches(key) } || bar.disabledShortcuts.contains { $0.matches(key) }
     }
 }

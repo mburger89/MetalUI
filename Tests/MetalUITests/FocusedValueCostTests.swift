@@ -65,7 +65,8 @@ private struct Counts: Equatable, CustomStringConvertible {
     #expect(with.allocations == 542, "the three writes cost 38 allocations over master's 504: \(with)")
 }
 
-/// **C3** A bar that declares no `@FocusedValue` costs what it did (166 allocations, master's, measured on `b70544ee`), and one
+/// **C3** A bar that declares no `@FocusedValue` costs what it did (166 allocations, master's, measured on `b70544ee`; 165 since
+/// record 527, a wider menu item growing its array once less), and one
 /// that declares one costs a bounded number: the scope resolves when the first wrapper is made. Mutation M9: resolve
 /// in `FocusedValuesScope.run` (not when a wrapper is made) -- the no-read arm moves.
 @MainActor @Test func aBarThatReadsNoFocusedValueResolvesNone() throws {
@@ -81,6 +82,6 @@ private struct Counts: Equatable, CustomStringConvertible {
     app.commands { CommandMenu("T") { @FocusedValue(\.cost) var cost; Button("v=\(cost ?? "nil")") {} } }
     _ = app.menuBarContent()
     let reading = try #require(countAllocations { _ = app.evaluateMenuBar() })
-    #expect(without == 166, "master's evaluation, no resolution: \(without)")
-    #expect(reading == 186, "a declared read resolves once, 20 over master's 166: \(reading)")
+    #expect(without == 165, "master's evaluation, no resolution: \(without)")
+    #expect(reading == 185, "a declared read resolves once, 20 over the bar's 165: \(reading)")
 }

@@ -478,6 +478,8 @@ are re-rasterized. Not offered: `transformEffect`, `projectionEffect`,
 modifier is `EventModifiers.primary` (M, `SG-B`: `.command` on Apple, `.control`
 elsewhere; SwiftUI's default, `.command`, is the same value on macOS, and SwiftUI has
 no `.primary`, probe `swiftui-shortcut-modifiers.swift`);
+`Button.keyboardShortcut(_:modifiers:repeats:)` and `(_:repeats:)` (M, `KF-AV`): with `repeats: false` a held key runs the
+button or command item once; the default runs once per key repeat, as SwiftUI's does.
 `KeyboardShortcut.displayText` and `displayText(for: KeyboardShortcut.Platform)` (M, `KF-AG`: `⇧⌘P` on
 macOS, `Ctrl+Shift+P` elsewhere, named keys as glyphs or names, one formatter shared with the drawn menu;
 `Platform` is `.macOS`/`.linux`/`.windows` with `current` and `primaryModifiers`; modifiers show as stored);

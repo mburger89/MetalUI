@@ -170,6 +170,7 @@ extension Window {
     /// a plain key to `onKeyPress` along the focus chain; the keymap, a field's editing keys and `onKey` are the window's own and
     /// are not offered. `true` claims the key: the hosted view never sees it.
     func dispatchNativeKeyEquivalent(_ key: KeyEvent) -> Bool {
+        if swallowsHeldShortcut(key) { return true }
         let event = InputEvent.keyDown(key)
         let handled: Bool
         if key.modifiers.contains(.command) || key.modifiers.contains(.control) {

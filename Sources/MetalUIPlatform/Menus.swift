@@ -94,6 +94,8 @@ public struct PlatformMenuItem: Sendable, Equatable {
     /// What an accessibility client reads as the item's name instead of its title (`MN-AQ`), from the item's
     /// `.accessibilityLabel`; `nil` when none (the title is read). The visible title is unchanged.
     public var accessibilityLabel: String?
+    /// Whether a repeat of `shortcut`'s key runs nothing (`KF-AV`, `.keyboardShortcut(..., repeats: false)`).
+    package var ignoresKeyRepeat = false
 
     /// An item; enabled, off, with no shortcut, standard action, identifier, help, image or
     /// accessibility label unless given.

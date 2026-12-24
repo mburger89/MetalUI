@@ -257,14 +257,28 @@ public struct KeyboardShortcut: Hashable, Sendable {
 final class ShortcutTarget {
     let shortcut: KeyboardShortcut
     let action: @MainActor () -> Void
+    /// `false` for `.keyboardShortcut(..., repeats: false)` (`KF-AV`): the key's autorepeats run nothing.
+    let repeats: Bool
 
-    init(_ shortcut: KeyboardShortcut, action: @escaping @MainActor () -> Void) {
+    init(_ shortcut: KeyboardShortcut, repeats: Bool, action: @escaping @MainActor () -> Void) {
         self.shortcut = shortcut
+        self.repeats = repeats
         self.action = action
     }
 }
 
 extension Window {
+    /// Whether `key` is an autorepeat of a press that ran a non-repeating shortcut (`KF-AV`), asked before every key stage:
+    /// the action may have removed or disabled its owner, moved focus or put up an alert, and none of them may hear the
+    /// held key. A fresh press ends it; no key release is needed (AppKit sends none for a key released while ⌘ is down).
+    func swallowsHeldShortcut(_ key: KeyEvent) -> Bool {
+        guard key.isRepeat else {
+            heldShortcut = nil
+            return false
+        }
+        return heldShortcut?.matches(key) == true
+    }
+
     /// Runs the first shortcut, in tree order, that `event` matches (`IX-F`
     /// items 2–5), against `lastFocusRegistry` as every key stage resolves.
     /// **Focus is not needed** (`B4e`); the stage runs after the keymap, a
@@ -273,6 +287,10 @@ extension Window {
     func dispatchShortcut(_ event: InputEvent) -> Bool {
         guard case .keyDown(let key) = event else { return false }
         guard let (id, target) = lastFocusRegistry.shortcut(matching: key) else { return false }
+        if !target.repeats {
+            if key.isRepeat { return true }   // `KF-AV`: consumed, nothing runs
+            heldShortcut = target.shortcut
+        }
         StateDispatch.dispatching(to: id) { target.action() }   // ID-F: the button that owns it
         return true
     }
