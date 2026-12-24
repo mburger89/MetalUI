@@ -139,11 +139,25 @@ final class TimelineStore {
         return now
     }
 
+    /// Set while a display-link tick's frame is drawn (`KF-AU`): only then is the frame's timestamp now.
+    var drawsFromTick = false
+
+    /// The date of the frame carrying `timestamp` (`KF-AU`). A frame drawn outside a tick (an input's, `FP-M`)
+    /// carries the last tick's timestamp, however old, so it is dated by the wall clock, never before that
+    /// tick's date (a tick's timestamp is when its frame is to be shown), and takes no offset from it. A pinned
+    /// offset (a test, the simulated clock) dates every frame from its timestamp.
+    private func frameDate(at timestamp: Double) -> Date {
+        if drawsFromTick || isPinned { return date(at: timestamp) }
+        let now = wallClock()
+        guard let offset else { return now }
+        return max(now, Date(timeIntervalSinceReferenceDate: timestamp + offset))
+    }
+
     /// A display-link tick, before the frame it may draw (`KF-AT`): a link's
     /// clock stands still while the machine sleeps and does not follow a change
     /// of the wall clock, so a date more than ``maximumDrift`` from the wall
     /// clock takes the offset again. Only a tick is checked: a frame drawn for
-    /// an input event carries the last tick's timestamp, however old.
+    /// an input event carries the last tick's timestamp, however old (its dates are the wall clock's, `KF-AU`).
     ///
     /// On a re-anchor a cursor whose shown date is now ahead of the clock is
     /// dropped (its iterator cannot rewind; the next build asks the schedule
@@ -174,7 +188,7 @@ final class TimelineStore {
     /// The context for the timeline at `owner` this build, and whether it is
     /// live (`.animation`, not paused: the caller notes an active animation).
     ///
-    /// - `.animation` (`KF-K` item 2): the frame's date; paused, the date it
+    /// - `.animation` (`KF-K` item 2): the frame's date (`KF-AU`); paused, the date it
     ///   first appeared; with `minimumInterval`, stepped in whole intervals
     ///   from the first appearance.
     /// - every other schedule (`KF-K` item 3): the last entry not after now —
@@ -191,7 +205,7 @@ final class TimelineStore {
             : GlobalElementID.child(of: owner, at: 0, name: ElementID("$timeline\(depth)#\(occurrence)"))
         touched.insert(key)
 
-        let now = date(at: timestamp)
+        let now = frameDate(at: timestamp)
         let type = ObjectIdentifier(S.self)
         if let animation = schedule as? AnimationTimelineSchedule {
             let start: Date
