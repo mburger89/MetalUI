@@ -31,10 +31,12 @@ Element requests / allocations, `SWIFT_DETERMINISTIC_HASHING=1`, 200 rows. Contr
 
 | Frame | control | branch |
 |---|---|---|
-| no position, no anchor: idle, append | 19 / 3944, 19 / 7596 | the same |
-| no position, anchored: idle, append | 19 / 4123, 22 / 10047 | the same |
-| bound, anchored: idle | 19 / 4291 | 19 / 4291 |
-| bound, anchored: append | 22 / 10393 | 22 / 10242 |
+| no position, no anchor: idle, append | 35 / 4569, 35 / 8221 | the same |
+| no position, anchored: idle, append | 35 / 4748, 41 / 10781 | the same |
+| bound, anchored: idle | 35 / 4916 | 35 / 4916 |
+| bound, anchored: append | 41 / 11127 | 41 / 10976 |
+
+The rows are framed 15 points high, so every text system lays out the same list (Linux and Windows CI compile these tests).
 
 ## Carried
 See `SP-S`: SwiftUI's lazy stack not following after a keyboard page back to the end; an unanchored lazy list whose rows past the window are removed rests at the wrong offset (475 for 1300), unmeasured against SwiftUI, found while writing the clamp test.

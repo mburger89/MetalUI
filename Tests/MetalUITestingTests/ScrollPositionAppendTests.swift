@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 @testable import MetalUI
 import MetalUIScene
 import MetalUITestSupport
@@ -8,7 +9,7 @@ import Testing
 // Record 523 (`SP-S`): a move the default anchor made - appearance, an append at a held end, a removal, a resize -
 // writes nothing to a `scrollPosition(id:)` binding, as SwiftUI writes nothing (probe
 // `docs/probes/swiftui-scroll-position.swift`, arm `AP`); a scroll still does. The shape is Plexus's report: a 300x200
-// scroller of 11 point rows (15 points each) in a 400x300 window. Counts and frames, never time.
+// scroller of 11 point rows, framed 15 points high (their height on macOS, fixed so every text system agrees), in a 400x300 window. Counts and frames, never time.
 
 @MainActor @Observable private final class Model {
     var rows = Array(0..<200)
@@ -53,11 +54,11 @@ private enum Anchor: CaseIterable, Sendable {
                 let view = ProposalScrollView {
                     if shape.lazy {
                         LazyVStack(spacing: Pixels(0)) {
-                            ForEach(model.rows, id: \.self) { ProposalText("row \($0)").font(.system(size: 11)) }
+                            ForEach(model.rows, id: \.self) { ProposalText("row \($0)").font(.system(size: 11)).frame(height: Pixels(15)) }
                         }.scrollTargetLayout(isEnabled: bound)
                     } else {
                         VStack(spacing: Pixels(0)) {
-                            ForEach(model.rows, id: \.self) { ProposalText("row \($0)").font(.system(size: 11)) }
+                            ForEach(model.rows, id: \.self) { ProposalText("row \($0)").font(.system(size: 11)).frame(height: Pixels(15)) }
                         }.scrollTargetLayout(isEnabled: bound)
                     }
                 }.defaultScrollAnchor(defaultAnchor)
@@ -66,11 +67,11 @@ private enum Anchor: CaseIterable, Sendable {
                 let view = ScrollView {
                     if shape.lazy {
                         LazyVStack(spacing: Pixels(0)) {
-                            ForEach(model.rows, id: \.self) { Text("row \($0)").font(.system(size: 11)) }
+                            ForEach(model.rows, id: \.self) { Text("row \($0)").font(.system(size: 11)).frame(height: Pixels(15)) }
                         }.scrollTargetLayout(isEnabled: bound)
                     } else {
                         VStack(spacing: Pixels(0)) {
-                            ForEach(model.rows, id: \.self) { Text("row \($0)").font(.system(size: 11)) }
+                            ForEach(model.rows, id: \.self) { Text("row \($0)").font(.system(size: 11)).frame(height: Pixels(15)) }
                         }.scrollTargetLayout(isEnabled: bound)
                     }
                 }.defaultScrollAnchor(defaultAnchor)
@@ -236,8 +237,8 @@ private struct Cost: CustomStringConvertible {
 @Test @MainActor func theAnchorReadCostsNoRequestAndNoAllocation() async throws {
     defer { anchorMovesAreSilentEnabled = true }
     let slack = ProcessInfo.processInfo.environment["SWIFT_DETERMINISTIC_HASHING"] == "1" ? 0 : 4
-    for (bound, anchor, requests) in [(false, UnitPoint?.none, [19, 19]), (false, .bottom, [19, 22]),
-                                      (true, .bottom, [19, 22])] {
+    for (bound, anchor, requests) in [(false, UnitPoint?.none, [35, 35]), (false, .bottom, [35, 41]),
+                                      (true, .bottom, [35, 41])] {
         anchorMovesAreSilentEnabled = false
         var control = try await measure(bound: bound, defaultAnchor: anchor)
         anchorMovesAreSilentEnabled = true
