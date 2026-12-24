@@ -1227,3 +1227,15 @@ Next unused id: `KF-AV`.
 
 Tests: `TimelineInputFrameDateTests`; mutations in record 525.
 
+## KF-AV — `.keyboardShortcut(..., repeats: false)` runs once per press (record 527; Plexus; class M)
+
+Next unused id: `KF-AW`.
+
+1. **SwiftUI has no option.** `docs/probes/swiftui-command-repeat.swift` (2026-12-24, two identical runs per mode, screen locked so no key window): every key repeat runs a menu item's action (`CommandMenu`, `CommandGroup`, a replaced and the standard Undo) and an in-window `Button.keyboardShortcut`, 6 of 6; no `keyboardShortcut` overload takes a repeat option and `buttonRepeatBehavior` changes nothing. So the default stays and the option is MetalUI's: no divergence.
+2. **The API.** `Button.keyboardShortcut(_:modifiers:repeats:)` and `keyboardShortcut(_ shortcut: KeyboardShortcut?, repeats:)` (the optional takes a plain value too). `repeats: true` is the existing overloads exactly, and the last `.keyboardShortcut` written decides.
+3. **With `repeats: false`** the press runs the action once; its autorepeats run nothing and are claimed. Two things claim them. `Window.heldShortcut`, set by the press that ran it, is asked before every key stage and the drawn alert (`swallowsHeldShortcut`, also on the hosted-view path): the action may have disabled or removed its owner, moved focus or put up an alert, and none of them hears the held key (held Return does not answer the alert it opened). A fresh keyDown clears it, never a key release (AppKit sends none while ⌘ is down). And the two shortcut stages claim a repeat of a non-repeating item whose press they never saw (a window the press opened).
+4. **The native menu.** A window's `performKeyEquivalent` claims the key first. When no window does, AppKit runs the `NSMenuItem` once per repeat: the item is marked (`PlatformMenuItem.ignoresKeyRepeat`, `package`; `representedObject`) and `AppKitMenuBar.performCommand` drops the action while `NSApp.currentEvent` is a repeating keyDown.
+5. **Unchanged.** Precedence: a keymap binding, `onKeyPress` (for a `Button`'s shortcut, `KF-X`), a field's editing keys and `onKey` still come first, for the press and so for its repeats. A disabled item or button claims nothing it did not before. Standard items (Undo, Redo, the pasteboard) have no option.
+6. **Limits, carried.** Text input is not a keyDown: a shortcut with no ⌘ or ⌃ whose action focuses a text field still has the held key typed into it (AppKit's input context and SDL's text events carry no repeat flag), as in any app. A native `NSAlert` is another window and takes its keys from AppKit.
+
+Tests: `ShortcutRepeatTests` (16); mutations in record 527.

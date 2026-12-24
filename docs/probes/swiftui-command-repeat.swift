@@ -28,6 +28,9 @@
 // 4. AN ACTION CAN TELL a repeat only through AppKit: `NSApp.currentEvent?.isARepeat` read F then T T T T T.
 //    `onKeyPress` says it in `KeyPress.phase` (d, r r r r r, u), measured with a plain key only.
 //
+// RESULT IN METALUI (ruling `KF-AV`, record 527): the default stays (one run per repeat, as here), and because SwiftUI has no
+// way to say otherwise `.keyboardShortcut(..., repeats: false)` is MetalUI's own (class M, no divergence).
+//
 // OUTPUT, verbatim:
 //
 //   mode=arms key=false active=false cgPostAccess=false
