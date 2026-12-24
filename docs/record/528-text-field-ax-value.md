@@ -48,6 +48,10 @@ binding; an unfocused field publishing a selection; a `CodeView` advertised; App
 ignoring the string; the selection allocating. One mutation stayed green, advertising a disabled field: a disabled field
 registers no input target, so that condition was redundant and was removed.
 
+Full run on the tree merged with record 527: 8344 tests in 94 suites, eight issues in seven exact allocation pins that
+read lower than pinned on this Mac (record 520's list), nothing else; the cost lines there read 1065, 965, 1237, 1137,
+each equal to its control.
+
 ## Carried
 
 No selected-text-changed notification on a caret move; `CodeView` and `TerminalView` text not writable; AccessKit
