@@ -146,6 +146,7 @@ with a `PhaseRecord` in `AnimationStore` at **`$phase<depth>`** (never a `StateT
 first, each held for `Animation.nominalDuration`; it calls `noteActiveAnimation()`, **never `requestAnotherFrame()`**; Reduce Motion is not changed (`GS-K`, unmeasured); it is refused by the retained paths by
 name while cycling. No `Retained*.swift` edit, no `Handlers` change, no seam requirement. Demos: `METALUI_CANVAS_DEMO=1` chips, `METALUI_LOOKS_DEMO=1` pulse. Pins count work and values.
 
+**A frame's timestamp is now** (`AN-AL`, record 526): a tick's frame takes the tick's, and a frame drawn outside a tick while the window draws on input takes the link's time estimated from the last noted tick (`Window.frameTimestamp()`), so an animation started by input runs its whole duration; never note that pair from an input's own frame, and give a new `Frame(timestamp:)` site the same value, never `lastTick`.
 **Animation (`AN-`).** `withAnimation` = `withTransaction`; the frame's
 transaction is a stack; `.transaction`/`.animation(_:value:)` are transparent
 scopes. One root transaction per build (divergence 99). Legacy fields animate
