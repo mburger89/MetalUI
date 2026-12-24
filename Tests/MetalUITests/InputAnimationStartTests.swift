@@ -274,6 +274,23 @@ func anAnimationStartedByAClickRunsItsFullDuration(implicit: Bool) throws {
     #expect(rig.pacingReads == 0)
 }
 
+/// **AN-AL 10.** A freshly opened window draws its first frame outside a tick and its ticks find it clean: the
+/// tick that pauses the link is the only one to measure from. **Mutation:** do not note the link time there.
+@MainActor @Test func aFreshWindowWhoseTicksDrewNothingStartsAnAnimationAtTheInput() throws {
+    let model = Model()
+    let rig = try Rig { HStack { bar(model) } }
+    rig.window.onInput = { _ in
+        withAnimation(.linear(duration: 1)) { model.wide = true }
+        return true
+    }
+    rig.window.drawFrameIfNeeded()
+    let drawn = rig.window.framesDrawn
+    idled(rig)
+    try #require(rig.window.framesDrawn == drawn, "no tick drew")
+    rig.key()
+    expectFullRun(widths(rig, ticks: 62))
+}
+
 // MARK: - Cost
 
 #if canImport(Darwin)
