@@ -68,6 +68,11 @@
 //    session differs is not measured, so MetalUI keeps reporting where a `scrollTo` lands (`SP-C`) and records the
 //    difference as carried (`SP-P`).
 //
+// 13. AP ARMS, RECORDED 2026-12-23 by the record 523 session (`SP-S`), macOS 27.2, screen unlocked, argument `AP`, a titled key
+//    window, run twice with identical output outside the `pageUp` lines (the page is animated, so which ids it passes
+//    varies). A default anchor's own moves write NOTHING: not at appearance, not on appends at a held end, not on a
+//    resize or a removal there. A keyboard page does write. STDOUT of the first run is below, after the older arms'.
+//
 // WHOLE STDOUT (lines starting with // are this comment; run time about 40 seconds before the SC arms, about 8 minutes with them):
 //
 //   === V: LazyVStack in a 200x200 ScrollView; 3 sections of header 30 + 10 rows of 20 + footer 30 = 260 each (780)
@@ -170,6 +175,83 @@
 //   SC2 anchor nil: 0:nil 8:0 33:1 139:2 212:3 277:4 375:5 481:6 783:7
 //   SC2 anchor .center: 0:nil 8:1 73:2 147:3 220:4 326:5 530:6 938:7
 //   SC2 anchor .bottom: 0:nil 8:1 16:2 73:3 171:4 277:5 587:6
+//   DONE
+//
+// WHOLE STDOUT of the AP arms (`/usr/bin/swift docs/probes/swiftui-scroll-position.swift AP`):
+//
+//   === AP: 200 rows of 11 pt text in a 300x200 ScrollView, defaultScrollAnchor(.bottom); (offset/content height, last row's bottom in the content) id [writes since the step before]
+//   AP lazy  anchor .bottom start: offset 2600/2800 rows 200 id nil writes []
+//   AP lazy  anchor .bottom append 20: offset 2880/3080 rows 220 id nil writes []
+//   AP lazy  anchor .bottom append 20: offset 3160/3360 rows 240 id nil writes []
+//   AP lazy  anchor .bottom append 20: offset 3440/3640 rows 260 id nil writes []
+//   AP lazy  anchor .bottom append 1: offset 3454/3654 rows 261 id nil writes []
+//   AP lazy  anchor .bottom pageUp (keyboard): offset 3264/3654 rows 261 id 246 writes ["260", "260", "259", "257", "256", "254", "252", "250", "249", "247", "246"]
+//   AP lazy  anchor .bottom append 20 away from the end: offset 3264/3934 rows 281 id 246 writes []
+//   AP lazy  anchor .bottom paged back to the end: offset 3734/3934 rows 281 (id and writes vary with the animation, not recorded)
+//   AP lazy  anchor .bottom append 20 held at the end: offset 3734/4214 rows 301 id unchanged writes []
+//   AP lazy  anchor .bottom append 20 held at the end: offset 3734/4494 rows 321 id unchanged writes []
+//   AP lazy  anchor .bottom viewport height 150 while held: offset 3784/4494 rows 321 id unchanged writes []
+//   AP lazy  anchor .bottom remove the last 10 while held: offset 3784/4354 rows 311 id unchanged writes []
+//   AP lazy  anchor .top start: offset 2600/2800 rows 200 id nil writes []
+//   AP lazy  anchor .top append 20: offset 2880/3080 rows 220 id nil writes []
+//   AP lazy  anchor .top append 20: offset 3160/3360 rows 240 id nil writes []
+//   AP lazy  anchor .top append 20: offset 3440/3640 rows 260 id nil writes []
+//   AP lazy  anchor .top append 1: offset 3454/3654 rows 261 id nil writes []
+//   AP lazy  anchor .top pageUp (keyboard): offset 3264/3654 rows 261 id 233 writes ["246", "245", "243", "241", "240", "238", "236", "235", "234", "233"]
+//   AP lazy  anchor .top append 20 away from the end: offset 3264/3934 rows 281 id 233 writes []
+//   AP lazy  anchor .top paged back to the end: offset 3734/3934 rows 281 (id and writes vary with the animation, not recorded)
+//   AP lazy  anchor .top append 20 held at the end: offset 3734/4214 rows 301 id unchanged writes []
+//   AP lazy  anchor .top append 20 held at the end: offset 3734/4494 rows 321 id unchanged writes []
+//   AP lazy  anchor .top viewport height 150 while held: offset 3738/4494 rows 321 id unchanged writes []
+//   AP lazy  anchor .top remove the last 10 while held: offset 3738/4354 rows 311 id unchanged writes []
+//   AP lazy  anchor nil start: offset 2600/2800 rows 200 id nil writes []
+//   AP lazy  anchor nil append 20: offset 2880/3080 rows 220 id nil writes []
+//   AP lazy  anchor nil append 20: offset 3160/3360 rows 240 id nil writes []
+//   AP lazy  anchor nil append 20: offset 3440/3640 rows 260 id nil writes []
+//   AP lazy  anchor nil append 1: offset 3454/3654 rows 261 id nil writes []
+//   AP lazy  anchor nil pageUp (keyboard): offset 3264/3654 rows 261 id 233 writes ["246", "245", "244", "243", "240", "239", "237", "236", "234", "233"]
+//   AP lazy  anchor nil append 20 away from the end: offset 3264/3934 rows 281 id 233 writes []
+//   AP lazy  anchor nil paged back to the end: offset 3734/3934 rows 281 (id and writes vary with the animation, not recorded)
+//   AP lazy  anchor nil append 20 held at the end: offset 3734/4214 rows 301 id unchanged writes []
+//   AP lazy  anchor nil append 20 held at the end: offset 3734/4494 rows 321 id unchanged writes []
+//   AP lazy  anchor nil viewport height 150 while held: offset 3724/4494 rows 321 id unchanged writes []
+//   AP lazy  anchor nil remove the last 10 while held: offset 3724/4354 rows 311 id unchanged writes []
+//   AP eager anchor .bottom start: offset 2600/2800 rows 200 id nil writes []
+//   AP eager anchor .bottom append 20: offset 2880/3080 rows 220 id nil writes []
+//   AP eager anchor .bottom append 20: offset 3160/3360 rows 240 id nil writes []
+//   AP eager anchor .bottom append 20: offset 3440/3640 rows 260 id nil writes []
+//   AP eager anchor .bottom append 1: offset 3454/3654 rows 261 id nil writes []
+//   AP eager anchor .bottom pageUp (keyboard): offset 3264/3654 rows 261 id 246 writes ["260", "259", "258", "257", "255", "254", "252", "250", "248", "247", "246"]
+//   AP eager anchor .bottom append 20 away from the end: offset 3264/3934 rows 281 id 246 writes []
+//   AP eager anchor .bottom paged back to the end: offset 3734/3934 rows 281 (id and writes vary with the animation, not recorded)
+//   AP eager anchor .bottom append 20 held at the end: offset 4014/4214 rows 301 id unchanged writes []
+//   AP eager anchor .bottom append 20 held at the end: offset 4294/4494 rows 321 id unchanged writes []
+//   AP eager anchor .bottom viewport height 150 while held: offset 4294/4494 rows 321 id unchanged writes []
+//   AP eager anchor .bottom remove the last 10 while held: offset 4204/4354 rows 311 id unchanged writes []
+//   AP eager anchor .top start: offset 2600/2800 rows 200 id nil writes []
+//   AP eager anchor .top append 20: offset 2880/3080 rows 220 id nil writes []
+//   AP eager anchor .top append 20: offset 3160/3360 rows 240 id nil writes []
+//   AP eager anchor .top append 20: offset 3440/3640 rows 260 id nil writes []
+//   AP eager anchor .top append 1: offset 3454/3654 rows 261 id nil writes []
+//   AP eager anchor .top pageUp (keyboard): offset 3264/3654 rows 261 id 233 writes ["247", "246", "245", "243", "242", "240", "238", "236", "235", "234", "233"]
+//   AP eager anchor .top append 20 away from the end: offset 3264/3934 rows 281 id 233 writes []
+//   AP eager anchor .top paged back to the end: offset 3734/3934 rows 281 (id and writes vary with the animation, not recorded)
+//   AP eager anchor .top append 20 held at the end: offset 4014/4214 rows 301 id unchanged writes []
+//   AP eager anchor .top append 20 held at the end: offset 4294/4494 rows 321 id unchanged writes []
+//   AP eager anchor .top viewport height 150 while held: offset 4294/4494 rows 321 id unchanged writes []
+//   AP eager anchor .top remove the last 10 while held: offset 4204/4354 rows 311 id unchanged writes []
+//   AP eager anchor nil start: offset 2600/2800 rows 200 id nil writes []
+//   AP eager anchor nil append 20: offset 2880/3080 rows 220 id nil writes []
+//   AP eager anchor nil append 20: offset 3160/3360 rows 240 id nil writes []
+//   AP eager anchor nil append 20: offset 3440/3640 rows 260 id nil writes []
+//   AP eager anchor nil append 1: offset 3454/3654 rows 261 id nil writes []
+//   AP eager anchor nil pageUp (keyboard): offset 3264/3654 rows 261 id 233 writes ["246", "245", "244", "243", "241", "239", "237", "236", "234", "233"]
+//   AP eager anchor nil append 20 away from the end: offset 3264/3934 rows 281 id 233 writes []
+//   AP eager anchor nil paged back to the end: offset 3734/3934 rows 281 (id and writes vary with the animation, not recorded)
+//   AP eager anchor nil append 20 held at the end: offset 4014/4214 rows 301 id unchanged writes []
+//   AP eager anchor nil append 20 held at the end: offset 4294/4494 rows 321 id unchanged writes []
+//   AP eager anchor nil viewport height 150 while held: offset 4294/4494 rows 321 id unchanged writes []
+//   AP eager anchor nil remove the last 10 while held: offset 4204/4354 rows 311 id unchanged writes []
 //   DONE
 //
 import SwiftUI
@@ -395,6 +477,61 @@ struct ScView: View {
     scHeights = [100, 100, 100, 100, 100, 30]
 }
 
+// MARK: AP arms (record 523, `SP-S`): appends while `defaultScrollAnchor(.bottom)` holds the end
+
+@MainActor final class ApModel: ObservableObject { @Published var rows = Array(0..<200); @Published var id: Int? = nil; @Published var height: CGFloat = 200; var writes: [String] = [] }
+struct ApView: View {
+    @ObservedObject var m: ApModel
+    let anchor: UnitPoint?
+    let lazy: Bool
+    var body: some View {
+        let id = Binding<Int?>(get: { m.id }, set: { m.writes.append($0.map(String.init) ?? "nil"); m.id = $0 })
+        let sv = ScrollView {
+            if lazy { LazyVStack(spacing: 0) { ForEach(m.rows, id: \.self) { SwiftUI.Text("row \($0)").font(.system(size: 11)) } }.scrollTargetLayout() }
+            else { VStack(spacing: 0) { ForEach(m.rows, id: \.self) { SwiftUI.Text("row \($0)").font(.system(size: 11)) } }.scrollTargetLayout() }
+        }.defaultScrollAnchor(.bottom)
+        Group {
+            if let anchor { sv.scrollPosition(id: id, anchor: anchor) } else { sv.scrollPosition(id: id) }
+        }.frame(width: 300, height: m.height)
+    }
+}
+@MainActor func appendProbes() {
+    NSApp.setActivationPolicy(.regular)
+    NSApp.activate(ignoringOtherApps: true)
+    print("=== AP: 200 rows of 11 pt text in a 300x200 ScrollView, defaultScrollAnchor(.bottom); (offset/content height, last row's bottom in the content) id [writes since the step before]")
+    for lazy in [true, false] {
+        for (name, anchor) in [(".bottom", UnitPoint.bottom), (".top", .top), ("nil", nil)] as [(String, UnitPoint?)] {
+            let m = ApModel()
+            let h = NSHostingView(rootView: ApView(m: m, anchor: anchor, lazy: lazy))
+            let w = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false
+            w.contentView = h; w.makeKeyAndOrderFront(nil); spin(0.8)
+            guard let s = scrollViews(in: h).first else { print("no scroll view"); continue }
+            func rep(_ what: String) {
+                spin(0.8)
+                print("AP \(lazy ? "lazy " : "eager") anchor \(name) \(what): offset \(Int(s.contentView.bounds.origin.y.rounded()))/\(Int((s.documentView?.frame.height ?? 0).rounded())) rows \(m.rows.count) id \(m.id.map(String.init) ?? "nil") writes \(m.writes)")
+                m.writes = []
+            }
+            rep("start")
+            for _ in 0..<3 { let n = m.rows.count; m.rows += Array(n..<(n + 20)); rep("append 20") }
+            let n = m.rows.count; m.rows.append(n); rep("append 1")
+            s.pageUp(nil); rep("pageUp (keyboard)")
+            let k = m.rows.count; m.rows += Array(k..<(k + 20)); rep("append 20 away from the end")
+            // A keyboard page scroll is animated: page and wait until the clip view is at the end.
+            for _ in 0..<12 where s.contentView.bounds.origin.y < (s.documentView?.frame.height ?? 0) - m.height - 0.5 { s.pageDown(nil); spin(0.8) }
+            spin(0.8); m.writes = []
+            let atEnd = "\(Int(s.contentView.bounds.origin.y.rounded()))/\(Int((s.documentView?.frame.height ?? 0).rounded()))"
+            print("AP \(lazy ? "lazy " : "eager") anchor \(name) paged back to the end: offset \(atEnd) rows \(m.rows.count) (id and writes vary with the animation, not recorded)")
+            let held = m.id
+            for _ in 0..<2 { let j = m.rows.count; m.rows += Array(j..<(j + 20)); spin(0.8); print("AP \(lazy ? "lazy " : "eager") anchor \(name) append 20 held at the end: offset \(Int(s.contentView.bounds.origin.y.rounded()))/\(Int((s.documentView?.frame.height ?? 0).rounded())) rows \(m.rows.count) id \(m.id == held ? "unchanged" : "changed to \(m.id.map(String.init) ?? "nil")") writes \(m.writes)"); m.writes = [] }
+            func held2(_ what: String) { spin(0.8); print("AP \(lazy ? "lazy " : "eager") anchor \(name) \(what): offset \(Int(s.contentView.bounds.origin.y.rounded()))/\(Int((s.documentView?.frame.height ?? 0).rounded())) rows \(m.rows.count) id \(m.id == held ? "unchanged" : "changed to \(m.id.map(String.init) ?? "nil")") writes \(m.writes)"); m.writes = [] }
+            m.height = 150; held2("viewport height 150 while held")
+            m.rows.removeLast(10); held2("remove the last 10 while held")
+            w.orderOut(nil); w.contentView = nil; spin(0.05)
+        }
+    }
+}
+
 @MainActor func probes() {
     func vstack(_ pinned: PinnedScrollableViews) -> some View {
         ScrollView {
@@ -592,5 +729,6 @@ struct ScView: View {
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
-MainActor.assumeIsolated { probes() }
+// `AP` as the argument runs the append arms alone (record 523).
+MainActor.assumeIsolated { if CommandLine.arguments.contains("AP") { appendProbes() } else { probes(); appendProbes() } }
 print("DONE")
