@@ -23,6 +23,11 @@ final class AppKitMenuTarget: NSObject {
     @objc func choose(_ sender: NSMenuItem) { chosen = sender.tag }
 }
 
+/// Marks an `NSMenuItem` whose key equivalent's repeats run nothing (`KF-AV`), as its `representedObject`.
+final class AppKitIgnoresKeyRepeat: Sendable {
+    static let marker = AppKitIgnoresKeyRepeat()
+}
+
 /// Builds `NSMenu`s from `PlatformMenu`s (`MN-C` item 2, `MN-I` item 3):
 /// titles, separators, submenus, on states, disabled items and key equivalents
 /// with their modifier mask, `autoenablesItems = false` on every level (C1 reads
@@ -71,6 +76,7 @@ enum AppKitMenuBuilder {
                     built.identifier = NSUserInterfaceItemIdentifier(identifier)
                     built.setAccessibilityIdentifier(identifier)
                 }
+                if item.ignoresKeyRepeat { built.representedObject = AppKitIgnoresKeyRepeat.marker }
                 configure(built, item)
                 menu.addItem(built)
             }
@@ -137,6 +143,8 @@ enum AppKitMenuBuilder {
 @MainActor
 final class AppKitMenuBar: NSObject, NSMenuDelegate {
     private let bar: PlatformMenuBar
+    /// The event AppKit is dispatching — `NSApp.currentEvent` in production; a test scripts it.
+    var currentEvent: @MainActor () -> NSEvent? = { NSApp.currentEvent }
     /// The item currently holding the Services submenu (`MN-AO`).
     private static weak var servicesHolder: NSMenuItem?
 
@@ -191,7 +199,13 @@ final class AppKitMenuBar: NSObject, NSMenuDelegate {
     }
 
     /// A command item's action: the bar's `perform` with its id.
-    @objc func performCommand(_ sender: NSMenuItem) { bar.perform(sender.tag) }
+    /// AppKit fires a key equivalent once per repeat; a non-repeating item drops them (`KF-AV`). This path is taken
+    /// only when no window claimed the key (none first responder, or no window at all).
+    @objc func performCommand(_ sender: NSMenuItem) {
+        if sender.representedObject is AppKitIgnoresKeyRepeat,
+           let event = currentEvent(), event.type == .keyDown, event.isARepeat { return }
+        bar.perform(sender.tag)
+    }
 }
 
 // MARK: - The host view's Edit actions (`MN-K`, `MN-AA`)

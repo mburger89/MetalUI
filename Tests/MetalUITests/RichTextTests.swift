@@ -541,7 +541,7 @@ private func concatenateDecoratedOnTheLeft() -> Text {
         $0.valueTrack = ValueTrackTarget(minX: 0, width: 1, thumb: 0, bounds: 0...1, step: nil, edit: { _ in })
     }
     arm("gestures") { $0.gestures = [GestureAttachment(TapGesture(), priority: .normal)] }
-    arm("keyboardShortcut") { $0.keyboardShortcut = ShortcutTarget(KeyboardShortcut("a"), action: {}) }
+    arm("keyboardShortcut") { $0.keyboardShortcut = ShortcutTarget(KeyboardShortcut("a"), repeats: true, action: {}) }
     arm("contentShape") { $0.contentShape = ContentShape(Rectangle()) }
     arm("focusBinding") {
         $0.focusBinding = FocusBindingTarget(state: FocusState<Bool>.Box(defaultValue: false), value: true)

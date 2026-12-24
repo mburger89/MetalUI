@@ -30,6 +30,8 @@ struct MenuNode {
     var isEnabled: Bool
     var isOn = false
     var shortcut: KeyboardShortcut?
+    /// Whether `shortcut` runs again on each key repeat (`KF-AV`).
+    var repeats = true
     var run: (@MainActor () -> Void)?
     /// The item's declared `.accessibilityIdentifier` (`MN-AL`).
     var accessibilityIdentifier: String?
@@ -157,7 +159,7 @@ extension Button: MenuContent where Label: MenuItemLabel {
     @_spi(MenuInternals) public func _menuNodes(in context: _MenuContext) -> _MenuNodes {
         let parts = box.content.first._menuItemLabel()
         return _MenuNodes([MenuNode(kind: .action, title: parts.title, isEnabled: context.isEnabled,
-                                    shortcut: shortcut, run: handlers.onClick ?? action,
+                                    shortcut: shortcut, repeats: shortcutRepeats, run: handlers.onClick ?? action,
                                     accessibilityIdentifier: handlers.axNode.declarations.identifier,
                                     help: handlers.contextual?.help,
                                     image: parts.symbol.map { MenuNodeImage(symbol: $0, tint: context.tint) },

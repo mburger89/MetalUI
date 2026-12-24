@@ -1307,6 +1307,9 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             default:
                 break
             }
+            // A held key that ran a non-repeating shortcut is nobody's (`KF-AV`): ahead of the alert, the menu and every
+            // key stage. Claimed, with no redraw.
+            if case .keyDown(let key) = event, self.swallowsHeldShortcut(key) { return true }
             // The drawn alert is modal (`SV-J` item 3): while it is up it takes
             // every pointer and key event ahead of the drag session, the menu
             // and everything after them; a menu's outcome and the pointer
@@ -3354,7 +3357,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// The app's enabled command shortcuts, in menu order (ruling `MN-J`):
     /// set by `App.openWindow`, re-evaluated at each keystroke reaching the
     /// command stage. `nil` for a window built without an `App`.
-    var commandShortcuts: (@MainActor () -> [(KeyboardShortcut, @MainActor () -> Void)])?
+    var commandShortcuts: (@MainActor () -> [CommandShortcut])?
 
     /// Whether a command item of the app, enabled or disabled, binds a key (`KF-AR`): the focused field's yield test.
     /// `nil` for a window built without an `App`.
@@ -3365,10 +3368,17 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// (`IX-F` item 2). `false` for a window with no app or no match.
     func dispatchCommandShortcut(_ event: InputEvent) -> Bool {
         guard case .keyDown(let key) = event, let shortcuts = commandShortcuts?(),
-              let match = shortcuts.first(where: { $0.0.matches(key) }) else { return false }
-        match.1()
+              let match = shortcuts.first(where: { $0.shortcut.matches(key) }) else { return false }
+        if !match.repeats {
+            if key.isRepeat { return true }   // `KF-AV`: consumed, nothing runs
+            heldShortcut = match.shortcut
+        }
+        match.action()
         return true
     }
+
+    /// The non-repeating shortcut whose press last ran (`KF-AV`), `nil` after any other fresh press.
+    var heldShortcut: KeyboardShortcut?
 
     /// The anchors the last frame recorded, by element, in window points (spec
     /// §3.4, `MN-AD`): a `Menu`'s bounds and a popover's anchor (lane 3,
@@ -4345,7 +4355,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // A `Button`'s ⌘-key shortcut is not declined (KX1). Pinned by
         // `aCommandsKeystrokeRunsTheCommandNotOnKeyPress`.
         if case .keyDown = event, lastFocusRegistry.keyPressCount > 0,
-           let shortcuts = commandShortcuts?(), shortcuts.contains(where: { $0.0.matches(key) }) { return false }
+           let shortcuts = commandShortcuts?(), shortcuts.contains(where: { $0.shortcut.matches(key) }) { return false }
         let press = KeyPress(phase: phase, key: KeyEquivalent(first), characters: key.characters,
                              modifiers: key.modifiers, unshiftedKey: key.unshiftedKey, isKeypad: key.isKeypad)
         return MetalUI.dispatchKeyPress(press, along: chain, in: lastFocusRegistry, skipping: keyCaptureOffered)

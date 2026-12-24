@@ -58,6 +58,8 @@ public struct Button<Label: ElementGroup>: Element, StyledElement {
     /// This button's own style (`.buttonStyle(_:)` directly on a `Button`), nearer than the environment's.
     var ownStyle: ResolvedButtonStyle?
     var shortcut: KeyboardShortcut?
+    /// Whether `shortcut` runs again on each key repeat (`KF-AV`).
+    var shortcutRepeats = true
     /// The border shape this layout resolved (`BY-L`): painted at the bounds' own height, so a capsule is half of the
     /// real height, not of the strut's minimum.
     private var borderShape: ButtonBorderShape = .automatic
@@ -133,7 +135,7 @@ public struct Button<Label: ElementGroup>: Element, StyledElement {
         }
         // The shortcut runs whatever a click runs (`IX-F`); it rides the focus
         // registry, behind the one disabled gate.
-        composed.keyboardShortcut = shortcut.map { ShortcutTarget($0, action: activate) }
+        composed.keyboardShortcut = shortcut.map { ShortcutTarget($0, repeats: shortcutRepeats, action: activate) }
         return composed
     }
 
@@ -372,15 +374,28 @@ extension Button {
     /// `keyboardShortcut(_:modifiers:)` with a whole shortcut, such as
     /// `.defaultAction` (Return) or `.cancelAction` (Escape).
     public func keyboardShortcut(_ shortcut: KeyboardShortcut) -> Self {
-        var copy = self
-        copy.shortcut = shortcut
-        return copy
+        keyboardShortcut(shortcut, repeats: true)
     }
 
     /// `keyboardShortcut(_:)` that removes the shortcut when `nil`.
     public func keyboardShortcut(_ shortcut: KeyboardShortcut?) -> Self {
+        keyboardShortcut(shortcut, repeats: true)
+    }
+
+    /// `keyboardShortcut(_:modifiers:)` that says what a held key does (`KF-AV`, class M: SwiftUI has no such option and runs
+    /// its action once per key repeat, probe `swiftui-command-repeat.swift`). With `repeats: true` it is exactly
+    /// `keyboardShortcut(_:modifiers:)`. With `repeats: false` the press that goes down runs the action once, and the key's
+    /// autorepeats run nothing and are consumed: no focused field, `onKeyPress`, Tab or `onInput` hears them, and nothing
+    /// beeps. Releasing and pressing again runs it again. It holds for a button in a window and for a menu-bar command item.
+    public func keyboardShortcut(_ key: KeyEquivalent, modifiers: EventModifiers = .primary, repeats: Bool) -> Self {
+        keyboardShortcut(KeyboardShortcut(key, modifiers: modifiers), repeats: repeats)
+    }
+
+    /// `keyboardShortcut(_:modifiers:repeats:)` with a whole shortcut, such as `.defaultAction`; `nil` removes the shortcut.
+    public func keyboardShortcut(_ shortcut: KeyboardShortcut?, repeats: Bool) -> Self {
         var copy = self
         copy.shortcut = shortcut
+        copy.shortcutRepeats = repeats
         return copy
     }
 }

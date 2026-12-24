@@ -566,7 +566,7 @@ private struct KPCounter: Component {
         }
     }
     let command: @MainActor @Sendable () -> Void = { m.log.append("command") }
-    window.commandShortcuts = { [(KeyboardShortcut("j"), command)] }
+    window.commandShortcuts = { [CommandShortcut(shortcut: KeyboardShortcut("j"), action: command)] }
     try focusFirst(window)
     platform.simulateInput(kd("j", [.command]))
     m.claims = false
