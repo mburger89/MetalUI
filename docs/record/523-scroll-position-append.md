@@ -1,6 +1,6 @@
 # 523 — an anchor's own moves write nothing to `scrollPosition(id:)` (`fix/scroll-position-bottom-append`)
 
-Date 2026-12-23, master `22507742`, merged up onto records 522 and 524 (master `aceea13d`), then onto record 525 (master `60d17e26`) (totals before the merge-ups). Ruling `SP-S` (amends `SP-P`), class A, no divergence. Plexus report. 522 is `fix/timeline-clock-drift`'s record.
+Date 2026-12-23, master `22507742`, merged up onto records 522 and 524 (master `aceea13d`), then onto record 525 (master `60d17e26`), then onto record 526 (master `8f4cf5c1`) (totals before the merge-ups). Ruling `SP-S` (amends `SP-P`), class A, no divergence. Plexus report. 522 is `fix/timeline-clock-drift`'s record.
 
 ## Report and cause
 `ScrollView { LazyVStack }.defaultScrollAnchor(.bottom).scrollPosition(id:anchor: .bottom)`, 200 rows of 15 points in 300x200: appends of 20 wrote 202, 222, 242, 262 with 219, 239, 259, 279 drawn last. Reproduced. On the append frame the lazy window is built around the offset before prepaint's end anchor moves it; `finishFrame` reported from those targets, and `ScrollPositionRegistry.target`'s `fresh` assumption (the content's end is covered) picked the last of them, the old end plus the overscan. The next frame built the right window at an unchanged offset, so nothing reported again.
