@@ -337,10 +337,15 @@ func aCommandItemThatDoesNotRepeatRunsOncePerPress(_ native: Bool) throws {
 
 #if canImport(Darwin)
 /// The cost of a shortcut: the same window and steps, once with every shortcut repeating (master's path) and once with
-/// `repeats: false`, in the same process. An idle frame asks the same element requests (pinned) and allocates no more,
-/// and a press and its repeat allocate no more than a repeating press alone.
+/// `repeats: false`, in the same process. An idle frame and a press ask the same element requests (pinned) and allocate
+/// no more, in the input's dispatch and in the frame. **Mutation:** one allocation per non-repeating button (red).
+private struct ShortcutCost {
+    var idleRequests = -1, pressRequests = -1
+    var idle = Int.max, dispatch = Int.max, press = Int.max
+}
+
 @MainActor
-private func measure(repeats: Bool) throws -> (idleRequests: Int, idle: Int, pressRequests: Int, press: Int) {
+private func measure(repeats: Bool, into cost: inout ShortcutCost) throws {
     let log = Log()
     let (app, platform) = try fakeApp()
     app.commands {
@@ -352,6 +357,9 @@ private func measure(repeats: Bool) throws -> (idleRequests: Int, idle: Int, pre
         VStack {
             Button("B") { log.entries.append("button") }.keyboardShortcut("b", repeats: repeats)
             Text("x")
+            ForEach(Array("acdefghijklmnopqstuvwxyz01234567"), id: \.self) { letter in
+                Button("\(letter)") {}.keyboardShortcut(KeyEquivalent(letter), repeats: repeats)
+            }
         }
     }
     defer { window.drawFrameIfNeeded() }
@@ -367,27 +375,44 @@ private func measure(repeats: Bool) throws -> (idleRequests: Int, idle: Int, pre
         window.drawFrameIfNeeded()
     }
     for _ in 0..<4 { press(); idle() }
-    var idleRequests = -1
-    let idleAllocations = countAllocations { idle(); idleRequests = requests } ?? 0
-    var pressRequests = -1
-    let pressAllocations = countAllocations { press(); pressRequests = requests } ?? 0
+    for _ in 0..<2 {
+        cost.idle = min(cost.idle, countAllocations { idle(); cost.idleRequests = requests } ?? 0)
+        let dispatched = countAllocations {
+            fake.simulateInput(key("r", .command))
+            fake.simulateInput(key("b", .command))
+        } ?? 0
+        cost.dispatch = min(cost.dispatch, dispatched)
+        window.drawFrameIfNeeded()
+        cost.press = min(cost.press, countAllocations { press(); cost.pressRequests = requests } ?? 0)
+    }
     withExtendedLifetime(app) {}
-    return (idleRequests, idleAllocations, pressRequests, pressAllocations)
+}
+
+/// The least over three fresh windows of each arm, in turn. The window holds 33 shortcut buttons: with one or two it
+/// read a few allocations apart from window to window, more than the option could be told from.
+@MainActor
+private func measureBoth() throws -> (control: ShortcutCost, branch: ShortcutCost) {
+    var control = ShortcutCost(), branch = ShortcutCost()
+    for _ in 0..<3 {
+        try measure(repeats: true, into: &control)
+        try measure(repeats: false, into: &branch)
+    }
+    return (control, branch)
 }
 
 @MainActor
 @Test func aNonRepeatingShortcutCostsNothingMore() throws {
-    let control = try measure(repeats: true)
-    let branch = try measure(repeats: false)
+    let (control, branch) = try measureBoth()
     print("ShortcutRepeat cost: control \(control) branch \(branch)")
     #expect(control.idleRequests == costIdleRequests && branch.idleRequests == costIdleRequests)
     #expect(control.pressRequests == costPressRequests && branch.pressRequests == costPressRequests)
     #expect(branch.idle <= control.idle, "idle \(branch.idle) against \(control.idle)")
+    #expect(branch.dispatch <= control.dispatch, "dispatch \(branch.dispatch) against \(control.dispatch)")
     #expect(branch.press <= control.press, "press \(branch.press) against \(control.press)")
 }
 
-private let costIdleRequests = 4
-private let costPressRequests = 4
+private let costIdleRequests = 100
+private let costPressRequests = 100
 
 /// A swallowed repeat looks nothing up: it draws no frame and allocates no more than a key release nothing claims (the
 /// same dispatch with no key stage), where a repeat of a repeating item evaluates the menu bar.

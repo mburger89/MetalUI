@@ -17,7 +17,7 @@ Date 2026-12-24, master `60d17e26`. Ruling `KF-AV`, class M, no divergence. Plex
 | drawn menu bar (SDL) | it adds no shortcut path (`SG-A` item 10): the window's stage |
 
 ## Cost
-An idle frame and a shortcut press ask 4 element requests with and without the option; allocations 486 to 488 and 660 to 664 against the same window with `repeats: true` in the same process (within that noise, never above). Ten swallowed repeats allocate 10 against 80 for ten key releases, draw no frame and evaluate no menu bar. A window not using the option asks its command table as before; the added work per key event is one test of an optional.
+In a window of 33 shortcut buttons and one command item, `repeats: false` and `repeats: true` read the same, in one process: an idle frame and a press ask 100 element requests each, an idle frame allocates 10,270, a press's input dispatch 239 and the press with its frame 10,509 (the least of three fresh windows per arm; identical over 16 runs, with and without deterministic hashing). With one button the window read 484 to 488 idle and 659 to 663 a press from window to window, with the option or without, which no minimum settled; the larger window has no such spread. Ten swallowed repeats allocate 10 against 80 for ten key releases, draw no frame and evaluate no menu bar. A window not using the option asks its command table as before; the added work per key event is one test of an optional.
 
 ## Tests and mutations
 `ShortcutRepeatTests` (15 functions, 16 cases). On the unfixed source (the overloads present and ignoring the flag) every behaviour test then written was red except the disabled item's, which pins unchanged behaviour (the held-Return alert test was added after; the cost test's pins were not yet set). Mutations, each reddening:
@@ -33,6 +33,10 @@ An idle frame and a shortcut press ask 4 element requests with and without the o
 | the held press never ends | `aButtonThatRemovesItselfStillOwnsItsRepeatsUntilAFreshPress` |
 | the menu item unmarked | `theNativeMenuSwallowsANonRepeatingItemsRepeat` |
 | the check after the drawn alert | `aHeldReturnDoesNotAnswerTheAlertItsActionPutUp` |
+| one allocation per non-repeating button | `aNonRepeatingShortcutCostsNothingMore` (+33 idle and per press) |
+
+## Full run
+8313 tests (`FrameLoopTests`' 9 in their own process): red only `aClosedFenceAndAnAppWithNoMarkdownCostWhatTheyDid` (this Mac's) and `aBarThatReadsNoFocusedValueResolvesNone`. The latter read 165 / 185 against its 166 / 186 pins, and passes at 166 / 186 on master's sources here: `PlatformMenuItem` and `MenuNode` grew by a flag and one array regrowth fewer happens. The pins were lowered.
 
 ## Not covered
 Held text typed into a field the action focused (no ⌘ or ⌃; text input carries no repeat flag); a native `NSAlert`; a real held key on a key window (the AppKit tests post their own events).
