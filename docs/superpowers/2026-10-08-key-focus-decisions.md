@@ -1227,3 +1227,5 @@ Next unused id: `KF-AV`.
 
 Tests: `TimelineInputFrameDateTests`; mutations in record 525.
 
+Items 4 and 5 are amended by `AN-AL` (record 526): where the window draws on input, such a frame's timestamp is the link's time now.
+
