@@ -156,6 +156,7 @@ public struct ProposalScrollView<Content: ProposalElementGroup>: Element {
         var chrome = self.chrome
         chrome.resolveLayoutDirection(rightToLeft: pass.frame.environmentTop.layoutDirection == .rightToLeft)   // `LD-E`
         chrome.resolveMargins(pass.frame.contentMarginsInEffect)   // `CMG-A`
+        let unscrolled = position?.unscrolledOffset(id, anchors: defaultAnchors, pass: pass)   // `SP-S`
         let (offset, crossOffset) = chrome.resolvedOffsets(id, bounds: bounds, contentNode: layout.contentNode,
                                                            pass: pass)
         if !axes.isEmpty {   // `ScrollView([])` scrolls nothing and registers nothing (probe `L3`)
@@ -184,7 +185,7 @@ public struct ProposalScrollView<Content: ProposalElementGroup>: Element {
                 result = pass.frame.inScrollerContent { content.prepaintGroup(layout: &layout.content, pass: &pass) }   // `CMG-H`
             }
         }
-        position?.finishPrepaint(id, scroller: scroller, since: noteMark, pass: pass)   // `SP-C`
+        position?.finishPrepaint(id, scroller: scroller, since: noteMark, unscrolled: unscrolled, pass: pass)   // `SP-C`
         if let phaseAction { ScrollPhaseRegistry.finishPrepaint(id, action: phaseAction, pass: pass) }   // `SP-R`
         return scopeResult(result)
     }
