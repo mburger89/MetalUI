@@ -38,5 +38,8 @@ Element requests / allocations, `SWIFT_DETERMINISTIC_HASHING=1`, 200 rows. Contr
 
 The rows are framed 15 points high, so every text system lays out the same list (Linux and Windows CI compile these tests).
 
+## Full run
+2026-12-23, split into six processes (the single process hung in `App(device:)`'s pipeline join, fixed on another branch): 8288 tests, two failures, neither this change: `theSeamForcesTheBundledRouteOnMacOSAndNothingElsewhere` (this Mac's SF-symbol metrics) and `aClosedFenceAndAnAppWithNoMarkdownCostWhatTheyDid` (4096 allocations against 4092; 4096 with master's sources in place too).
+
 ## Carried
 See `SP-S`: SwiftUI's lazy stack not following after a keyboard page back to the end; an unanchored lazy list whose rows past the window are removed rests at the wrong offset (475 for 1300), unmeasured against SwiftUI, found while writing the clamp test.
