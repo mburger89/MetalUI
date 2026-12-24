@@ -231,6 +231,32 @@ func aCommandItemThatDoesNotRepeatRunsOncePerPress(_ native: Bool) throws {
     #expect(log.entries == ["done"])
 }
 
+/// Return opens a confirmation from a non-repeating shortcut: the held key does not answer the drawn alert, and a fresh
+/// press does. **Mutation:** move the latch check after `dispatchDrawnAlert` (a repeat presses the default button: red).
+@MainActor
+@Test func aHeldReturnDoesNotAnswerTheAlertItsActionPutUp() throws {
+    let log = Log()
+    let (app, platform) = try fakeApp()
+    let model = Model()
+    model.shown = false
+    let shown = Binding<Bool>(get: { model.shown }, set: { model.shown = $0 })
+    let (window, fake) = try open(app, platform, log) {
+        Button("Delete") { log.entries.append("ask"); model.shown = true }
+            .keyboardShortcut(.defaultAction, repeats: false)
+            .alert("Sure?", isPresented: shown) { Button("OK") { log.entries.append("ok") } }
+    }
+    defer { window.drawFrameIfNeeded() }
+    #expect(fake.simulateInput(key("\r")))
+    window.drawFrameIfNeeded()
+    #expect(fake.simulateInput(key("\r", [], repeating: true)))
+    window.drawFrameIfNeeded()
+    #expect(log.entries == ["ask"], "\(log.entries)")
+    #expect(model.shown, "the alert is still up")
+    fake.simulateInput(release("\r"))
+    #expect(fake.simulateInput(key("\r")))
+    #expect(log.entries == ["ask", "ok"], "\(log.entries)")
+}
+
 // MARK: - A focused field and onKeyPress
 
 /// Over a focused `TextField`: the press runs the command once and the repeats neither run it nor reach the field.
