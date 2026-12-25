@@ -96,6 +96,8 @@ Why: spec sections 7 and 8.
 
 Why: spec 4.2 and plan 2.1 ("fork fallback only if macOS refuses the controlling tty").
 
+**Amended by `TRM-BY`** (record 529): the spike result was wrong for macOS; Apple spawns by `fork`.
+
 ## TRM-L: what the child inherits
 
 Exactly fds 0-2 (the slave), nothing else: Darwin `POSIX_SPAWN_CLOEXEC_DEFAULT` with `addinherit_np` for 0-2; Linux `addclosefrom_np(3)`; the fork path `close_range` (else a loop to `_SC_OPEN_MAX`). Every signal is reset to its default and the mask is emptied (a host that ignores `SIGPIPE` does not pass that on). The master is close-on-exec and non-blocking. `env` is the whole environment and `argv` the whole argument vector; a missing executable or working directory is `spawnFailed(code: ENOENT)`.
@@ -643,4 +645,13 @@ Pinned by that CI job and, locally, by the same build for both triples (record 5
 
 Pinned by `PseudoTerminalDeinitTests` (record 519).
 
-Next unused: `TRM-BY` (`TRM-BN` was skipped and is unused).
+## TRM-BY — the pty is the child's controlling terminal; Apple spawns by `fork` (record 529; amends `TRM-K`)
+
+1. A spawned child is a session leader whose controlling terminal is the pty, on every POSIX platform and mechanism. It is checked from a child that does not take one by itself (a C program, `zsh -f`), never `sh` or `bash`.
+2. `posix_spawn` is used only with glibc 2.34+. On Apple, XNU does not give a session leader the tty a spawn file action opens for it and there is no file action for `TIOCSCTTY`, so `.automatic` and a forced `.posixSpawn` both run the `fork` path and `mechanismUsed` says `.fork`, as on musl and older glibc.
+3. On Apple the forked child closes the descriptors `proc_pidinfo` lists, not every number up to the limit; the loop is the fallback.
+4. Class M, no divergence.
+
+Pinned by `PseudoTerminalControllingTerminalTests` and `theMechanismThatRunsIsThePlatforms` (record 529's mutation table).
+
+Next unused: `TRM-BZ` (`TRM-BN` was skipped and is unused).

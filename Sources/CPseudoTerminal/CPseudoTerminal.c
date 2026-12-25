@@ -24,6 +24,7 @@
 #endif
 
 #ifdef __APPLE__
+#include <libproc.h>
 #include <sys/ttycom.h>
 #endif
 
@@ -32,9 +33,9 @@
 #define CPT_HAVE_POSIX_SPAWN 1
 #endif
 #endif
-#ifdef __APPLE__
-#define CPT_HAVE_POSIX_SPAWN 1
-#endif
+// Never on Apple (ruling TRM-BY): XNU gives a session leader the tty it opens itself, not the one a
+// spawn file action opens for it, and there is no file action for TIOCSCTTY. Those children had no
+// controlling terminal: no SIGWINCH, no ^C, `??` in `ps`.
 
 extern char **environ;
 
@@ -70,10 +71,9 @@ int cpt_pidfd_open(pid_t pid) {
 
 #ifdef CPT_HAVE_POSIX_SPAWN
 // The child starts life in `posix_spawn` with POSIX_SPAWN_SETSID, opens the
-// slave as its first act (a session leader without a controlling tty acquires
-// the tty it opens without O_NOCTTY) and duplicates it onto 0-2. Nothing else
-// is inherited: Darwin's CLOEXEC_DEFAULT with `addinherit_np` for 0-2, glibc's
-// `addclosefrom_np(3)`.
+// slave as its first act (on Linux a session leader without a controlling tty
+// acquires the tty it opens without O_NOCTTY) and duplicates it onto 0-2.
+// Nothing else is inherited: glibc's `addclosefrom_np(3)`.
 static int spawn_with_posix_spawn(const char *executable, char *const argv[], char *const envp[],
                                   const char *cwd, const char *slave, pid_t *pid) {
     posix_spawnattr_t attr;
@@ -89,22 +89,13 @@ static int spawn_with_posix_spawn(const char *executable, char *const argv[], ch
     sigdelset(&all, SIGSTOP);
     sigemptyset(&none);
     short flags = POSIX_SPAWN_SETSID | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK;
-#ifdef __APPLE__
-    flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;
-#endif
     rc = posix_spawnattr_setflags(&attr, flags);
     if (!rc) rc = posix_spawnattr_setsigdefault(&attr, &all);
     if (!rc) rc = posix_spawnattr_setsigmask(&attr, &none);
     if (!rc) rc = posix_spawn_file_actions_addopen(&fa, 0, slave, O_RDWR, 0);
     if (!rc) rc = posix_spawn_file_actions_adddup2(&fa, 0, 1);
     if (!rc) rc = posix_spawn_file_actions_adddup2(&fa, 0, 2);
-#ifdef __APPLE__
-    if (!rc) rc = posix_spawn_file_actions_addinherit_np(&fa, 0);
-    if (!rc) rc = posix_spawn_file_actions_addinherit_np(&fa, 1);
-    if (!rc) rc = posix_spawn_file_actions_addinherit_np(&fa, 2);
-#else
     if (!rc) rc = posix_spawn_file_actions_addclosefrom_np(&fa, 3);
-#endif
     if (!rc && cwd) rc = posix_spawn_file_actions_addchdir_np(&fa, cwd);
     if (!rc) rc = posix_spawn(pid, executable, &fa, &attr, argv, envp);
 
@@ -116,7 +107,8 @@ static int spawn_with_posix_spawn(const char *executable, char *const argv[], ch
 
 // Everything between `fork` and `execve` is async-signal-safe: setsid, open,
 // ioctl, dup2, close, close_range, sigaction, sigprocmask, chdir, execve,
-// write, _exit. Arguments, the environment and the descriptor limit are
+// write, _exit, and on Apple getpid and proc_pidinfo (bare system calls).
+// Arguments, the environment, the descriptor limit and the list's buffer are
 // prepared before the fork.
 static int spawn_with_fork(const char *executable, char *const argv[], char *const envp[],
                            const char *cwd, const char *slave, pid_t *pid) {
@@ -132,6 +124,16 @@ static int spawn_with_fork(const char *executable, char *const argv[], char *con
     }
     long maxfd = sysconf(_SC_OPEN_MAX);
     if (maxfd < 0 || maxfd > 1 << 20) maxfd = 1 << 20;
+#ifdef __APPLE__
+    // Room for the child's list of its own descriptors, so it closes what is open rather than every number
+    // up to the limit (about 100 ms at a limit of 1 << 20). Guarded descriptors are not inherited by fork.
+    struct proc_fdinfo *fds = NULL;
+    int fdsBytes = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, NULL, 0);
+    if (fdsBytes > 0) {
+        fdsBytes += 64 * (int)sizeof *fds;
+        fds = malloc((size_t)fdsBytes);
+    }
+#endif
 
     sigset_t all, old;
     sigfillset(&all);
@@ -141,6 +143,9 @@ static int spawn_with_fork(const char *executable, char *const argv[], char *con
         int e = errno;
         pthread_sigmask(SIG_SETMASK, &old, NULL);
         close(errpipe[0]); close(errpipe[1]);
+#ifdef __APPLE__
+        free(fds);
+#endif
         return e;
     }
     if (child == 0) {
@@ -160,6 +165,12 @@ static int spawn_with_fork(const char *executable, char *const argv[], char *con
             int ok = (keep <= 3 || syscall(SYS_close_range, 3u, (unsigned)keep - 1u, 0u) == 0)
                   && syscall(SYS_close_range, (unsigned)keep + 1u, ~0u, 0u) == 0;
             if (!ok)
+#elif defined(__APPLE__)
+            int bytes = fds ? proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, fds, fdsBytes) : 0;
+            if (bytes > 0 && bytes < fdsBytes) {
+                for (int i = 0; i < bytes / (int)sizeof *fds; i++)
+                    if (fds[i].proc_fd > 2 && fds[i].proc_fd != keep) close(fds[i].proc_fd);
+            } else
 #endif
             {
                 for (long i = 3; i < maxfd; i++) if (i != keep) close((int)i);
@@ -186,6 +197,9 @@ static int spawn_with_fork(const char *executable, char *const argv[], char *con
         _exit(127);
     }
     pthread_sigmask(SIG_SETMASK, &old, NULL);
+#ifdef __APPLE__
+    free(fds);
+#endif
     close(errpipe[1]);
     int fail = 0;
     ssize_t n;

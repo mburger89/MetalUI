@@ -25,9 +25,9 @@ import Foundation
 public final class PseudoTerminal: @unchecked Sendable {
     /// The mechanism that started the child; tests pin each one.
     package enum Mechanism: Sendable {
-        /// `posix_spawn` where sound, else `fork`.
+        /// `posix_spawn` where sound (glibc 2.34+), else `fork`.
         case automatic
-        /// `posix_spawn` only.
+        /// `posix_spawn`; `fork` where it is not sound (Apple, `TRM-BY`; musl).
         case posixSpawn
         /// The async-signal-safe `fork` path only.
         case fork

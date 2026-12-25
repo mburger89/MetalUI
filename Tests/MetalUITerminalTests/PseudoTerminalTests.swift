@@ -53,11 +53,17 @@ private func processIsDead(_ pid: pid_t) -> Bool {
         #expect(pty.foregroundProcessGroup() == pty.processID)
     }
 
-    @Test func automaticUsesPosixSpawnAndThatGivesAControllingTerminal() throws {
-        let pty = try shell("echo hold > /dev/tty && echo ctty-ok; read x")
+    // `TRM-BY`: posix_spawn only where its child gets a controlling terminal, which
+    // `PseudoTerminalControllingTerminalTests` checks (this file's `sh` cannot: bash takes one by itself).
+    @Test(arguments: [PseudoTerminal.Mechanism.automatic, .posixSpawn])
+    func theMechanismThatRunsIsThePlatforms(_ mechanism: PseudoTerminal.Mechanism) throws {
+        let pty = try shell("exit 0", mechanism: mechanism)
         defer { finish(pty) }
-        #expect(pty.mechanismUsed == .posixSpawn)
-        #expect(Capture(pty).waitFor("ctty-ok"))
+        #if canImport(Glibc)
+        #expect(pty.mechanismUsed == .posixSpawn)  // CI's glibc is 2.34 or newer
+        #else
+        #expect(pty.mechanismUsed == .fork)
+        #endif
     }
 
     @Test(arguments: mechanisms) func onlyDescriptorsZeroToTwoReachTheChild(_ mechanism: PseudoTerminal.Mechanism) throws {

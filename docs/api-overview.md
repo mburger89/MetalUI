@@ -924,8 +924,8 @@ use it without MetalUI). Alloy's gaps 1, 3, 4 and 5 are **frozen** (`TRM-B`).
   view's wake and the hand-off between the emulator's queue and the main actor: `feed(_:)`, `resize(_:)`,
   `perform(_:)`, `onReply` (bytes to write back to the pty) and `onEvents` (`TerminalEvent`: titles, working directory,
   bell, links, and the like).
-- **`PseudoTerminal`** (`TRM-K`..`TRM-O`, `TRM-AX`, `TRM-AY`): `spawn(executable:argv:env:cwd:cols:rows:)` (a POSIX pty with
-  `posix_spawn`, or ConPTY on Windows), `onReadable(queue:_:)`, `read(into:)`, `write(_:)`, `resize(cols:rows:)`,
+- **`PseudoTerminal`** (`TRM-K`..`TRM-O`, `TRM-AX`, `TRM-AY`): `spawn(executable:argv:env:cwd:cols:rows:)` (a POSIX pty that is the
+  child's controlling terminal, or ConPTY on Windows), `onReadable(queue:_:)`, `read(into:)`, `write(_:)`, `resize(cols:rows:)`,
   `signalGroup(_:)`, `foregroundProcessGroup()`, `processID`, `exitStatus` and `close()` (drain-safe, no callback after).
   Errors are `PseudoTerminalError`.
 - **Input encoders** (`TRM-AI`..`TRM-AL`): `TerminalEncoder.encodeKey(_:modes:optionAsMeta:)` (`TerminalKey` with
