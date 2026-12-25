@@ -621,6 +621,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// frame's decision is still about the current focus".
     public private(set) var focusedElement: GlobalElementID? {
         didSet {
+            if let tooltip = tooltipTracker.keyboard, tooltip.focus != focusedElement { dismissKeyboardTooltip() }   // `MN-AY`
             syncRawOptionKeys()   // `TRM-X`
             syncRawKeypadKeys()   // `TRM-BM`
             // Focus moving to an element ends a text selection (`TXS-F`, probes `C2`, `C3`, `C6`).
@@ -1919,7 +1920,8 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             // A scroll phase's deadline (`SP-R`) is a clock the link keeps ticking for, and nothing else: the tick has already run
             // `advanceScrollPhases`, an action that wrote state has marked the window dirty (and the next tick draws), and no frame is
             // drawn for the wait itself. The link pauses on the first tick after the last deadline.
-            if stateTable.scrollPhases?.hasDeadline == true {
+            // The keyboard tooltip's wait is the same kind of clock (`MN-AY`): `advanceTooltip` shows it and dirties.
+            if stateTable.scrollPhases?.hasDeadline == true || tooltipTracker.keyboardPending {
                 frameTiming?.discardTick()   // `FP-L`, as below: a deadline tick must not become a later frame's tick
                 return
             }
@@ -2713,6 +2715,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // Every `@FocusState` the frame bound follows the focus it settled on —
         // between frames, never in a phase, and writing only a changed value
         // (ruling `IX-J` item 4).
+        validateKeyboardTooltip()   // `MN-AY`: after the hitboxes and the focus this frame settled
         updateClipboardCommands()   // CB-E: sent to the platform on change only
         seatInitialFocus(from: frame.focusRegistry)
         lastFocusStates = stateTable.takeFocusStates()
@@ -4356,6 +4359,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         }
         surfaceRegistry.native?.pendingDirection = backward ? .backward : .forward   // `NV-H`: nil for a window with no hosted view
         focus(next)
+        scheduleKeyboardTooltip(for: next)   // `MN-AY`: keyboard traversal alone
         // A code view is entered with its caret where it was, never with everything selected (`CV-W`).
         if let target = lastFocusRegistry.textTarget(for: next), target.codeSession == nil, target.external == nil {
             var state = editState(next)
