@@ -4,7 +4,7 @@ Rulings for the accessibility-bridge half of plan task 12
 (`docs/superpowers/plans/2026-09-12-swiftui-alignment.md`). They are prefixed
 **`AB-`** and **lettered** (`AB-A`, `AB-B`, …), with two-letter tails after
 `AB-Z`. **A bare `AB-3` is a typo, not a citation.** The next unused letter is
-`AB-AI`.
+`AB-AJ`.
 
 Read alongside:
 
@@ -2119,3 +2119,39 @@ only hit is `Sources/SiftKit/Grid/GridToolbar.swift:37` (a `Text` in a chip, whe
 dropping its declaration reddens the chain test; the layer registering nothing reddens the distribution test; a wrapper node (a padded `lowerLegacyNode`) reddens the no-frame-moves test.
 
 **Cost if wrong.** One extra identity level under the component: state of its content resets if the modifier is added or removed.
+
+## AB-AI — an accessibility client writes an editable field's text (Bismuth gap; record 528; class `A`, divergence 269)
+
+**The bug.** A field's node advertised nothing for text, but `AppKitAccessibilityElement` overrode `setAccessibilityValue(_:)`
+for the split divider only and left `isAccessibilitySelectorAllowed` to `NSAccessibilityElement` for every other node, which
+allows an overridden setter: every element claimed a settable `AXValue` and dropped the write with success.
+
+**Probe** `docs/probes/swiftui-text-field-ax-value.swift` (in process, on a locked screen; its header records the read).
+
+**Ruled.**
+
+1. An enabled `TextField` (single line or vertical), `SecureField` and `TextEditor` advertise `AccessibilityActions.setText`,
+   from their registered text input target (not a terminal's, not a `CodeView`'s, not a disabled field's).
+2. `AccessibilityRequest.setText` replaces the whole text through the path typed text takes: the binding and `onChange` follow,
+   line breaks are normalised as for typing (a single-line field stores a space), one undo group of its own, the caret after the
+   text, a composition ended, never `onSubmit`, keyboard focus unmoved. A secure field written while unfocused keeps no undo copy
+   (`SCF-I`).
+3. A `TextEditor` always, and a field while focused, publishes its selection (`AccessibilityTextSelection`, UTF-16 units of the
+   published value, bullets for a secure field) and takes `.replaceSelectedText` and `.setSelectedTextRange`; a range past the
+   end is refused. 
+4. AppKit allows `setAccessibilityValue(_:)` only on a node with `.setText` or a splitter with `.setValue`, and the selected-text
+   and selected-range setters only with a published selection; everywhere else the answer is `false`, not the default. A number
+   written to a field is ignored.
+5. AccessKit: `SET_VALUE` (and `REPLACE_SELECTED_TEXT` with a selection) with string action data. `SET_TEXT_SELECTION` is not
+   offered: its positions name text runs, which MetalUI publishes none of.
+
+**Divergence 269.** SwiftUI's unfocused `TextField`/`SecureField` shows a written value without the binding hearing it, its
+focused one ignored an element write in the probe, and its single-line field kept a written newline; MetalUI's write always
+reaches the binding, one line in a single-line field. SwiftUI's shape would leave the app's model and the screen disagreeing.
+
+**Cost.** Nothing without a client. With one, the tree build asks `Window` for an editable field's selection, a read of the
+stored edit state. No element, `Handlers` or frame field changed.
+
+**Carried.** No selected-text-changed notification on a caret move (`TXS-G` posts none either); `CodeView` and `TerminalView`
+text is not writable (they claim nothing now); AccessKit publishes no selection. A `TextEditor` never edited has its caret at the start in MetalUI (SwiftUI's reports the
+end); the node publishes the caret MetalUI has.

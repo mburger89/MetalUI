@@ -58,12 +58,19 @@ enum AccessibilityTreeBuilder {
                     focusRegistry: focusRegistry, menus: menus).tree
     }
 
+    /// The text input target a client's write reaches (`AB-AI`): not a terminal's or a `CodeView`'s.
+    private static func editableTarget(_ id: GlobalElementID, _ focusRegistry: FocusRegistry) -> TextInputTarget? {
+        focusRegistry.textTarget(for: id).flatMap { $0.external == nil && $0.codeSession == nil ? $0 : nil }
+    }
+
     static func buildResult(emissions: [AXEmission],
                             focused: GlobalElementID?,
                             hitboxes: [Hitbox],
                             pressOnly: [GlobalElementID: @MainActor () -> Void] = [:],
                             focusRegistry: FocusRegistry,
-                            menus: Set<GlobalElementID> = []) -> AccessibilityBuild {
+                            menus: Set<GlobalElementID> = [],
+                            selection: (GlobalElementID, TextInputTarget, String) -> AccessibilityTextSelection? = { _, _, _ in nil }
+    ) -> AccessibilityBuild {
         // 1. Collect. One record per id, at its first position with its last
         //    content (AB-O): two siblings given the same `.id(_:)` mint one
         //    `GlobalElementID`, and publishing it twice would give one element
@@ -180,6 +187,9 @@ enum AccessibilityTreeBuilder {
                focusRegistry.actionHandler(for: id, type: disclosure) != nil {
                 actions.insert(outline.state == .collapsed ? .expand : .collapse)
             }
+            // An editable field or editor (`AB-AI`): its registered text input target (a disabled one registers none). Not
+            // a terminal's or a `CodeView`'s, whose text no write here reaches.
+            if editableTarget(id, focusRegistry) != nil { actions.insert(.setText) }
             let names = focusRegistry.actionHandler(for: id, type: namedAction) != nil ? declarations.actionNames : []
             // A split view's divider (`HS-K`): its value, range and orientation come from its own handler's answer; it
             // is settable while it can move, and a divider that cannot is disabled and advertises nothing.
@@ -291,6 +301,8 @@ enum AccessibilityTreeBuilder {
                 geometry[triangle] = hidden
                 kids = [cell]
             }
+            // An editable field's selection (`AB-AI`), asked for only where the node takes a text write.
+            let editing = editableTarget(id, focusRegistry).flatMap { target in node.value.flatMap { selection(id, target, $0) } }
             nodes[nodeID] = AccessibilityNode(
                 role: publishedRole,
                 label: node.label,
@@ -316,7 +328,7 @@ enum AccessibilityTreeBuilder {
                 orientation: publishedRole == .splitter
                     ? splitters[id].map { $0.isVertical ? .vertical : .horizontal } : nil,
                 columnCount: columnCount, columnIndex: columnIndex, headerRowCount: headerRowCount,
-                sortDirection: sortDirection, textSelection: node.record.textSelection)
+                sortDirection: sortDirection, textSelection: node.record.textSelection ?? editing)
             if !node.customTargets.isEmpty { result.customActions[id] = node.customTargets }
             geometry[nodeID] = placedGeometry
         }

@@ -421,6 +421,34 @@ enum TextEditing {
         return (newText, recording(kind, from: text, state, to: newText, newState))
     }
 
+    /// An accessibility client's write (`AB-AI`): `inserted` replaces `range`, or the whole text for `nil`, as one undo
+    /// group of its own, with the caret after it. A write that leaves the text as it was moves the caret only.
+    static func write(_ inserted: String, over range: Range<Int>?, text: String, state: TextEditState,
+                      multiline: Bool) -> (String, TextEditState) {
+        let characters = Array(text)
+        var state = synced(state.clamped(to: characters.count), with: text)
+        state.composition = .none
+        state.goalX = nil
+        state.revealsCaret = true
+        state.history.openGroup = nil
+        let (newText, newState) = replace(range ?? 0..<characters.count,
+                                          with: multiline ? lineBreaksNormalized(inserted) : singleLine(inserted),
+                                          in: characters, state: state)
+        guard newText != text else { return (text, newState) }
+        return (newText, recording(.other, from: text, state, to: newText, newState))
+    }
+
+    /// The `Character` offset of a UTF-16 offset into `text`, clamped into it; an offset inside a character rounds down.
+    static func characterOffset(utf16 offset: Int, in text: String) -> Int {
+        var units = 0, characters = 0
+        for character in text {
+            units += character.utf16.count
+            guard units <= offset else { break }
+            characters += 1
+        }
+        return characters
+    }
+
     // MARK: Undo and redo (ruling TI-G)
 
     /// `state` with its history dropped if `text` is not what the history's

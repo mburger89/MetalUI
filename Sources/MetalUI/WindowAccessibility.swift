@@ -202,6 +202,18 @@ extension Window {
             }
             setNeedsRedraw()
             return true
+        case .setText(let node, let text):
+            // An editable field's whole text (`AB-AI`), through the typed-text path.
+            guard let (id, target) = accessibleTextTarget(node, needsSelection: false) else { return false }
+            writeAccessibleText(text, to: id, target, replacingSelection: false)
+            return true
+        case .replaceSelectedText(let node, let text):
+            guard let (id, target) = accessibleTextTarget(node, needsSelection: true) else { return false }
+            writeAccessibleText(text, to: id, target, replacingSelection: true)
+            return true
+        case .setSelectedTextRange(let node, let range):
+            guard let (id, target) = accessibleTextTarget(node, needsSelection: true) else { return false }
+            return selectAccessibleText(range, of: id, target)
         case .showMenu(let node):
             // A recorded context menu (`MN-G` item 2), at the element's
             // bottom-leading corner; refused for a node without one (C11n).
@@ -229,12 +241,82 @@ extension Window {
         return true
     }
 
+    // MARK: Editable text (`AB-AI`, probe `swiftui-text-field-ax-value.swift`)
+
+    /// The field a text request names: the last published node must advertise `.setText`, and, for a selection request,
+    /// publish its selection (SwiftUI's unfocused `TextField` does not let its selection be written); the last frame must
+    /// have registered the field's input target.
+    private func accessibleTextTarget(_ node: AccessibilityNodeID,
+                                      needsSelection: Bool) -> (GlobalElementID, TextInputTarget)? {
+        guard isOfferedUnderIsolation(node), let published = accessibility.lastPublished.nodes[node],
+              published.actions.contains(.setText), !needsSelection || published.textSelection != nil,
+              let id = node.base as? GlobalElementID, let target = lastFocusRegistry.textTarget(for: id)
+        else { return nil }
+        return (id, target)
+    }
+
+    /// Replaces the field's whole text, or its selection, as typed text would: line breaks as the field stores them, one
+    /// undo group of its own, the caret after the inserted text, the binding and `onChange` through the field's own sink,
+    /// never `onSubmit`. It does not move keyboard focus.
+    private func writeAccessibleText(_ inserted: String, to id: GlobalElementID, _ target: TextInputTarget,
+                                     replacingSelection: Bool) {
+        let text = currentText(id, target)
+        let state = editState(id)
+        let (newText, newState) = TextEditing.write(
+            inserted, over: replacingSelection ? state.clamped(to: text.count).selection : nil,
+            text: text, state: state, multiline: target.lines != nil)
+        finishAccessibleEdit(id, target, newState)
+        applyEdit(id, target, newText)
+        publishFocusedSelection()
+    }
+
+    /// Selects `range`, in UTF-16 units of the node's value (bullets for a `SecureField`). A range past the end is refused,
+    /// as AppKit's text view ignores it (probe: `{90,9}` left the selection as it was).
+    private func selectAccessibleText(_ range: Range<Int>, of id: GlobalElementID, _ target: TextInputTarget) -> Bool {
+        let shown = editingText(id, target)
+        guard range.upperBound <= shown.utf16.count else { return false }
+        var state = editState(id)
+        state.anchor = TextEditing.characterOffset(utf16: range.lowerBound, in: shown)
+        state.head = TextEditing.characterOffset(utf16: range.upperBound, in: shown)
+        state.composition = .none
+        state.goalX = nil
+        state.revealsCaret = true
+        state.history.openGroup = nil
+        finishAccessibleEdit(id, target, state)
+        publishFocusedSelection()
+        return true
+    }
+
+    /// Stores the state, keeping no undo copy of a secure field's text outside focused editing (`SCF-I`).
+    private func finishAccessibleEdit(_ id: GlobalElementID, _ target: TextInputTarget, _ state: TextEditState) {
+        setEditState(id, state)
+        if target.secure {
+            secureEdited.insert(id)
+            if focusedElement != id { forgetSecureEdits(of: id) }
+        }
+        setNeedsRedraw()
+    }
+
+    /// The `textSelection` of a published editable field (`AB-AI`): a `TextEditor` always, a `TextField` or `SecureField`
+    /// while focused (SwiftUI's settable selection), in UTF-16 units of `value`. Reads the stored edit state only; asked
+    /// only while a client is collecting.
+    func accessibleTextSelection(_ id: GlobalElementID, _ target: TextInputTarget,
+                                 value: String) -> AccessibilityTextSelection? {
+        guard !testingOmitsTextSelections,
+              (target.lines != nil && !target.verticalField) || focusedElement == id else { return nil }
+        let selected = (stateTable.stored(id, as: TextEditState.self) ?? TextEditState())
+            .clamped(to: value.count).selection
+        let lower = value.prefix(selected.lowerBound).utf16.count
+        let upper = lower + value.dropFirst(selected.lowerBound).prefix(selected.count).utf16.count
+        return AccessibilityTextSelection(range: lower..<upper)
+    }
+
     /// Divergence 95 (plan task 12 part 2, `IX-Z` item 3): when the last
     /// published tree was built under modal isolation, an id it does not
     /// contain — one a client cached before the modal appeared — is refused.
     /// SwiftUI's held element still presses (M5); refusing is `AB-H`'s side:
     /// never let a client operate what the user is not offered.
-    private func isOfferedUnderIsolation(_ node: AccessibilityNodeID) -> Bool {
+    func isOfferedUnderIsolation(_ node: AccessibilityNodeID) -> Bool {
         !accessibility.lastIsolatedOut || accessibility.lastPublished.nodes[node] != nil
     }
 

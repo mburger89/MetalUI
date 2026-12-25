@@ -336,3 +336,7 @@ flattenings (`multiplyAlpha`, `RenderEffect.apply`).
 **A field yields an owned chord** (`KF-AR`, record 501, probe `swiftui-menu-chord-field.swift`): `dispatchTextKey` declines a keystroke any command item, enabled or disabled, binds when ⌘ or ⌃ is held or ⌥ on a non-text key (`Window.commandItemOwns`), so Alloy's ⌥⌘↓ item runs with a field focused and a disabled item swallows its key; ⌥⌘↑/↓ are not move-to-edge; a plain key and an ⌥-printable key keep the field (divergence 261) and looks nothing up. **Not while the field composes** (`KF-AS`, record 504, divergence 262): with marked text the field keeps every key and no item runs.
 
 **A held shortcut** (`KF-AV`, record 527): a shortcut runs once per key repeat, as SwiftUI's (probe `swiftui-command-repeat.swift`); `.keyboardShortcut(..., repeats: false)` runs once per press and claims the repeats ahead of every key stage (`Window.heldShortcut`) and in AppKit's own menu (`performCommand`), so a new shortcut stage must ask `repeats`, and only a fresh keyDown ends a held press (never a release).
+
+**Accessibility text writes (`AB-AI`, record 528).** An enabled `TextField`, `SecureField` or `TextEditor` advertises
+`.setText` from its registered input target, and a client's value, selected text and selected range go through the typed-text
+path (`Window.writeAccessibleText`); AppKit answers every other value or selection setter `false`, never the default.

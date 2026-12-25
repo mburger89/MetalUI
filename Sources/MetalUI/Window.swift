@@ -2132,7 +2132,8 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 var build = AccessibilityTreeBuilder.buildResult(
                     emissions: frame.axEmissions, focused: focusedElement, hitboxes: frame.hitboxes,
                     pressOnly: frame.accessibilityPressOnly, focusRegistry: frame.focusRegistry,
-                    menus: Set(frame.contextMenuRecords.keys))
+                    menus: Set(frame.contextMenuRecords.keys),
+                    selection: { accessibleTextSelection($0, $1, value: $2) })   // `AB-AI`: only while collecting
                 // The hosted views behind the nodes (`NV-I`): only while collecting, nil registry for a window with none.
                 if let native = surfaceRegistry.native { build.tree.nativeViews = native.tokens(for: build.tree.nodes) }
                 // The in-window menu: a root after the content's, published
@@ -4094,11 +4095,11 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// "pastedhello".
     private var editedText: [GlobalElementID: String] = [:]
 
-    private func currentText(_ id: GlobalElementID, _ target: TextInputTarget) -> String {
+    func currentText(_ id: GlobalElementID, _ target: TextInputTarget) -> String {
         editedText[id] ?? target.text
     }
 
-    private func applyEdit(_ id: GlobalElementID, _ target: TextInputTarget, _ text: String) {
+    func applyEdit(_ id: GlobalElementID, _ target: TextInputTarget, _ text: String) {
         guard text != currentText(id, target) else { return }
         editedText[id] = text
         StateDispatch.dispatching(to: id) { target.onChange(text) }   // ID-F: the edited field
@@ -4118,12 +4119,12 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     }
 
     /// The secure fields that have been edited since they last lost focus (`SCF-I`).
-    private var secureEdited: Set<GlobalElementID> = []
+    var secureEdited: Set<GlobalElementID> = []
 
     /// A secure field keeps its undo and redo snapshots only while it is focused: when it loses focus, is removed (the
     /// frame clears the focus it did not produce) or its window closes, its history and the text it last saw are
     /// dropped from the edit state, so no copy of the plaintext outlives the editing (`SCF-I`).
-    private func forgetSecureEdits(of id: GlobalElementID) {
+    func forgetSecureEdits(of id: GlobalElementID) {
         guard secureEdited.remove(id) != nil else { return }
         stateTable.withState(id, initial: TextEditState()) { state in
             state.history = TextEditHistory()
@@ -4143,7 +4144,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
 
     /// A secure field's text as the word logic sees it (`SCF-C`): one word, so a double click, a drag by words and the
     /// word keys never reveal where the real text's words are.
-    private func editingText(_ id: GlobalElementID, _ target: TextInputTarget) -> String {
+    func editingText(_ id: GlobalElementID, _ target: TextInputTarget) -> String {
         let text = currentText(id, target)
         return target.secure ? String(repeating: "x", count: text.count) : text
     }
@@ -4160,7 +4161,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
 
     /// Stores the field's edit state. An input that left it as it was (a drag that stays on its boundary, a handled key that moves nothing) stores
     /// nothing: a new version would refuse every retained record that read the field (`RK-AU`, as `editState`'s `RK-AT`).
-    private func setEditState(_ id: GlobalElementID, _ state: TextEditState) {
+    func setEditState(_ id: GlobalElementID, _ state: TextEditState) {
         if stateTable.stored(id, as: TextEditState.self) == state { return }
         stateTable.withState(id, initial: TextEditState()) { $0 = state }
     }
@@ -4168,7 +4169,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// Writes the focused bound field's selection to its binding when an input
     /// changed it (`SL-B`): against the edited text, under `StateDispatch`, and
     /// remembering the value so the next frame does not apply it back.
-    private func publishFocusedSelection() {
+    func publishFocusedSelection() {
         guard let id = focusedElement, let target = lastFocusRegistry.textTarget(for: id),
               let sink = target.selectionSink else { return }
         let text = currentText(id, target)
@@ -4195,6 +4196,8 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     var scrollThumbRegions: (frame: Int, hitboxes: Int, indices: [Int]) = (-1, -1, [])
     /// Tests only: no thumb input at all (the control of `ScrollThumbCostTests`).
     var testingDisablesScrollThumb = false
+    /// Tests only: no field's selection is published (the control of `aWriteableFieldCostsNothingMoreAFrame`, `AB-AI`).
+    var testingOmitsTextSelections = false
     /// Tests only: stands in for the system's "Jump to the spot that's clicked" (`XS-X`); `nil` reads the system.
     var testingScrollerJumpsOnTrackClick: Bool?
 

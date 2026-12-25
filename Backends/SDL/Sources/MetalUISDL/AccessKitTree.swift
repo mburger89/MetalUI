@@ -47,8 +47,13 @@ public struct AccessKitSnapshot: Equatable, Sendable {
         /// `EXPAND` and `COLLAPSE` — an outline group row (`OG-F`).
         case expand, collapse
         /// `SET_VALUE` with a numeric value — a split view's divider (`HS-K`); an incoming one carries the number as
-        /// action data, so it is queued as `AccessKitAdapter.Queued.setValue`, never through `request(_:number:ids:)`.
+        /// action data, so it is queued as `AccessKitAdapter.Queued.setValue`, never through `request(_:number:ids:)`. With a
+        /// string value it writes an editable field's text (`AB-AI`, `Queued.setText`).
         case setValue
+        /// `REPLACE_SELECTED_TEXT` — an editable field publishing a selection (`AB-AI`); an incoming one carries the text as
+        /// action data (`Queued.replaceSelectedText`). `SET_TEXT_SELECTION` is not offered: its positions name text runs,
+        /// which MetalUI publishes none of.
+        case replaceSelectedText
     }
 
     public struct Node: Equatable, Sendable {
@@ -205,6 +210,10 @@ extension AccessKitSnapshot {
             if node.actions.contains(.expand) { actions.insert(.expand) }
             if node.actions.contains(.collapse) { actions.insert(.collapse) }
             if node.actions.contains(.setValue) { actions.insert(.setValue) }
+            if node.actions.contains(.setText) {
+                actions.insert(.setValue)
+                if node.textSelection != nil { actions.insert(.replaceSelectedText) }
+            }
             let frame = tree.geometry[id]?.frame
             nodes.append(Node(
                 id: ids.number(for: id), role: role(of: node), label: node.label, value: node.value,
@@ -347,7 +356,7 @@ extension AccessKitSnapshot {
         case .showContextMenu: return .showMenu(id)
         case .expand: return .expand(id)
         case .collapse: return .collapse(id)
-        case .setValue: return nil
+        case .setValue, .replaceSelectedText: return nil
         }
     }
 
@@ -362,6 +371,12 @@ extension AccessKitSnapshot {
         case let .setValue(number, value):
             guard let id = ids.node(for: number) else { return nil }
             return .setValue(id, value)
+        case let .setText(number, text):
+            guard let id = ids.node(for: number) else { return nil }
+            return .setText(id, text)
+        case let .replaceSelectedText(number, text):
+            guard let id = ids.node(for: number) else { return nil }
+            return .replaceSelectedText(id, text)
         }
     }
 }
