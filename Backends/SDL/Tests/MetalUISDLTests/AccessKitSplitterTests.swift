@@ -96,6 +96,11 @@ private func snapshot(_ tree: AccessibilityTree, ids: AccessKitIDs) -> [UInt64: 
     let queued = try #require(AccessKitAdapter.queued(from: raw))
     #expect(queued == .setValue(number, 142.5), "\(queued)")
     #expect(AccessKitSnapshot.request(for: queued, ids: ids) == .setValue(nid("outer"), 142.5))
-    raw.data.value.tag = ACCESSKIT_ACTION_DATA_VALUE
-    #expect(AccessKitAdapter.queued(from: raw) == nil, "a string value is not a number")
+    // A string is never read as a number (`AB-AI`: it is a text write, which a divider's handler refuses).
+    let queuedText = "300".withCString { pointer -> AccessKitAdapter.Queued? in
+        raw.data.value.tag = ACCESSKIT_ACTION_DATA_VALUE
+        raw.data.value.value = UnsafeMutablePointer(mutating: pointer)
+        return AccessKitAdapter.queued(from: raw)
+    }
+    #expect(queuedText == .setText(number, "300"))
 }
