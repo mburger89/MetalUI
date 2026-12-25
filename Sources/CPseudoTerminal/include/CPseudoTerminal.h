@@ -9,8 +9,8 @@
 
 /// Which spawn mechanism to use.
 enum {
-    CPT_AUTO = 0,         ///< posix_spawn where it is sound on this platform, else fork
-    CPT_POSIX_SPAWN = 1,  ///< posix_spawn only
+    CPT_AUTO = 0,         ///< posix_spawn where it is sound on this platform (glibc 2.34+), else fork
+    CPT_POSIX_SPAWN = 1,  ///< posix_spawn; fork where it is not sound (Apple, musl, older glibc)
     CPT_FORK = 2          ///< the async-signal-safe fork path only
 };
 

@@ -11,7 +11,7 @@ import Musl
 #endif
 
 #if !os(Windows)
-/// Both spawn mechanisms run every behaviour test: `posix_spawn` where the platform has it, and the fork path.
+/// Both spawn mechanisms run every behaviour test: `posix_spawn` where it is used (glibc), and the fork path.
 let mechanisms: [PseudoTerminal.Mechanism] = [.automatic, .fork]
 
 let testEnvironment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TERM": "dumb"]

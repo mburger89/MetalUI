@@ -20,7 +20,7 @@ Rulings: `docs/superpowers/2026-11-16-terminal-decisions.md`; frozen and draft s
 
 **Phase 1.2 seam** (`TRM-H`). The emulator prints, wraps and moves the cursor and records mode flags; every other sequence is parsed and dropped until its phase, so no declared behaviour is a stub. Fixtures are `Tests/MetalUITerminalTests/Fixtures/*.vtfix` (`TRM-I`); the parser guards are chunk invariance, seeded fuzz, the census and the gated bench (`TRM-J`).
 
-**POSIX pty** (`TRM-K`..`TRM-O`). `PseudoTerminal` starts its child with `posix_spawn` and `POSIX_SPAWN_SETSID` (the child's own first open of the slave gives it the controlling tty; the C `fork` path stays for glibc below 2.34 and tests run both), with exactly fds 0-2, every signal at default, and the size set before the child exists through a slave the parent holds open (Darwin forgets a size set on an unopened pty).
+**POSIX pty** (`TRM-K`..`TRM-O`). `PseudoTerminal` starts its child as a session leader whose controlling terminal is the pty (`TRM-BY`, record 529): by `posix_spawn` with glibc 2.34+, by the C `fork` path everywhere else, Apple included (a spawn file action's open gives no controlling terminal there). Test that with a C child or `zsh -f`, never `sh` or `bash`, which take one themselves. The child gets exactly fds 0-2, every signal at default, and the size set before the child exists through a slave the parent holds open (Darwin forgets a size set on an unopened pty).
 
 **Pty I/O** (`TRM-M`, `TRM-N`). `read` is >0, 0 would block or -1 end of file (a 0-byte read, EIO, or after `close`), latched so the level-triggered source stops firing; `write` queues on an internal queue, never blocks, never drops, never reorders.
 
@@ -80,6 +80,6 @@ Rulings: `docs/superpowers/2026-11-16-terminal-decisions.md`; frozen and draft s
 
 **Render statistics** (`TRM-BV`, record 497). `TerminalView.renderStatistics(of:)` reads a mounted terminal's draw counters (`TerminalRenderStatistics`) by its accessibility node, for other packages' tests; no field on the view, one weak registry entry per mount, nothing per frame.
 
-**musl** (`TRM-BW`, record 518). `MetalUITerminal` and `CPseudoTerminal` build with the static Linux SDK (musl 1.2.5): `PseudoTerminal`'s syscall helpers branch Darwin, Glibc, Musl, and musl spawns through the `fork` path (`posix_spawn` stays Apple and glibc 2.34+). Nothing a platform-specific import names may be written as `Glibc.` alone.
+**musl** (`TRM-BW`, record 518). `MetalUITerminal` and `CPseudoTerminal` build with the static Linux SDK (musl 1.2.5): `PseudoTerminal`'s syscall helpers branch Darwin, Glibc, Musl, and musl spawns through the `fork` path (`posix_spawn` is glibc 2.34+ only, `TRM-BY`). Nothing a platform-specific import names may be written as `Glibc.` alone.
 
 **Drop without close** (`TRM-BX`, record 519). A `PseudoTerminal`'s `deinit` queues no block that captures `self` (that traps); it does `close()`'s work on copied values, the cancel handlers hold a `DescriptorGate` so the master still closes, and the child is still reaped.
