@@ -79,13 +79,16 @@ private let probePath: Result<String, Error> = Result {
     atexit { removeProbeDirectory() }
     let source = probeDirectory + "/probe.c", binary = probeDirectory + "/probe"
     try probeSource.write(toFile: source, atomically: true, encoding: .utf8)
-    let compiler = Process()
-    compiler.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-    compiler.arguments = ["cc", source, "-o", binary]
-    try compiler.run()
-    compiler.waitUntilExit()
-    guard compiler.terminationStatus == 0 else { throw CocoaError(.executableLoad) }
-    return binary
+    // The Swift Linux images have `clang` and no `cc`.
+    for name in ["clang", "cc"] {
+        let compiler = Process()
+        compiler.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        compiler.arguments = [name, source, "-o", binary]
+        try compiler.run()
+        compiler.waitUntilExit()
+        if compiler.terminationStatus == 0 { return binary }
+    }
+    throw CocoaError(.executableLoad)
 }
 
 private let hasZsh = FileManager.default.isExecutableFile(atPath: "/bin/zsh")
