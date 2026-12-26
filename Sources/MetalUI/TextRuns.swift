@@ -362,14 +362,16 @@ struct RichTextLines {
 func styledTextLines(_ resolved: ResolvedRichText, system: any TextSystem, wrappingAt width: Double?,
                      height: Double?) -> RichTextLines {
     var options = TextLayoutOptions(maxLines: resolved.style.lineLimit.max.map { Swift.max($0, 1) },
-                                    truncation: resolved.style.truncation, alignment: resolved.style.alignment)
+                                    truncation: resolved.style.truncation, alignment: resolved.style.alignment,
+                                    lineSpacing: resolved.style.lineSpacing)
     var measured = system.measure(resolved.text, wrappingAt: width, options: options)
     if let height, height.isFinite, measured.lines.count > 1 {
         var kept = 0
         var sum = 0.0
         for line in measured.lines {
-            guard kept == 0 || sum + line.height <= height else { break }
-            sum += line.height
+            let next = kept == 0 ? line.height : sum + resolved.style.lineSpacing + line.height
+            guard kept == 0 || next <= height else { break }
+            sum = next
             kept += 1
         }
         if kept < measured.lines.count {

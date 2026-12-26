@@ -210,7 +210,7 @@ vocabulary: [`migration.md`](migration.md).
 `ButtonStyle`/`PrimitiveButtonStyle`/`ToggleStyle` with their configurations, `StyleLabel` (M) and the
 built-ins (`.automatic`, `.bordered`, `.borderedProminent`, `.borderless`, `.plain`, `.link`, `.glass`, `.glassProminent`;
 `.automatic`, `.checkbox`, `.switch`, `.button`), applied by `.buttonStyle(_:)`/`.toggleStyle(_:)` through the environment
-(`BY-A`–`BY-K`, 886), `.buttonBorderShape(_:)`/`ButtonBorderShape` (`.automatic`, `.capsule`, `.roundedRectangle`, `.roundedRectangle(radius:)`, `.circle`; read by bordered, prominent and glass buttons, `Menu` and the menu `Picker`; a plain value, not a `Shape`, `BY-L`, `BY-M`), the MetalUI-only `.segmentedPickerShape(_:)` (`SD-E`), `Toggle`, `Slider`, `Stepper` (80, 82), `Picker`/`PickerStyle`/`.tag`
+(`BY-A`–`BY-K`, 886), `.buttonBorderShape(_:)`/`ButtonBorderShape` (`.automatic`, `.capsule`, `.roundedRectangle`, `.roundedRectangle(radius:)`, `.circle`; read by bordered, prominent and glass buttons, `Menu` and the menu `Picker`; a plain value, not a `Shape`, `BY-L`, `BY-M`), the MetalUI-only `.segmentedPickerShape(_:)` (`SD-E`), a `.tint` filling a segmented picker's selected segment (`SD-F`, 273) and the MetalUI-only `.controlAccentForeground(_:)` for the checkmark and that segment's label (`BY-R`), `Toggle`, `Slider`, `Stepper` (80, 82), `Picker`/`PickerStyle`/`.tag`
 (81, 82; `.inline` is the radio group, `BY-J`), `List(_:selection:rowHeight:row:)` and the content-sized
 `List(_:selection:estimatedRowHeight:rowContent:)` (M; `VL-A`), `TextField` and
 `TextEditor` (the `Binding<String>` initialisers A; the controlled
@@ -238,7 +238,8 @@ is focused; its accessibility role is `.secureTextField`. No `axis:` or selectio
 text styles, custom families), `Font.Weight`, `Font.Design`, `Font.TextStyle`,
 `TextAlignment`, `Text.TruncationMode`, `.font`, `.fontWeight`, `.italic`,
 `.foregroundStyle`, `.foregroundColor`, `.lineLimit`, `.truncationMode`,
-`.multilineTextAlignment` (60, 86, 87). Text is measured and drawn through
+`.multilineTextAlignment` (60, 86, 87), `.lineSpacing` with `EnvironmentValues.lineSpacing`
+(SwiftUI's: between lines only; `TextEditor` takes it, `TextField` ignores it). Text is measured and drawn through
 one `TextSystem` chosen per app: CoreText on Apple (`MetalUIText`), the
 portable FreeType/HarfBuzz pipeline elsewhere (`MetalUIPortableText`,
 `MetalUISystemFonts`) — M. `SystemFonts.designFamilies` (M, `SG-C`) names the
@@ -801,7 +802,10 @@ outside press of **any** button (the press still lands on what is beneath, a con
 included; a press on the declarer dismisses and reaches the declarer) and by Escape; a press or
 wheel on the overlay never reaches beneath, keys still reach a field inside it. The point
 resolves at layout, so a `.local`/`.named` overlay waits one frame for its declarer's space
-(`OV-K`, `OV-S`). `presentationBackground(_:)` is built for the popover panel (record §144, `BG-A`...`BG-F`; below). The demo:
+(`OV-K`, `OV-S`). `presentationBackground(_:)` is built for the popover panel (record §144, `BG-A`...`BG-F`; below), and
+inside a popover's content `presentationCornerRadius(_:)` (D, default 10; SwiftUI ignores it on macOS) and
+`popoverContentPadding(_:)` (M, default 12; SwiftUI adds none) shape its panel (record 532, `MN-AZ`); the content is not
+clipped to the panel's corners. The demo:
 `METALUI_OVERLAYS_DEMO=1`.
 
 ## Drag and drop — A / D
@@ -1109,6 +1113,10 @@ tooltip for a hit-testing surface whose app does its own hit testing under
 `.allowsHitTesting(false)` children: the closure gets the pointer in the element's local space,
 runs in input on each pointer move (never in a phase), a changed text hides the bubble and restarts
 the delay, `nil` shows none, and it publishes no accessibility hint.
+`.helpOnKeyboardFocus()` (M, `MN-AY`, any content, off by default) also shows `.help("text")`'s
+tooltip for the control Tab or Shift-Tab lands on, under the control, after the same 1.0 s; SwiftUI
+shows none for keyboard focus. Any key, press, wheel, focus move or a pointer entering another help
+region hides it; a click, `focus(_:)` and `@FocusState` never show it.
 
 ## Dialogs, alerts and hover — A / D / M
 

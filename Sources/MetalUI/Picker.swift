@@ -203,6 +203,14 @@ public struct Picker<SelectionValue: Hashable, Content: ElementGroup>: Element, 
         box.content.content.first.wrapped = environment.labelsHidden ? nil : label
         scope.kind = pickerStyle.kind
         scope.accent = controlAccent(environment)
+        // `SD-F`: a tinted picker in the key window fills its selected segment with the tint; the label over it is
+        // chosen as the checkmark is. Resolved here, in the picker's environment.
+        scope.tinted = nil
+        if scope.kind == .segmented, environment.tint != nil, environment.controlActiveState == .key {
+            let fill = pass.frame.resolve(scope.accent)
+            let ink = controlAccentInk(on: fill, chosen: environment.controlAccentForeground)
+            scope.tinted = (fill: fill, ink: pass.frame.resolve(ink))
+        }
         scope.tags.removeAll()
         scope.identifier = handlers.axNode.declarations.identifier
         PickerScope.stack.append(scope)
@@ -360,6 +368,8 @@ final class PickerScope {
     /// otherwise (`controlAccent(_:)`, `IX-H` item 1). A segmented picker's
     /// selected segment is `.surface` in every window — it has no accent.
     var accent: Color = Color(.accent)
+    /// A tinted segmented picker's selected fill and the ink over it (`SD-F`); `nil` draws the neutral pill.
+    var tinted: (fill: Hsla, ink: Hsla)?
     /// The picker's own `.accessibilityIdentifier`, when it declared one: the
     /// prefix of each option's derived identifier (`SE-A`).
     var identifier: String?
@@ -632,6 +642,8 @@ public struct TaggedElement<Content: Element>: Element {
     /// The `.help` text written on the option's content, lifted onto a segmented option's chrome (`SE-C`).
     var help: String?
     private var chrome: Chrome?
+    /// The tinted selected segment's label colour (`SD-F`), decided with the chrome and pushed in every phase.
+    private var labelInk: Hsla?
 
     /// The option's title — the string of the content's `Text`, seen through the modifier wrappers
     /// around it (`optionText(of:)`, `SE-D`), else the tag's description (divergence 128): what a menu
@@ -672,8 +684,12 @@ public struct TaggedElement<Content: Element>: Element {
     }
 
     /// The option chrome for `scope`, or `nil` outside a picker.
-    private func makeChrome(_ scope: PickerScope) -> Chrome {
+    private mutating func makeChrome(_ scope: PickerScope, environment: EnvironmentValues) -> Chrome {
         let selected = scope.matches(tag)
+        let tinted = selected && scope.kind == .segmented ? scope.tinted : nil
+        // A foreground set above the label keeps it; one the label sets itself wins inside (`SD-F`).
+        labelInk = environment.foregroundStorage == nil ? tinted?.ink : nil
+        let pill = tinted.map { Color($0.fill) } ?? PickerScope.selectedSegmentFill
         scope.tags.append(tag)
         var row = Style()
         row.flexDirection = .row
@@ -687,8 +703,8 @@ public struct TaggedElement<Content: Element>: Element {
             row.padding.right = .pixels(Pixels(12))
             lead.size = Size(width: .length(.pixels(Pixels(0))), height: .length(.pixels(Pixels(PickerScope.segmentHeight))))
             chrome = Box(style: row,
-                         decoration: Decoration(background: selected ? PickerScope.selectedSegmentFill : nil, cornerRadius: Pixels(scope.thumbRadius),
-                                                    border: selected ? BorderStyle(PickerScope.selectedSegmentEdge, width: Pixels(1)) : nil),
+                         decoration: Decoration(background: selected ? pill : nil, cornerRadius: Pixels(scope.thumbRadius),
+                                                    border: selected && tinted == nil ? BorderStyle(PickerScope.selectedSegmentEdge, width: Pixels(1)) : nil),
                          content: Pair(Box(style: lead), content))
         case .menu:
             // Unreachable: a menu option records itself before any chrome.
@@ -717,6 +733,15 @@ public struct TaggedElement<Content: Element>: Element {
         return chrome
     }
 
+    /// Runs `body`, an option's chrome, with the tinted selected segment's label colour in the environment (`SD-F`);
+    /// bare for every other option, which costs nothing.
+    private func onTint<T>(_ frame: Frame, _ body: () -> T) -> T {
+        guard let labelInk else { return body() }
+        var values = frame.environmentTop
+        values.foregroundStyle = Color(labelInk)
+        return frame.withEnvironment(values, body)
+    }
+
     /// Runs `body` with a barrier pushed, so a tag inside this option's content
     /// is transparent.
     private static func behindBarrier<T>(_ body: () -> T) -> T {
@@ -739,9 +764,9 @@ public struct TaggedElement<Content: Element>: Element {
             cursor += 1
             return ([], GroupLayout(state: .recorded))
         }
-        var built = makeChrome(scope)
-        let (nodes, layout) = Self.behindBarrier {
-            built.requestGroupLayout(under: parent, at: &cursor, pass: &pass)
+        var built = makeChrome(scope, environment: pass.frame.environmentTop)
+        let (nodes, layout) = onTint(pass.frame) {
+            Self.behindBarrier { built.requestGroupLayout(under: parent, at: &cursor, pass: &pass) }
         }
         chrome = built
         return (nodes, GroupLayout(state: .option(layout)))
@@ -755,7 +780,7 @@ public struct TaggedElement<Content: Element>: Element {
             return GroupPrepaint(state: .bare(prepaint))
         case .option(var inner):
             guard var built = chrome else { preconditionFailure(Self.mismatch) }
-            let prepaint = built.prepaintGroup(layout: &inner, pass: &pass)
+            let prepaint = onTint(pass.frame) { built.prepaintGroup(layout: &inner, pass: &pass) }
             chrome = built
             layout.state = .option(inner)
             return GroupPrepaint(state: .option(prepaint))
@@ -773,7 +798,7 @@ public struct TaggedElement<Content: Element>: Element {
             prepaint.state = .bare(innerPrepaint)
         case (.option(var inner), .option(var innerPrepaint)):
             guard var built = chrome else { preconditionFailure(Self.mismatch) }
-            built.paintGroup(layout: &inner, prepaint: &innerPrepaint, pass: &pass)
+            onTint(pass.frame) { built.paintGroup(layout: &inner, prepaint: &innerPrepaint, pass: &pass) }
             chrome = built
             layout.state = .option(inner)
             prepaint.state = .option(innerPrepaint)
@@ -797,8 +822,8 @@ public struct TaggedElement<Content: Element>: Element {
             let node = pass.frame.requestNativeLeaf { _ in LayoutMeasurement(size: SizeD(width: 0, height: 0)) }
             return (node, LayoutState(state: .recorded))
         }
-        var built = makeChrome(scope)
-        let (node, state) = Self.behindBarrier { built.requestLayout(id, pass: &pass) }
+        var built = makeChrome(scope, environment: pass.frame.environmentTop)
+        let (node, state) = onTint(pass.frame) { Self.behindBarrier { built.requestLayout(id, pass: &pass) } }
         chrome = built
         return (node, LayoutState(state: .option(state)))
     }
@@ -812,7 +837,7 @@ public struct TaggedElement<Content: Element>: Element {
             return PrepaintState(state: .bare(prepaint))
         case .option(var inner):
             guard var built = chrome else { preconditionFailure(Self.mismatch) }
-            let prepaint = built.prepaint(id, bounds: bounds, layout: &inner, pass: &pass)
+            let prepaint = onTint(pass.frame) { built.prepaint(id, bounds: bounds, layout: &inner, pass: &pass) }
             chrome = built
             layout.state = .option(inner)
             return PrepaintState(state: .option(prepaint))
@@ -830,7 +855,7 @@ public struct TaggedElement<Content: Element>: Element {
             prepaint.state = .bare(innerPrepaint)
         case (.option(var inner), .option(var innerPrepaint)):
             guard var built = chrome else { preconditionFailure(Self.mismatch) }
-            built.paint(id, bounds: bounds, layout: &inner, prepaint: &innerPrepaint, pass: &pass)
+            onTint(pass.frame) { built.paint(id, bounds: bounds, layout: &inner, prepaint: &innerPrepaint, pass: &pass) }
             chrome = built
             layout.state = .option(inner)
             prepaint.state = .option(innerPrepaint)

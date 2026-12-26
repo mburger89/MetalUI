@@ -136,10 +136,12 @@ enum StyledShaper {
                                      width: line.advance, visibleMinX: extent.min, visibleMaxX: extent.max,
                                      offsetX: offset))
             ascents.append(metrics.ascent.rounded())
-            top += height
+            top += height + options.spacing
         }
+        // `top` has one spacing past the last line's box.
+        let total = options.height(summing: top - Double(lines.count) * options.spacing, lines: lines.count)
         return StyledShapedText(lines: lines,
-                                measurement: StyledTextMeasurement(widestLine: widest, totalHeight: top, lines: boxes),
+                                measurement: StyledTextMeasurement(widestLine: widest, totalHeight: total, lines: boxes),
                                 indexBases: indexBases, tokenRuns: tokenRuns, ascents: ascents)
     }
 

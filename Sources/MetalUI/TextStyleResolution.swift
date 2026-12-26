@@ -32,6 +32,8 @@ struct ResolvedTextStyle: Equatable {
     var lineLimit: TextLineLimit
     var truncation: TextTruncation
     var alignment: TextLineAlignment
+    /// `.lineSpacing(_:)` as a text lays it out (`TE-AZ`): never negative.
+    var lineSpacing = 0.0
 
     /// No limit, tail, leading, the default colour: what an unconfigured text
     /// resolves under a bare environment, for callers that measure a key they
@@ -75,7 +77,8 @@ func resolveTextStyle(_ own: TextStyleRequest, in environment: EnvironmentValues
         foreground: foreground, gradient: gradient,
         lineLimit: environment.textLineLimit,
         truncation: environment.truncationMode.seam,
-        alignment: environment.multilineTextAlignment.seam(in: environment.layoutDirection))
+        alignment: environment.multilineTextAlignment.seam(in: environment.layoutDirection),
+        lineSpacing: environment.lineSpacing > 0 && environment.lineSpacing.isFinite ? environment.lineSpacing : 0)
 }
 
 /// A text's colour and gradient (`TG-A`): `own ?? environment`, else the default `textPrimary`. A gradient is its first stop
@@ -131,8 +134,8 @@ extension TextAlignment {
 
 /// How many lines a text draws at `width` inside `height`, and the options
 /// that draw them (rulings TE-H item 2, TE-G item 4): the limit's upper bound
-/// (below 1 acts as 1), then — for a finite `height` — `max(1, ⌊height /
-/// lineHeight⌋)` when that is fewer (probe L5, X9). Measurement passes the
+/// (below 1 acts as 1), then — for a finite `height` — `max(1, ⌊(height +
+/// spacing) / (lineHeight + spacing)⌋)` (`TE-AZ`) when that is fewer (probe L5, X9). Measurement passes the
 /// proposal; paint passes the width it wraps at and the box it was placed in,
 /// so the two agree whenever the box is the answer (and a reserved or framed
 /// box, being taller, caps nothing more).
@@ -148,12 +151,15 @@ func textLines(_ string: String, font: FontKey, system: any TextSystem, wrapping
                height: Double?, style: ResolvedTextStyle) -> TextLines {
     let metrics = system.fontMetrics(font)
     var options = TextLayoutOptions(maxLines: style.lineLimit.max.map { Swift.max($0, 1) },
-                                    truncation: style.truncation, alignment: style.alignment)
+                                    truncation: style.truncation, alignment: style.alignment,
+                                    lineSpacing: style.lineSpacing)
     var measured = system.measure(string, font: font, wrappingAt: width, options: options)
     let lineHeight = metrics.lineHeight
-    var lines = lineHeight > 0 ? Swift.max(1, Int((measured.totalHeight / lineHeight).rounded())) : 1
+    // `n` lines are `n × pitch − spacing` tall (`TE-AZ`), so both counts add the spacing back before dividing.
+    let spacing = style.lineSpacing, pitch = lineHeight + spacing
+    var lines = lineHeight > 0 ? Swift.max(1, Int(((measured.totalHeight + spacing) / pitch).rounded())) : 1
     if let height, height.isFinite, lineHeight > 0 {
-        let heightLines = Swift.max(1, Int(Swift.min(height / lineHeight, Double(Int.max / 2)).rounded(.down)))
+        let heightLines = Swift.max(1, Int(Swift.min((height + spacing) / pitch, Double(Int.max / 2)).rounded(.down)))
         if heightLines < lines {
             options.maxLines = heightLines
             measured = system.measure(string, font: font, wrappingAt: width, options: options)
@@ -169,7 +175,8 @@ func textLines(_ string: String, font: FontKey, system: any TextSystem, wrapping
 /// is the widest kept line, never above a finite proposal; the height is the
 /// kept lines, padded to the limit's lower bound (probe L2, L3; not for an
 /// empty string, X10); the baselines are `round(ascent)` and that plus
-/// `(lines − 1) × lineHeight` (B1).
+/// `(lines − 1) × (lineHeight + lineSpacing)` (B1, `TE-AZ`). The reserved
+/// lower bound counts no spacing (probe `swiftui-line-spacing.swift` `L2`).
 @MainActor
 func proposalTextMeasurement(_ string: String, font: FontKey, system: any TextSystem,
                              proposal: ProposedSize, style: ResolvedTextStyle) -> LayoutMeasurement {
@@ -185,7 +192,7 @@ func proposalTextMeasurement(_ string: String, font: FontKey, system: any TextSy
         height = Swift.max(height, Double(Swift.max(minimum, 1)) * laid.metrics.lineHeight)
     }
     let first = laid.metrics.ascent.rounded()
-    let last = first + Double(laid.lines - 1) * laid.metrics.lineHeight
+    let last = first + Double(laid.lines - 1) * (laid.metrics.lineHeight + style.lineSpacing)
     return LayoutMeasurement(size: SizeD(width: width, height: height), firstBaseline: first, lastBaseline: last)
 }
 

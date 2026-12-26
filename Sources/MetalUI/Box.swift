@@ -135,6 +135,18 @@ public struct Box<Content: ElementGroup>: Element, StyledElement {
         return (node, Layout(node: node, content: contentLayout))
     }
 
+    /// `requestLayout` for a presentation's chrome (`PanelChrome`): a popover's padding is what its content reported
+    /// (`MN-AZ`), read once the children have been laid out and before the style is lowered.
+    mutating func requestPanelLayout(_ id: GlobalElementID, takesShape: Bool,
+                                     pass: inout LayoutPass) -> (LayoutNodeID, Layout) {
+        var cursor = 0
+        let laidOut = content.requestGroupLayout(under: id, at: &cursor, pass: &pass)
+        if takesShape, let padding = PresentationShape.value(pass.frame.presentationBackgroundSlot?.shape.padding) {
+            style.padding = Edges(all: .pixels(Pixels(padding)))
+        }
+        return finishLayout(id, laidOut, pass: &pass)
+    }
+
     public mutating func prepaint(_ id: GlobalElementID, bounds: Bounds<Pixels>,
                                   layout: inout Layout,
                                   pass: inout PrepaintPass) -> Content.GroupPrepaint {

@@ -142,6 +142,13 @@ extension ElementGroup {
         environment(\.truncationMode, mode)
     }
 
+    /// `lineSpacing` extra points between the lines of every text below — SwiftUI's `View.lineSpacing(_:)`
+    /// (ruling `TE-AZ`), for wrapped lines and hard breaks alike, none after the last line. A `TextEditor`
+    /// takes it, negative values included; a `TextField` does not. The nearest writer wins.
+    public func lineSpacing(_ lineSpacing: Double) -> EnvironmentScope<Self> {
+        environment(\.lineSpacing, lineSpacing)
+    }
+
     /// How each line of a multi-line text sits in its box (TE-J; probe A4).
     public func multilineTextAlignment(_ alignment: TextAlignment) -> EnvironmentScope<Self> {
         environment(\.multilineTextAlignment, alignment)

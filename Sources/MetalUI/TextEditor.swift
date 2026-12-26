@@ -221,11 +221,13 @@ public struct TextEditor: Element, StyledElement {
     /// The height `text` needs wrapped at `width`: one line height per
     /// display line, a trailing line break opening one more.
     @MainActor
-    static func contentHeight(_ text: String, width: Double?, font: FontKey, system: any TextSystem) -> Double {
+    static func contentHeight(_ text: String, width: Double?, font: FontKey, system: any TextSystem,
+                              lineSpacing: Double = 0) -> Double {
         let lineHeight = TextField.lineHeight(font: font, system: system)
         var count = system.lineRanges(text, font: font, wrappingAt: width.map { max($0, smallestWrapWidth) }).count
         if text.last?.isNewline == true { count += 1 }
-        return Double(max(count, 1)) * lineHeight
+        return MultilineText.linesHeight(max(count, 1), lineHeight: lineHeight,
+                                    pitch: MultilineText.linePitch(lineHeight: lineHeight, spacing: lineSpacing))
     }
 
     public mutating func requestLayout(_ id: GlobalElementID,
@@ -233,6 +235,7 @@ public struct TextEditor: Element, StyledElement {
         let system = pass.textSystem
         let key = resolvedFont(in: pass.environment, system: system)
         let text = self.text, placeholder = self.placeholder
+        let lineSpacing = pass.environment.lineSpacing
         // Greedy on both axes, as SwiftUI's `TextEditor` is: any offered
         // width or height is taken whole — an infinite one answers infinity
         // (ruling `PE-D`, probe FL5 `inf -> infxinf`); `nil` asks for the
@@ -245,7 +248,8 @@ public struct TextEditor: Element, StyledElement {
                     let width = proposal.width
                         ?? (TextField.naturalWidth(text: text, placeholder: placeholder, font: key, system: system) + pad)
                     let height = proposal.height
-                        ?? Self.contentHeight(text, width: width.isFinite ? width - pad : nil, font: key, system: system)
+                        ?? Self.contentHeight(text, width: width.isFinite ? width - pad : nil, font: key, system: system,
+                                              lineSpacing: lineSpacing)
                     return LayoutMeasurement(size: SizeD(width: width, height: height))
                 }
             }
@@ -292,8 +296,9 @@ public struct TextEditor: Element, StyledElement {
 
     @MainActor
     func geometry(bounds: Bounds<Pixels>, state: TextEditState, system: any TextSystem,
-                  font: FontKey) -> Geometry {
-        MultilineText.geometry(text: text, bounds: Self.textBounds(bounds), state: state, system: system, font: font)
+                  font: FontKey, lineSpacing: Double) -> Geometry {
+        MultilineText.geometry(text: text, bounds: Self.textBounds(bounds), state: state, system: system, font: font,
+                               lineSpacing: lineSpacing)
     }
 
     // MARK: Phases
@@ -326,7 +331,8 @@ public struct TextEditor: Element, StyledElement {
             TextEditorHighlightCache.refresh(id, text: text, provider: provider, state: &state, pass: &pass)
         }
         let g = geometry(bounds: bounds, state: state, system: system,
-                                font: resolvedFont(in: pass.environment, system: system))
+                                font: resolvedFont(in: pass.environment, system: system),
+                                lineSpacing: pass.environment.lineSpacing)
         // The caret reveal and the clamp are written back in the phase, as
         // `TextField`'s scroll is: a function of the caret and the size, so
         // it converges in one frame and writes nothing after.
@@ -341,19 +347,21 @@ public struct TextEditor: Element, StyledElement {
         let originY = g.contentY - g.scrollY + Double(offset.y.value)
         let caretLine = g.displayLines.lineIndex(of: g.caretIndex)
         let caretRect = Bounds(origin: Point(x: Pixels(Float(originX + g.displayLines.x(of: g.caretIndex))),
-                                             y: Pixels(Float(originY + Double(caretLine) * g.lineHeight))),
+                                             y: Pixels(Float(originY + Double(caretLine) * g.pitch))),
                                size: Size(width: Pixels(1), height: Pixels(Float(g.lineHeight))))
         let caretArea = pass.frame.effectBoundingBox(of: caretRect, ownEffects: decoration.renderEffects,
                                                      bounds: bounds)   // under render effects (`GX-I`)
         var handlers = self.handlers
         handlers.isFocusable = true
         var textLines = g.textLines
-        textLines.lineHeight = g.lineHeight
-        textLines.visibleHeight = Double(bounds.size.height.value)
+        // The key model reads the pitch; the spacing added to the visible height keeps a page "the field less one
+        // line" and the scroll limit at the content's end (`TE-AZ`; both unchanged with no spacing).
+        textLines.lineHeight = g.pitch
+        textLines.visibleHeight = Double(bounds.size.height.value) + (g.pitch - g.lineHeight)
         handlers.textInput = TextInputTarget(
             text: text, caretOffsets: [], originX: originX, caretRect: caretArea,
             onChange: onChange, onSubmit: nil, selectionSink: selectionWriter, lines: textLines, originY: originY,
-            lineHeight: g.lineHeight, maxScrollY: g.maxScrollY)
+            lineHeight: g.pitch, maxScrollY: g.maxScrollY)
         // `DA-C`: fills what was not declared, so an identifier or hint written on the field
         // does not cost it its role and text.
         handlers.axNode.fillControl(role: .textArea, label: placeholder.isEmpty ? nil : placeholder, value: text)
@@ -381,7 +389,8 @@ public struct TextEditor: Element, StyledElement {
         let system = pass.textSystem
         let font = resolvedFont(in: pass.environment, system: system)
         let state = pass.readState(id, initial: TextEditState())   // a read, not a write (`RW-J`)
-        let g = geometry(bounds: bounds, state: state, system: system, font: font)
+        let g = geometry(bounds: bounds, state: state, system: system, font: font,
+                         lineSpacing: pass.environment.lineSpacing)
         let focused = pass.isFocused(id)
         let textColor = pass.resolve(foregroundColor ?? .textPrimary)
         var highlights: [MultilineText.Highlight] = []

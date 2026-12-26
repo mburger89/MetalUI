@@ -62,10 +62,12 @@ extension PortableText {
                                      width: line.line.advance, visibleMinX: extent.min, visibleMaxX: extent.max,
                                      offsetX: offset))
             ascents.append(metrics.ascent.rounded())
-            top += height
+            top += height + options.spacing
         }
+        // `top` has one spacing past the last line's box.
+        let total = options.height(summing: top - Double(laidOut.count) * options.spacing, lines: laidOut.count)
         return PortableStyledLines(lines: laidOut,
-                                   measurement: StyledTextMeasurement(widestLine: widest, totalHeight: top, lines: boxes),
+                                   measurement: StyledTextMeasurement(widestLine: widest, totalHeight: total, lines: boxes),
                                    ascents: ascents)
     }
 

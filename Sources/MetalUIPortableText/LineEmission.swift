@@ -42,7 +42,8 @@ extension PortableText {
                           order: order, layer: layer, into: &scene, atlas: atlas)
         }
         return PortableParagraph(lines: laidOut.map(\.line),
-                                 height: Double(laidOut.count) * font.metrics.lineHeight)
+                                 height: options.height(summing: Double(laidOut.count) * font.metrics.lineHeight,
+                                                        lines: laidOut.count))
     }
 
     /// Where `emitLines` puts each glyph, before the atlas: the pen's device
@@ -80,7 +81,7 @@ extension PortableText {
         let box = width ?? laidOut.map(\.line.advance).max() ?? 0
         var result: [GlyphPlacement] = []
         for (index, line) in laidOut.enumerated() {
-            let baseline = origin.y + Double(index) * metrics.lineHeight + metrics.ascent.rounded()
+            let baseline = origin.y + Double(index) * (metrics.lineHeight + options.spacing) + metrics.ascent.rounded()
             let baselineY = Int((baseline * scale).rounded())
             let lineX = origin.x
                 + (factor == 0 ? 0 : alignmentOffset(box - (line.line.advance - line.trailingWhitespace), factor))

@@ -117,6 +117,24 @@ enum TooltipPlacement {
         return descriptor
     }
 
+    /// The gap between a focused element and its tooltip (`MN-AY`).
+    static let anchorGap: Float = 4
+
+    /// The keyboard tooltip's origin for a panel of `size` beside the focused element's `anchor` (`MN-AY`) — pure:
+    /// `anchorGap` below it, leading edges aligned (trailing under right-to-left, `mirrored`); flipped above it when
+    /// it would pass the bottom margin; then clamped inside the window with `margin`.
+    static func origin(anchor: Bounds<Pixels>, size: Size<Pixels>, window: Size<Pixels>, mirrored: Bool) -> Point<Pixels> {
+        let w = size.width.value, h = size.height.value
+        let top = anchor.origin.y.value
+        var y = top + anchor.size.height.value + anchorGap
+        if y + h > window.height.value - margin { y = top - anchorGap - h }
+        var x = anchor.origin.x.value
+        if mirrored { x += anchor.size.width.value - w }
+        x = max(margin, min(x, window.width.value - margin - w))
+        y = max(margin, min(y, window.height.value - margin - h))
+        return Point(x: Pixels(x), y: Pixels(y))
+    }
+
     /// The tooltip's origin for a panel of `size` with the pointer at
     /// `pointer` in a `window`-sized window — pure: its top-left corner
     /// `below` the pointer; flipped above it (its bottom `aboveGap` above the
@@ -130,6 +148,19 @@ enum TooltipPlacement {
         y = max(margin, min(y, window.height.value - margin - h))
         return Point(x: Pixels(x), y: Pixels(y))
     }
+}
+
+/// The tooltip of the element keyboard focus arrived on (`MN-AY`), apart from the pointer's `Phase`: pending until a
+/// tick `delay` after the first tick that saw it, then shown. It exists only while `focus` is the focused element
+/// (`Window.focusedElement`'s `didSet` drops it).
+struct KeyboardTooltip: Equatable {
+    /// The focused element it was made for.
+    let focus: GlobalElementID
+    /// The help region's element: the focused one or its nearest ancestor with `help`.
+    let region: GlobalElementID
+    let text: String
+    var since: Double?
+    var shown: VisibleTooltip?
 }
 
 /// The window's tooltip state (`MN-P` item 2): never `StateTable`, never an
@@ -148,6 +179,10 @@ struct TooltipTracker {
     }
 
     var phase = Phase.idle
+    /// The keyboard-focus tooltip, pending or shown (`MN-AY`); `nil` without the opt-in.
+    var keyboard: KeyboardTooltip?
+    /// Whether the keyboard tooltip waits for its delay: the link ticks for it and draws nothing (`MN-AY`).
+    var keyboardPending: Bool { keyboard != nil && keyboard?.shown == nil }
     /// The latest pointer position inside the region.
     var pointer = Point(x: Pixels(0), y: Pixels(0))
     /// The text a model-driven region (`MN-AJ`) last answered, `nil` when it
@@ -177,8 +212,11 @@ struct TooltipTracker {
         return false
     }
 
-    /// The tooltip on screen, if any.
-    var visible: VisibleTooltip? {
+    /// The tooltip on screen, if any: the keyboard's, else the pointer's (one is never up beside the other).
+    var visible: VisibleTooltip? { keyboard?.shown ?? pointerVisible }
+
+    /// The pointer's tooltip on screen, if any.
+    var pointerVisible: VisibleTooltip? {
         if case .shown(_, let tooltip) = phase { return tooltip }
         return nil
     }
@@ -202,6 +240,14 @@ extension Window {
     /// entering a new one; a press, a wheel event and a key hide. While a menu
     /// is open every event hides it.
     func trackTooltip(_ event: InputEvent) {
+        // `MN-AY`: any key (an input method's text included), press, wheel, pinch or rotation hides the keyboard's.
+        switch event {
+        case .mouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown, .textInput, .textComposition,
+             .magnify, .rotate:
+            dismissKeyboardTooltip()
+        default:
+            break
+        }
         switch event {
         // A right- or other-button drag is tracked as a primary drag is, and
         // an other-button press hides as the other presses do (ruling `CI-Z`
@@ -234,9 +280,10 @@ extension Window {
                     return
                 }
             }
-            let hadBubble = tooltipTracker.visible != nil
+            let hadBubble = tooltipTracker.pointerVisible != nil
             tooltipTracker.pointer = mouse.position
             if let region, let text {
+                dismissKeyboardTooltip()   // `MN-AY`: the pointer takes over
                 tooltipTracker.phase = .pending(region: region.id, text: text, since: nil)
             } else {
                 tooltipTracker.phase = .idle
@@ -281,25 +328,123 @@ extension Window {
     /// at the latest pointer position. Called from the display link, beside
     /// `advanceGestures`.
     func advanceTooltip(to time: Double) {
+        advanceKeyboardTooltip(to: time)
         guard case .pending(let region, let text, let since) = tooltipTracker.phase else { return }
         guard let since else {
             tooltipTracker.phase = .pending(region: region, text: text, since: time)
             return
         }
         guard time >= since + TooltipPlacement.delay else { return }
-        let font = menuTextSystem.resolveFont(TooltipPlacement.fontDescriptor)
-        let measured = menuTextSystem.measure(text, font: font, wrappingAt: TooltipPlacement.wrapWidth)
-        let size = Size(width: Pixels(Float(measured.widestLine).rounded(.up) + 2 * TooltipPlacement.paddingX),
-                        height: Pixels(Float(measured.totalHeight).rounded(.up) + 2 * TooltipPlacement.paddingY))
+        let size = tooltipSize(text)
         let origin = TooltipPlacement.origin(pointer: tooltipTracker.pointer, size: size, window: contentSizeForDrag)
         tooltipTracker.phase = .shown(region: region, tooltip: VisibleTooltip(text: text,
                                                                               frame: Bounds(origin: origin, size: size)))
         setNeedsRedraw()
     }
 
+    /// The tooltip panel's size for `text`: wrapped at `wrapWidth`, plus the padding.
+    private func tooltipSize(_ text: String) -> Size<Pixels> {
+        let font = menuTextSystem.resolveFont(TooltipPlacement.fontDescriptor)
+        let measured = menuTextSystem.measure(text, font: font, wrappingAt: TooltipPlacement.wrapWidth)
+        return Size(width: Pixels(Float(measured.widestLine).rounded(.up) + 2 * TooltipPlacement.paddingX),
+                    height: Pixels(Float(measured.totalHeight).rounded(.up) + 2 * TooltipPlacement.paddingY))
+    }
+
+    // MARK: The keyboard-focus tooltip (`MN-AY`, record 530)
+
+    /// The last frame's help region that explains `focus`, if it opted in: the nearest of the element and its
+    /// ancestors **on its own layer** (`IX-Q`: a presentation's focus never reaches its declarer's help) with any
+    /// `help`. A nearer region that did not opt in, or a model-driven one (no pointer to ask with), answers `nil`.
+    private func keyboardHelpRegion(for focus: GlobalElementID) -> Hitbox? {
+        // Nothing opted in: one scan, no walk, and every app without the modifier stops here.
+        // By index: `contains(where:)` allocates per element in a debug build.
+        var index = 0
+        while index < lastHitboxes.count, lastHitboxes[index].handlers.contextual?.keyboardFocusMirrored == nil { index += 1 }
+        guard index < lastHitboxes.count,
+              let layer = lastHitboxes.first(where: { $0.id == focus })?.layer else { return nil }
+        var cursor: GlobalElementID? = focus
+        while let id = cursor {
+            if let region = lastHitboxes.last(where: {
+                $0.id == id && $0.layer == layer && !$0.opaque
+                    && ($0.handlers.contextual?.help != nil || $0.handlers.contextual?.helpProvider != nil)
+            }) {
+                return region.handlers.contextual?.keyboardFocusMirrored != nil ? region : nil
+            }
+            cursor = id.parent
+        }
+        return nil
+    }
+
+    /// Starts the wait for `focus`, which keyboard traversal just landed on (`moveFocusInTabOrder` alone calls this).
+    func scheduleKeyboardTooltip(for focus: GlobalElementID) {
+        dismissKeyboardTooltip()
+        guard menuSession == nil, drawnAlert == nil,
+              let region = keyboardHelpRegion(for: focus), let text = region.handlers.contextual?.help else { return }
+        tooltipTracker.keyboard = KeyboardTooltip(focus: focus, region: region.id, text: text)
+    }
+
+    /// Drops the keyboard tooltip, pending or shown, and redraws if it was on screen.
+    func dismissKeyboardTooltip() {
+        guard let keyboard = tooltipTracker.keyboard else { return }
+        tooltipTracker.keyboard = nil
+        if keyboard.shown != nil { setNeedsRedraw() }
+    }
+
+    /// The keyboard tooltip's timer, on the pointer's stamps (`IX-C`), and nothing is drawn while it waits.
+    private func advanceKeyboardTooltip(to time: Double) {
+        guard var pending = tooltipTracker.keyboard, pending.shown == nil else { return }
+        guard let since = pending.since else {
+            pending.since = time
+            tooltipTracker.keyboard = pending
+            return
+        }
+        guard time >= since + TooltipPlacement.delay else { return }
+        guard let region = keyboardHelpRegion(for: pending.focus), let frame = keyboardTooltipFrame(pending, over: region) else {
+            tooltipTracker.keyboard = nil
+            return
+        }
+        pending.shown = VisibleTooltip(text: pending.text, frame: frame)
+        tooltipTracker.keyboard = pending
+        setNeedsRedraw()
+    }
+
+    /// Where `tooltip` goes over `region`, or `nil` when the region is another's, explains something else now or is
+    /// clipped away.
+    private func keyboardTooltipFrame(_ tooltip: KeyboardTooltip, over region: Hitbox) -> Bounds<Pixels>? {
+        guard region.id == tooltip.region, region.handlers.contextual?.help == tooltip.text,
+              let mirrored = region.handlers.contextual?.keyboardFocusMirrored,
+              region.bounds.size.width.value > 0, region.bounds.size.height.value > 0 else { return nil }
+        guard let anchor = Self.windowRect(of: region) else { return nil }
+        let size = tooltipSize(tooltip.text)
+        return Bounds(origin: TooltipPlacement.origin(anchor: anchor, size: size, window: contentSizeForDrag,
+                                                      mirrored: mirrored), size: size)
+    }
+
+    /// `region`'s rect in window points as it stands now (`MN-AY`). Outside every render effect that is its own rect.
+    /// Inside one its rect is in the effects' local space, so it is mapped out by the map the hit test inverts, then
+    /// cut by the clip at the effects' entry; `nil` when the map is degenerate or a corner is behind the eye.
+    private static func windowRect(of region: Hitbox) -> Bounds<Pixels>? {
+        guard let transform = region.transform else { return region.bounds }
+        guard let forward = transform.inverse?.inverted, forward.isInFront(of: region.bounds) else { return nil }
+        let rect = Frame.intersect(forward.boundingBox(of: region.bounds), transform.outerClip)
+        return rect.size.width.value > 0 && rect.size.height.value > 0 ? rect : nil
+    }
+
+    /// Drops a shown keyboard tooltip the frame just built no longer bears out (`MN-AY`): its element is gone, moved,
+    /// clipped away or explains something else, or a menu or the drawn alert is up. Run after each build.
+    func validateKeyboardTooltip() {
+        guard let tooltip = tooltipTracker.keyboard else { return }
+        if menuSession != nil || drawnAlert != nil { return dismissKeyboardTooltip() }
+        guard let shown = tooltip.shown else { return }
+        if keyboardHelpRegion(for: tooltip.focus).flatMap({ keyboardTooltipFrame(tooltip, over: $0) }) != shown.frame {
+            dismissKeyboardTooltip()
+        }
+    }
+
     /// Hides the tooltip — the window leaving key (`MN-P` item 2).
     func hideTooltip() {
-        guard tooltipTracker.isPending || tooltipTracker.visible != nil else { return }
+        dismissKeyboardTooltip()
+        guard tooltipTracker.isPending || tooltipTracker.pointerVisible != nil else { return }
         tooltipTracker.hide()
         setNeedsRedraw()
     }
