@@ -354,7 +354,7 @@ func aMenuOrAlertOpenedByCodeHidesTheTooltip(_ what: String) throws {
             try #require(w.shownHelp == "First help")
         }
         if what == "drawn alert" { state.alert = true } else { state.menu = true }
-        w.tick()
+        w.window.setNeedsRedraw(); w.tick()   // off Apple the observed write alone has not dirtied by this tick
         if what == "native menu" { try #require(w.presentedMenu != nil, "control: it opened") }
         if what == "drawn menu" { try #require(w.window.menuSession != nil, "control: it opened") }
         if what == "drawn alert" { try #require(w.window.drawnAlert != nil, "control: it opened") }
