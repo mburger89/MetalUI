@@ -3,6 +3,7 @@ import MetalUI
 import MetalUIMarkdown
 import MetalUIScene
 import MetalUITesting
+import Observation
 import Testing
 
 // `.lineSpacing(_:)` through the public surface (`TE-AZ`, record 535; probe `docs/probes/swiftui-line-spacing.swift`):
