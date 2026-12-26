@@ -2775,3 +2775,10 @@ Run MetalCreator (or any app with a `.help { location in ... }` surface under `.
 - [ ] **QLP1.** In an app with a button that sets a `quickLookPreview` binding to a `.docx` or `.zip` file, click it. **Observe:** the Quick Look panel opens on the file with its preview, over the window.
 - [ ] **QLP2.** With the panel open, press Escape or click its close button. **Observe:** it closes and the binding reads `nil` (a second click on the button opens it again).
 - [ ] **QLP3.** With `quickLookPreview(_:in:)` over three files, open the second, then press the panel's right arrow. **Observe:** the third is shown and the selection binding holds it; setting the selection from code moves the panel.
+
+## CAT. Tinted segmented picker and checkmark (record 533; rulings `SD-F`, `BY-R`; probe `docs/probes/swiftui-control-tint.swift`)
+
+*An agent cannot: the colours are read from the scene, not judged on screen.*
+
+- [ ] **CAT1.** In an app with `.tint(Color(hex: 0xBD93F9))`, look at a segmented `Picker` and an on checkbox in light and dark. **Observe:** the selected segment is the lilac with a readable white label; with `.controlAccentForeground(.black)` both the label and the mark are black.
+- [ ] **CAT2.** Click another app. **Observe:** the picker goes back to its neutral pill and the checkbox to its grey box.

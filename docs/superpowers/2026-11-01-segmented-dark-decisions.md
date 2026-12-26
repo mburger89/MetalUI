@@ -2,7 +2,7 @@
 
 Rulings for the selected segment of a segmented `Picker` in the dark theme (MetalFlow's report: it read as *less* selected). Prefix `SD-`. Branch `fix/segmented-dark`. Code:
 `Sources/MetalUI/Picker.swift` (`PickerScope.selectedSegmentFill`, `TaggedElement.makeChrome`); tests: `Tests/MetalUITests/SegmentedPickerFillTests.swift`; probe:
-`docs/probes/swiftui-segmented-dark.swift`. Record: `../record/187-segmented-dark.md`. **Next unused: `SD-F`.** No divergence label was taken (SD-B).
+`docs/probes/swiftui-segmented-dark.swift`. Record: `../record/187-segmented-dark.md`. **Next unused: `SD-G`.** No divergence label was taken by SD-B; `SD-F` takes 273 (record 533).
 
 ## SD-A - the probe, and what could not be sampled
 
@@ -79,6 +79,20 @@ stronger edge for 3:1 non-text contrast, which `SD-C` showed AppKit's alphas can
 **Why not honour `buttonBorderShape`.** One `.buttonBorderShape(.capsule)` high in a tree would silently re-shape every segmented control, and SwiftUI's own behaviour for it is unmeasured; the separate modifier is the explicit MetalUI option the request allowed.
 
 **Cost if wrong.** One environment key and one radius pair.
+
+## SD-F - a tinted segmented picker fills its selected segment with the tint (Bismuth, record 533)
+
+**SwiftUI (probe `docs/probes/swiftui-control-tint.swift`, macOS 27.2, 1x, light and dark, key and not key; two identical runs; class A).** The selected segment of a key window's segmented `Picker` is a flat fill: the system accent with no modifier, the colour of `.tint(_:)` with one (`.purple`, `#BD93F9`, `.yellow`). `.accentColor(_:)` does not reach it. Its label is `#FFFFFF` or `#000000` by the fill: white for every tint of relative luminance (sRGB, WCAG) up to 0.469, black from 0.515, over 26 tints. No separate hairline was seen. In a window that is not key the segment is the grey pill (`#D8D8D8` light, `#61605E` dark).
+
+**Ruling.** With `.tint` set and the window key, MetalUI's selected segment fills with the tint exactly as given and draws no `SegmentedThumbEdge`; its label takes `.controlAccentForeground` (`BY-R`), else black above a luminance of 0.49 and white otherwise (`prefersDarkMark(on:)`, the checkmark's helper). A colour the caller set wins: the label's own `foregroundStyle`, and any `foregroundStyle` inherited from above the label (the ink is pushed only over an unset one). Not key, and untinted, draw as before (`SD-B`, `SD-C`). The label's ink is one `EnvironmentValues` push round the selected option's chrome in each phase; `TaggedElement` holds it in an optional.
+
+**Divergence 273.** An untinted picker keeps MetalUI's neutral pill where SwiftUI fills with the system accent, and `.accentColor` tints MetalUI's picker (it writes `tint`, `SS-D`) where SwiftUI's picker ignores it. Keeping the pill leaves every untinted app's look and cost unchanged.
+
+**Cost.** A picker with no tint costs what it did: the same element requests and allocations. A tinted one asks the same element requests (see record 533 for its allocations against an untinted control).
+
+**Carried.** SwiftUI's captured pixel values are in the display's colour space, so its fill cannot be compared byte for byte; MetalUI draws the sRGB tint. A `.borderedProminent` label stays white on a light tint: not measured, not changed.
+
+**Cost if wrong.** Reverting draws the neutral pill over a set tint: the accent an app chose does not show on its picker (Bismuth's report).
 
 ## Mutations (SD-B)
 
