@@ -3,6 +3,7 @@ import Foundation
 import MetalUICore
 import MetalUIPlatform
 import MetalUITesting
+import MetalUITextSystem
 #if canImport(Darwin)
 import MetalUITestSupport
 #endif
@@ -21,6 +22,24 @@ private enum HRKind: Equatable { case plain, help, emptyHelp, menu, provider }
 
 @MainActor private final class HRLog { var entries: [String] = [] }
 
+/// Off Apple platforms the window needs a text system, and a symbol is a bundled path, which a moved paint record refuses
+/// (`unlistedKind:path`) whatever `.help` does: the button's label is a word there.
+private struct HRCopyIcon: Component {
+    var content: some ElementGroup {
+        #if canImport(Darwin)
+        Image(systemName: "doc.on.doc")
+        #else
+        Text("copy")
+        #endif
+    }
+}
+
+#if canImport(Darwin)
+@MainActor private let hrTextSystem: (@MainActor () -> any TextSystem)? = nil
+#else
+@MainActor private let hrTextSystem: (@MainActor () -> any TextSystem)? = { harnessTextSystem() }
+#endif
+
 private struct HRButtonRow: Component, @MainActor Equatable {
     let index: Int
     let kind: HRKind
@@ -31,16 +50,16 @@ private struct HRButtonRow: Component, @MainActor Equatable {
             Text("row \(index)")
             switch kind {
             case .plain:
-                Button {} label: { Image(systemName: "doc.on.doc") }.buttonStyle(.plain)
+                Button {} label: { HRCopyIcon() }.buttonStyle(.plain)
             case .help:
-                Button {} label: { Image(systemName: "doc.on.doc") }.buttonStyle(.plain).help("Copy code \(index)")
+                Button {} label: { HRCopyIcon() }.buttonStyle(.plain).help("Copy code \(index)")
             case .emptyHelp:
-                Button {} label: { Image(systemName: "doc.on.doc") }.buttonStyle(.plain).help("")
+                Button {} label: { HRCopyIcon() }.buttonStyle(.plain).help("")
             case .menu:
-                Button {} label: { Image(systemName: "doc.on.doc") }.buttonStyle(.plain).help("Copy code \(index)")
+                Button {} label: { HRCopyIcon() }.buttonStyle(.plain).help("Copy code \(index)")
                     .contextMenu { Button("Delete \(index)") { log.entries.append("delete \(index)") } }
             case .provider:
-                Button {} label: { Image(systemName: "doc.on.doc") }.buttonStyle(.plain)
+                Button {} label: { HRCopyIcon() }.buttonStyle(.plain)
                     .help { point in "row \(index) x \(Int(point.x.value.rounded())) y \(Int(point.y.value.rounded()))" }
             }
         }
@@ -95,7 +114,7 @@ private struct HRRoot: Component {
     init(_ kind: HRKind, step: Int = 0, nested: Bool = false) throws {
         let model = self.model, log = self.log
         model.step = step
-        window = try TestWindow(size: Size(width: Pixels(400), height: Pixels(160))) {
+        window = try TestWindow(size: Size(width: Pixels(400), height: Pixels(160)), textSystem: hrTextSystem) {
             VStack(spacing: Pixels(0)) { HRRoot(model: model, kind: kind, log: log, nested: nested) }
         }
         window.advanceFrames(2)
