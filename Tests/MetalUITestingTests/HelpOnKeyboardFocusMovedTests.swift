@@ -124,7 +124,8 @@ func theTooltipFollowsARowThatMovedByReplay(scaled: Bool) throws {
     for step in 0..<5 {
         let a = twin.stream(), b = side.stream()
         #expect(b == a, "step \(step): opted in asks \(b), not opted in \(a)")
-        if step > 0 { #expect(b <= 6, "set up: the rows replayed, \(b)") }
+        // Outside an effect the rows settle to a replayed frame; under one they are requested again, opted in or not.
+        if step > 1 && !scaled { #expect(b <= 6, "set up: the rows replayed, \(b)") }
     }
     let fresh = try KMSide(scaled: scaled, step: side.model.step)
     fresh.focusLastRow()
@@ -133,6 +134,8 @@ func theTooltipFollowsARowThatMovedByReplay(scaled: Bool) throws {
     let shown = try #require(side.tooltip)
     #expect(shown.text == "Copy code 5")
     #expect(shown.frame == expected.frame)
+    // Its window place, written out: the fresh window runs the same code, so it cannot catch a wrong mapping.
+    #expect(abs(shown.frame.origin.y.value - (scaled ? 81.6 : 76)) < 0.1, "\(shown.frame)")
 }
 
 /// The same after a wheel step: the rows moved before Tab reached them.
