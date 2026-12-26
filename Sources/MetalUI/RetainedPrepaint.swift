@@ -33,6 +33,8 @@ final class PrepaintLog {
         /// The focused element was produced under the window (`RK-AQ`): replay sets `focusedElementProducedThisFrame` when `focusedElement` is still `id`
         /// and, when `retains`, repeats the plain `$focus` retention write the producing call made.
         case focused(GlobalElementID, retains: Bool)
+        /// A shape offered to the enclosing button's focus ring (`IX-AK`): the replay offers it again.
+        case ringShape(ContentShape, GlobalElementID, Size<Pixels>)
     }
 
     struct Marks: Equatable {

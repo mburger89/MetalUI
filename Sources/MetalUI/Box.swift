@@ -1784,7 +1784,13 @@ extension StyledElement {
     ///
     /// **One field**: a second `contentShape(_:)` replaces the first.
     public func contentShape<S: Shape>(_ shape: S) -> Self {
-        handling { $0.contentShape = ContentShape(shape) }
+        handling { $0.contentShape = ContentShape.declaring(shape, for: nil, over: $0.contentShape) }
+    }
+
+    /// `shape` for the named kinds — SwiftUI's `contentShape(_:_:)` (ruling `IX-AK`). `.interaction` shapes the hit
+    /// region alone; `.focusEffect` shapes the focus ring of a `Button` this element fills, and nothing else.
+    public func contentShape<S: Shape>(_ kinds: ContentShapeKinds, _ shape: S) -> Self {
+        handling { $0.contentShape = ContentShape.declaring(shape, for: kinds, over: $0.contentShape) }
     }
 }
 

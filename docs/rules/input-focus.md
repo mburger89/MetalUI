@@ -340,3 +340,5 @@ flattenings (`multiplyAlpha`, `RenderEffect.apply`).
 **Accessibility text writes (`AB-AI`, record 528).** An enabled `TextField`, `SecureField` or `TextEditor` advertises
 `.setText` from its registered input target, and a client's value, selected text and selected range go through the typed-text
 path (`Window.writeAccessibleText`); AppKit answers every other value or selection setter `false`, never the default.
+
+**A button's focus ring follows its label root's content shape** (`IX-AK`, record 531): `.contentShape(.focusEffect, _)` or the unnamed-kind form on the element that fills the button, never a `cornerRadius` or background (SwiftUI's). A new element with its own `contentShape` offers it through `Frame.offerRingShape` (and so is journalled for replay); only `Button` draws a shaped ring (divergence 271).

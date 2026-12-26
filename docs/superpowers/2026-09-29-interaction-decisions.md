@@ -12,7 +12,7 @@ and `swiftui-disabled-ancestor-and-order.swift` (N, O), and
 `swiftui-content-shape-hit-region.swift` (H, P, N, X). Record:
 `docs/record/62-interaction.md` (written by the Record phase).
 
-Prefix **`IX-`**, lettered. **Next unused: `IX-AK`.** (This line moves in the
+Prefix **`IX-`**, lettered. **Next unused: `IX-AL`.** (This line moves in the
 commit that appends a ruling; read the last `## IX-` heading.)
 
 The probes ran with the screen **locked** (lock probe:
@@ -2295,3 +2295,39 @@ run. Its every Observed cell is empty; no agent writes one (`IX-AE` item 3).
 
 **Cost if wrong.** Item 1 is two assertions and two script rows; item 2 is
 one test's fixture; items 3–6 are script rows and one `??`.
+
+## IX-AK — a focused button's ring follows its label root's content shape
+
+**Ruling** (class A; record 531; probe `docs/probes/swiftui-focus-ring-shape.swift`,
+two identical runs). Bismuth reported a square focus ring round a `.plain`
+button whose label has `.cornerRadius(7)`. SwiftUI draws it square too: a
+`cornerRadius`, `clipShape` or `background(in:)` does not move the ring, and a
+content shape on the label does (`.contentShape(.focusEffect, shape)` and the
+plain `.contentShape(shape)`; `.interaction` named explicitly: see the probe's
+`A6b`). So the ring is not read off the label's decoration.
+
+1. **API.** `ContentShapeKinds` (`.interaction`, `.focusEffect`) and
+   `contentShape(_:_:)`, on `StyledElement`, the tap and gesture wrappers, and
+   a proposal chain (`ModifiedContent<_, LayoutModifier>`, which returns the new
+   `ContentShapeModifier`; on it a shape names the ring only and shapes no hit
+   region, a tap's shape still being written after the tap, `IX-L`). With
+   `.interaction` alone a shape changes hit testing alone.
+2. **The ring** follows the `.focusEffect` shape, else the unnamed-kind shape,
+   declared by the outermost element under the button whose size is the
+   button's (the label root, or a custom style's body root). It is drawn inside
+   those bounds with the ring's width; a path shape is stroked. A shape written
+   on the `Button` itself does not count.
+3. **No `focusEffectDisabled`.** Carried.
+4. **Divergence 271.** SwiftUI fits the ring to an inner shaped view under a
+   padding (probe arm `A10`); MetalUI reads only an element that fills
+   the button, and so also no shape from one child of a multi-child label
+   (that case is not measured).
+
+**Cost.** No element request and no layout node. The shape travels in the
+button's `PrepaintState`; a retained replay offers it again
+(`PrepaintLog.FocusCall.ringShape`). The collector lives on `StateTable`
+(`focusRing`), so no `Frame` or `Hitbox` byte is added.
+
+**Carried.** `focusEffectDisabled`; the plain button's hit area still ignores
+its label's content shape (found, not changed); a `.focusable()` view's own
+ring is not shaped (only `Button`'s is).

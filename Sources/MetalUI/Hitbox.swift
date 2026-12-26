@@ -252,16 +252,46 @@ struct HitboxTransform {
 /// reference (ruling `IX-L`; `IX-N`'s Windows stack budget) — never a `Shape`
 /// existential stored inline.
 final class ContentShape {
-    private let geometryIn: @MainActor (Bounds<Pixels>) -> ShapeGeometry
+    typealias Geometry = @MainActor (Bounds<Pixels>) -> ShapeGeometry
+    /// The `.interaction` shape (`IX-L`), which shapes the hitbox.
+    private let hit: Geometry?
+    /// The `.focusEffect` shape (`IX-AK`), which shapes a button's focus ring and nothing else.
+    private let focus: Geometry?
+    /// Whether the interaction shape was declared without naming a kind, and so shapes the ring too (`IX-AK`).
+    private let hitShapesRing: Bool
 
-    @MainActor
-    init<S: Shape>(_ shape: S) {
-        geometryIn = { shape.geometry(in: $0) }
+    private init(hit: Geometry?, focus: Geometry?, hitShapesRing: Bool) {
+        self.hit = hit
+        self.focus = focus
+        self.hitShapesRing = hitShapesRing
     }
 
-    /// The shape's geometry inside `rect`.
-    @MainActor
-    func geometry(in rect: Bounds<Pixels>) -> ShapeGeometry { geometryIn(rect) }
+    /// `shape` declared by the one-argument spelling.
+    convenience init<S: Shape>(_ shape: S) {
+        self.init(hit: { shape.geometry(in: $0) }, focus: nil, hitShapesRing: true)
+    }
+
+    /// `previous` with `shape` declared for `kinds`; `nil` kinds is the one-argument spelling.
+    static func declaring<S: Shape>(_ shape: S, for kinds: ContentShapeKinds?, over previous: ContentShape?) -> ContentShape {
+        let geometry: Geometry = { shape.geometry(in: $0) }
+        guard let kinds else { return ContentShape(hit: geometry, focus: previous?.focus, hitShapesRing: true) }
+        let interaction = kinds.contains(.interaction)
+        return ContentShape(hit: interaction ? geometry : previous?.hit,
+                            focus: kinds.contains(.focusEffect) ? geometry : previous?.focus,
+                            hitShapesRing: interaction ? false : previous?.hitShapesRing ?? false)
+    }
+
+    /// The hit region's geometry in `bounds`, or `nil` for the rectangle.
+    @MainActor func geometry(in bounds: Bounds<Pixels>) -> ShapeGeometry? { hit?(bounds) }
+
+    /// Whether this declaration shapes a focus ring.
+    var shapesRing: Bool { focus != nil || (hitShapesRing && hit != nil) }
+
+    /// The focus ring's geometry in `bounds`.
+    @MainActor func ringGeometry(in bounds: Bounds<Pixels>) -> ShapeGeometry? {
+        if let focus { return focus(bounds) }
+        return hitShapesRing ? hit?(bounds) : nil
+    }
 }
 
 /// The index of the topmost **opaque** hitbox containing `point`, or `nil` when
