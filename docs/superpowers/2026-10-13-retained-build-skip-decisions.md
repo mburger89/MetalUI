@@ -1,7 +1,7 @@
 # Retained build skip — decisions
 
 Rulings for item C14b-2 of the gpui-gap priority list (user request 2026-10-02; **not a plan task**), the continuation of
-C14b (record §109, `SB-A`…`SB-AE`). Prefix `RK-`. **Next unused: `RK-AW`.**
+C14b (record §109, `SB-A`…`SB-AE`). Prefix `RK-`. **Next unused: `RK-AX`.**
 Spec: [`specs/2026-10-13-retained-build-skip-design.md`](specs/2026-10-13-retained-build-skip-design.md). Record:
 `../record/110-retained-build-skip.md`. Branch `perf/retained-build-skip` from `fb9a7e42`. Divergence labels reserved 405–414:
 **none taken** (no public API, no SwiftUI-visible behaviour). Probe: `../probes/retained-build-skip/`.
@@ -692,3 +692,17 @@ Class M (a diagnostic; no SwiftUI counterpart), **no probe was run and none is o
 **Cost if wrong.** A key that does not separate stacks answers one writer's cause for another: `twoWritersKeepTheirOwnCauses`.
 
 **Carried.** A site reached through many different outer stacks symbolicates once per distinct stack; a stack deeper than the capture limit is keyed on what the capture holds.
+
+## RK-AW — A help-only contextual region moves with its occurrence; only a context menu refuses (record 534; amends `FS-F`'s handler refusal)
+
+**Question.** `.help(_:)`, `.help("")` included, registers a contextual hitbox, and `movedHitbox` refused every one (`hitboxHandlers`), so a retained row that moved by layout or scroll was redone and requested again every frame while a transcript streamed. Which contextual regions can be moved exactly?
+
+**Ruling.** A hitbox refuses the move for its contextual attachment only when it carries a menu (`contextual?.menu != nil`). The other parts hold no window position: `help` is a string; `helpProvider` is asked at input time with the pointer in the region's own space, computed from the moved `origin`; a `selection` menu spec is read by a `List` in layout and is inert elsewhere. A menu keeps both refusals (`hitboxHandlers`, and `contextMenus` for the keyboard opener's record of window bounds beside the hitbox).
+
+Class M (retention only; no behaviour an app can see), no probe.
+
+**Evidence.** Record 534: six help rows under a streaming transcript, 41 element requests a frame to 5, the plain rows' own.
+
+**Cost if wrong.** A tooltip or provider answered at a stale place: `theTooltipShowsOverAMovedRowAndHidesAsBefore`, `theTooltipFollowsTheMovedRegionUnderARestingPointer`, `aHelpProviderIsAskedInTheMovedRegionsSpace`.
+
+**Carried.** A row with `.contextMenu` is still redone when it moves: moving `ContextMenuRecord.bounds` with the ledger would close it (the records also sit in `movedPrepaintLedger`'s `contextMenus` refusal and `RetainedTranslationCarries`).
