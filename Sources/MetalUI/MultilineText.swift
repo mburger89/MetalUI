@@ -15,6 +15,8 @@ enum MultilineText {
         var selection: Range<Int>
         var composition: Range<Int>?
         var lineHeight: Double
+        /// From one line's top to the next's: `lineHeight` plus a `TextEditor`'s `lineSpacing` (`TE-AZ`).
+        var pitch: Double
         var contentX: Double
         var contentY: Double
         var scrollY: Double
@@ -27,7 +29,7 @@ enum MultilineText {
     /// top and keeps its stored scroll (`VT-D`); `maxScrollY` is the content's regardless.
     @MainActor
     static func geometry(text: String, bounds: Bounds<Pixels>, state: TextEditState, system: any TextSystem,
-                         font: FontKey, focused: Bool = true) -> Geometry {
+                         font: FontKey, focused: Bool = true, lineSpacing: Double = 0) -> Geometry {
         let state = state.clamped(to: text.count)
         let characters = Array(text)
         let width = Double(bounds.size.width.value), height = Double(bounds.size.height.value)
@@ -45,19 +47,20 @@ enum MultilineText {
             caretIndex = start + min(state.composition.selection.upperBound, marked.count)
             selection = caretIndex..<caretIndex
         }
-        let contentHeight = Double(displayLines.lines.count) * lineHeight
+        let pitch = linePitch(lineHeight: lineHeight, spacing: lineSpacing)
+        let contentHeight = linesHeight(displayLines.lines.count, lineHeight: lineHeight, pitch: pitch)
         let maxScrollY = max(0, contentHeight - height)
         var scrollY = focused ? min(max(state.scrollY, 0), maxScrollY) : 0
         let reveals = focused && state.revealsCaret
         if reveals {
-            let top = Double(displayLines.lineIndex(of: caretIndex)) * lineHeight
+            let top = Double(displayLines.lineIndex(of: caretIndex)) * pitch
             if top < scrollY { scrollY = top }
             if top + lineHeight > scrollY + height { scrollY = top + lineHeight - height }
             scrollY = min(max(scrollY, 0), maxScrollY)
         }
         return Geometry(display: display, displayLines: displayLines, textLines: textLines,
                         caretIndex: caretIndex, selection: selection, composition: composition,
-                        lineHeight: lineHeight, contentX: Double(bounds.origin.x.value),
+                        lineHeight: lineHeight, pitch: pitch, contentX: Double(bounds.origin.x.value),
                         contentY: Double(bounds.origin.y.value), scrollY: scrollY, maxScrollY: maxScrollY,
                         revealed: reveals)
     }
@@ -116,13 +119,14 @@ enum MultilineText {
                 let color = placeholderColor
                 pass.drawGlyphs(system.placeGlyphs(placeholder, font: font,
                                                    wrappingAt: max(wrapWidth, smallestWrapWidth),
+                                                   options: TextLayoutOptions(lineSpacing: g.pitch - g.lineHeight),
                                                    origin: (x: g.contentX, y: top), scaleFactor: pass.scaleFactor),
                                 color: color)
             }
             var selectionColor = pass.resolve(.accentColor)
             selectionColor.a *= 0.3
             for (index, line) in g.displayLines.lines.enumerated() {
-                let y = top + Double(index) * g.lineHeight
+                let y = top + Double(index) * g.pitch
                 guard y + g.lineHeight > Double(cull.origin.y.value), y < bottom else { continue }
                 let highlighted = !highlights.isEmpty && highlightsTouch(highlights, line.range)
                     && !(rightToLeft.map { offsets in offsets.contains { line.range.contains($0) } }
@@ -165,13 +169,23 @@ enum MultilineText {
             if focused && g.selection.isEmpty {
                 let line = g.displayLines.lineIndex(of: g.caretIndex)
                 let x = g.displayLines.x(of: g.caretIndex)
-                pass.fill(rect(x, x + 1, y: top + Double(line) * g.lineHeight, height: g.lineHeight), color: textColor)
+                pass.fill(rect(x, x + 1, y: top + Double(line) * g.pitch, height: g.lineHeight), color: textColor)
             }
         }
     }
 }
 
 extension MultilineText {
+    /// The line pitch under `spacing` (`TE-AZ`): a negative spacing tightens the lines, never below one point.
+    static func linePitch(lineHeight: Double, spacing: Double) -> Double {
+        spacing != 0 && spacing.isFinite ? max(lineHeight + spacing, 1) : lineHeight
+    }
+
+    /// `count` lines' height: the last has no spacing under it.
+    static func linesHeight(_ count: Int, lineHeight: Double, pitch: Double) -> Double {
+        Double(count - 1) * pitch + lineHeight
+    }
+
     /// Whether any highlight touches `line`.
     static func highlightsTouch(_ highlights: [Highlight], _ line: Range<Int>) -> Bool {
         for item in highlights where item.upper > line.lowerBound && item.lower < line.upperBound { return true }

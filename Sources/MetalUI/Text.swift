@@ -471,7 +471,7 @@ public struct Text: Element, StyledElement {
             pass.fillSelection(geometry.rects(for: session.selection), at: origin)
         }
         // **The line cap is re-derived from the box** (TE-H item 2): `max(1,
-        // ⌊h / lineHeight⌋)` of the node's final height, capped by the limit —
+        // ⌊(h + s) / (lineHeight + s)⌋)` of the node's final height (`s`: `lineSpacing`, `TE-AZ`), capped by the limit —
         // the leaf's own answer where nothing frames it, so the lines layout
         // measured; a reserved or framed box is taller or is the proposal, and
         // caps nothing layout did not.

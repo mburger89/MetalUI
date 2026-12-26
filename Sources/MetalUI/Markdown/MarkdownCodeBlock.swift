@@ -498,6 +498,34 @@ struct MarkdownSettledChunks: Component, ProposalElementGroup, @MainActor Equata
     }
 }
 
+/// The column of a fence's chunks, spaced by the environment's `lineSpacing` (`TE-AZ`): each chunk is one text, so
+/// without it the spacing would be missing wherever one chunk ends and the next begins. It reads the value from the
+/// layout pass, so it declares no `@Environment` and is otherwise the stack it holds, under the same identity.
+struct MarkdownChunkColumn<Content: ProposalElementGroup>: Element {
+    var stack: VStack<Content>
+
+    var elementID: ElementID? { nil }
+
+    mutating func requestProposalLayout(_ id: GlobalElementID,
+                                        pass: inout LayoutPass) -> (ProposalNodeID, VStack<Content>.Layout) {
+        let spacing = pass.environment.lineSpacing
+        stack.spacing = Pixels(spacing > 0 && spacing.isFinite ? Float(spacing) : 0)
+        return stack.requestProposalLayout(id, pass: &pass)
+    }
+
+    mutating func prepaint(_ id: GlobalElementID, bounds: Bounds<Pixels>, layout: inout VStack<Content>.Layout,
+                           pass: inout PrepaintPass) -> Content.GroupPrepaint {
+        stack.prepaint(id, bounds: bounds, layout: &layout, pass: &pass)
+    }
+
+    mutating func paint(_ id: GlobalElementID, bounds: Bounds<Pixels>, layout: inout VStack<Content>.Layout,
+                        prepaint: inout Content.GroupPrepaint, pass: inout PaintPass) {
+        stack.paint(id, bounds: bounds, layout: &layout, prepaint: &prepaint, pass: &pass)
+    }
+}
+
+extension MarkdownChunkColumn: ProposalElement {}
+
 /// A fenced or indented code block: a rounded box around the chunks, in a horizontal scroller unless the theme
 /// wraps (`BM-H`). Equatable on the block and the highlighter's identity, so the highlighter runs once per
 /// change of this fence (`BM-F`). A fence that is still open takes its chunks from a memo of the code as it last was, so a
@@ -520,11 +548,11 @@ struct MarkdownCodeFence: Component, ProposalElementGroup, @MainActor Equatable 
         let key = MarkdownFenceMemos.Key(block: blockID, codeIndex: codeIndex, highlighter: markdownHighlighterIdentity(highlighter))
         let chunks = MarkdownFenceMemos.chunks(key: key, code: code, language: language, isClosed: isClosed, highlighter: highlighter)
         let theme = theme
-        let column = VStack(alignment: .leading, spacing: Pixels(0)) {
+        let column = MarkdownChunkColumn(stack: VStack(alignment: .leading, spacing: Pixels(0)) {
             ForEach(chunks, id: \.index) { chunk in
                 MarkdownCodeChunk(chunk: chunk, font: theme.codeFont, foreground: theme.codeForeground).equatable()
             }
-        }
+        })
         let caption = theme.showsCodeLanguage ? language : nil
         let copyButton = theme.showsCodeCopyButton
         let clipboard = clipboard, code = code

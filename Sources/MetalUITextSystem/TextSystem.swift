@@ -221,8 +221,9 @@ public enum TextLineAlignment: Hashable, Sendable {
 /// wrapping (ruling TE-C item 3, amended by TE-T): at most `maxLines` lines
 /// (`nil`: no limit; below 1 acts as 1), the last one truncated with `…`
 /// (U+2026) in `truncation`'s mode when text is dropped at a definite width,
-/// and each line aligned by `alignment`. The defaults — no limit, tail,
-/// leading — lay out exactly as the spellings without `options:` always did.
+/// and each line aligned by `alignment`, with `lineSpacing` extra points between
+/// lines (ruling TE-AZ). The defaults — no limit, tail, leading, no spacing —
+/// lay out exactly as the spellings without `options:` always did.
 public struct TextLayoutOptions: Hashable, Sendable {
     /// The most lines laid out; `nil` is unlimited.
     public var maxLines: Int?
@@ -231,13 +232,30 @@ public struct TextLayoutOptions: Hashable, Sendable {
     /// How each line is aligned within the wrapping width.
     public var alignment: TextLineAlignment
 
+    /// Extra points between one line's box and the next, none after the last
+    /// (ruling TE-AZ). A negative or non-finite value lays out as 0.
+    public var lineSpacing: Double
+
     /// Layout options; the defaults lay out as the spellings without
     /// `options:`.
     public init(maxLines: Int? = nil, truncation: TextTruncation = .tail,
-                alignment: TextLineAlignment = .leading) {
+                alignment: TextLineAlignment = .leading, lineSpacing: Double = 0) {
         self.maxLines = maxLines
         self.truncation = truncation
         self.alignment = alignment
+        self.lineSpacing = lineSpacing
+    }
+
+    /// The spacing a text system lays out: ``lineSpacing`` when it is positive and finite, else 0 (`TE-AZ`).
+    package var spacing: Double { lineSpacing > 0 && lineSpacing.isFinite ? lineSpacing : 0 }
+
+    /// The height of `lines` line boxes that sum to `sum`: the spacing added between them, and the total rounded up to
+    /// whole points when there is any (probe `swiftui-line-spacing.swift` `P1`). `sum` itself with no spacing or one line.
+    package func height(summing sum: Double, lines: Int) -> Double {
+        let between = spacing
+        guard between > 0, lines > 1 else { return sum }
+        // The margin keeps `0.1 × 10`-shaped sums from rounding up a whole point.
+        return (sum + Double(lines - 1) * between - 1e-6).rounded(.up)
     }
 }
 
