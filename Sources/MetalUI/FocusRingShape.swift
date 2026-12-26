@@ -40,7 +40,9 @@ extension Frame {
     func offerRingShape(_ shape: ContentShape, id: GlobalElementID, size: Size<Pixels>) {
         guard shape.shapesRing, let gathering = stateTable.focusRing.gathering else { return }
         prepaintLog?.focus.append(.ringShape(shape, id, size))
-        guard gathering.shape == nil, gathering.size == size, id != gathering.owner,
+        // Compared as floats: the generic `Size` comparison allocates in a debug build, once an offer.
+        guard gathering.shape == nil, gathering.size.width.value == size.width.value,
+              gathering.size.height.value == size.height.value, id != gathering.owner,
               id.isOrDescends(from: gathering.owner) else { return }
         stateTable.focusRing.gathering?.shape = shape
     }

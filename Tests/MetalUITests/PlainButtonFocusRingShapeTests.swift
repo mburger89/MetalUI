@@ -111,6 +111,33 @@ private struct Pill: ButtonStyle {
     }.cornerRadii.topLeft == 0)
 }
 
+/// Of two shaped elements that both fill the button, the outer one is the label's root.
+@Test @MainActor func theOutermostShapeThatFillsTheLabelWins() throws {
+    #expect(try ring {
+        plain { Box { Box().frame(width: px(80), height: px(30)).contentShape(rounded(3)) }.contentShape(rounded(9)) }
+    }.cornerRadii.topLeft == 9)
+}
+
+/// The shape is the focus ring's alone: an unfocused button's own border keeps its corners.
+@Test @MainActor func anUnfocusedButtonsBorderDoesNotTakeTheShape() throws {
+    let (window, _) = try focusedWindow(tabs: 0) {
+        Button(action: {}, label: { chain().contentShape(rounded(7)) }).buttonStyle(.plain)
+            .border(Color.red, width: px(2))
+    }
+    #expect(rings(window).map { $0.cornerRadii.topLeft } == [0])
+}
+
+/// A proposal tap or gesture wrapper that fills the button names the shape too, by either spelling.
+@Test @MainActor func aProposalTapOrGestureWrapperShapesTheRing() throws {
+    #expect(try ring { plain { ProposalText("A").padding(px(6)).onTap {}.contentShape(rounded(5)) } }.cornerRadii.topLeft == 5)
+    #expect(try ring {
+        plain { ProposalText("A").padding(px(6)).onTap {}.contentShape(.focusEffect, rounded(3)) }
+    }.cornerRadii.topLeft == 3)
+    #expect(try ring {
+        plain { ProposalText("A").padding(px(6)).onTapGesture {}.contentShape(.focusEffect, rounded(4)) }
+    }.cornerRadii.topLeft == 4)
+}
+
 private struct ShapedLabel: Component {
     var content: some ElementGroup { chain().contentShape(rounded(7)) }
 }
@@ -252,13 +279,19 @@ private func idleCost<Label: ElementGroup>(focused: Bool, _ label: @escaping @Ma
     return cost
 }
 
+/// A label with no shape asks what it asked on master (32 requests); a shape that rounds the ring costs exactly what the
+/// same shape declared for hit testing alone costs, focused or not (that control shapes no ring).
 @Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFT_DETERMINISTIC_HASHING"] == "1")) @MainActor
 func aButtonWithNoContentShapeCostsWhatItDid() throws {
     let unfocused = try idleCost(focused: false) { chain() }
     let focused = try idleCost(focused: true) { chain() }
+    let control = try idleCost(focused: false) { chain().contentShape(.interaction, rounded(7)) }
+    let focusedControl = try idleCost(focused: true) { chain().contentShape(.interaction, rounded(7)) }
     let shaped = try idleCost(focused: false) { chain().contentShape(rounded(7)) }
     let shapedFocused = try idleCost(focused: true) { chain().contentShape(rounded(7)) }
-    print("IX-AK cost: unfocused \(unfocused) focused \(focused) shaped \(shaped) shapedFocused \(shapedFocused)")
-    #expect(shaped.requests == unfocused.requests && shapedFocused.requests == focused.requests)
-    #expect(shaped.allocations <= unfocused.allocations + 8, "one shape box a button, and nothing else")
+    print("IX-AK cost: none \(unfocused) \(focused) interaction \(control) \(focusedControl) shaped \(shaped) \(shapedFocused)")
+    for cost in [unfocused, focused, control, focusedControl, shaped, shapedFocused] { #expect(cost.requests == 32) }
+    #expect(unfocused.allocations <= control.allocations && focused.allocations <= focusedControl.allocations)
+    #expect(shaped.allocations <= control.allocations)
+    #expect(shapedFocused.allocations <= focusedControl.allocations)
 }
