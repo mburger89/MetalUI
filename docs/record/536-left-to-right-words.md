@@ -44,3 +44,38 @@ that follows and so changes its measured width. Against the same text holding a 
   are ignored; not fixed). On both systems the ellipsis can draw on the far side of a right-to-left word it touches.
 - Within one word the Unicode order applies: `א/12` can reorder.
 - `TextField`, `TextEditor`, `CodeView`, menus and alerts do not take the option.
+
+## Cost
+
+Measured on this Mac with master's sources in the same build folder and then the branch's (`SWIFT_DETERMINISTIC_HASHING=1`,
+a page of five texts): element requests 5 and 5, first frame 31,216 allocations, idle 6,281, after a click 6,286, the same
+on both. With `.leftToRightWords()` written over that page, which has no right-to-left text: 5 requests, 31,219 / 6,284 /
+6,289, exactly the `.leftToRightWords(false)` control's, so the three extra are the environment write. A CoreText shape
+miss over left-to-right text allocates no more with the option on. `theRedoneWorkFieldsAddNothingToAnIdleFrame` keeps
+master's idle bytes; its allocation pin reads 215 against 222 on this Mac, on master too.
+
+## Tests and mutations
+
+16 tests: `LeftToRightWordsTests` (portable package, 9: both text systems), `LeftToRightWordsTests` (window, 4),
+`LeftToRightWordsLeafKeyTests` 1, and two cost tests. Each mutation was applied alone, rebuilt and restored:
+
+| mutation | red tests |
+|---|---|
+| CoreText: no word embedding | `theWordsDrawLeftToRightInStringOrder` and 4 more |
+| portable: words not resolved | `aRightToLeftWordStillReadsRightToLeft`, `theLineBreaksAreTheSameWithAndWithoutTheOption` |
+| formatting characters not substituted | `theShapedCopyKeepsIndicesAndGraphemes`, `theWordsDrawLeftToRightInStringOrder` |
+| the option applies to any string | `aLeftToRightStringIsLaidOutAsWithoutTheOption`, both cost tests |
+| substitute U+200B | `theLineBreaksAreTheSameWithAndWithoutTheOption` |
+| portable truncation without the option | `aTruncatedLineKeepsStringOrder` |
+| CoreText carets without the option | `theCaretOffsetsFollowTheDrawnWords`, `theSelectionGeometryFollowsTheDrawnWords` |
+| the style drops the environment value | `theValueReachesEveryTextAndAChangeRedraws`, `theSelectionGeometryFollowsTheDrawnWords` |
+| plain text does not pass it | `theValueReachesEveryTextAndAChangeRedraws` |
+| styled text does not pass it | `theValueReachesEveryTextAndAChangeRedraws` |
+| `TextLeafKey` without it | `aLeafIsMeasuredAgainWhenTheWordOrderChanges` |
+| `RichTextLeafKey` without it | `aLeafIsMeasuredAgainWhenTheWordOrderChanges` |
+| the shaping cache keeps the option over left-to-right text | `aLeftToRightShapeMissCostsTheSameWithTheOptionOn` |
+| selection measures without it | `theSelectionGeometryFollowsTheDrawnWords` |
+
+Copy (a drag over three ranges and select all), the selection indices and the accessibility tree are the same bytes with
+the option on and off. Line breaks are the same at every whole width from 8 to 600 on both systems. No full root run
+locally; CI's is the full run.
