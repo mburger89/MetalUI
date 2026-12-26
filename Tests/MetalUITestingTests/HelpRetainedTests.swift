@@ -123,6 +123,9 @@ private struct HRRoot: Component {
     /// One streamed delta, one frame.
     @discardableResult func stream() -> FrameWork {
         model.step += 1
+        #if !canImport(Darwin)
+        window.window.setNeedsRedraw()   // off Apple an observation's invalidation arrives a turn later
+        #endif
         window.advanceFrames(1)
         return window.lastFrameWork
     }
