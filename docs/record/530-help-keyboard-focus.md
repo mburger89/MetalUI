@@ -26,7 +26,7 @@ Each was made alone or in one batch of mutations with distinct failures, on a cl
 | the region copied without the opt-in | `withoutTheModifierOrUnderFalseTabShowsNothing`, `theNearestHelpAndTheNearestWriterDecide`, `focusThatDidNotComeByKeyboardShowsNothing` |
 | input events keep it | `eachHideTriggerHidesTheTooltip`, `aHideTriggerDuringTheWaitCancelsIt` |
 | `hideTooltip` keeps it | `eachHideTriggerHidesTheTooltip` (`resign`), `aHideTriggerDuringTheWaitCancelsIt` |
-| no validation after a build | `theElementGoingAwayHidesIt` |
+| no validation after a build | `aFocusedElementThatChangedHidesIt` |
 | the wait in `awaitsATimer` | `theWaitDrawsNoFrameAndTheShownWindowPausesTheLink` |
 | `focus(_:)` schedules it | `focusThatDidNotComeByKeyboardShowsNothing`, `eachHideTriggerHidesTheTooltip` (`focus(other)`) |
 | `@FocusState` schedules it | `focusStateMovingFocusShowsNothing` |

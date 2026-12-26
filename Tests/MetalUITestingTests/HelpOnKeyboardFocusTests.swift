@@ -2,6 +2,7 @@ import Foundation
 @testable import MetalUI
 import MetalUITesting
 import MetalUITestSupport
+import Observation
 import Testing
 
 // Record 530 (`MN-AY`): `.helpOnKeyboardFocus()` also shows `.help`'s tooltip for the control Tab lands on. SwiftUI
@@ -235,6 +236,35 @@ private struct Vanishing: Component {
     flag.shown = false
     w.window.setNeedsRedraw(); w.tick(); w.tick()
     #expect(w.shownHelp == nil)
+}
+
+private final class Shifting { var text = "First help"; var above: Float = 0 }
+
+private struct Shifts: Component {
+    let state: Shifting
+    var content: some ElementGroup {
+        VStack {
+            if state.above > 0 { Button("Spacer") {}.frame(height: Pixels(state.above)).disabled(true) }
+            Button("One") {}.help(state.text)
+        }
+        .helpOnKeyboardFocus()
+    }
+}
+
+/// The element stays focused, but it moves or explains something else: the shown tooltip no longer describes it.
+/// Mutation: no validation after a build.
+@MainActor @Test(arguments: ["moved", "new text"])
+func aFocusedElementThatChangedHidesIt(_ change: String) throws {
+    let state = Shifting()
+    let w = try open { Shifts(state: state) }
+    w.typeKey(.tab)
+    w.waitForHelp()
+    try #require(w.shownHelp == "First help")
+    let focused = w.window.focusedElement
+    if change == "moved" { state.above = 40 } else { state.text = "Other help" }
+    w.window.setNeedsRedraw(); w.tick(); w.tick()
+    try #require(w.window.focusedElement == focused, "control: focus stays")
+    #expect(w.shownHelp == nil, "\(change)")
 }
 
 /// Below the element, leading-aligned, 4 points clear; above it where it does not fit; inside the window.
