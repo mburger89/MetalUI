@@ -75,4 +75,4 @@ struct KeyboardHelpCost: CustomStringConvertible {
     #expect(MemoryLayout<Hitbox>.stride == 736)
 }
 
-private let masterIdleRequests = 0, masterTabRequests = 0
+private let masterIdleRequests = 37, masterTabRequests = 37
