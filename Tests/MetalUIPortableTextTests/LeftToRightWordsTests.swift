@@ -15,7 +15,7 @@ private let command = "rm א /b ב 12"
 private let hostile = [
     command, "א rm ב 12", "cp مل 34 /x", "ls ١٢ 34 -l", "مل12 34 مل 56", "א -> ב | 12",
     "rm \u{2068}א ב 12", "rm \u{202C}א 12", "rm \u{202E}abc 12", "rm a\u{202E} bb 12", "rm \u{202B}א ב 12",
-    "ב a\u{202C}ג 12", "ב \u{2069}\u{2069}א 12", "rm \u{200F}12 34", "rm \u{061C}12 34", "rm \u{2067}abc 12",
+    "ב a\u{202C}ג 12", "ב \u{2069}\u{2069}א 12", "rm \u{200F}12 34", "rm \u{061C}12 34", "rm \u{2067}abc 12"
 ]
 
 private enum System: String, CaseIterable { case coreText, portable }
