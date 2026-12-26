@@ -209,7 +209,7 @@ vocabulary: [`migration.md`](migration.md).
 `ButtonStyle`/`PrimitiveButtonStyle`/`ToggleStyle` with their configurations, `StyleLabel` (M) and the
 built-ins (`.automatic`, `.bordered`, `.borderedProminent`, `.borderless`, `.plain`, `.link`, `.glass`, `.glassProminent`;
 `.automatic`, `.checkbox`, `.switch`, `.button`), applied by `.buttonStyle(_:)`/`.toggleStyle(_:)` through the environment
-(`BY-A`–`BY-K`, 886), `.buttonBorderShape(_:)`/`ButtonBorderShape` (`.automatic`, `.capsule`, `.roundedRectangle`, `.roundedRectangle(radius:)`, `.circle`; read by bordered, prominent and glass buttons, `Menu` and the menu `Picker`; a plain value, not a `Shape`, `BY-L`, `BY-M`), the MetalUI-only `.segmentedPickerShape(_:)` (`SD-E`), `Toggle`, `Slider`, `Stepper` (80, 82), `Picker`/`PickerStyle`/`.tag`
+(`BY-A`–`BY-K`, 886), `.buttonBorderShape(_:)`/`ButtonBorderShape` (`.automatic`, `.capsule`, `.roundedRectangle`, `.roundedRectangle(radius:)`, `.circle`; read by bordered, prominent and glass buttons, `Menu` and the menu `Picker`; a plain value, not a `Shape`, `BY-L`, `BY-M`), the MetalUI-only `.segmentedPickerShape(_:)` (`SD-E`), a `.tint` filling a segmented picker's selected segment (`SD-F`, 273) and the MetalUI-only `.controlAccentForeground(_:)` for the checkmark and that segment's label (`BY-R`), `Toggle`, `Slider`, `Stepper` (80, 82), `Picker`/`PickerStyle`/`.tag`
 (81, 82; `.inline` is the radio group, `BY-J`), `List(_:selection:rowHeight:row:)` and the content-sized
 `List(_:selection:estimatedRowHeight:rowContent:)` (M; `VL-A`), `TextField` and
 `TextEditor` (the `Binding<String>` initialisers A; the controlled

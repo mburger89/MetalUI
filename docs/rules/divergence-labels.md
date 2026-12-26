@@ -1,12 +1,13 @@
 # Divergence labels: reservations and use
 
-`docs/divergences.md` labels are stable ids: a retired label is never reused. **271 live, next label 270** (264, 265, 266, 267 and 268 are used; 263 went to `SV-BD`)
+`docs/divergences.md` labels are stable ids: a retired label is never reused. **272 live, next label 270** (264, 265, 266, 267 and 268 are used; 263 went to `SV-BD`)
 (also in `CLAUDE.md`). A milestone that expects divergences reserves a block of ten; a new divergence takes the
 next sequential label or the next unused label of its milestone's block. Update this list and `CLAUDE.md`'s
 "next label" in the commit that adds the row.
 
 Moved verbatim from `CLAUDE.md` on 2026-11-18, one entry per item:
 
+- 273 used by `SD-F` (an untinted segmented `Picker` keeps the neutral pill, and `.accentColor` tints it); 274, reserved with it (record 533), is unused
 - 269 used by `AB-AI` (an accessibility `AXValue` write always reaches a field's binding, one line in a single-line field); the next label is 270
 - 268 used by `LZ-AC` (a lazy stack nested in a lazy unit under a header in that same unit keeps its row where SwiftUI shows an inserted first item); the next label is 269
 - 267 used by `OG-R` (`sidebarRowSize` sets the row height only: the label's font and an icon `Label` do not scale; no `listStyle`, `defaultMinListRowHeight` or `listRowInsets`, so 28 points is not reachable)

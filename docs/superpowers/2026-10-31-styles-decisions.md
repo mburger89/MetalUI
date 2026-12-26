@@ -4,7 +4,7 @@ Rulings for round 3, item R3-1: `ButtonStyle` and `PrimitiveButtonStyle` as open
 `.link`, `toggleStyle(_:)` with an open `ToggleStyle`, and `.pickerStyle(.inline)`. Branch `feat/button-styles`. Code:
 `Sources/MetalUI/ButtonStyle.swift`, `ToggleStyle.swift`, `Button.swift`, `Toggle.swift`, `PasteButton.swift`,
 `Picker.swift`, `Frame.pointerOwner` (stamped in `Window.swift`). Tests: `ButtonStyleTests.swift`, `ToggleStyleTests.swift`,
-`StyleCompileGuards.swift`. **Next unused: `BY-Q`.** Divergence 885 (reserved 885–894; 886–894 unused). Supersedes `IX-E` item 2
+`StyleCompileGuards.swift`. **Next unused: `BY-S`.** Divergence 885 (reserved 885–894; 886–894 unused). Supersedes `IX-E` item 2
 (the closed `ButtonStyle` struct) and `DD-AB` item 7 / `IX-M` (the absent toggle styles and `.inline`).
 **None of the looks is measured** (the probe capture draws no text and SwiftUI's chrome for these styles was not probed
 in this round): sizes, fills and the pressed looks are MetalUI's, human check group BY.
@@ -178,6 +178,16 @@ Alloy's Settings page showed an on checkbox as a bare accent square, indistingui
 Pinned by `anOnCheckboxDrawsOneMarkInsideItsBoxAndAnOffBoxNone`, `theMarkIsWhiteInAKeyWindowAndTheTextColourOtherwise`, `theMarkFollowsTheBoxUnderRightToLeft`, `aWindowOfCheckboxesCostsMastersElementRequests`, `aDisabledOnBoxIsGreyWithADimMark` and `theMarkIsRasterizedOnceAndTheCacheIsBounded`.
 
 **Cost if wrong.** Reverting restores the bare accent square: an on checkbox cannot be told from an off one in a window that is not key, where the grey box is nearly the off box's colour.
+
+## BY-R: the mark on a light accent is black, and `.controlAccentForeground` (Bismuth, record 533; amends `BY-Q`)
+
+Bismuth's lilac accent (`#BD93F9`) put a white checkmark on it at 2.4:1. **Probe (`docs/probes/swiftui-control-tint.swift`, two identical runs):** SwiftUI's key-window mark is `#FFFFFF` for every tint of relative luminance up to 0.469 (including `#BD93F9`, 0.385) and `#000000` from 0.515, over 26 tints. So SwiftUI's lilac mark is white too.
+
+**Ruling.** Two parts. (1) Class A: in a key window an enabled on box's mark is black when the accent's luminance is above 0.49 and white otherwise (`prefersDarkMark(on:)`, shared with `SD-F`'s segment label). The theme's default accents (0.15 light, 0.36 dark) stay white; a custom theme with a light accent now draws a black mark. Not key and disabled are `BY-Q`'s. (2) Class M: `.controlAccentForeground(_ color: Color?)` on `ElementGroup` sets the mark's colour and the tinted selected segment's label; `nil`, the default, is the rule. It is a custom environment key (no fingerprint field, `BY-A`), for an app like Bismuth whose lilac needs black where SwiftUI's rule says white.
+
+**Cost.** No element: 60 requests for 20 boxes off or on, and record 466's allocation pins hold (8337 / 8908 / 491). The luminance check allocates nothing. The mark's cache stays at most 16 textures.
+
+**Cost if wrong.** Reverting (1) returns white marks on yellow (1.5:1); (2) is the only way to a black mark on a mid-luminance accent.
 
 ## Carried
 

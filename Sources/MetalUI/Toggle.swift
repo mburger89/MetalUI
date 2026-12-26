@@ -262,8 +262,8 @@ public struct Toggle<Label: ElementGroup>: Element, StyledElement {
     }
 
     /// The checkbox's checkmark (`BY-Q`, probe `swiftui-checkbox-checkmark.swift` C3/C4): a round-capped stroke measured
-    /// on SwiftUI's 16-point box and scaled to this box's 14 (``CheckmarkImage``). White on the accent while the window is
-    /// key (SwiftUI: `#FFFFFF` on `#008EFB`); in a window that is not key the box is the grey `controlAccent` falls back
+    /// on SwiftUI's 16-point box and scaled to this box's 14 (``CheckmarkImage``). On the accent while the window is
+    /// key, white or black by its luminance (`BY-R`; SwiftUI: `#FFFFFF` on `#008EFB`); in a window that is not key the box is the grey `controlAccent` falls back
     /// to, and SwiftUI's mark is then the primary text colour (probe `#2C2C2C` light, `#E8E7E7` dark); a disabled box is
     /// the separator grey and its mark the text colour at 0.6, so that inside the control's 0.5 scope it reads 0.3 (the
     /// probe's `#BDBDBD` on `#F0F0F0` is 0.26 of the way to the label, `#757575` on `#3E3C3C` 0.32). Placed as the
@@ -279,8 +279,12 @@ public struct Toggle<Label: ElementGroup>: Element, StyledElement {
             var dim = pass.theme[.textPrimary]
             dim.a *= 0.6
             color = dim
+        } else if environment.controlActiveState == .key {
+            // `BY-R`: white or black by the accent the box is filled with, unless `.controlAccentForeground` chose.
+            let accent = pass.frame.resolve(controlAccent(environment))
+            color = pass.frame.resolve(controlAccentInk(on: accent, chosen: environment.controlAccentForeground))
         } else {
-            color = environment.controlActiveState == .key ? Hsla(h: 0, s: 0, l: 1, a: 1) : pass.theme[.textPrimary]
+            color = pass.theme[.textPrimary]
         }
         let scale = pass.frame.scaleFactor
         guard let mark = CheckmarkImage.entry(side: side, scale: scale, color: color, mirrored: rightToLeft) else { return }
