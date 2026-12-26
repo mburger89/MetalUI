@@ -24,6 +24,18 @@ final class ContextualAttachment {
     /// A `contextMenu(forSelectionType:)` waiting for a `List` to take it (`OG-N`): the list reads it in layout and
     /// gives its rows and its own region their menus. On anything but a list it does nothing; `menu` is `nil`.
     let selection: SelectionContextMenu?
+    /// Whether this `help` also shows for keyboard focus (`MN-AY`), and then whether its tooltip is mirrored; `nil`
+    /// everywhere else. Set only by ``showingOnKeyboardFocus(mirrored:)``, at registration. **No window position is
+    /// kept here**: the region moves with its retained row (`RK-AW`), so the anchor is read from it at show time.
+    private(set) var keyboardFocusMirrored: Bool?
+
+    /// A copy whose `help` also shows for keyboard focus (`MN-AY`). Made per registration, so only an opted-in element
+    /// with `help` pays for it.
+    func showingOnKeyboardFocus(mirrored: Bool) -> ContextualAttachment {
+        let copy = ContextualAttachment(locatedMenu: menu, help: help, helpProvider: helpProvider, selection: selection)
+        copy.keyboardFocusMirrored = mirrored
+        return copy
+    }
 
     init(locatedMenu menu: (@MainActor (Point<Pixels>?) -> MenuItems)?, help: String?,
          helpProvider: (@MainActor (Point<Pixels>) -> String?)? = nil,
