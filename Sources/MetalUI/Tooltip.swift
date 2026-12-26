@@ -359,7 +359,7 @@ extension Window {
         // Nothing opted in: one scan, no walk, and every app without the modifier stops here.
         // By index: `contains(where:)` allocates per element in a debug build.
         var index = 0
-        while index < lastHitboxes.count, lastHitboxes[index].handlers.contextual?.keyboardFocus == nil { index += 1 }
+        while index < lastHitboxes.count, lastHitboxes[index].handlers.contextual?.keyboardFocusMirrored == nil { index += 1 }
         guard index < lastHitboxes.count,
               let layer = lastHitboxes.first(where: { $0.id == focus })?.layer else { return nil }
         var cursor: GlobalElementID? = focus
@@ -368,7 +368,7 @@ extension Window {
                 $0.id == id && $0.layer == layer && !$0.opaque
                     && ($0.handlers.contextual?.help != nil || $0.handlers.contextual?.helpProvider != nil)
             }) {
-                return region.handlers.contextual?.keyboardFocus != nil ? region : nil
+                return region.handlers.contextual?.keyboardFocusMirrored != nil ? region : nil
             }
             cursor = id.parent
         }
@@ -412,13 +412,22 @@ extension Window {
     /// clipped away.
     private func keyboardTooltipFrame(_ tooltip: KeyboardTooltip, over region: Hitbox) -> Bounds<Pixels>? {
         guard region.id == tooltip.region, region.handlers.contextual?.help == tooltip.text,
-              let placement = region.handlers.contextual?.keyboardFocus,
+              let mirrored = region.handlers.contextual?.keyboardFocusMirrored,
               region.bounds.size.width.value > 0, region.bounds.size.height.value > 0 else { return nil }
-        // Outside every render effect the hitbox's rect is the visible part; inside one it is in local space.
-        let anchor = region.transform == nil ? region.bounds : placement.anchor
+        guard let anchor = Self.windowRect(of: region) else { return nil }
         let size = tooltipSize(tooltip.text)
         return Bounds(origin: TooltipPlacement.origin(anchor: anchor, size: size, window: contentSizeForDrag,
-                                                      mirrored: placement.mirrored), size: size)
+                                                      mirrored: mirrored), size: size)
+    }
+
+    /// `region`'s rect in window points as it stands now (`MN-AY`). Outside every render effect that is its own rect.
+    /// Inside one its rect is in the effects' local space, so it is mapped out by the map the hit test inverts, then
+    /// cut by the clip at the effects' entry; `nil` when the map is degenerate or a corner is behind the eye.
+    private static func windowRect(of region: Hitbox) -> Bounds<Pixels>? {
+        guard let transform = region.transform else { return region.bounds }
+        guard let forward = transform.inverse?.inverted, forward.isInFront(of: region.bounds) else { return nil }
+        let rect = Frame.intersect(forward.boundingBox(of: region.bounds), transform.outerClip)
+        return rect.size.width.value > 0 && rect.size.height.value > 0 ? rect : nil
     }
 
     /// Drops a shown keyboard tooltip the frame just built no longer bears out (`MN-AY`): its element is gone, moved,

@@ -2258,8 +2258,7 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
                 // `MN-AY`: an opted-in element with static `help` carries where its keyboard tooltip goes. The
                 // environment is read only for such an element.
                 only.contextual = contextual.help != nil && environmentTop.helpOnKeyboardFocus
-                    ? contextual.showingOnKeyboardFocus(anchor: presentationWindowBounds(bounds),
-                                                        mirrored: environmentTop.layoutDirection == .rightToLeft)
+                    ? contextual.showingOnKeyboardFocus(mirrored: environmentTop.layoutDirection == .rightToLeft)
                     : contextual
                 let index = insertHitbox(bounds, id: id, opaque: false, handlers: only, origin: bounds.origin).index
                 hitboxes[index].contextualEnabled = enabled
