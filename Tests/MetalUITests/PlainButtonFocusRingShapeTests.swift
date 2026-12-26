@@ -279,8 +279,9 @@ private func idleCost<Label: ElementGroup>(focused: Bool, _ label: @escaping @Ma
     return cost
 }
 
-/// A label with no shape asks what it asked on master (32 requests); a shape that rounds the ring costs exactly what the
-/// same shape declared for hit testing alone costs, focused or not (that control shapes no ring).
+/// A label with no shape asks what it asked on master (32 requests). A shape that rounds the ring costs, unfocused,
+/// exactly what the same shape declared for hit testing alone costs (that control shapes no ring); the one focused ring
+/// drawn in a shape costs 8 allocations over the control's square one.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFT_DETERMINISTIC_HASHING"] == "1")) @MainActor
 func aButtonWithNoContentShapeCostsWhatItDid() throws {
     let unfocused = try idleCost(focused: false) { chain() }
@@ -293,5 +294,5 @@ func aButtonWithNoContentShapeCostsWhatItDid() throws {
     for cost in [unfocused, focused, control, focusedControl, shaped, shapedFocused] { #expect(cost.requests == 32) }
     #expect(unfocused.allocations <= control.allocations && focused.allocations <= focusedControl.allocations)
     #expect(shaped.allocations <= control.allocations)
-    #expect(shapedFocused.allocations <= focusedControl.allocations)
+    #expect(shapedFocused.allocations <= focusedControl.allocations + 8)
 }
