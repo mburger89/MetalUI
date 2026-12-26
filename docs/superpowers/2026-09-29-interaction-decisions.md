@@ -2303,7 +2303,7 @@ two identical runs). Bismuth reported a square focus ring round a `.plain`
 button whose label has `.cornerRadius(7)`. SwiftUI draws it square too: a
 `cornerRadius`, `clipShape` or `background(in:)` does not move the ring, and a
 content shape on the label does (`.contentShape(.focusEffect, shape)` and the
-plain `.contentShape(shape)`; `.interaction` named explicitly: see the probe's
+plain `.contentShape(shape)`, and also `.contentShape(.interaction, shape)`, arm
 `A6b`). So the ring is not read off the label's decoration.
 
 1. **API.** `ContentShapeKinds` (`.interaction`, `.focusEffect`) and
@@ -2311,7 +2311,8 @@ plain `.contentShape(shape)`; `.interaction` named explicitly: see the probe's
    a proposal chain (`ModifiedContent<_, LayoutModifier>`, which returns the new
    `ContentShapeModifier`; on it a shape names the ring only and shapes no hit
    region, a tap's shape still being written after the tap, `IX-L`). With
-   `.interaction` alone a shape changes hit testing alone.
+   `.interaction` alone a shape changes hit testing alone, which is **not**
+   SwiftUI's (`A6b`): kept so the kind names what it shapes, divergence 271.
 2. **The ring** follows the `.focusEffect` shape, else the unnamed-kind shape,
    declared by the outermost element under the button whose size is the
    button's (the label root, or a custom style's body root). It is drawn inside
@@ -2321,7 +2322,7 @@ plain `.contentShape(shape)`; `.interaction` named explicitly: see the probe's
 4. **Divergence 271.** SwiftUI fits the ring to an inner shaped view under a
    padding (probe arm `A10`); MetalUI reads only an element that fills
    the button, and so also no shape from one child of a multi-child label
-   (that case is not measured).
+   (that case is not measured). Nor does an explicit `.interaction` shape.
 
 **Cost.** No element request and no layout node. The shape travels in the
 button's `PrepaintState`; a retained replay offers it again
