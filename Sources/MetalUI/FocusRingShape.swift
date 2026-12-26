@@ -136,11 +136,15 @@ extension ContentShapeModifier: ProposalElement {}
 extension ModifiedContent where Modifier == LayoutModifier {
     /// `shape` for the focus ring of a `Button` this view fills (ruling `IX-AK`). **It shapes no hit region here**: a
     /// tap's shape is written after the tap (`IX-L`).
+    ///
+    /// Disfavored: a chain that another `contentShape` can answer keeps that one, and its element count.
+    @_disfavoredOverload
     public func contentShape<S: Shape>(_ shape: S) -> ContentShapeModifier<Self> {
         ContentShapeModifier(content: self, shape: ContentShape.declaring(shape, for: nil, over: nil))
     }
 
     /// ``contentShape(_:)`` for the named kinds.
+    @_disfavoredOverload
     public func contentShape<S: Shape>(_ kinds: ContentShapeKinds, _ shape: S) -> ContentShapeModifier<Self> {
         ContentShapeModifier(content: self, shape: ContentShape.declaring(shape, for: kinds, over: nil))
     }

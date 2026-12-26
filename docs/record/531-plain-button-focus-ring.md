@@ -53,6 +53,11 @@ The 8 are the one ring drawn in a shape. `Hitbox`, `Handlers` and `Frame` gain n
 A first version cost one allocation a shaped button: a debug build allocates to test an optional closure for nil, so
 `ContentShape` stores `hasFocus`.
 
+## The first CI run
+The proposal chain's two new overloads are `@_disfavoredOverload`. Without it they changed overload resolution for a
+chain that already compiled (`TabStrip`'s `.frame(…).contentShape(Rectangle())`): element requests rose (a shaped
+strip 76 to 100) and sixteen tab-strip pins failed. With it such a chain resolves as on master.
+
 ## Found, not fixed
 - The plain button's hit area ignores its label's content shape.
 - `focusEffectDisabled` is not offered.
