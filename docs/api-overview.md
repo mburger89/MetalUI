@@ -1108,6 +1108,10 @@ tooltip for a hit-testing surface whose app does its own hit testing under
 `.allowsHitTesting(false)` children: the closure gets the pointer in the element's local space,
 runs in input on each pointer move (never in a phase), a changed text hides the bubble and restarts
 the delay, `nil` shows none, and it publishes no accessibility hint.
+`.helpOnKeyboardFocus()` (M, `MN-AY`, any content, off by default) also shows `.help("text")`'s
+tooltip for the control Tab or Shift-Tab lands on, under the control, after the same 1.0 s; SwiftUI
+shows none for keyboard focus. Any key, press, wheel, focus move or a pointer entering another help
+region hides it; a click, `focus(_:)` and `@FocusState` never show it.
 
 ## Dialogs, alerts and hover — A / D / M
 
