@@ -24,8 +24,9 @@ from 0.515. So SwiftUI's own lilac mark is white: part (b) needed an app-side ov
 
 ## Cost
 
-- Untinted picker: 11 element requests, 1818 allocations an idle frame in `aTintedPickerCostsItsPinnedAllocations`;
-  the checkbox and `SegmentHelp` pins hold.
+- Untinted picker: 11 element requests, 1818 allocations an idle frame in `aTintedPickerCostsItsPinnedAllocations`,
+  and the same test run over master's `Picker.swift` and `Toggle.swift` reads 11 and 1818: exactly master's (the checkbox
+  and `SegmentHelp` pins hold over both).
 - Tinted picker: the same 11 requests and 1807 allocations, 11 fewer than the untinted control (no hairline edge to
   draw, less the one environment push round the label). Pinned as at most the control's.
 - Checkbox: record 466's pins hold (60 requests; at most 8337 / 8908 / 491).
@@ -46,6 +47,10 @@ Each applied, run and restored:
 - the key-window condition dropped from the picker → `anUntintedOrNonKeyPickerKeepsTheNeutralPill`;
 - the hairline edge kept on a tinted segment → `aTintedSelectedSegmentFillsWithTheTint`, `aTintedPickerCostsItsPinnedAllocations`;
 - the checkmark ignoring `controlAccentForeground` → `theCheckmarkFollowsTheRuleAndTheAccentForeground`, `manyAccentForegroundsKeepTheMarkCacheBounded`;
+- the threshold moved to 0.52 → `theMarkColourFollowsTheProbeOnEveryTint` (`#D0B0FF`, dark `.teal`);
+- the tinted segment left on the neutral pill → `aTintedSelectedSegmentFillsWithTheTint`, `theSelectedLabelFollowsTheRuleAndTheAccentForeground`,
+  `aLabelColourTheCallerSetStillWins`, `theTintFollowsTheSelectionAndADisabledPickerStaysTinted`, `anUntintedOrNonKeyPickerKeepsTheNeutralPill`;
+- the checkmark always white → `theCheckmarkFollowsTheRuleAndTheAccentForeground`, `manyAccentForegroundsKeepTheMarkCacheBounded`.
 
 ## Found, not fixed
 
