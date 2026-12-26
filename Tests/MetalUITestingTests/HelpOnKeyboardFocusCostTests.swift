@@ -57,7 +57,8 @@ struct KeyboardHelpCost: CustomStringConvertible {
 
 /// Without the modifier a Tab and an idle frame cost what they did: master's element requests, and no more allocations
 /// than the control. With it, the same requests. **Mutations:** the environment read for every contextual region, the
-/// attachment copied without the opt-in, or the opted-in check before the walk removed.
+/// attachment copied without the opt-in, or the opted-in check before the walk removed; the copy made twice (the opted-in
+/// bound).
 @Test(.enabled(if: !rsVerifying, "METALUI_VERIFY_RETAINED=1 compares every hit with a fresh run: the allocation count is not its to read"))
 @MainActor func aWindowWithoutTheModifierCostsWhatItDid() async throws {
     #if canImport(Darwin)
@@ -71,8 +72,13 @@ struct KeyboardHelpCost: CustomStringConvertible {
     #expect(plain.idle <= control.idle, "idle: \(plain.idle) against \(control.idle)")
     #expect(plain.tab <= control.tab, "Tab: \(plain.tab) against \(control.tab)")
     #expect(optedIn.idleRequests == plain.idleRequests && optedIn.tabRequests == plain.tabRequests, "\(optedIn)")
+    // The opt-in's own allocations, over the same tree without it in the same process: the measured difference, a bound.
+    #expect(optedIn.idle <= plain.idle + optedInIdleExtra, "opted in idle: \(optedIn.idle) against \(plain.idle)")
+    #expect(optedIn.tab <= plain.tab + optedInTabExtra, "opted in Tab: \(optedIn.tab) against \(plain.tab)")
     #endif
     #expect(MemoryLayout<Hitbox>.stride == 736)
 }
 
 private let masterIdleRequests = 37, masterTabRequests = 37
+/// What opting in adds for twelve rows: the region's copy at each registration, and a Tab's schedule and tooltip.
+private let optedInIdleExtra = 21, optedInTabExtra = 900

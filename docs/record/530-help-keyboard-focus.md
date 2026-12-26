@@ -45,6 +45,8 @@ Twelve buttons with `.help`, debug build, `SWIFT_DETERMINISTIC_HASHING=1`, idle 
 | branch, no modifier | 37 / 37 | 5279 / 65138 |
 | branch, opted in | 37 / 37 | 5300 / 66038 |
 
+Opting in is bounded too, over the tree without the modifier in the same process: at most +21 idle and +900 across the twelve Tabs. The copy at registration stays because `.help` builds its attachment when the modifier is applied to the value, before any environment exists.
+
 The control the test compares with (`help { _ in }` and `accessibilityHint`) read 5303 / 65426. A first version's `contains(where:)` over the hitboxes cost 48 allocations a Tab cycle in a debug build; the scan is by index. `theRedoneWorkFieldsAddNothingToAnIdleFrame` reads lower than its pin on this Mac with these sources (215 against 222), as on master.
 
 ## Found, not fixed
