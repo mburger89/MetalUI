@@ -257,46 +257,36 @@ final class ContentShape {
     private let hit: Geometry?
     /// The `.focusEffect` shape (`IX-AK`), which shapes a button's focus ring and nothing else.
     private let focus: Geometry?
-    /// Whether the interaction shape was declared without naming a kind, and so shapes the ring too (`IX-AK`).
-    private let hitShapesRing: Bool
-    /// Whether `focus` is set. Stored: a debug build allocates to test an optional closure for nil.
-    private let hasFocus: Bool
+    /// Whether either shape is set. Stored: a debug build allocates to test an optional closure for nil.
+    let shapesRing: Bool
 
-    private init(hit: Geometry?, focus: Geometry?, hitShapesRing: Bool, hasFocus: Bool) {
+    private init(hit: Geometry?, focus: Geometry?, shapesRing: Bool) {
         self.hit = hit
         self.focus = focus
-        self.hitShapesRing = hitShapesRing
-        self.hasFocus = hasFocus
+        self.shapesRing = shapesRing
     }
 
     /// `shape` declared by the one-argument spelling.
     convenience init<S: Shape>(_ shape: S) {
-        self.init(hit: { shape.geometry(in: $0) }, focus: nil, hitShapesRing: true, hasFocus: false)
+        self.init(hit: { shape.geometry(in: $0) }, focus: nil, shapesRing: true)
     }
 
     /// `previous` with `shape` declared for `kinds`; `nil` kinds is the one-argument spelling.
     static func declaring<S: Shape>(_ shape: S, for kinds: ContentShapeKinds?, over previous: ContentShape?) -> ContentShape {
         let geometry: Geometry = { shape.geometry(in: $0) }
-        guard let kinds else {
-            return ContentShape(hit: geometry, focus: previous?.focus, hitShapesRing: true,
-                                hasFocus: previous?.hasFocus ?? false)
-        }
+        guard let kinds else { return ContentShape(hit: geometry, focus: previous?.focus, shapesRing: true) }
         let interaction = kinds.contains(.interaction), effect = kinds.contains(.focusEffect)
         return ContentShape(hit: interaction ? geometry : previous?.hit, focus: effect ? geometry : previous?.focus,
-                            hitShapesRing: interaction ? false : previous?.hitShapesRing ?? false,
-                            hasFocus: effect || previous?.hasFocus == true)
+                            shapesRing: interaction || effect || previous?.shapesRing == true)
     }
 
     /// The hit region's geometry in `bounds`, or `nil` for the rectangle.
     @MainActor func geometry(in bounds: Bounds<Pixels>) -> ShapeGeometry? { hit?(bounds) }
 
-    /// Whether this declaration shapes a focus ring.
-    var shapesRing: Bool { hasFocus || hitShapesRing }
-
     /// The focus ring's geometry in `bounds`.
     @MainActor func ringGeometry(in bounds: Bounds<Pixels>) -> ShapeGeometry? {
         if let focus { return focus(bounds) }
-        return hitShapesRing ? hit?(bounds) : nil
+        return hit?(bounds)
     }
 }
 

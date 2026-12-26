@@ -10,7 +10,7 @@ public struct ContentShapeKinds: OptionSet, Sendable {
         self.rawValue = rawValue
     }
 
-    /// The hit region.
+    /// The hit region, which a button's focus ring follows too when no ``focusEffect`` shape is declared.
     public static let interaction = ContentShapeKinds(rawValue: 1 << 0)
     /// The shape a button's keyboard focus ring follows.
     public static let focusEffect = ContentShapeKinds(rawValue: 1 << 1)

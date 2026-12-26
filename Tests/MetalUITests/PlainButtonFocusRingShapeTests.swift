@@ -66,12 +66,14 @@ private func plain<Label: ElementGroup>(@ElementBuilder _ label: @escaping () ->
     #expect(shaped.bounds.size.width == square.bounds.size.width && shaped.bounds.size.height == square.bounds.size.height)
 }
 
-/// The kinds: `.focusEffect` (probe arm `A5`) shapes the ring and beats a plain shape; `.interaction` does not shape it.
-@Test @MainActor func onlyTheFocusEffectAndTheUnnamedKindShapeTheRing() throws {
+/// The kinds: `.focusEffect` (probe arm `A5`) shapes the ring and beats an interaction shape; `.interaction` shapes it
+/// too, as the unnamed form does (arm `A6b`); no kind shapes nothing.
+@Test @MainActor func theFocusEffectAndTheInteractionKindsShapeTheRing() throws {
     #expect(try ring { plain { chain().contentShape(.focusEffect, rounded(4)) } }.cornerRadii.topLeft == 4)
     #expect(try ring { plain { chain().contentShape(rounded(7)).contentShape(.focusEffect, rounded(4)) } }.cornerRadii.topLeft == 4)
     #expect(try ring { plain { chain().contentShape(.focusEffect, rounded(4)).contentShape(rounded(7)) } }.cornerRadii.topLeft == 4)
-    #expect(try ring { plain { chain().contentShape(.interaction, rounded(7)) } }.cornerRadii.topLeft == 0)
+    #expect(try ring { plain { chain().contentShape(.interaction, rounded(7)) } }.cornerRadii.topLeft == 7)
+    #expect(try ring { plain { chain().contentShape([], rounded(7)) } }.cornerRadii.topLeft == 0)
     #expect(try ring { plain { chain().contentShape([.interaction, .focusEffect], rounded(5)) } }.cornerRadii.topLeft == 5)
     #expect(try ring { plain { chain().contentShape(.focusEffect, rounded(4)).contentShape(.interaction, rounded(7)) } }
         .cornerRadii.topLeft == 4)
@@ -280,17 +282,17 @@ private func idleCost<Label: ElementGroup>(focused: Bool, _ label: @escaping @Ma
 }
 
 /// A label with no shape asks what it asked on master (32 requests). A shape that rounds the ring costs, unfocused,
-/// exactly what the same shape declared for hit testing alone costs (that control shapes no ring); the one focused ring
+/// exactly what the same shape declared for no kind costs (that control shapes no ring); the one focused ring
 /// drawn in a shape costs 8 allocations over the control's square one.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFT_DETERMINISTIC_HASHING"] == "1")) @MainActor
 func aButtonWithNoContentShapeCostsWhatItDid() throws {
     let unfocused = try idleCost(focused: false) { chain() }
     let focused = try idleCost(focused: true) { chain() }
-    let control = try idleCost(focused: false) { chain().contentShape(.interaction, rounded(7)) }
-    let focusedControl = try idleCost(focused: true) { chain().contentShape(.interaction, rounded(7)) }
+    let control = try idleCost(focused: false) { chain().contentShape([], rounded(7)) }
+    let focusedControl = try idleCost(focused: true) { chain().contentShape([], rounded(7)) }
     let shaped = try idleCost(focused: false) { chain().contentShape(rounded(7)) }
     let shapedFocused = try idleCost(focused: true) { chain().contentShape(rounded(7)) }
-    print("IX-AK cost: none \(unfocused) \(focused) interaction \(control) \(focusedControl) shaped \(shaped) \(shapedFocused)")
+    print("IX-AK cost: none \(unfocused) \(focused) no kind \(control) \(focusedControl) shaped \(shaped) \(shapedFocused)")
     for cost in [unfocused, focused, control, focusedControl, shaped, shapedFocused] { #expect(cost.requests == 32) }
     #expect(unfocused.allocations <= control.allocations && focused.allocations <= focusedControl.allocations)
     #expect(shaped.allocations <= control.allocations)

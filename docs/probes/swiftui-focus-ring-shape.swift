@@ -49,6 +49,9 @@
 //   G6-button-contentShapeInteraction            120x60 ROUNDED, profile 17,13,10,9,7,6,5,4 | 120x60 ROUNDED, profile 17,13,10,9,7,6,5,4
 //   G7-button-focusEffectDisabled                no mask
 //   K0-appkitControl                             120x60 ROUNDED, profile 16,12,11,9,8,6,5,5
+//
+// RECORDED 2026-12-26, arm added later, same machine and state, two runs identical:
+//   A6b-contentShapeExplicitInteraction          120x60 ROUNDED, profile 17,13,10,9,7,6,5,4
 
 import AppKit
 import SwiftUI

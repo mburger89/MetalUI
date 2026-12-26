@@ -10,7 +10,9 @@ draws a square focus ring.
 The same: the ring is square. `cornerRadius`, `clipShape` and `background(in:)` never move it; a content shape on the
 label does (`.contentShape(.focusEffect, shape)` and the plain `.contentShape(shape)`); one written on the `Button`
 does not; `.focusEffectDisabled()` removes it; under a padding the ring fits the shaped inner view. An explicit
-`.contentShape(.interaction, shape)` rounds SwiftUI's ring too (arm `A6b`); MetalUI's does not (divergence 271).
+`.contentShape(.interaction, shape)` rounds the ring too (arm `A6b`), so MetalUI's does: the ring is the `.focusEffect`
+shape, else the interaction shape. (The first version of the branch kept `.interaction` to hit testing; the probe arm
+overruled it.)
 Arm masks: two identical runs.
 
 ## Fix
@@ -26,8 +28,8 @@ Mutations, each red in the named test (`…` abbreviates the name):
 
 | mutation | red |
 |---|---|
-| `.focusEffect` does not beat the plain shape | `onlyTheFocusEffect…`, `aProposalTapOrGesture…`, `aProposalChain…` |
-| an explicit `.interaction` shapes the ring | `onlyTheFocusEffect…` |
+| `.focusEffect` does not beat the interaction shape | `theFocusEffectAndTheInteraction…`, `aProposalTapOrGesture…`, `aProposalChain…` |
+| an explicit `.interaction` does not shape the ring | `theFocusEffectAndTheInteraction…` |
 | no size check | `aShapeThatDoesNotFill…`, `aCustomStylesRootShape…` |
 | the last shape wins | `theOutermostShape…` |
 | the button's own shape counts | `aShapeThatDoesNotFill…` |
@@ -44,6 +46,8 @@ Mutations, each red in the named test (`…` abbreviates the name):
 An idle redraw of eight `.plain` buttons, debug, `SWIFT_DETERMINISTIC_HASHING=1`, the least of three windows. Every arm
 asks 32 elements. Master's sources (`f1e4a69a`) measured under the same test:
 
+The cost test's control is `.contentShape([], shape)`, which names no kind and shapes nothing.
+
 | label | master unfocused / focused | branch unfocused / focused |
 |---|---|---|
 | no shape | 3245 / 3264 | 3245 / 3264 |
@@ -51,7 +55,7 @@ asks 32 elements. Master's sources (`f1e4a69a`) measured under the same test:
 
 The 8 are the one ring drawn in a shape. `Hitbox`, `Handlers` and `Frame` gain no byte.
 A first version cost one allocation a shaped button: a debug build allocates to test an optional closure for nil, so
-`ContentShape` stores `hasFocus`.
+`ContentShape` stores `shapesRing`.
 
 ## The first CI run
 The proposal chain's two new overloads are `@_disfavoredOverload`. Without it they changed overload resolution for a

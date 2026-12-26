@@ -2311,9 +2311,10 @@ plain `.contentShape(shape)`, and also `.contentShape(.interaction, shape)`, arm
    a proposal chain (`ModifiedContent<_, LayoutModifier>`, which returns the new
    `ContentShapeModifier`; on it a shape names the ring only and shapes no hit
    region, a tap's shape still being written after the tap, `IX-L`). With
-   `.interaction` alone a shape changes hit testing alone, which is **not**
-   SwiftUI's (`A6b`): kept so the kind names what it shapes, divergence 271.
-2. **The ring** follows the `.focusEffect` shape, else the unnamed-kind shape,
+   `.interaction` a shape changes hit testing and, as SwiftUI's does (`A6b`),
+   the ring; with no kind named it changes neither.
+2. **The ring** follows the `.focusEffect` shape, else the interaction shape (named
+   or not),
    declared by the outermost element under the button whose size is the
    button's (the label root, or a custom style's body root). It is drawn inside
    those bounds with the ring's width; a path shape is stroked. A shape written
@@ -2322,7 +2323,7 @@ plain `.contentShape(shape)`, and also `.contentShape(.interaction, shape)`, arm
 4. **Divergence 271.** SwiftUI fits the ring to an inner shaped view under a
    padding (probe arm `A10`); MetalUI reads only an element that fills
    the button, and so also no shape from one child of a multi-child label
-   (that case is not measured). Nor does an explicit `.interaction` shape.
+   (that case is not measured).
 
 **Cost.** No element request and no layout node. The shape travels in the
 button's `PrepaintState`; a retained replay offers it again
