@@ -103,6 +103,7 @@ F	focus-border	M	-	-	-	-	OM-V IX-H	focusBorder/focusBackground: the opt-in focus
 F	button	A	swiftui-interaction.swift	B2	aButtonRunsItsActionOncePerClickAndNotOnAPressReleasedOutside	76 80	DD-R IX-E IX-F	Button/ButtonRole/ButtonStyle/.keyboardShortcut on a Button: actions, roles (ButtonRole binds a key, draws nothing), styles, pressed look (record §05)
 F	button-border-shape	A	swiftui-button-border-shape.swift	BO0	aCapsuleBorderedButtonHasHalfHeightCornerRadii	-	BY-L BY-M	.buttonBorderShape(_:) and ButtonBorderShape (.automatic, .capsule, .roundedRectangle, .roundedRectangle(radius:), .circle): an environment write read by bordered, prominent and glass Buttons, Menu and the menu Picker; a plain value, not a Shape
 F	segmented-picker-shape	M	-	-	-	-	SD-E	.segmentedPickerShape(_:): the segmented Picker's track and selected-segment radii, MetalUI-only (a segmented Picker ignores .buttonBorderShape)
+F	control-accent-foreground	M	-	-	theSelectedLabelFollowsTheRuleAndTheAccentForeground	-	BY-R	.controlAccentForeground(_:): the colour of the checkmark and of a tinted selected segment's label, MetalUI-only; nil is the luminance rule
 F	labels-hidden	D	swiftui-labels-hidden.swift	P3	aHiddenLabelTakesNoSpace	1025 1026	LB-A	labelsHidden() on every element group: a built-in control's separate label (every Picker style, the checkbox and switch Toggle, Stepper, ColorPicker, ProgressView's title) is removed from layout with its gap and kept as the accessibility label; an empty title keeps the gap (P2, C3); a non-Text closure label keeps no accessibility label (1025); the .button toggle look, a custom ToggleStyle and ProgressView's current-value label are not reached (1026)
 F	styles	D	-	-	-	886	BY-A BY-B BY-C BY-D BY-E BY-F BY-G BY-H BY-I BY-J BY-K SR-D	ButtonStyle/PrimitiveButtonStyle/ToggleStyle as open protocols with their configurations, StyleLabel (MetalUI-only), the built-in style structs and statics (.borderedProminent, .link, .switch, .button, .checkbox), .buttonStyle/.toggleStyle through the environment, PickerStyle.inline (the radio group): SwiftUI's shapes with MetalUI's unmeasured looks; the switch knob slides on a fixed spring and its metrics are MetalUI's (886)
 F	disclosure-group	A	swiftui-disclosure-group.swift	D1	aGroupIsA24PointRowCollapsedAndRowPlusContentExpanded	-	OG-A OG-D OG-F OG-H OG-J	DisclosureGroup in eager contexts: a 24 pt label row with a chevron glyph swap, content built only while expanded, uncontrolled state collapsed initially (D4), isExpanded: written only by input, a bare write snaps and withAnimation fades the content, a disclosure-triangle accessibility row (MetalUI's choice, P-A3 unmeasured); DisclosureGroupBody is its Component, public only because the GroupLayout names it
@@ -439,6 +440,7 @@ M	MetalUI	ListContent.swift	List	init	.*	list-content
 M	MetalUI	ToggleStyle.swift	.*	.*	.*	styles
 M	MetalUI	LabelsHidden.swift	ElementGroup	labelsHidden	.*	labels-hidden
 M	MetalUI	ButtonBorderShape.swift	ElementGroup	segmentedPickerShape	.*	segmented-picker-shape
+M	MetalUI	ControlAccentForeground.swift	ElementGroup	controlAccentForeground	.*	control-accent-foreground
 M	MetalUI	ButtonBorderShape.swift	.*	.*	.*	button-border-shape
 M	MetalUI	Toggle.swift	Toggle	toggleStyle	.*	styles
 M	MetalUI	Picker.swift	PickerStyle	inline	.*	styles
@@ -929,7 +931,9 @@ M	MetalUI	TableColumnContent.swift	.*	.*	.*	table-columns
 M	MetalUI	TableColumn.swift	.*	.*	.*	table-columns
 M	MetalUI	TableEnvironment.swift	.*	.*	.*	table-headers-visibility
 F	menu-indicator	D	swiftui-menu-indicator.swift	I0	hiddenRemovesTheIndicatorAndTheOthersKeepIt	256	MN-AV MN-AW	menuIndicator(_:) on every element group: .hidden removes the chevron and its width from a Menu and a .menu Picker through containers, .automatic and .visible keep it for text, Label and image-only labels; a hidden icon menu keeps its chrome (256); a destructive menu item is drawn like any other, as SwiftUI's (MN-AW)
+F	help-keyboard-focus	M	swiftui-help-keyboard-focus.swift	fields	tabShowsTheFocusedControlsHelpAfterTheDelay	-	MN-AY	helpOnKeyboardFocus(_:): help's tooltip also for the control Tab lands on, off by default; SwiftUI shows none for keyboard focus
 M	MetalUI	MenuIndicator.swift	ElementGroup	menuIndicator	.*	menu-indicator
+M	MetalUI	HelpOnKeyboardFocus.swift	ElementGroup	helpOnKeyboardFocus	.*	help-keyboard-focus
 F	sidebar-row-size	D	swiftui-sidebar-row-size.swift	S	eachSizeGivesItsRowHeightAndNothingElseMoves	259	OG-R	SidebarRowSize and EnvironmentValues.sidebarRowSize: .small, .medium and .large are 24, 32 and 40 point rows of the outline and content List and nothing else moves (indent 12, label x, chevron cell, highlight inset 10 and radius 8); unwritten follows the system Sidebar icon size (NSTableViewDefaultSizeMode, medium unset) on macOS, medium elsewhere; the row label keeps its font and an icon Label does not scale (259)
 M	MetalUI	SidebarRowSize.swift	-	SidebarRowSize	.*	sidebar-row-size
 M	MetalUI	SidebarRowSize.swift	EnvironmentValues	sidebarRowSize	.*	sidebar-row-size

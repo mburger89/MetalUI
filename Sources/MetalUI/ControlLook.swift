@@ -1,3 +1,4 @@
+import Foundation
 import MetalUICore
 
 // Plan task 12 part 1, lane 2 — the built-in controls' shared looks (rulings
@@ -19,6 +20,24 @@ import MetalUICore
 /// itself, so an untinted control paints the colour it always did. Every control reads this one function.
 func controlAccent(_ environment: EnvironmentValues) -> Color {
     environment.controlActiveState == .key ? (environment.tint ?? Color(.accent)) : Color(.separator)
+}
+
+/// Whether what a control draws on `accent` is black rather than white (`SD-F`, `BY-R`; probe
+/// `swiftui-control-tint.swift`): the accent's relative luminance (sRGB, WCAG's formula) is above 0.49. SwiftUI's mark
+/// and segment label are white up to 0.469 (its dark `.green`) and black from 0.515 (its dark `.teal`). Alpha is
+/// ignored. Allocates nothing.
+func prefersDarkMark(on accent: Hsla) -> Bool {
+    func linear(_ channel: Float) -> Float {
+        channel <= 0.04045 ? channel / 12.92 : powf((channel + 0.055) / 1.055, 2.4)
+    }
+    let rgb = accent.toRgba()
+    return 0.2126 * linear(rgb.r) + 0.7152 * linear(rgb.g) + 0.0722 * linear(rgb.b) > 0.49
+}
+
+/// What a control draws on `accent`: the nearest `.controlAccentForeground(_:)`, else black or white by
+/// `prefersDarkMark(on:)`.
+func controlAccentInk(on accent: Hsla, chosen: Color?) -> Color {
+    chosen ?? (prefersDarkMark(on: accent) ? .black : .white)
 }
 
 /// The focus ring a built-in control draws while focused (`IX-H` item 2): a

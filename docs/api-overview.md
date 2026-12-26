@@ -209,7 +209,7 @@ vocabulary: [`migration.md`](migration.md).
 `ButtonStyle`/`PrimitiveButtonStyle`/`ToggleStyle` with their configurations, `StyleLabel` (M) and the
 built-ins (`.automatic`, `.bordered`, `.borderedProminent`, `.borderless`, `.plain`, `.link`, `.glass`, `.glassProminent`;
 `.automatic`, `.checkbox`, `.switch`, `.button`), applied by `.buttonStyle(_:)`/`.toggleStyle(_:)` through the environment
-(`BY-A`–`BY-K`, 886), `.buttonBorderShape(_:)`/`ButtonBorderShape` (`.automatic`, `.capsule`, `.roundedRectangle`, `.roundedRectangle(radius:)`, `.circle`; read by bordered, prominent and glass buttons, `Menu` and the menu `Picker`; a plain value, not a `Shape`, `BY-L`, `BY-M`), the MetalUI-only `.segmentedPickerShape(_:)` (`SD-E`), `Toggle`, `Slider`, `Stepper` (80, 82), `Picker`/`PickerStyle`/`.tag`
+(`BY-A`–`BY-K`, 886), `.buttonBorderShape(_:)`/`ButtonBorderShape` (`.automatic`, `.capsule`, `.roundedRectangle`, `.roundedRectangle(radius:)`, `.circle`; read by bordered, prominent and glass buttons, `Menu` and the menu `Picker`; a plain value, not a `Shape`, `BY-L`, `BY-M`), the MetalUI-only `.segmentedPickerShape(_:)` (`SD-E`), a `.tint` filling a segmented picker's selected segment (`SD-F`, 273) and the MetalUI-only `.controlAccentForeground(_:)` for the checkmark and that segment's label (`BY-R`), `Toggle`, `Slider`, `Stepper` (80, 82), `Picker`/`PickerStyle`/`.tag`
 (81, 82; `.inline` is the radio group, `BY-J`), `List(_:selection:rowHeight:row:)` and the content-sized
 `List(_:selection:estimatedRowHeight:rowContent:)` (M; `VL-A`), `TextField` and
 `TextEditor` (the `Binding<String>` initialisers A; the controlled
@@ -1109,6 +1109,10 @@ tooltip for a hit-testing surface whose app does its own hit testing under
 `.allowsHitTesting(false)` children: the closure gets the pointer in the element's local space,
 runs in input on each pointer move (never in a phase), a changed text hides the bubble and restarts
 the delay, `nil` shows none, and it publishes no accessibility hint.
+`.helpOnKeyboardFocus()` (M, `MN-AY`, any content, off by default) also shows `.help("text")`'s
+tooltip for the control Tab or Shift-Tab lands on, under the control, after the same 1.0 s; SwiftUI
+shows none for keyboard focus. Any key, press, wheel, focus move or a pointer entering another help
+region hides it; a click, `focus(_:)` and `@FocusState` never show it.
 
 ## Dialogs, alerts and hover — A / D / M
 
