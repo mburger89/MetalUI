@@ -283,3 +283,53 @@ private struct Vanishing: Component {
     #expect(w.platformWindow.displayLinkPauses.count == asked + 5, "each forced tick only pauses again")
     #expect(w.platformWindow.displayLinkPauses.last == true)
 }
+
+@MainActor @Observable private final class Presented {
+    var menu = false
+    var alert = false
+}
+
+/// A button with help, beside a menu and an alert that only code presents.
+private struct CodePresented: Component {
+    let state: Presented
+    var content: some ElementGroup {
+        VStack(spacing: Pixels(8)) {
+            Button("One") {}.help("First help")
+            Menu(isPresented: Binding(get: { state.menu }, set: { state.menu = $0 })) {
+                Button("Item") {}
+            } label: {
+                Text("Menu")
+            }
+        }
+        .alert("Alert", isPresented: Binding(get: { state.alert }, set: { state.alert = $0 })) {
+            Button("OK") {}
+        }
+        .helpOnKeyboardFocus()
+    }
+}
+
+/// A menu (native or drawn) or the drawn alert, opened by code, hides a shown tooltip and cancels a waiting one.
+/// Mutations: the `menuSession` `didSet`'s dismissal (the native menu arm: no frame follows its open), the drawn
+/// alert's `hideTooltip()`.
+@MainActor @Test(arguments: ["native menu", "drawn menu", "drawn alert"])
+func aMenuOrAlertOpenedByCodeHidesTheTooltip(_ what: String) throws {
+    for waiting in [false, true] {
+        let state = Presented()
+        let options = HeadlessPlatformWindow.Options(presentsMenusNatively: what == "native menu", presentsAlertsNatively: false)
+        let w = try harnessWindow(options: options) { VStack(spacing: Pixels(0)) { CodePresented(state: state) } }
+        w.clearTheFirstDrawSeat()
+        w.typeKey(.tab)
+        if !waiting {
+            w.waitForHelp()
+            try #require(w.shownHelp == "First help")
+        }
+        if what == "drawn alert" { state.alert = true } else { state.menu = true }
+        w.tick()
+        if what == "native menu" { try #require(w.presentedMenu != nil, "control: it opened") }
+        if what == "drawn menu" { try #require(w.window.menuSession != nil, "control: it opened") }
+        if what == "drawn alert" { try #require(w.window.drawnAlert != nil, "control: it opened") }
+        #expect(w.shownHelp == nil, "\(what), waiting \(waiting)")
+        w.waitForHelp()
+        #expect(w.shownHelp == nil, "\(what), waiting \(waiting): and it does not come back")
+    }
+}
