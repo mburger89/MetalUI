@@ -3268,7 +3268,10 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// The open menu — native or in-window — or `nil` (`MN-C`, `MN-F`). On
     /// `Window`, never in `StateTable`, so no id path or reserved slot moves.
     var menuSession: MenuSession? {
-        didSet { menuSessionDidChange(from: oldValue) }   // MN-AK: a code-driven menu's binding
+        didSet {
+            if menuSession != nil { dismissKeyboardTooltip() }   // `MN-AY`: no frame follows a native menu
+            menuSessionDidChange(from: oldValue)   // MN-AK: a code-driven menu's binding
+        }
     }
 
     /// `reconcileMenuBindings` is running (`MN-AK`): a native menu's `popUp` is modal, and a frame the platform
