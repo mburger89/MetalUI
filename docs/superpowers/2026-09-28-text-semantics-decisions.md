@@ -4,7 +4,7 @@ Rulings for [`specs/2026-09-28-text-semantics-design.md`](specs/2026-09-28-text-
 on `feat/text-semantics` from `169d166` (part 1, `TE-A`…`TE-AB`), and for
 [`specs/2026-09-28-shapes-and-rendering-design.md`](specs/2026-09-28-shapes-and-rendering-design.md),
 on `feat/shapes-and-rendering` from `ff2ae92` (part 2, `TE-AC` onward). Ids
-are **lettered**, `TE-A`…`TE-AY`; next unused is **`TE-AZ`**. A bare `TE-3` is
+are **lettered**, `TE-A`…`TE-AZ`; next unused is **`TE-BA`**. A bare `TE-3` is
 a typo, not a citation. **A round that appends a ruling moves this line in the
 same commit.**
 
@@ -147,7 +147,7 @@ synthesis), F6a–F6e (inheritance), X1/X1b/F2e/X12 (`Text.bold()`), X1c
    draws what it drew (spec §7: 0 px).
 6. **Not built, additive, owner none**: `fontDesign(_:)`/`fontWidth(_:)`/
    `monospacedDigit()`/`Font.leading(_:)`/`.lineSpacing(_:)` (M4 measured it:
-   +4 between lines), `Font(_ ctFont:)`, `Text.bold()` (item 4).
+   +4 between lines; built since, `TE-AZ`), `Font(_ ctFont:)`, `Text.bold()` (item 4).
 
 **Cost if wrong.** A caller porting `Text("x").bold()` gets a compile error
 naming the missing method rather than a different weight. If the text-style
@@ -2346,3 +2346,21 @@ until the parity job or a real multi-window image consumer finds it.
 
 **Tests.** `ShapeBackgroundChainTests` (`MetalUITestingTests`): `theChainsCompileAndBuild`, `theTapTheIdentifierAndTheOverlayTakeEffectAndTheBackgroundStillDraws`.
 
+
+## TE-AZ — `lineSpacing` (Bismuth gap, record 535; class A; no divergence)
+
+**Gap.** `Text` and Markdown had no `.lineSpacing`; Bismuth draws 14 pt text on 22 pt lines.
+
+**What SwiftUI does** (probe `docs/probes/swiftui-line-spacing.swift`, two identical runs). Spacing goes between lines only: n lines gain `(n − 1) × s`, a fraction rounds the total up, a negative value changes no `Text`'s layout while the environment keeps it. It reaches every `Text` below, the nearest writer wins. `lineLimit` keeps it between kept lines and a height proposal counts it; `reservesSpace` and a range's lower bound count none. `TextField` ignores it, single-line and vertical; `TextEditor` takes it, negative values included.
+
+**Ruling.**
+1. `ElementGroup.lineSpacing(_: Double)` and `EnvironmentValues.lineSpacing` (default 0, the written value); no `Text`-returning overload, as SwiftUI has none.
+2. `TextLayoutOptions.lineSpacing` carries it over the seam (M); both text systems lay it out, so their caches key it. A negative or non-finite value lays out as 0. With spacing, the total height rounds up to whole points; baselines stay `round(ascent)` plus lines times the pitch (`TE-AW` kept).
+3. `TextLeafKey` and `RichTextLeafKey` list it (they list their fields by hand). The environment value is an internal custom key, not a stored field: the retained fingerprint already compares custom keys, and a stored field cost 16 bytes on every idle frame of a tree with no `lineSpacing` (19,098 to 19,114 in `theRedoneWorkFieldsAddNothingToAnIdleFrame`).
+4. A selection and a link fill each line's own box; the gap belongs to the line above. SwiftUI's selection fill was not measured.
+5. `TextEditor` lays lines a pitch apart, `lineHeight + s`, never below a point; `TextField` ignores it.
+6. A Markdown fence's chunk column is spaced by the same value (`MarkdownChunkColumn`), or the spacing would be missing at every 32-line seam.
+
+**Open measurement.** `ImageRenderer`'s ink showed a drawn pitch about half a point under the layout pitch whenever `s` is not 0 (13 pt: 25.5 at `s` = 10 where layout and baselines say 26; mixed sizes draw exactly `+s`). MetalUI follows layout; human check `LSP1`. Also unexplained and not reproduced: under an explicit `.body` or `.leading(.loose)` font SwiftUI's three-line total is one point short.
+
+**Cost if wrong.** A transcript's lines sit half a point further apart than SwiftUI's drawing.

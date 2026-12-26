@@ -84,11 +84,16 @@ public struct ShapedText {
     /// exactly as it always did.
     public let lineOffsets: [Double]
 
+    /// The extra points between two lines (`TE-AZ`): what placement adds to each line's pitch.
+    let lineSpacing: Double
+
     /// What placement has read and computed for this shape (`HP-A`): a class
     /// box so the struct stays a value and every copy shares it.
     let placement = PlacementBox()
 
-    init(lines: [ShapedLine], widestLine: Double, totalHeight: Double, lineOffsets: [Double]? = nil) {
+    init(lines: [ShapedLine], widestLine: Double, totalHeight: Double, lineOffsets: [Double]? = nil,
+         lineSpacing: Double = 0) {
+        self.lineSpacing = lineSpacing
         self.lines = lines
         self.widestLine = widestLine
         self.totalHeight = totalHeight
@@ -131,8 +136,10 @@ public enum Shaper {
         }
         let box = width ?? widest
         return ShapedText(lines: lines, widestLine: widest,
-                          totalHeight: Double(lines.count) * font.metrics.lineHeight,
-                          lineOffsets: lines.map { factor == 0 ? 0 : alignmentOffset(box - ($0.advance - $0.trailingWhitespace), factor) })
+                          totalHeight: options.height(summing: Double(lines.count) * font.metrics.lineHeight,
+                                                      lines: lines.count),
+                          lineOffsets: lines.map { factor == 0 ? 0 : alignmentOffset(box - ($0.advance - $0.trailingWhitespace), factor) },
+                          lineSpacing: options.spacing)
     }
 
     /// `slack × factor`, rounded to 1/256 pt (ruling TE-U). Rounded because

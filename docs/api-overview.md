@@ -237,7 +237,8 @@ is focused; its accessibility role is `.secureTextField`. No `axis:` or selectio
 text styles, custom families), `Font.Weight`, `Font.Design`, `Font.TextStyle`,
 `TextAlignment`, `Text.TruncationMode`, `.font`, `.fontWeight`, `.italic`,
 `.foregroundStyle`, `.foregroundColor`, `.lineLimit`, `.truncationMode`,
-`.multilineTextAlignment` (60, 86, 87). Text is measured and drawn through
+`.multilineTextAlignment` (60, 86, 87), `.lineSpacing` with `EnvironmentValues.lineSpacing`
+(SwiftUI's: between lines only; `TextEditor` takes it, `TextField` ignores it). Text is measured and drawn through
 one `TextSystem` chosen per app: CoreText on Apple (`MetalUIText`), the
 portable FreeType/HarfBuzz pipeline elsewhere (`MetalUIPortableText`,
 `MetalUISystemFonts`) — M. `SystemFonts.designFamilies` (M, `SG-C`) names the

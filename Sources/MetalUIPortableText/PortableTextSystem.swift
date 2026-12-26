@@ -96,7 +96,8 @@ public final class PortableTextSystem: TextSystem {
         let portable = registered(font)
         let lines = laidOut(key, portable).map(\.line)
         let value = TextMeasurement(widestLine: lines.reduce(0) { max($0, $1.advance) },
-                                    totalHeight: Double(lines.count) * portable.metrics.lineHeight)
+                                    totalHeight: options.height(summing: Double(lines.count) * portable.metrics.lineHeight,
+                                                                lines: lines.count))
         measurements.insert(key, value, generation: generation, cost: TextCacheBudget.overhead)
         return value
     }

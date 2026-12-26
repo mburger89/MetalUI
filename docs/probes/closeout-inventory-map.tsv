@@ -125,7 +125,7 @@ F	view-that-fits	A	swiftui-view-that-fits.swift	H1	aViewThatFitsPicksTheFirstChi
 F	axis	A	swiftui-view-that-fits.swift	B1	aVerticalAndATwoAxisViewThatFitsReadTheirAxes	-	VF-I	Axis (.horizontal, .vertical) and Axis.Set: SwiftUI's, introduced for ViewThatFits(in:); ScrollAxis is unchanged
 F	text-proposal-bridge	M	-	-	-	-	LR-S CN-A	Text.proposalLayout(): converts a legacy Text to a ProposalText, dropping background, handlers, id and hover/focus colours
 F	font	A	swiftui-text-semantics.swift	F1	aTextStyleResolvesToMacOSsFace	-	TE-B TE-C TE-D TE-E	Font, Font.Weight, Font.Design, Font.TextStyle: system sizes/weights/designs, the eleven text styles, custom families
-F	text-modifiers	A	swiftui-text-semantics.swift	L1	aLineLimitCapsLinesAndAnswersTheWidestKeptLine	-	TE-H TE-I TE-J TE-AA	.font/.fontWeight/.italic/.foregroundStyle/.foregroundColor/.lineLimit/.truncationMode/.multilineTextAlignment, TextAlignment, Text.TruncationMode
+F	text-modifiers	A	swiftui-text-semantics.swift	L1	aLineLimitCapsLinesAndAnswersTheWidestKeptLine	-	TE-H TE-I TE-J TE-AA TE-AZ	.lineSpacing, EnvironmentValues.lineSpacing, .font/.fontWeight/.italic/.foregroundStyle/.foregroundColor/.lineLimit/.truncationMode/.multilineTextAlignment, TextAlignment, Text.TruncationMode
 F	text-input	M	-	-	-	-	TI-A TI-B TI-D TI-G TI-H	TextField/TextEditor controlled initialisers, submit, undo, paging: MetalUI's own text-input surface
 F	text-selection	A	swiftui-text-selection.swift	W1	aTextSelectionHasSwiftUIsThreeShapes	265 266	SL-A SL-B SL-C SL-D SL-E SL-F SL-G SL-L	TextSelection (indices, isInsertion, init(range:)/(insertionPoint:)/(ranges:)) and TextField/TextEditor(_:text:selection:) over Binding<TextSelection?>: SwiftUI's spellings, macOS 15 like SwiftUI (SL-L); a write is applied on the next frame, nil is ignored, stale indices clamp, multi-selection acts on its first range (arms C P R W F S); the focus defaults and the write at focus/resign differ (265, 266)
 F	text-selection-controlled	M	-	-	-	-	SL-A	The controlled spellings of the selection binding (selection: value plus onChange/onSelectionChange), beside the controlled text initialisers (DD-E's pattern): MetalUI-only
@@ -484,7 +484,7 @@ M	MetalUI	EnvironmentValues.swift	(-|DynamicTypeSize)	(DynamicTypeSize|isAccessi
 M	MetalUI	EnvironmentValues.swift	EnvironmentValues	dynamicTypeSize	.*	environment-dynamic-type
 M	MetalUI	EnvironmentValues.swift	EnvironmentValues	layoutDirection	.*	environment-layout-direction
 M	MetalUI	EnvironmentValues.swift	EnvironmentValues	locale	.*	environment-locale
-M	MetalUI	EnvironmentValues.swift	EnvironmentValues	(font|lineLimit|truncationMode|multilineTextAlignment)	.*	text-modifiers
+M	MetalUI	EnvironmentValues.swift	EnvironmentValues	(font|lineLimit|lineSpacing|truncationMode|multilineTextAlignment)	.*	text-modifiers
 M	MetalUI	EnvironmentValues.swift	EnvironmentValues	colorScheme	.*	color-scheme
 M	MetalUI	EnvironmentValues.swift	EnvironmentValues	fileDialogs	.*	file-dialog-call
 M	MetalUI	EnvironmentValues.swift	EnvironmentValues	titleBarInsets	.*	window-shell

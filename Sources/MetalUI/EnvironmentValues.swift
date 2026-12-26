@@ -11,6 +11,9 @@ public protocol EnvironmentKey {
     static var defaultValue: Value { get }
 }
 
+/// `lineSpacing`'s environment key (`TE-AZ`): a custom key, not a stored field, so the value costs nothing unwritten.
+private struct LineSpacingKey: EnvironmentKey { static let defaultValue = 0.0 }
+
 /// The values an element's position in the tree hands it: SwiftUI's
 /// `EnvironmentValues`, scoped by nearest writer (ruling EV-A).
 ///
@@ -360,6 +363,17 @@ public struct EnvironmentValues {
 
     /// How a multi-line text's lines sit in its box (ruling TE-J). `.leading`.
     public var multilineTextAlignment: TextAlignment = .leading
+
+    /// The extra points between two lines of a text below — SwiftUI's `lineSpacing` (ruling `TE-AZ`): between
+    /// lines only, never after the last. 0 by default. The stored value is what was written; a `Text` lays a
+    /// negative or non-finite one out as 0, and a `TextEditor` tightens its lines by a negative one (its line pitch
+    /// stays at least a point). A `TextField` ignores it.
+    ///
+    /// Stored as an internal custom key, so a tree that writes none carries no byte of it (`TE-AZ`).
+    public var lineSpacing: Double {
+        get { self[LineSpacingKey.self] }
+        set { self[LineSpacingKey.self] = newValue }
+    }
 
     /// The style of a `Text` or `ProposalText` below that names none and of the default fill of a shape below
     /// (rulings TE-D, `TG-A`): a colour, a gradient or a material. **Internal**: SwiftUI has no public key;

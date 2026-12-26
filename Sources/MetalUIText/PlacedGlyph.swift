@@ -209,7 +209,7 @@ extension ShapedText {
         placed.reserveCapacity(GlyphCapacity.rounded(runLines.reduce(0) { $0 + $1.reduce(0) { $0 + $1.glyphs.count } }))
         for (index, runs) in runLines.enumerated() {
             let baseline = origin.y
-                + Double(index) * font.metrics.lineHeight
+                + Double(index) * (font.metrics.lineHeight + lineSpacing)
                 + font.metrics.ascent.rounded()
             let baselineY = Int((baseline * scale).rounded())
             let lineX = origin.x + lineOffsets[index]
