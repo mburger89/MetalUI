@@ -806,14 +806,16 @@ extension Hitbox {
 
 extension Frame {
     /// One hitbox moved by (`dx`, `dy`) in its own (pre-effect) space (`FS-F`, shared with the combined move, `EL-B`): the refusals of
-    /// the layout arm (content shape, a handler whose closure holds a position, an inexact number, a clip the move may
+    /// the layout arm (content shape, a handler whose closure holds a position, a context menu, an inexact number, a clip the move may
     /// change) by name (a scroller is moved like any other hitbox: `FS-AA`), the cut by the ambient clip itself recomputed. The transform is not looked at.
     func movedHitbox(_ hitbox: Hitbox, dx: Float, dy: Float, clip c: Bounds<Pixels>, oldClip: Bounds<Pixels>? = nil, entryDepth: Int, index: Int = 0,
                      fold: inout PrepaintClipFold?) -> TranslationOutcome<Hitbox> {
         func inside(_ b: Bounds<Pixels>, _ clip: Bounds<Pixels>) -> Bool { lies(b, strictlyInside: clip) }
         if hitbox.shape != nil { return .refused("hitboxShape") }
         let h = hitbox.handlers
-        if h.textInput != nil || h.valueTrack != nil || h.dropDestination != nil || h.contextual != nil {
+        // A contextual region moves unless it carries a menu (`RK-AW`): help is a string, and a help provider is asked in the
+        // region's own space, from the moved origin. A menu has a record of window positions beside its hitbox.
+        if h.textInput != nil || h.valueTrack != nil || h.dropDestination != nil || h.contextual?.menu != nil {
             return .refused("hitboxHandlers")
         }
         let b = hitbox.bounds
