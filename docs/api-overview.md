@@ -238,7 +238,7 @@ text styles, custom families), `Font.Weight`, `Font.Design`, `Font.TextStyle`,
 `TextAlignment`, `Text.TruncationMode`, `.font`, `.fontWeight`, `.italic`,
 `.foregroundStyle`, `.foregroundColor`, `.lineLimit`, `.truncationMode`,
 `.multilineTextAlignment` (60, 86, 87), `.lineSpacing` with `EnvironmentValues.lineSpacing`
-(SwiftUI's: between lines only; `TextEditor` takes it, `TextField` ignores it). Text is measured and drawn through
+(SwiftUI's: between lines only; `TextEditor` takes it, `TextField` ignores it), `.leftToRightWords` with `EnvironmentValues.leftToRightWords` (M, `TE-BA`: every word of a `Text` draws left to right in string order, for commands and paths beside right-to-left text). Text is measured and drawn through
 one `TextSystem` chosen per app: CoreText on Apple (`MetalUIText`), the
 portable FreeType/HarfBuzz pipeline elsewhere (`MetalUIPortableText`,
 `MetalUISystemFonts`) — M. `SystemFonts.designFamilies` (M, `SG-C`) names the

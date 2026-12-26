@@ -50,22 +50,24 @@ extension PortableText {
     /// the line is built again with the token in that run (ruling RT-P item
     /// 1) — the CoreText path's two attempts, step for step.
     static func truncatedLine(_ text: String, units: [UInt16], from start: Int, wraps: Bool,
-                              runs: PortableRuns, width: Double, mode: TextTruncation) throws -> LaidOutLine {
+                              runs: PortableRuns, width: Double, mode: TextTruncation,
+                              leftToRightWords: Bool = false) throws -> LaidOutLine {
         let guess = runs.run(at: start)
         let first = try truncatedLine(text, units: units, from: start, wraps: wraps, runs: runs, tokenRun: guess,
-                                      width: width, mode: mode)
+                                      width: width, mode: mode, leftToRightWords: leftToRightWords)
         guard let removed = first.firstRemoved else { return first.line }
         let removedRun = runs.run(at: removed)
         if removedRun == guess { return first.line }
         return try truncatedLine(text, units: units, from: start, wraps: wraps, runs: runs, tokenRun: removedRun,
-                                 width: width, mode: mode).line
+                                 width: width, mode: mode, leftToRightWords: leftToRightWords).line
     }
 
     /// One attempt, the token in run `tokenRun`; also the first unit it
     /// removed (`nil` when it draws no token).
     private static func truncatedLine(_ text: String, units: [UInt16], from start: Int, wraps: Bool,
                                       runs: PortableRuns, tokenRun: Int, width: Double,
-                                      mode: TextTruncation) throws -> (line: LaidOutLine, firstRemoved: Int?) {
+                                      mode: TextTruncation,
+                                      leftToRightWords: Bool) throws -> (line: LaidOutLine, firstRemoved: Int?) {
         var end = start
         while end < units.count, !isHardBreak(units[end]) { end += 1 }
         let paragraph = Array(units[start..<end])
@@ -80,7 +82,7 @@ extension PortableText {
                                 kept: [start..<start]), nil)
         }
         let string = String(decoding: paragraph, as: UTF16.self)
-        let bidi = BidiParagraph(paragraph)
+        let bidi = BidiParagraph(paragraph, leftToRightWords: leftToRightWords)
         let shaped = try shapeCascading(string, runs: runs, base: start, levels: bidi.levels[...],
                                         scripts: bidi.scripts[...])
         var unitAdvance = [Double](repeating: 0, count: count)
@@ -132,7 +134,8 @@ extension PortableText {
                 end = candidate
             }
             if !clusterStart[end] {
-                return (try reshapedLine(Array(paragraph[0..<end]), runs: runs, base: start, range: range), nil)
+                return (try reshapedLine(Array(paragraph[0..<end]), runs: runs, base: start, range: range,
+                                             leftToRightWords: leftToRightWords), nil)
             }
             prefixEnd = end
             suffixStart = count
@@ -226,9 +229,9 @@ extension PortableText {
     /// and laid out alone, as `CTTypesetterCreateLine` builds a line that
     /// splits a cluster.
     private static func reshapedLine(_ units: [UInt16], runs: PortableRuns, base: Int,
-                                     range: Range<Int>) throws -> LaidOutLine {
+                                     range: Range<Int>, leftToRightWords: Bool) throws -> LaidOutLine {
         let string = String(decoding: units, as: UTF16.self)
-        let bidi = BidiParagraph(units)
+        let bidi = BidiParagraph(units, leftToRightWords: leftToRightWords)
         let shaped = try shapeCascading(string, runs: runs, base: base, levels: bidi.levels[...],
                                         scripts: bidi.scripts[...])
         let ignorable = ignorableUnits(of: string, count: units.count)
