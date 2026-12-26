@@ -32,7 +32,8 @@ func aStraightEdgeCutMasksOnlyInTheArcBand(radius: Float, scale: Float) async th
 }
 
 /// A crossing under an outer capturing scope keeps today's refusals (`FS-Z` rule 1: a scope opened with another scope around it is an inner scope), and the
-/// work of 40 streamed steps is master's. Pinned at the numbers measured on master `eb25ea24`.
+/// work of 40 streamed steps is pinned. Master `eb25ea24` measured 5 + 1 refusals, 1389 requests and 150 translated records; record 537 (`FS-AC`: a lazy
+/// stack's rows keep their place as the running mean moves) measures 6 + 1, 712 and 165, the redos unchanged.
 @Test(arguments: [Float(1), 2]) @MainActor
 func aCrossingUnderAnOuterScopeStillRefusesByName(scale: Float) async throws {
     let pair = try mePair(arm: .outerScope, scale: scale)
@@ -45,8 +46,8 @@ func aCrossingUnderAnOuterScopeStillRefusesByName(scale: Float) async throws {
         meCompareDeep(pair, "step \(step)")
     }
     if rsVerifying { return }   // verify mode builds a replayed frame twice: its counts are not these tests' to read
-    #expect(reasons == ["maskCrossingChanged": 5, "innerScope": 1], "refusals \(reasons)")
-    #expect(redos == 7 && requests == 1389 && translated == 150, "redos \(redos) requests \(requests) translated \(translated)")
+    #expect(reasons == ["maskCrossingChanged": 6, "innerScope": 1], "refusals \(reasons)")
+    #expect(redos == 7 && requests == 712 && translated == 165, "redos \(redos) requests \(requests) translated \(translated)")
 }
 
 /// Alloy's streaming transcript in its island, 40 steps at both scales, with and without an accessibility client: no mask refusal and the redos master makes (`FS-Z`; 7 on master, 5 at the corner zones and one for the

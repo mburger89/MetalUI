@@ -112,6 +112,7 @@ is recomputed, and the pointer is read against the moved hitboxes (`FS-P`); acce
 ledger. `METALUI_RETAINED_TRANSLATION=0` / `Window.testingRetainedTranslation` is the A/B. One public field, `FrameWork.retainedTranslationRefusedReasons` (class M); no
 divergence (labels 555-564 untouched). Shifted frame 171 / 172 / 244 -> 3 / 4 / 4 with the graft; pins count work. Carried then, built or pinned in record §128 (`RG-`): placement-memo translation (`FS-G`), the unpinned
 `hitboxClipped`, a shift under a moved render effect. Demo: `METALUI_RETAINED_DEMO=1`'s shift-and-scroll strip.
+**A lazy row's place (`FS-AC`, record 537).** A line index records unrounded placed extents, never `pass.bounds`, and a lazy container's unmeasured share is whole points: a rounded record, or a fractional mean in an offset, moves rows under replay and can draw for ever.
 
 **Warm and cold frames (`CF-`, record §127).** Value-identical, no public API, no divergence label (565–574 untouched; 346 narrowed). `@Environment(\.textMeasurer)` is a
 comparable `EnvironmentReading`: the text system **instance** (never the per-frame `TextSystemBox`) plus the two default `ResolvedTextStyle`s it resolves, so an

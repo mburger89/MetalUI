@@ -5,7 +5,7 @@ test). Spec: [`specs/2026-10-20-finer-scopes-design.md`](specs/2026-10-20-finer-
 (written). Branch `perf/finer-scopes` from `711ab9c4`. Reserved divergence labels 555-564: none taken (the design
 adds no public API and no SwiftUI-visible difference). Probe and instrument: `../probes/finer-scopes/`.
 
-Prefix **`FS-`**, lettered. **Next unused: `FS-AC`.** (Moves in the commit that appends a ruling.)
+Prefix **`FS-`**, lettered. **Next unused: `FS-AD`.** (Moves in the commit that appends a ruling.)
 
 **Carried.** `IV-` (record 104 section 7), `SB-AC`, `SB-AE`, `SB-X` (record 109), `RK-G`, `RK-S` (translated replay, record 110), `EE-O`
 (C14-c4, record 120), `RW-` (record 121), `MO-` (record 123), `VL-I` (the two list branches), `FI-I` (list rows name by description).
@@ -530,4 +530,12 @@ re-derives every registration from the effect now in force: a hitbox at the ambi
 ("the only culling site is `drawSurface`") missed `ProgressView`'s `isVisiblyPainted`: a spinner hidden by the clip was recorded with no `activeAnimation`, and a clip that grew would have replayed a scene with no spinner. (5) The test switch `testingRelatesChangedClip` turns the new arms off too.
 **Cost.** Nothing stored beyond one `Bool` that fits the record's padding. Idle frames meet `old.key == key` first. A changed key pays one scope diff (words, no array) and one pass over the record's leaves, once.
 **Mutations.** See record 453.
+
+## FS-AC - A lazy row that only moved keeps its fraction: the line index records unrounded extents and adds the unmeasured share in whole points (record 537)
+
+**Ruling.** A lazy container records each unit's extent **as the layout placed it, before the pixel rounding** (`LazyUnitBox.placed`), and its line index
+(`RowExtentIndex.wholeUnmeasured`) adds the unmeasured lines' share of an offset as a whole number of points. So an extent does not depend on where the unit
+stands, and a change of the running mean moves every row by whole points. The replay check (`FS-M`) is unchanged: a row that would draw a different pixel row is
+still rebuilt. SwiftUI's lazy and eager tops agree and are unrounded (`../probes/swiftui-lazy-fraction-rows.swift`), so whole-point row steps were rejected,
+and no extent is snapped. `List(_:rowContent:)` keeps its plain sum.
 
