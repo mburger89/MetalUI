@@ -1572,3 +1572,16 @@ Probe `docs/probes/swiftui-popover-chain.swift` `P0`..`C2` (two identical runs; 
 5. Others whose result loses the receiver protocols were not changed: see record 485 for the list.
 
 Next unused: `MN-AY`.
+
+## MN-AZ — A popover's panel shape: `presentationCornerRadius(_:)` and `popoverContentPadding(_:)` (Bismuth request; record 532; classes `D` and `M`, divergence 272)
+
+Probe `docs/probes/swiftui-popover-chrome.swift` (two identical runs, macOS 27.3.1): a popover's window is the content plus 13 points a side of arrow margin, the panel is the content's size, so SwiftUI adds no padding and has no padding modifier; the content is clipped to the panel's corners (a continuous radius of about 20, estimated from the captured alpha); `presentationCornerRadius(_:)` is declared and ignored, on popovers and sheets.
+
+1. **`presentationCornerRadius(_ cornerRadius: Pixels?)`** (`ElementGroup`, class D): written inside a popover's content; the panel's fill, border, shadow, material and background clip take it. SwiftUI ignores it: divergence 272.
+2. **`popoverContentPadding(_ length: Pixels?)`** (`ElementGroup`, class M): the space between the panel and the content. The defaults stay 12 and 10; divergence 112's row records SwiftUI's numbers.
+3. **Both**: popover only (a sheet, an `anchoredOverlay`, a suggestion overlay and anything outside a presentation's content ignore them); the innermost write wins, a written `nil` included; `nil` is the default; a negative value is 0.
+4. **Content is not clipped to the panel's corners** (master's behaviour; only a background's content is): said in both doc comments and in divergence 272.
+5. **Timing**: the chrome box reads the report after laying out its children and before lowering its style (`PanelChrome`, `Box.requestPanelLayout`), so the opening frame has the padding. The report rides the presentation's existing slot (`BG-B`) as two more `Kind` cases, so `Frame` has no new field; no new element request.
+
+Next unused: `MN-BA` (`MN-AY` is the tooltip branch's).
+

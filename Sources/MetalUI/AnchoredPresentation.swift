@@ -104,7 +104,7 @@ struct AnchoredPresentation<Content: Element>: Element {
         // placed by its alignment, never part of the panel's size (an overlay attachment around the chrome).
         var backgroundContent: PanelBackgroundContent?
         var placed = node
-        if let reported, case .content(let alignment, let make) = reported.kind {
+        if let reported, case .content(let alignment, let make) = reported.fill {
             var element = make()
             let backgroundID = GlobalElementID.child(of: id, at: 0, name: PresentationBackgroundSpec.contentName)
             frame.stateTable.noteNamed(backgroundID, at: 0)   // `ID-R`
@@ -174,7 +174,7 @@ struct AnchoredPresentation<Content: Element>: Element {
             if chrome {
                 paintPanel(bounds, background: layout.background, pass: pass)
                 if var background = layout.backgroundContent {
-                    let radii = Corners(all: Pixels(panelRadius))
+                    let radii = Corners(all: Pixels(panelRadius(layout.background)))
                     frame.pushClip(bounds, offset: Point(x: Pixels(0), y: Pixels(0)), radii: radii)
                     background.element.paint(background.id, bounds: frame.bounds(of: background.node), pass: &pass)
                     frame.popClip()
@@ -187,8 +187,11 @@ struct AnchoredPresentation<Content: Element>: Element {
 }
 
 extension AnchoredPresentation {
-    /// The panel's corner radius: a popover's 10, a sheet's (`SV-AV`).
-    var panelRadius: Float { isModal ? SheetChrome.cornerRadius : PopoverChrome.cornerRadius }
+    /// The panel's corner radius: a popover's 10 or what its content wrote (`MN-AZ`), a sheet's own (`SV-AV`).
+    func panelRadius(_ reported: PresentationBackgroundSpec?) -> Float {
+        if isModal { return SheetChrome.cornerRadius }
+        return PresentationShape.value(reported?.shape.cornerRadius) ?? PopoverChrome.cornerRadius
+    }
 
     /// The panel (`MN-M` item 5, `BG-C`): one bordered rounded rect under the default shadow, its fill
     /// `.surface` or what a `.presentationBackground` reported. The border, the radius and the shadow stay
@@ -197,7 +200,7 @@ extension AnchoredPresentation {
     /// goes through the gradient path inside the shadow scope with the border stroked over it.
     func paintPanel(_ bounds: Bounds<Pixels>, background: PresentationBackgroundSpec?, pass: PaintPass) {
         let frame = pass.frame
-        let radii = Corners(all: Pixels(panelRadius))
+        let radii = Corners(all: Pixels(panelRadius(background)))
         let border = Edges(all: Pixels(1))
         func shadowed(_ draw: () -> Void) {
             frame.paintWithShadow(color: frame.theme[.shadow], radius: Pixels(PopoverChrome.shadowRadius),
@@ -207,7 +210,7 @@ extension AnchoredPresentation {
             frame.fill(bounds, color: .transparent, cornerRadii: radii,
                        borderColor: frame.theme[.separator], borderWidths: border)
         }
-        switch background?.kind {
+        switch background?.fill {
         case .color(let color):
             shadowed {
                 frame.fill(bounds, color: frame.resolve(color), cornerRadii: radii,
@@ -225,7 +228,7 @@ extension AnchoredPresentation {
                 paintGradientFill(fill, .roundedRectangle(bounds, cornerRadii: radii), style: nil, pass: pass)
             }
             strokeBorder()
-        case .content, nil:
+        case .content, .shape, .shaped, nil:
             shadowed {
                 frame.fill(bounds, color: frame.theme[.surface], cornerRadii: radii,
                            borderColor: frame.theme[.separator], borderWidths: border)

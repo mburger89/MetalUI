@@ -800,7 +800,10 @@ outside press of **any** button (the press still lands on what is beneath, a con
 included; a press on the declarer dismisses and reaches the declarer) and by Escape; a press or
 wheel on the overlay never reaches beneath, keys still reach a field inside it. The point
 resolves at layout, so a `.local`/`.named` overlay waits one frame for its declarer's space
-(`OV-K`, `OV-S`). `presentationBackground(_:)` is built for the popover panel (record §144, `BG-A`...`BG-F`; below). The demo:
+(`OV-K`, `OV-S`). `presentationBackground(_:)` is built for the popover panel (record §144, `BG-A`...`BG-F`; below), and
+inside a popover's content `presentationCornerRadius(_:)` (D, default 10; SwiftUI ignores it on macOS) and
+`popoverContentPadding(_:)` (M, default 12; SwiftUI adds none) shape its panel (record 532, `MN-AZ`); the content is not
+clipped to the panel's corners. The demo:
 `METALUI_OVERLAYS_DEMO=1`.
 
 ## Drag and drop — A / D

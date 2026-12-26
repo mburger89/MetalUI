@@ -90,7 +90,8 @@ public struct PopoverModifier<Content: ElementGroup, PopoverContent: ElementGrou
             case .popover(let attachment, let edge):
                 if let previous {
                     slot = PopoverSlot(AnchoredPresentation(
-                        content: Self.chrome(body, name: name, padding: PopoverChrome.padding, textAnchor: textAnchor), owner: id,
+                        content: PanelChrome(box: Self.chrome(body, name: name, padding: PopoverChrome.padding,
+                                                             textAnchor: textAnchor), takesShape: true), owner: id,
                         anchor: previous, placement: .popover(anchor: attachment.resolve(in: previous), edge: edge),
                         chrome: true, consumesAnchorPress: textAnchor == nil, dismiss: dismiss))
                 } else {
@@ -100,7 +101,8 @@ public struct PopoverModifier<Content: ElementGroup, PopoverContent: ElementGrou
                 if let windowPoint = Self.overlayPoint(point, in: space, for: id, frame: frame) {
                     let declarer = previous ?? Bounds(origin: windowPoint, size: Size(width: Pixels(0), height: Pixels(0)))
                     slot = PopoverSlot(AnchoredPresentation(
-                        content: Self.chrome(body, name: name, padding: 0), owner: id, anchor: declarer,
+                        content: PanelChrome(box: Self.chrome(body, name: name, padding: 0),
+                                         takesShape: false), owner: id, anchor: declarer,
                         placement: .overlay(point: windowPoint, anchor: anchor),
                         chrome: false, consumesAnchorPress: false, dismiss: dismiss))
                 } else {
@@ -110,7 +112,8 @@ public struct PopoverModifier<Content: ElementGroup, PopoverContent: ElementGrou
                 // A sheet needs no anchor (`SV-AV`): it is placed against the window, so it appears the frame it is
                 // presented in. The item's name is unused (`SV-AZ`).
                 slot = PopoverSlot(AnchoredPresentation(
-                    content: Self.chrome(body, name: nil, padding: 0, popoverHint: false, sheet: true), owner: id,
+                    content: PanelChrome(box: Self.chrome(body, name: nil, padding: 0, popoverHint: false, sheet: true),
+                                         takesShape: false), owner: id,
                     anchor: previous ?? Bounds(origin: Point(x: Pixels(0), y: Pixels(0)),
                                                size: Size(width: Pixels(0), height: Pixels(0))),
                     placement: .sheet, chrome: true, consumesAnchorPress: false, dismiss: dismiss,
@@ -118,7 +121,9 @@ public struct PopoverModifier<Content: ElementGroup, PopoverContent: ElementGrou
             case .suggestion(let edge, let alignment, let spacing):
                 if let previous {
                     slot = PopoverSlot(AnchoredPresentation(
-                        content: Self.chrome(body, name: name, padding: 0, popoverHint: false, textAnchor: textAnchor), owner: id,
+                        content: PanelChrome(box: Self.chrome(body, name: name, padding: 0, popoverHint: false,
+                                                             textAnchor: textAnchor),
+                                         takesShape: false), owner: id,
                         anchor: previous,
                         placement: .suggestion(anchor: previous, edge: edge, alignment: alignment, spacing: spacing),
                         chrome: false, consumesAnchorPress: false, dismiss: dismiss))
@@ -263,7 +268,30 @@ extension PopoverModifier: ProposalElementGroup, ProposalElement where Content: 
 
 /// A popover's slot: an evaluated optional (`ID-C`) holding the anchored
 /// presentation of the chrome.
-typealias PopoverSlot<P: ElementGroup> = OptionalGroup<AnchoredPresentation<Box<P>>>
+typealias PopoverSlot<P: ElementGroup> = OptionalGroup<AnchoredPresentation<PanelChrome<P>>>
+
+/// A presentation's chrome box. A popover's takes the padding its content reported (`MN-AZ`): the report is in the
+/// presentation's slot once the children are laid out, and the box lowers its style after that, so the opening frame
+/// has it.
+struct PanelChrome<C: ElementGroup>: Element {
+    var box: Box<C>
+    var takesShape: Bool
+    var elementID: ElementID? { box.elementID }
+
+    mutating func requestLayout(_ id: GlobalElementID, pass: inout LayoutPass) -> (LayoutNodeID, Box<C>.Layout) {
+        box.requestPanelLayout(id, takesShape: takesShape, pass: &pass)
+    }
+
+    mutating func prepaint(_ id: GlobalElementID, bounds: Bounds<Pixels>, layout: inout Box<C>.Layout,
+                           pass: inout PrepaintPass) -> C.GroupPrepaint {
+        box.prepaint(id, bounds: bounds, layout: &layout, pass: &pass)
+    }
+
+    mutating func paint(_ id: GlobalElementID, bounds: Bounds<Pixels>, layout: inout Box<C>.Layout,
+                        prepaint: inout C.GroupPrepaint, pass: inout PaintPass) {
+        box.paint(id, bounds: bounds, layout: &layout, prepaint: &prepaint, pass: &pass)
+    }
+}
 
 /// The chrome's look (`MN-M` item 5), every constant here.
 enum PopoverChrome {

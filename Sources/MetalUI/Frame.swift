@@ -988,8 +988,8 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
 
     /// A `.presentationBackground` scope's report, after its content built (`BG-B`).
     func reportPresentationBackground(_ spec: PresentationBackgroundSpec) {
-        guard presentationBracketDepth > 0, presentationBackgroundSlot == nil else { return }
-        presentationBackgroundSlot = spec
+        guard presentationBracketDepth > 0 else { return }
+        presentationBackgroundSlot = presentationBackgroundSlot.map { $0.adding(outer: spec) } ?? spec
     }
 
     /// What `beginPresentationPreferences` saved: the main tree's colour-scheme
