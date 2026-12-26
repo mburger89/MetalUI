@@ -1571,4 +1571,19 @@ Probe `docs/probes/swiftui-popover-chain.swift` `P0`..`C2` (two identical runs; 
 4. **Cost**: an app with one popover pays nothing (the pass is behind `lastOpenPopovers.count > 1`, `Window.lastOpenPopovers` being existing state and the pass reading a local; measured on master `4694a3f5` and this branch under `SWIFT_DETERMINISTIC_HASHING=1`, one idle frame: no popover 7 requests / 492 allocations, one closed 7 / 498, one open 12 / 851, equal on both); an app with none is untouched.
 5. Others whose result loses the receiver protocols were not changed: see record 485 for the list.
 
-Next unused: `MN-AY`.
+---
+
+## MN-AY — `helpOnKeyboardFocus(_:)`: the tooltip for keyboard focus, opt-in (Bismuth request; record 530; class `M`, no divergence)
+
+SwiftUI on macOS shows no tooltip for keyboard focus (probe `docs/probes/swiftui-help-keyboard-focus.swift`: a `TextField` with `.help` reached by Tab, 4 s waits, two identical runs, with a forced `NSToolTipPanel` as the instrument's control; a `.focusable()` view with `.help` likewise, **one valid run only**; `Button` and `Toggle` are not reached by Tab with Keyboard Navigation off, so are not measured). `.help` stays `AXHelp` (`swiftui-menus-popovers.swift` `H1`..`H5`).
+
+1. **API**: `ElementGroup.helpOnKeyboardFocus(_ enabled: Bool = true)`, an environment write (an internal custom key), so it may sit at the app's root; the nearest writer wins. Off by default, so no divergence.
+2. **Trigger**: `Window.moveFocusInTabOrder` alone (Tab, Shift-Tab, a hosted native view's Tab leaving it). A click, `focus(_:)`, `@FocusState`, the first frame's seat and an accessibility focus show nothing.
+3. **Which help**: the focused element's, else its nearest ancestor's on the same layer (`IX-Q`: a presentation's focus never reaches its declarer's). The nearest region with any `help` decides: one that did not opt in, or a model-driven `help { location in }` (no pointer to ask with), shows nothing. So a container's `.help` shows for each focused child, as hover and `AXHelp` do. `.allowsHitTesting(false)` shows none, as under the pointer (`MN-U`).
+4. **Delay and place**: the hover tooltip's 1.0 s on the same tick stamps (`IX-C`); `anchorGap` (4 pt) below the element's window rect, leading edges aligned (trailing under right-to-left), flipped above, clamped with 4 pt. A fully clipped element shows nothing.
+5. **Hidden by** (pending or shown): a key down or an input method's text, a press of any button, a wheel, pinch or rotation; focus moving by any path (`focusedElement`'s `didSet`); the element gone, moved or explaining something else; the window no longer key; a menu or the drawn alert; the pointer entering a help region, whose tooltip takes over with its own delay. **Kept** through other pointer movement, a key release and a modifier key.
+6. **Cost**: without the modifier nothing is scheduled (one scan of the last frame's hitboxes at a Tab) and the environment is read only for a registered element with static `help`. With it, that element's attachment is copied at registration (one allocation a prepaint); `Hitbox` keeps its stride. The wait draws no frame: the link ticks for it as for a scroll phase's deadline (`SP-R`), outside `awaitsATimer`; one frame shows it.
+
+**Cost if wrong.** A modifier, a tracker field and one call in the traversal.
+
+Next unused: `MN-AZ`.

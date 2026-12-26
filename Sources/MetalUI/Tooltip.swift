@@ -357,7 +357,10 @@ extension Window {
     /// `help`. A nearer region that did not opt in, or a model-driven one (no pointer to ask with), answers `nil`.
     private func keyboardHelpRegion(for focus: GlobalElementID) -> Hitbox? {
         // Nothing opted in: one scan, no walk, and every app without the modifier stops here.
-        guard lastHitboxes.contains(where: { $0.handlers.contextual?.keyboardFocus != nil }),
+        // By index: `contains(where:)` allocates per element in a debug build.
+        var index = 0
+        while index < lastHitboxes.count, lastHitboxes[index].handlers.contextual?.keyboardFocus == nil { index += 1 }
+        guard index < lastHitboxes.count,
               let layer = lastHitboxes.first(where: { $0.id == focus })?.layer else { return nil }
         var cursor: GlobalElementID? = focus
         while let id = cursor {

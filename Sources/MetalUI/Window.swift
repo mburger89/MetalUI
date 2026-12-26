@@ -2113,6 +2113,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // this frame's hitboxes (content moved, appeared or left under a still
         // pointer; a presented drawn alert empties it). Writes their callbacks
         // make schedule the next frame.
+        validateKeyboardTooltip()   // `MN-AY`: against the hitboxes and the focus of the build presented
         dirtyContext = .presentation
         reconcilePresentations()
         reconcileSheets()   // `SV-AW`: a closed sheet's `onDismiss`, a new one's focus
@@ -2715,7 +2716,6 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // Every `@FocusState` the frame bound follows the focus it settled on —
         // between frames, never in a phase, and writing only a changed value
         // (ruling `IX-J` item 4).
-        validateKeyboardTooltip()   // `MN-AY`: after the hitboxes and the focus this frame settled
         updateClipboardCommands()   // CB-E: sent to the platform on change only
         seatInitialFocus(from: frame.focusRegistry)
         lastFocusStates = stateTable.takeFocusStates()
