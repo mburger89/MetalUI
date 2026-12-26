@@ -12,7 +12,7 @@ Date 2026-12-25, master `ffde1707`. Ruling `MN-AY`, class M, no divergence. Requ
 `ElementGroup.helpOnKeyboardFocus(_:)`: `MN-AY` is the rule. `ContextualAttachment` carries the anchor on an opted-in region (no `Hitbox` field), `TooltipTracker.keyboard` holds the pending or shown tooltip, `Window.moveFocusInTabOrder` is the one place that schedules it and `focusedElement`'s `didSet` hides it. The wait is kept out of `awaitsATimer`: the link ticks for it, as for a scroll phase's deadline, and draws nothing. `validateKeyboardTooltip` runs after each build and drops a tooltip whose element went, moved or changed its text.
 
 ## Tests
-`HelpOnKeyboardFocusTests` and `HelpOnKeyboardFocusCostTests` (`MetalUITestingTests`, headless, portable).
+`HelpOnKeyboardFocusTests` and `HelpOnKeyboardFocusCostTests` (`MetalUITestingTests`, headless, portable; the allocation arm runs on Apple platforms).
 
 ## Mutations
 Each was made alone or in one batch of mutations with distinct failures, on a clean tree, and reverted:
@@ -37,9 +37,18 @@ Each was made alone or in one batch of mutations with distinct failures, on a cl
 A test found one gap in the first version: a menu opened from code left the tooltip up (no input, and no frame follows a native menu's open).
 
 ## Cost
-COST
+Twelve buttons with `.help`, debug build, `SWIFT_DETERMINISTIC_HASHING=1`, idle redraw / a cycle of twelve Tabs; allocations are this Mac's and are compared in one process.
+
+| tree | element requests | allocations |
+| --- | --- | --- |
+| master `ffde1707` | 37 / 37 | 5279 / 65138 |
+| branch, no modifier | 37 / 37 | 5279 / 65138 |
+| branch, opted in | 37 / 37 | 5300 / 66038 |
+
+The control the test compares with (`help { _ in }` and `accessibilityHint`) read 5303 / 65426. A first version's `contains(where:)` over the hitboxes cost 48 allocations a Tab cycle in a debug build; the scan is by index. `theRedoneWorkFieldsAddNothingToAnIdleFrame` reads lower than its pin on this Mac with these sources (215 against 222), as on master.
 
 ## Found, not fixed
+- **Under a render effect, inside a retained row that moves, the tooltip may sit at the old place** (read from the code after merging record 534, `RK-AW`, which moves help regions with their row; not tested). The region's window anchor (`ContextualAttachment.keyboardFocus`) is taken at registration and used only inside an effect; outside one the moved hitbox's own rect is used.
 - **A pending hover tooltip draws a frame on every display-link tick** for its whole 1.0 s wait (`awaitsATimer`, `HT-Z`), though nothing on screen changes until it shows. Left as it is here.
 - While a hosted native view is first responder, plain keys go to it and do not reach the window, so they do not hide a tooltip that view's element shows; a focus change still does.
 - `.help` on a `.menu` Picker or a segment explains the pointer's segment, not the focused Picker, unless the Picker itself has `help`.
