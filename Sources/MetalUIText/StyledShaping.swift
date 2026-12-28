@@ -67,7 +67,12 @@ enum StyledShaper {
             precondition(width > 0, "StyledShaper.shape was offered a wrapping width of \(width); a width must be "
                          + "positive (Shaper.shape's contract)")
         }
-        let attributed = attributedString(text, fonts: fonts)
+        var attributed = attributedString(text, fonts: fonts)
+        if options.leftToRightWords, LeftToRightWords.applies(to: text.string) {
+            let ordered = NSMutableAttributedString(attributedString: attributed)
+            Shaper.orderWordsLeftToRight(ordered)
+            attributed = ordered
+        }
         let runOfUnit = text.runOfUnit
         var lines: [ShapedLine] = []
         if attributed.length > 0 {

@@ -4,7 +4,7 @@ Rulings for [`specs/2026-09-28-text-semantics-design.md`](specs/2026-09-28-text-
 on `feat/text-semantics` from `169d166` (part 1, `TE-A`…`TE-AB`), and for
 [`specs/2026-09-28-shapes-and-rendering-design.md`](specs/2026-09-28-shapes-and-rendering-design.md),
 on `feat/shapes-and-rendering` from `ff2ae92` (part 2, `TE-AC` onward). Ids
-are **lettered**, `TE-A`…`TE-AZ`; next unused is **`TE-BA`**. A bare `TE-3` is
+are **lettered**, `TE-A`…`TE-BA`; next unused is **`TE-BB`**. A bare `TE-3` is
 a typo, not a citation. **A round that appends a ruling moves this line in the
 same commit.**
 
@@ -2364,3 +2364,21 @@ until the parity job or a real multi-window image consumer finds it.
 **Open measurement.** `ImageRenderer`'s ink showed a drawn pitch about half a point under the layout pitch whenever `s` is not 0 (13 pt: 25.5 at `s` = 10 where layout and baselines say 26; mixed sizes draw exactly `+s`). MetalUI follows layout; human check `LSP1`. Also unexplained and not reproduced: under an explicit `.body` or `.leading(.loose)` font SwiftUI's three-line total is one point short.
 
 **Cost if wrong.** A transcript's lines sit half a point further apart than SwiftUI's drawing.
+
+## TE-BA — `leftToRightWords`: words draw in string order (Bismuth gap 10, record 536; class M; no divergence)
+
+**Gap.** A shell command or a path beside Hebrew or Arabic draws out of order: `rm א /b ב 12` shows `12` and `ב` swapped, in either layout direction, so a user approving a command reads something other than what runs.
+
+**What SwiftUI does** (probe `docs/probes/swiftui-text-word-isolation.swift`, two identical runs). The same order, unchanged by `AttributedString.writingDirection` or `.writingDirection(strategy:)`; isolate characters in the string give string order. No modifier isolates each word.
+
+**Ruling.**
+1. `ElementGroup.leftToRightWords(_ isEnabled: Bool = true)` and `EnvironmentValues.leftToRightWords`, carried by `TextLayoutOptions.leftToRightWords` (M), so both text systems lay it out and their caches key it.
+2. With it on, a `Text` with a right-to-left letter or a directional formatting character **draws in string order; overrides and isolates in the text have no effect**: U+061C, U+200E/F, U+202A–E and U+2066–9 are replaced by U+206A in the shaped copy only (one UTF-16 unit, its own grapheme, line-break class CM, keeps Arabic joining), in words of any script. It is not "as if wrapped in LRI…PDI": an isolate written by the author is neutralised too.
+3. The base direction is left to right, and a word with a right-to-left letter is one right-to-left run of its own (CoreText: a writing-direction embedding; portable: the word resolved as its own paragraph). Within a word the Unicode algorithm still orders: `א/12` can reorder.
+4. Only drawing changes. The string, selection indices, copy and accessibility text are the element's own, and line breaks are those without the option (a control string compared with the same string holding a lone U+202C: an unterminated U+202E changes the measured width of everything after it).
+5. A string with neither takes the unset path: no allocation added.
+6. `TextField`, `TextEditor`, `CodeView`, menus and alerts do not take it.
+
+**Carried (found, not fixed).** CoreText's middle truncation can draw the two right-to-left words beside its ellipsis swapped, and an ellipsis can draw on the far side of a right-to-left word. A selection ending inside a right-to-left word highlights the wrong width (a lone `א` gets none), with the option off too.
+
+**Cost if wrong.** A string that needs a real override or isolate (mixed prose) draws left to right per word while the option is on.
