@@ -72,7 +72,8 @@ func resolveTextStyle(_ own: TextStyleRequest, in environment: EnvironmentValues
     // weight the font names beat it (probe `W`: `.light` stays light under `.bold()`, either order).
     let bold: Font.Weight? = environment.isBold && font.weightOverride == nil ? .bold : nil
     let descriptor = font.descriptor(weight: own.weight ?? environment.fontWeight ?? bold,
-                                     italic: own.italic || environment.italic, monospaced: own.monospaced)
+                                     italic: own.italic || environment.italic, monospaced: own.monospaced,
+                                     design: environment.textRichBox?.fields.design)
     let (foreground, gradient) = resolveForeground(own.foreground, in: environment)
     return ResolvedTextStyle(
         descriptor: descriptor,
