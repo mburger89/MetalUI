@@ -1,11 +1,11 @@
 # 542 — the Markdown copy button has help, and its feedback timer draws no frames (`BM-U`)
 
-Branch `feat/code-copy-feedback`, on master `989d2ee2`. Bismuth gap 15.
+Branch `feat/code-copy-feedback`, on master `989d2ee2`, merged up onto record 536 (master `fd5882f8`) before measuring. Bismuth gap 15.
 
 **Already there (`BM-L`, record 248).** "Copied" feedback for 1.5 s (checkmark glyph and accessibility label) and
 `MarkdownTheme.codeCopyButtonIdentifierPrefix` (`copy-code-<block>` is a matter of setting it).
 
-**Missing.** `.help`. The button now has `.help("Copy code")`, "Copied" while the feedback shows. **"Copied" is shown by the
+**Missing.** Help. The button now has the help "Copy code" (accessibility hint and tooltip over the whole button), "Copied" while the feedback shows. **"Copied" is shown by the
 glyph and the accessibility label; the tooltip rarely shows it**, because the press spends the tooltip until the pointer
 leaves and comes back.
 
@@ -13,12 +13,21 @@ leaves and comes back.
 (`theFeedbackWaitDrawsNoFrame` red on master's sources). It is now `MarkdownCopyFeedback`: one `noteDeadline` wake, a
 retention taint while it shows, a record in the animation store that a button built afresh adopts silently.
 
-**Cost** (`anUnclickedCopyButtonCostsWhatItDid`: a bottom-anchored transcript of three fenced replies, six tokens moving the
-earlier rows; debug, `SWIFT_DETERMINISTIC_HASHING=1`, least of three windows; master's numbers by the same test on its sources):
+**Cost** (`anUnclickedCopyButtonCostsWhatItDid`: a bottom-anchored transcript of three fenced replies, 12 buttons, six tokens
+moving the earlier rows; debug, `SWIFT_DETERMINISTIC_HASHING=1`, least of three windows; master `fd5882f8` by the same test on
+its copy of the one changed source file). Element requests are 1 idle and 6 a token in every arm.
 
-| | master requests / allocations | here |
+| Arm | button off idle / token | button on idle / token |
 |---|---|---|
-COSTROWS
+| master | 52,164 / 93,996 | 54,543 / 96,559 |
+| `.help` alone (animator kept) | 52,164 / 93,996 | 55,108 / 97,182 (+565 / +623, about 47 a button) |
+| one deadline wake alone (no help) | 52,164 / 93,996 | 54,543 / 96,559 (+0) |
+| wake and `.help` | 52,164 / 93,996 | 55,108 / 97,182 |
+| **landed: wake, help on the tap's registration** | 52,164 / 93,996 | **54,567 / 96,615 (+24 / +56, about 2 and 5 a button)** |
+
+`.help` on the proposal path wraps the button in a `ContextualModifier`, one more element with its own identity, hitbox and
+accessibility registration. The tap gesture already registers a hitbox over the same bounds, so the tooltip rides it
+(`GestureModifier.contextual`, the tab menu's field, `TBS-Q`) and the hint is written by `.accessibilityHint`.
 
 **Tests** (`MarkdownCopyFeedbackTests.swift`): help and tooltip, "Copied" help, no frame between the press frames and the
 deadline then one, an unrelated redraw keeping the deadline, the record, the cost. `MarkdownCopyButtonTests` unchanged.

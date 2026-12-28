@@ -170,8 +170,10 @@ shows no feedback.
 **Question.** Bismuth gap 15: the fence's copy button had a glyph and a VoiceOver label but no help text. `BM-L`'s timer was a
 `phaseAnimator`, whose 1.5 s hold calls `noteActiveAnimation()`, so the window drew every display-link tick to show a
 static glyph.
-**Ruling.** (1) The button carries `.help("Copy code")`, `"Copied"` while the feedback shows (`help` is SwiftUI's
-`accessibilityHint` plus a tooltip, `MN-P`). The visible feedback stays the checkmark and the label: a press spends the
+**Ruling.** (1) The button has help "Copy code", `"Copied"` while the feedback shows: the accessibility hint and a tooltip over
+the whole button, as `help` gives (`MN-P`). The tooltip rides the tap gesture's own registration
+(`GestureModifier.contextual`, as a tab's menu does, `TBS-Q`), not `.help`: the proposal path's `.help` wraps one more
+element and cost 47 allocations per button per idle frame, against 2 this way. The visible feedback stays the checkmark and the label: a press spends the
 tooltip until the pointer leaves and comes back (`TooltipTracker`), so "Copied" is rarely read from a tooltip, and the
 tooltip's rules are not changed for it. (2) The timer is `MarkdownCopyFeedback`, a transparent element (no node, no
 identity level) holding the press count and end time in the animation store. While the look shows it asks for one frame at

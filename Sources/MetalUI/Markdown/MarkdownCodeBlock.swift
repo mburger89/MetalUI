@@ -610,17 +610,22 @@ struct MarkdownCopyButton: Component, ProposalElementGroup {
             if clipboard.write(code) { presses += 1 }
         }
         return MarkdownCopyFeedback(presses: presses) { copied in
-            let button = Image(systemName: copied ? "checkmark" : "doc.on.doc")
+            let help = copied ? "Copied" : "Copy code"
+            var tapped = Image(systemName: copied ? "checkmark" : "doc.on.doc")
                 .font(font)
                 .foregroundColor(Color.secondary)
                 .padding(Pixels(6))
                 .onTapGesture { copy() }
+            // The tooltip rides the tap's own registration, as a tab's menu does (`TBS-Q`): `.help` would wrap the
+            // button in one more element (`BM-U`). The area is the whole button.
+            tapped.contextual = ContextualAttachment(locatedMenu: nil, help: help)
+            let button = tapped
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(copied ? "Copied" : "Copy code")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { copy() }
-            let named = identifier.map { button.accessibilityIdentifier($0) } ?? button
-            return named.help(copied ? "Copied" : "Copy code")
+                .accessibilityHint(help)
+            return identifier.map { button.accessibilityIdentifier($0) } ?? button
         }
     }
 }
