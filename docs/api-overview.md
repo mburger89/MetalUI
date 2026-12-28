@@ -265,7 +265,9 @@ whole; a view-level `bold()` gives way to any weight the text, an environment `f
 the font names). A dash pattern's segments are rects cut on the CPU from a cycle of
 multiples of the line's thickness, the cycle starting at each line's own start (`TM-C`,
 `TM-D`, `TM-E`; probe `text-line-patterns.swift`). `TextField`/`TextEditor` stay plain: the
-view-level underline, kerning and the rest do not reach them (`TM-H`). `Text(AttributedString)` reads
+view-level underline, kerning and the rest do not reach them (`TM-H`); `monospaced(_:)` does (`TM-I`). `fontDesign(_:)` is a
+view modifier too: it replaces the design of every font below, a custom font's face included, and between it and `monospaced(_:)`
+the nearer writer wins (274). `Text(AttributedString)` reads
 `AttributeScopes.MetalUIAttributes` (SwiftUI's key names over MetalUI's types,
 per-key dynamic-member subscripts) and Foundation's `link`; on Apple platforms
 also `inlinePresentationIntent`. Links are styled in the accent and clickable
