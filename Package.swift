@@ -406,7 +406,7 @@ targets += [
         .testTarget(name: "MetalUIFreeTypeTests", dependencies: ["MetalUIFreeType", "MetalUIText"]),
 
         .target(name: "MetalUIText", dependencies: ["MetalUICore", "MetalUIScene", "MetalUITextSystem"]),
-        .testTarget(name: "MetalUITextTests", dependencies: ["MetalUIText", "MetalUITextSystem"]),
+        .testTarget(name: "MetalUITextTests", dependencies: ["MetalUIText", "MetalUITextSystem", "MetalUITestSupport"]),
 
         // The `MetalUIText` edge is one-way and points this way on purpose (M2
         // text design §3.1): the renderer uploads the CPU-side `GlyphAtlas` to
