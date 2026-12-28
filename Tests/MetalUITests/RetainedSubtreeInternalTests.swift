@@ -211,6 +211,7 @@ private let stateTableChannels: [String: Channel] = [
     // from the scroller's own state) and by input; a replayed scroller is not prepainted and keeps its entry, which is why entries are forgotten
     // only past 64 and only when no frame has prepainted them.
     "scrollPhases": .prepaintOnly,
+    "focusRing": .prepaintOnly,
     // The attempt's undo log (`RK-AI`): armed by the window for a build that may be abandoned, closed by the sweep or the rollback.
     "attemptArmed": .frameLocal, "attemptUndo": .frameLocal, "attemptMarked": .frameLocal, "attemptReadCount": .frameLocal,
     "attemptMarkCount": .frameLocal, "attemptRestorables": .frameLocal, "lastAttempt": .frameLocal

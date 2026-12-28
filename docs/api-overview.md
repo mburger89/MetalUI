@@ -156,7 +156,8 @@ Modifiers on proposal content (each one layer of one flat
 73), `.overlay(alignment:content:)` (73), `.border`, `.opacity` (46),
 `.clipShape(_:style:)`/`.clipped`/`.cornerRadius`/`.clip` (an ellipse, a path or two crossing rounded clips is a masked group, `CM-A`, `CM-B`; 224), `.allowsHitTesting`
 (41, 44), `.contentShape`, `.onTap`, the gestures, the accessibility
-modifiers, `.font` and the text modifiers, `.transition`, `.animation(_:value:)`,
+modifiers (`.contentShape(_:_:)` with `ContentShapeKinds` names the shape a
+focused `Button`'s ring follows, `IX-AK`), `.font` and the text modifiers, `.transition`, `.animation(_:value:)`,
 `.transaction`, `.id`. On legacy content, `.layoutPriority`, `.fixedSize`,
 `.gridCellColumns`, `.gridCellAnchor`, `.gridColumnAlignment` and
 `.gridCellUnsizedAxes` are spelled on `ElementGroup` and wrap it in
@@ -196,7 +197,7 @@ container fields (`.margin`, `.gap`, `.justifyContent`, `.alignItems`,
 `.flexGrow`, `.flexShrink`, `.flexBasis`, `.alignSelf`, `.position`,
 `.inset`, `.flexDirection` — lowered onto the kernel, unlowerable cases
 refused by name), `.hidden` (A), `.opacity` (A), `.clipped`/`.clipShape` (A),
-`.allowsHitTesting`/`.contentShape` (A), `.onClick` (27), `.onKey`/
+`.allowsHitTesting`/`.contentShape` (A, both spellings), `.onClick` (27), `.onKey`/
 `.focusable`/`.onAction`/`.keyContext` (21, 22, 26). Every legacy element
 lowers onto the same kernel as the SwiftUI vocabulary. `Row`/`Column` default
 to gap 0 (52). The eight sizing modifiers and the `fraction:`/`percent:`
