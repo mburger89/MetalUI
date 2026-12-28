@@ -86,13 +86,14 @@ import Testing
     #expect(rig.textLines.first?.contains(" why=animations") == true, "\(rig.lines)")
 }
 
-/// 1.4 — a key while a tooltip's timer is pending names `timer`. Mutation: the `timer` check removed.
-@Test @MainActor func aKeyWhileATooltipIsPendingNamesTimer() throws {
+/// 1.4 — a key while a tooltip waits is drawn at once (`MN-BA`: a wait is no timer to immediate input), so its line has no
+/// `why=`. Mutation: the pending tooltip declining an immediate draw again.
+@Test @MainActor func aKeyWhileATooltipIsPendingIsDrawnAtOnce() throws {
     let rig = try WhyRig { Box().frame(width: Pixels(100), height: Pixels(50)).background(.accent).help("Tip") }
     rig.window.hover(at: pt(200, 150))
     rig.window.tick(); rig.settle()
     rig.advance(2); rig.type("a"); rig.release("a"); rig.window.tick(); rig.settle()
-    #expect(rig.textLines.first?.contains(" why=timer") == true, "\(rig.lines)")
+    #expect(rig.textLines.count == 1 && rig.textLines.first?.contains("why=") == false, "\(rig.lines)")
 }
 
 private struct SendsInputWhileBuilding: Component {

@@ -130,7 +130,7 @@ nonisolated(unsafe) private var phaseChanges = 0
 
 /// **SP-R.** Waiting on a deadline draws no frame. With `.scrollIndicators(.hidden)` (no fade to draw frames anyway), a notch from the event
 /// through the idle transition draws the frames and element requests the same notch draws without the modifier, and only the delivery of its two actions in allocations. **Mutation:**
-/// the deadline in `awaitsATimer` again (a frame per tick until it runs out: about six more frames), or the early return in
+/// a frame per tick of the deadline again (a frame per tick until it runs out: about six more frames), or the early return in
 /// `drawFrameIfNeeded` removed (the link never pauses, and the frames count differs).
 @Test(.enabled(if: !rsVerifying, "METALUI_VERIFY_RETAINED=1 compares every hit with a fresh run: the allocation count is not its to read"))
 @MainActor func aPendingDeadlineDrawsNoFrameFromTheNotchThroughTheIdleTransition() async throws {
