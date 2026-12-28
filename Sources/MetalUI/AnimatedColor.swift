@@ -470,6 +470,8 @@ extension PaintPass {
         let resolved = resolvedBorder(decoration, for: id, pass: self)
         let border = resolved.map { (color: $0.color, widths: $0.widths) }
         let radii = Corners(all: decoration.cornerRadius)
+        // A focused button's ring follows its label root's content shape (`IX-AK`).
+        let ring = resolved?.slot == .focus ? frame.ringShape(drawnFor: id) : nil
 
         let gradient = decoration.backgroundGradient
         let material = decoration.backgroundMaterial
@@ -481,7 +483,7 @@ extension PaintPass {
             paintDecorationBody(bounds, radii: radii, gradient: gradient, material: material,
                                 glass: glass, glassPress: glassPress,
                                 background: background?.color,
-                                border: border, clip: decoration.clipRegion(in: bounds), content: content)
+                                border: border, ring: ring, clip: decoration.clipRegion(in: bounds), content: content)
             return
         }
         // Stage 11 (`LR-FW` as amended): a fill or border whose WINNING slot was
@@ -506,11 +508,11 @@ extension PaintPass {
                                 material: materialEscapes ? nil : material,
                                 glass: glassEscapes ? nil : glass, glassPress: glassPress,
                                 background: fillEscapes ? nil : background?.color,
-                                border: borderEscapes ? nil : border,
+                                border: borderEscapes ? nil : border, ring: ring,
                                 clip: decoration.clipRegion(in: bounds), content: content)
         }
         if borderEscapes, let border {
-            paintDecorationBody(bounds, radii: radii, gradient: nil, background: nil, border: border,
+            paintDecorationBody(bounds, radii: radii, gradient: nil, background: nil, border: border, ring: ring,
                                 clip: nil) {}
         }
     }
@@ -522,6 +524,7 @@ extension PaintPass {
                                      glass: GlassBox? = nil, glassPress: Float = 0,
                                      background: Hsla?,
                                      border: (color: Hsla, widths: Edges<Pixels>)?,
+                                     ring: ContentShape? = nil,
                                      clip: ClipRegion?,
                                      content: () -> Void) {
         if let gradient {
@@ -550,7 +553,9 @@ extension PaintPass {
         } else {
             content()
         }
-        if let border {
+        if let border, let ring {
+            paintFocusRing(ring, in: bounds, color: border.color, widths: border.widths)
+        } else if let border {
             // `color: .transparent` — the fragment shader mixes border against
             // background by an inner-edge selector, so a transparent interior
             // leaves whatever was drawn beneath it (this element's own fill, and

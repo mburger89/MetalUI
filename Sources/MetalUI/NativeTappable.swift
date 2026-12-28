@@ -81,7 +81,14 @@ extension OnTapModifier {
     /// orders agree (`C2`), so the one spelling offered loses no answer.
     public func contentShape<S: Shape>(_ shape: S) -> Self {
         var copy = self
-        copy.shape = ContentShape(shape)
+        copy.shape = ContentShape.declaring(shape, for: nil, over: copy.shape)
+        return copy
+    }
+
+    /// ``contentShape(_:)`` for the named kinds (ruling `IX-AK`).
+    public func contentShape<S: Shape>(_ kinds: ContentShapeKinds, _ shape: S) -> Self {
+        var copy = self
+        copy.shape = ContentShape.declaring(shape, for: kinds, over: copy.shape)
         return copy
     }
 }
