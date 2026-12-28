@@ -117,6 +117,8 @@ public struct Button<Label: ElementGroup>: Element, StyledElement {
             case custom
         }
         var inner: Inner
+        /// The label root's content shape, which the focus ring follows (`IX-AK`).
+        var ring: ContentShape?
     }
 
     /// The handlers a button registers: the caller's, with the click, the activation keys and the shortcut the
@@ -269,15 +271,20 @@ public struct Button<Label: ElementGroup>: Element, StyledElement {
         switch layout.inner {
         case .chrome(var chromeLayout, let labelEnvironment, let look):
             box.handlers = composedHandlers(primitive: false)
-            let result = Self.enteringLabel(labelEnvironment, pass.frame) {
-                box.prepaint(id, bounds: bounds, layout: &chromeLayout, pass: &pass)
+            let frame = pass.frame
+            let (result, ring) = frame.gatheringRingShape(for: id, size: bounds.size) {
+                Self.enteringLabel(labelEnvironment, frame) {
+                    box.prepaint(id, bounds: bounds, layout: &chromeLayout, pass: &pass)
+                }
             }
             layout.inner = .chrome(chromeLayout, labelEnvironment, look)
-            return PrepaintState(inner: .chrome(result))
+            return PrepaintState(inner: .chrome(result), ring: ring)
         case .custom(var element, let node, let pressed, let readsPressed):
-            element.prepaint(id, bounds: bounds, pass: &pass)
+            let ring = pass.frame.gatheringRingShape(for: id, size: bounds.size) {
+                element.prepaint(id, bounds: bounds, pass: &pass)
+            }.shape
             layout.inner = .custom(element, node, pressed: pressed, readsPressed: readsPressed)
-            return PrepaintState(inner: .custom)
+            return PrepaintState(inner: .custom, ring: ring)
         }
     }
 
@@ -289,6 +296,8 @@ public struct Button<Label: ElementGroup>: Element, StyledElement {
         // are MetalUI's (PX21/PX22 blind): a `.textPrimary` wash at 12 % over
         // the bordered chrome; the label at 60 % for `.plain`/`.borderless`.
         let pressed = pass.isActive(id) && pass.isHovered(id)
+        let outerRing = pass.frame.beginDrawingRingShape(prepaint.ring, for: id)
+        defer { pass.frame.endDrawingRingShape(outerRing) }
         switch layout.inner {
         case .chrome(var chromeLayout, let labelEnvironment, let look):
             guard case .chrome(var chromePrepaint) = prepaint.inner else { return }

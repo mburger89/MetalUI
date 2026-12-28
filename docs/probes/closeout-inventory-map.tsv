@@ -69,6 +69,7 @@ F	proposal-border	A	swiftui-border-clip-paint.swift	D1	aBorderWrittenAfterCorner
 F	opacity	A	swiftui-border-clip-paint.swift	G3	theOpacityOrderAnswersTheSameOnBothPathsThroughTheUnifiedType	46	OM-N LR-FW	.opacity on either vocabulary: what is written after it escapes it; a second opacity replaces the first (46)
 F	hit-testing	A	swiftui-content-shape-hit-region.swift	N1	allowsHitTestingFalseRemovesTheRECEIVERSOwnPointerTargetAndItsSubtreesAndKeepsTheKeyboardOnes	23 41 42 44	OM-AK OM-AL EV-E IX-Z	.allowsHitTesting: gates the pointer target; per layer (44); default region the whole frame (41); a disabled target passes the click (23)
 F	content-shape	A	swiftui-content-shape-hit-region.swift	H3	aContentShapeInsetShrinksTheHitRegionAndChangesNoLayout	43 50	OM-J OM-AB IX-L	.contentShape(inset:)/.contentShape(Shape): moves the pointer region only (record §05)
+F	content-shape-kinds	A	swiftui-focus-ring-shape.swift	A5	theFocusEffectAndTheInteractionKindsShapeTheRing	271	IX-AK	ContentShapeKinds, contentShape(_:_:) and ContentShapeModifier: the label root's content shape shapes a focused button's ring; only a shape on an element that fills the button counts (271)
 F	modified-content	A	swiftui-outer-modifier-order.swift	L1	everyOuterModifierIsTheKindTheMatrixSaysUnderTheProposalAuthority	-	LR-FV MC-A	ModifiedContent<Content, Modifier>/LayoutModifier/ModifierLayerKind: one flat modifier chain, one layer per modifier, SwiftUI's ModifiedContent (record §05)
 F	modifier-layer	M	-	-	-	20	MC-A MC-C CX-C	ModifierLayer, the ModifiedElement typealias, _wrap: the legacy arm of ModifiedContent; a layer added at run time is adopted by the new outermost (20)
 F	overlay	A	swiftui-overlay-primary-shape.swift	P1	aLegacyOverlayKeepsItsOverlaysStateThroughAFlipOfItsPrimarysShape	73	MC-P LR-FX	OverlayModifier/.overlay: the overlay at the primary's size under child -1; a multi-member primary traps (73)
@@ -534,6 +535,7 @@ M	MetalUI	Gesture.swift	DragGesture	(coordinateSpace|button)	.*	input-apis-gestu
 M	MetalUI	Gesture.swift	DragGesture	init	.*coordinateSpace.*	input-apis-gestures-metalui
 M	MetalUI	Gesture.swift	DragGesture.Value	modifiers	.*	input-apis-drag-modifiers
 M	MetalUI	Gesture.swift	DragGesture.Value	init	.*modifiers.*	input-apis-gestures-metalui
+M	MetalUI	FocusRingShape.swift	.*	.*	.*	content-shape-kinds
 M	MetalUI	GestureModifiers.swift	(StyledElement|ProposalElementGroup)	onTapGesture	.*coordinateSpace.*	input-apis-gestures
 M	MetalUI	Gesture.swift	DragGesture.Value	(time|velocity|predictedEndLocation|predictedEndTranslation)	.*	gesture-drag-velocity
 M	MetalUI	Gesture.swift	DragGesture.Value	init	.*velocity.*	gesture-drag-velocity

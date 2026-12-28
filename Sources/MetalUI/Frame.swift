@@ -2051,6 +2051,8 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
         // A hidden element is out of the keyboard's focus half (plan task 12
         // part 1, ruling `IX-K` item 3): the second condition of this one gate.
         let keyboardVisible = keyboardHiddenDepth == 0
+        // The shape a button's focus ring follows (`IX-AK`), whatever the gates below say.
+        if let shape = handlers.contentShape { offerRingShape(shape, id: id, size: bounds.size) }
         // A `.focused` binding is recorded whatever the gates say (`IX-J`): it
         // is not a keyboard ask, and a `@FocusState` write naming it is refused
         // by the focusability it would need (`Window.applyPendingFocusStateWrites`).
@@ -5278,6 +5280,9 @@ extension Frame {
                 if !restoreScopeStack.isEmpty, handlers.isFocusable { focusRegistry.noteScopes(restoreScopeStack, for: id) }
             case .shortcut(let handlers, let id): focusRegistry.registerShortcut(handlers, id: id)
             case .binding(let binding, let id): focusRegistry.registerFocusBinding(binding, id: id)
+            case .ringShape(let shape, let id, let size):
+                offerRingShape(shape, id: id, size: size)
+                continue   // the offer journals itself
             case .focused(let id, let retains):
                 // `RK-AQ`: what the focused element's `registerHandlers` did, when it is still the focused one. A ledger replays only while the focus
                 // under it is the one it was made with, so the guard holds on every replay that reaches here; it keeps a hand-built ledger honest.

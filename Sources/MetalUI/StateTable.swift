@@ -173,6 +173,10 @@ final class StateTable {
     /// none holds nothing.
     var scrollPhases: ScrollPhaseRegistry?
 
+    /// The focus-ring shape a `Button` is gathering in prepaint or drawing in paint (`IX-AK`), hosted here for the same
+    /// reason. Both halves are restored when their scope closes, so nothing outlives a button's own call.
+    var focusRing = FocusRingSlot()
+
     /// The version of the entry at `id`, 0 when absent: changes on every
     /// `write` and `withState`, never repeats (`IV-D` item 1).
     func entryVersion(_ id: GlobalElementID) -> UInt64 { storage[id]?.version ?? 0 }
