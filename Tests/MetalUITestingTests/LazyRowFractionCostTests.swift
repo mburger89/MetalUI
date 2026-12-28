@@ -1,11 +1,22 @@
 import Foundation
 import MetalUI
+#if canImport(Darwin)
 import MetalUITestSupport
+#endif
 import MetalUITesting
 import Testing
 
 // `FS-AC`, record 537: what a lazy stack and grid of **whole-point** rows cost, pinned at master's numbers, measured by
-// these same tests with master's sources (f1e4a69a). Counts only.
+// these same tests with master's sources (f1e4a69a). Counts only. Allocations are Darwin only (`countAllocations`).
+
+private func lfcAllocations(_ body: () -> Void) -> Int {
+    #if canImport(Darwin)
+    return countAllocations(body) ?? 0
+    #else
+    body()
+    return 0
+    #endif
+}
 
 private struct LFCRoot: Component {
     let side: RPSide
@@ -32,20 +43,20 @@ private struct LFCRoot: Component {
     let side = RPSide()
     var out: [(Int, Int)] = []
     var made: TestWindow?
-    let first = countAllocations {
+    let first = lfcAllocations {
         made = try? TestWindow(size: sz(400, 600), textSystem: harnessTextSystem) {
             VStack(spacing: 0) { LFCRoot(side: side, grid: grid) }
         }
         made?.window.setNeedsRedraw(); made?.tick()
     }
     let window = try #require(made)
-    out.append((window.lastFrameWork.elementRequests, first ?? 0))
+    out.append((window.lastFrameWork.elementRequests, first))
     for _ in 0..<6 { window.window.setNeedsRedraw(); window.tick() }
     func measure(_ body: () -> Void) {
         body()
         window.window.setNeedsRedraw(); window.tick()
-        let allocations = countAllocations { body() }
-        out.append((window.lastFrameWork.elementRequests, allocations ?? 0))
+        let allocations = lfcAllocations { body() }
+        out.append((window.lastFrameWork.elementRequests, allocations))
         window.window.setNeedsRedraw(); window.tick()
     }
     measure { window.window.setNeedsRedraw(); window.tick() }
