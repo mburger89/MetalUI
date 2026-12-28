@@ -50,6 +50,10 @@ public protocol TextSystem: AnyObject, Sendable {
     /// its line's own offsets).
     func caretOffsets(_ string: String, font: FontKey) -> [Double]
 
+    /// ``caretOffsets(_:font:)`` for a line laid out under `options`, of which only
+    /// ``TextLayoutOptions/leftToRightWords`` moves a caret. The default ignores `options`.
+    func caretOffsets(_ string: String, font: FontKey, options: TextLayoutOptions) -> [Double]
+
     /// The display lines `measure` and `placeGlyphs` break `string` into at
     /// `width` (ruling TI-H), as UTF-16 ranges into `string`, each with its
     /// trailing whitespace and hard break — `CTLineGetStringRange`'s ranges.
@@ -98,6 +102,13 @@ public protocol TextSystem: AnyObject, Sendable {
     /// the redo's `beginFrame()`; calling `endFrame()` closes it, at the price the system had before this requirement: it ages once for the
     /// abandoned attempt and once for the redo. That is a cache residency cost (an entry may be dropped a frame early), never a wrong frame.
     func abandonFrame()
+}
+
+extension TextSystem {
+    /// The default: the offsets without options.
+    public func caretOffsets(_ string: String, font: FontKey, options: TextLayoutOptions) -> [Double] {
+        caretOffsets(string, font: font)
+    }
 }
 
 extension TextSystem {
@@ -236,14 +247,20 @@ public struct TextLayoutOptions: Hashable, Sendable {
     /// (ruling TE-AZ). A negative or non-finite value lays out as 0.
     public var lineSpacing: Double
 
+    /// Each word draws left to right in string order (ruling TE-BA): the paragraph runs left to right, every word
+    /// holding a right-to-left character is ordered on its own, and bidi formatting characters in the string have no
+    /// effect. The string, its line breaks and its indices are unchanged.
+    public var leftToRightWords: Bool
+
     /// Layout options; the defaults lay out as the spellings without
     /// `options:`.
     public init(maxLines: Int? = nil, truncation: TextTruncation = .tail,
-                alignment: TextLineAlignment = .leading, lineSpacing: Double = 0) {
+                alignment: TextLineAlignment = .leading, lineSpacing: Double = 0, leftToRightWords: Bool = false) {
         self.maxLines = maxLines
         self.truncation = truncation
         self.alignment = alignment
         self.lineSpacing = lineSpacing
+        self.leftToRightWords = leftToRightWords
     }
 
     /// The spacing a text system lays out: ``lineSpacing`` when it is positive and finite, else 0 (`TE-AZ`).

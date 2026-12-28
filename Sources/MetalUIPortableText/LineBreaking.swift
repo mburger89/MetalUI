@@ -134,7 +134,10 @@ extension PortableText {
     /// character it removes.
     static func layOut(_ text: String, runs: PortableRuns, wrappingAt width: Double?,
                        options: TextLayoutOptions) throws -> [LaidOutLine] {
-        let lines = try layOut(text, runs: runs, wrappingAt: width)
+        // The shaped copy keeps the string's UTF-16 indices and line breaks (`TE-BA`).
+        let plan = options.leftToRightWords ? LeftToRightWords(text) : nil
+        let text = plan?.string ?? text
+        let lines = try layOut(text, runs: runs, wrappingAt: width, leftToRightWords: plan != nil)
         guard let maxLines = options.maxLines.map({ max(1, $0) }), lines.count > maxLines else { return lines }
         guard let width else { return Array(lines.prefix(maxLines)) }
         let units = Array(text.utf16)
@@ -142,7 +145,7 @@ extension PortableText {
         let endsParagraph = last.upperBound >= units.count || isHardBreak(units[last.upperBound - 1])
         return Array(lines.prefix(maxLines - 1))
             + [try truncatedLine(text, units: units, from: last.lowerBound, wraps: !endsParagraph,
-                                 runs: runs, width: width, mode: options.truncation)]
+                                 runs: runs, width: width, mode: options.truncation, leftToRightWords: plan != nil)]
     }
 
     /// `lines`, with each line's glyphs kept: the glyphs `emitLines` draws
@@ -155,8 +158,8 @@ extension PortableText {
     /// ``layOut(_:font:wrappingAt:)`` over styled runs (ruling RT-H): breaking
     /// once over the whole string (a run boundary is never an opportunity),
     /// shaping through ``shapeCascading(_:runs:base:levels:scripts:)``.
-    static func layOut(_ text: String, runs: PortableRuns,
-                       wrappingAt width: Double?) throws -> [LaidOutLine] {
+    static func layOut(_ text: String, runs: PortableRuns, wrappingAt width: Double?,
+                       leftToRightWords: Bool = false) throws -> [LaidOutLine] {
         if let width {
             precondition(width > 0, "PortableText.lines was offered a wrapping width of \(width); "
                          + "a width must be positive (Shaper.shape's contract)")
@@ -170,7 +173,7 @@ extension PortableText {
         let breaks = lineBreaks(in: text)
         // UAX #9 over the whole paragraph (ruling BD-A): the levels and scripts
         // shaping itemizes by, and each line's visual order.
-        let bidi = BidiParagraph(units)
+        let bidi = BidiParagraph(units, leftToRightWords: leftToRightWords)
         // Each glyph's advance is charged to the first unit of its cluster; a
         // cluster's later units (a ligature's second letter, a mark) carry 0.
         // Shaped from `from` to the end: the whole paragraph first, and again

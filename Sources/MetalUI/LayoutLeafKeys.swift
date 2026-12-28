@@ -9,7 +9,8 @@ import MetalUITextSystem
 // closure" test (`LayoutMemoKeyTests`).
 
 /// A plain text leaf: what `proposalTextMeasurement` reads — the string, the
-/// resolved font, the line limit, truncation, alignment and line spacing of the resolved style,
+/// resolved font, the line limit, truncation, alignment, line spacing and left-to-right words of the
+/// resolved style,
 /// and the text system (a different system measures differently). **Not** the
 /// foreground colour, which the measure ignores, so a colour change is
 /// signature-identical, and **not** the scale factor, which no measure call takes
@@ -22,6 +23,7 @@ struct TextLeafKey: Hashable {
     let truncation: TextTruncation
     let alignment: TextLineAlignment
     let lineSpacing: Double
+    let leftToRightWords: Bool
     let system: ObjectIdentifier
 
     @MainActor
@@ -33,6 +35,7 @@ struct TextLeafKey: Hashable {
         truncation = style.truncation
         alignment = style.alignment
         lineSpacing = style.lineSpacing
+        leftToRightWords = style.leftToRightWords
         self.system = ObjectIdentifier(system)
     }
 }
@@ -47,6 +50,7 @@ struct RichTextLeafKey: Hashable {
     let truncation: TextTruncation
     let alignment: TextLineAlignment
     let lineSpacing: Double
+    let leftToRightWords: Bool
     let system: ObjectIdentifier
 
     @MainActor
@@ -57,6 +61,7 @@ struct RichTextLeafKey: Hashable {
         truncation = resolved.style.truncation
         alignment = resolved.style.alignment
         lineSpacing = resolved.style.lineSpacing
+        leftToRightWords = resolved.style.leftToRightWords
         self.system = ObjectIdentifier(system)
     }
 }
