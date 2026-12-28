@@ -60,6 +60,11 @@ public final class CoreTextTextSystem: TextSystem {
         cache.caretOffsets(string, font: registered(font))   // cached by `(string, font)` (`TS-F`)
     }
 
+    /// ``caretOffsets(_:font:)`` under `options.leftToRightWords` (`TE-BA`).
+    public func caretOffsets(_ string: String, font: FontKey, options: TextLayoutOptions) -> [Double] {
+        cache.caretOffsets(string, font: registered(font), leftToRightWords: options.leftToRightWords)
+    }
+
     /// Each display line's character range when `string` is wrapped at `width`.
     public func lineRanges(_ string: String, font: FontKey, wrappingAt width: Double?,
                            options: TextLayoutOptions) -> [Range<Int>] {

@@ -34,6 +34,8 @@ struct ResolvedTextStyle: Equatable {
     var alignment: TextLineAlignment
     /// `.lineSpacing(_:)` as a text lays it out (`TE-AZ`): never negative.
     var lineSpacing = 0.0
+    /// `.leftToRightWords(_:)` (`TE-BA`).
+    var leftToRightWords = false
 
     /// No limit, tail, leading, the default colour: what an unconfigured text
     /// resolves under a bare environment, for callers that measure a key they
@@ -78,7 +80,8 @@ func resolveTextStyle(_ own: TextStyleRequest, in environment: EnvironmentValues
         lineLimit: environment.textLineLimit,
         truncation: environment.truncationMode.seam,
         alignment: environment.multilineTextAlignment.seam(in: environment.layoutDirection),
-        lineSpacing: environment.lineSpacing > 0 && environment.lineSpacing.isFinite ? environment.lineSpacing : 0)
+        lineSpacing: environment.lineSpacing > 0 && environment.lineSpacing.isFinite ? environment.lineSpacing : 0,
+        leftToRightWords: environment.leftToRightWords)
 }
 
 /// A text's colour and gradient (`TG-A`): `own ?? environment`, else the default `textPrimary`. A gradient is its first stop
@@ -152,7 +155,7 @@ func textLines(_ string: String, font: FontKey, system: any TextSystem, wrapping
     let metrics = system.fontMetrics(font)
     var options = TextLayoutOptions(maxLines: style.lineLimit.max.map { Swift.max($0, 1) },
                                     truncation: style.truncation, alignment: style.alignment,
-                                    lineSpacing: style.lineSpacing)
+                                    lineSpacing: style.lineSpacing, leftToRightWords: style.leftToRightWords)
     var measured = system.measure(string, font: font, wrappingAt: width, options: options)
     let lineHeight = metrics.lineHeight
     // `n` lines are `n × pitch − spacing` tall (`TE-AZ`), so both counts add the spacing back before dividing.
