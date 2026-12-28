@@ -467,20 +467,35 @@ private struct SelectionMenu: MenuContent {
     }
 }
 
-// MARK: - Paint (`TXS-F`)
+// MARK: - Paint (`TXS-F`, `TI-K`)
+
+/// The grey, as a fraction of each channel, that SwiftUI mixes a dark selection over (`TI-K`: #5A5A5A).
+private let darkSelectionBase: Float = 0x5A / 255.0
 
 extension PaintPass {
-    /// Fills a selected `Text`'s per-line rects, local to `origin`, before its glyphs: the accent at 0.3 as every field's
-    /// selection is, and in a window that is not key a neutral `.separator` fill (the inactive colour, not measured:
-    /// `HC-TXS-6`).
-    func fillSelection(_ rects: [Bounds<Pixels>], at origin: Point<Pixels>) {
-        var color: Hsla
-        if frame.environmentTop.controlActiveState == .key {
-            color = resolve(.accentColor)
-            color.a *= 0.3
-        } else {
-            color = resolve(Color(.separator))
+    /// Whether a focused text draws its caret: only in the key window, as AppKit's field editor (`TI-K`).
+    var showsTextCaret: Bool { frame.environmentTop.controlActiveState == .key }
+
+    /// The fill behind selected text, for `TextField`, `TextEditor` and a selectable `Text` alike (`TI-K`): the accent
+    /// (a tint's) at 0.3 in light, in dark an opaque mix of 0.3 accent and 0.7 #5A5A5A, and in a window that is not key
+    /// the theme's neutral `.separator`, which ignores the tint.
+    func textSelectionColor() -> Hsla {
+        guard frame.environmentTop.controlActiveState == .key else { return resolve(Color(.separator)) }
+        var accent = resolve(.accentColor)
+        guard frame.environmentTop.colorScheme == .dark else {
+            accent.a *= 0.3
+            return accent
         }
+        let tint = accent.toRgba()
+        let weight = 0.3 * tint.a
+        return Rgba(r: darkSelectionBase + (tint.r - darkSelectionBase) * weight,
+                    g: darkSelectionBase + (tint.g - darkSelectionBase) * weight,
+                    b: darkSelectionBase + (tint.b - darkSelectionBase) * weight, a: 1).toHsla()
+    }
+
+    /// Fills a selected `Text`'s per-line rects, local to `origin`, before its glyphs, in ``textSelectionColor()``.
+    func fillSelection(_ rects: [Bounds<Pixels>], at origin: Point<Pixels>) {
+        let color = textSelectionColor()
         for rect in rects {
             fill(Bounds(origin: Point(x: Pixels(origin.x.value + rect.origin.x.value),
                                       y: Pixels(origin.y.value + rect.origin.y.value)), size: rect.size), color: color)
