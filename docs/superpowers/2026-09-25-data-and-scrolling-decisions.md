@@ -4,7 +4,7 @@ Rulings for [`specs/2026-09-25-data-and-scrolling-design.md`](specs/2026-09-25-d
 on `feat/data-and-scrolling` from `e7bc2e7` (part 1, `DD-A`…`DD-P`), and for
 [`specs/2026-09-26-controls-and-selection-design.md`](specs/2026-09-26-controls-and-selection-design.md),
 on `feat/controls-and-selection` from `27b2fcc` (part 2, `DD-Q` onward). Ids
-are **lettered**, `DD-A`…`DD-AL`; next unused is **`DD-AM`**. A bare `DD-3`
+are **lettered**, `DD-A`…`DD-AM`; next unused is **`DD-AN`**. A bare `DD-3`
 is a typo, not a citation. **A round that appends a ruling moves this line in
 the same commit.**
 
@@ -2104,3 +2104,15 @@ FileTreeLabel(...).equatable()
 ```
 **Cost if wrong.** Item 1 is one field check per opaque hitbox the contextual query visits (secondary presses and hover
 tooltips only, no frame cost); a gesture-free list costs master's element requests and allocations.
+
+## DD-AM — a slider's knob is white in dark, as SwiftUI's (Bismuth gap 12, record 539; amends `DD-W`)
+
+**SwiftUI (probe `docs/probes/swiftui-control-chrome.swift`, macOS 27.3, two identical runs, not-key window).** The knob is `#FFFFFF` in light and in dark, on every background, disabled and tinted, with no edge (a soft shadow in light); 20 by 16.
+
+**Ruling (class A, no divergence label, no API).** In a dark colour scheme the knob is white; in a light one it stays the theme's `surface` with its 1-point `separator` edge, which stands for SwiftUI's shadow. In dark the edge is **not** drawn: white on the theme's dark track (`separator`, `#3A4260`) reads without one (WCAG contrast about 9.8 to 1), and SwiftUI draws none. The split is by `colorScheme`, as `SD-B`'s. An app's own theme in a dark scheme now gets a white knob rather than its `surface`.
+
+**Not offered.** A knob colour modifier: the default was the mismatch.
+
+**Carried, not fixed.** SwiftUI's track is 6 points tall (MetalUI's 4), its unfilled part `#E6E6E6` on white and `#393837` on the dark window (MetalUI: the theme's `separator`, `#C8CDD6` in light), and its knob in light has a soft shadow and no edge.
+
+**Cost if wrong.** Reverting draws a dark knob in dark.
