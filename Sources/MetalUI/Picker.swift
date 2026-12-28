@@ -183,7 +183,9 @@ public struct Picker<SelectionValue: Hashable, Content: ElementGroup>: Element, 
         case .segmented:
             let radii = Self.segmentRadii(pass.frame.environmentTop.segmentedPickerShape)
             scope.thumbRadius = radii.thumb
-            box.content.content.second.decoration = Decoration(background: .surfaceSecondary, cornerRadius: Pixels(radii.track))
+            // `SD-G`: the nearest `.segmentedControlTrough(_:)`, else the theme's `surfaceSecondary`.
+            let trough = pass.frame.environmentTop.segmentedControlTrough ?? .surfaceSecondary
+            box.content.content.second.decoration = Decoration(background: trough, cornerRadius: Pixels(radii.track))
         case .radioGroup:
             options.gap = Axes(both: .pixels(Pixels(6)))
             options.alignItems = .flexStart

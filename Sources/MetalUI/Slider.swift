@@ -98,6 +98,8 @@ public struct Slider: Element, StyledElement {
     nonisolated static let height = 16.0
     /// SL0's width when no width is offered.
     nonisolated static let idealWidth = 30.0
+    /// The knob in a dark scheme (`DD-AM`).
+    private nonisolated static let darkKnob = Hsla(h: 0, s: 0, l: 1, a: 1)
 
     /// A slider over `bounds`, unstepped (SwiftUI's
     /// `Slider(value:in:onEditingChanged:)`). `onEditingChanged` is called
@@ -210,12 +212,13 @@ public struct Slider: Element, StyledElement {
         // The disabled look (`IX-G` item 2): the whole subtree in one 0.5 scope.
         pass.paintControl(disabled: !environment.isEnabled) {
             pass.paintDecoration(decorated, in: bounds, for: id) {
-                paintTrack(bounds: bounds, fraction: fraction, accent: accent, pass: &pass)
+                paintTrack(bounds: bounds, fraction: fraction, accent: accent,
+                           dark: environment.colorScheme == .dark, pass: &pass)
             }
         }
     }
 
-    private func paintTrack(bounds: Bounds<Pixels>, fraction: Double, accent: Color,
+    private func paintTrack(bounds: Bounds<Pixels>, fraction: Double, accent: Color, dark: Bool,
                             pass: inout PaintPass) {
         let x = Double(bounds.origin.x.value), y = Double(bounds.origin.y.value)
         let w = Double(bounds.size.width.value), h = Double(bounds.size.height.value)
@@ -235,8 +238,11 @@ public struct Slider: Element, StyledElement {
         if filled > 0 {
             pass.fill(rect(trackStart, centreY - 2, filled, 4), color: pass.resolve(accent), cornerRadii: radius)
         }
-        pass.fill(rect(thumbX, centreY - Self.height / 2, thumb, Self.height), color: pass.theme[.surface],
+        // `DD-AM`: SwiftUI's knob is white in both schemes. Light keeps the theme's `surface` and its edge (which stands
+        // for SwiftUI's soft shadow); dark is white with no edge.
+        pass.fill(rect(thumbX, centreY - Self.height / 2, thumb, Self.height),
+                  color: dark ? Self.darkKnob : pass.theme[.surface],
                   cornerRadii: Corners(all: Pixels(Float(Self.height / 2))),
-                  borderColor: pass.theme[.separator], borderWidths: Edges(all: Pixels(1)))
+                  borderColor: pass.theme[.separator], borderWidths: Edges(all: Pixels(dark ? 0 : 1)))
     }
 }
