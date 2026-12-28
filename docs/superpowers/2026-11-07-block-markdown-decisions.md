@@ -164,3 +164,18 @@ shows no feedback.
 6. **`MarkdownBlockView`** is the same lowering path (`MarkdownView` builds its blocks through it, and quotes and list items through `MarkdownQuote`/`MarkdownList`/`MarkdownListItem`), so the provider is threaded to all four and compared in every `==`; an image-only paragraph inside a list item or quote is drawn by the provider.
 **Cost.** Per image block: one parse of its paragraph when the block is built (never per frame), and the host's own view. A provider that builds a new instance per frame redraws every block every frame (`BM-F`'s rule); state still survives, the block just rebuilds.
 **Cost if wrong.** The thematic-break arm is a trick the next maintainer must keep (the comment says why); a ninth block kind would again cost every block a level, and would want the same arm-sharing or a measured exception. Inline images stay alt text until someone needs a real line-embedded view.
+
+## BM-U: the copy button has help, and its timer is one wake
+
+**Question.** Bismuth gap 15: the fence's copy button had a glyph and a VoiceOver label but no help text. `BM-L`'s timer was a
+`phaseAnimator`, whose 1.5 s hold calls `noteActiveAnimation()`, so the window drew every display-link tick to show a
+static glyph.
+**Ruling.** (1) The button carries `.help("Copy code")`, `"Copied"` while the feedback shows (`help` is SwiftUI's
+`accessibilityHint` plus a tooltip, `MN-P`). The visible feedback stays the checkmark and the label: a press spends the
+tooltip until the pointer leaves and comes back (`TooltipTracker`), so "Copied" is rarely read from a tooltip, and the
+tooltip's rules are not changed for it. (2) The timer is `MarkdownCopyFeedback`, a transparent element (no node, no
+identity level) holding the press count and end time in the animation store. While the look shows it asks for one frame at
+the end (`TimelineStore.noteDeadline`) and taints retention, so a replayed fence cannot drop the request; the wait draws
+nothing. A record made afresh (a button first built, or back after being culled) takes the count as it is and shows
+nothing. The `idle, pressed, copied` phases are gone; a second press moves the end. Amends `BM-L` (2) on the timer.
+**Cost if wrong.** A button culled during the 1.5 s shows the plain glyph when it returns.

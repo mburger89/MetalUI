@@ -594,19 +594,10 @@ func markdownHighlighterIdentity(_ highlighter: (any MarkdownCodeHighlighter)?) 
     return ObjectIdentifier(highlighter)
 }
 
-/// The fence's copy button (`BM-K`, `BM-L`). Its own component, so a press writes this `@State` and rebuilds the
-/// button alone, never the fence's chunks. The press bumps `presses` from input; a trigger `phaseAnimator` shows the
-/// "copied" phase for the animation's 1.5 s (`GS-H`) on the window's clock, which tests drive with ticks, and a press
-/// during the window restarts it.
+/// The fence's copy button (`BM-K`, `BM-L`, `BM-U`). Its own component, so a press writes this `@State` and rebuilds the
+/// button alone, never the fence's chunks. The press bumps `presses` from input; ``MarkdownCopyFeedback`` shows the
+/// "copied" look for 1.5 s on the window's clock (which tests drive with ticks), and a press during the window restarts it.
 struct MarkdownCopyButton: Component, ProposalElementGroup {
-    /// How long the checkmark and "Copied" stay.
-    static let feedbackSeconds = 1.5
-
-    /// `pressed` is held for no time and draws like `copied`: a trigger that changes while `copied` is showing
-    /// re-enters the phase it is already in with a hold of 0 (`enter` in `PhaseStepping`), which would end the
-    /// window at once; entering `pressed` first, from `copied`, restarts the 1.5 s.
-    enum Phase: CaseIterable { case idle, pressed, copied }
-
     let code: String
     let clipboard: Clipboard
     let font: Font
@@ -618,8 +609,7 @@ struct MarkdownCopyButton: Component, ProposalElementGroup {
         let copy = {
             if clipboard.write(code) { presses += 1 }
         }
-        return Box().phaseAnimator(Phase.allCases, trigger: presses) { _, phase in
-            let copied = phase != .idle
+        return MarkdownCopyFeedback(presses: presses) { copied in
             let button = Image(systemName: copied ? "checkmark" : "doc.on.doc")
                 .font(font)
                 .foregroundColor(Color.secondary)
@@ -629,7 +619,85 @@ struct MarkdownCopyButton: Component, ProposalElementGroup {
                 .accessibilityLabel(copied ? "Copied" : "Copy code")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { copy() }
-            return identifier.map { button.accessibilityIdentifier($0) } ?? button
-        } animation: { phase in phase == .copied ? .linear(duration: Self.feedbackSeconds) : nil }
+            let named = identifier.map { button.accessibilityIdentifier($0) } ?? button
+            return named.help(copied ? "Copied" : "Copy code")
+        }
+    }
+}
+
+/// What a copy button remembers between builds (`BM-U`), in the window's animation store.
+struct MarkdownCopyRecord: Equatable {
+    /// The press count the last build saw.
+    var presses: Int
+    /// When the "copied" look ends; `nil` while it is not showing.
+    var until: Double?
+
+    /// How long the checkmark and "Copied" stay.
+    static let seconds = 1.5
+
+    /// The record after a build at `now`. A new press (re)starts the look. A button with no record (first built, or
+    /// back after being culled) takes the count as it is and shows nothing.
+    static func next(_ record: MarkdownCopyRecord?, presses: Int, now: Double) -> MarkdownCopyRecord {
+        guard var record else { return MarkdownCopyRecord(presses: presses, until: nil) }
+        if record.presses != presses {
+            record.presses = presses
+            record.until = now + seconds
+        } else if let until = record.until, now >= until - 1e-9 {
+            record.until = nil
+        }
+        return record
+    }
+}
+
+/// Content told whether a press's "copied" look is showing (`BM-U`). Transparent, as a phase animator is: no node and no
+/// identity level. While the look shows it asks for **one** frame at its end (``TimelineStore/noteDeadline``), so the wait
+/// draws nothing, and taints retention so that a replayed fence cannot drop that request.
+struct MarkdownCopyFeedback<Content: ProposalElementGroup>: ProposalElementGroup {
+    let presses: Int
+    let content: (Bool) -> Content
+
+    init(presses: Int, @ElementBuilder content: @escaping (Bool) -> Content) {
+        self.presses = presses
+        self.content = content
+    }
+
+    private func copied(under parent: GlobalElementID?, at cursor: Int, frame: Frame) -> Bool {
+        let owner = GlobalElementID.child(of: parent, at: cursor, name: nil)
+        let key = GlobalElementID.child(of: owner, at: 0, name: ElementID("$copied"))
+        let store = frame.animationStore
+        let record = MarkdownCopyRecord.next(store.value(at: key, as: MarkdownCopyRecord.self), presses: presses,
+                                             now: frame.timestamp)
+        store.set(record, at: key)
+        guard let until = record.until else { return false }
+        store.timeline.noteDeadline(atTimestamp: until, frameTimestamp: frame.timestamp, owner: key, stateTable: frame.stateTable)
+        frame.taintRetention("markdownCopyFeedback")
+        return true
+    }
+
+    struct Layout {
+        var content: Content
+        var contentLayout: Content.GroupLayout
+    }
+
+    mutating func requestGroupLayout(under parent: GlobalElementID?, at cursor: inout Int,
+                                     pass: inout LayoutPass) -> ([LayoutNodeID], Layout) {
+        var built = content(copied(under: parent, at: cursor, frame: pass.frame))
+        let (nodes, layout) = built.requestGroupLayout(under: parent, at: &cursor, pass: &pass)
+        return (nodes, Layout(content: built, contentLayout: layout))
+    }
+
+    mutating func requestProposalGroupLayout(under parent: GlobalElementID?, at cursor: inout Int,
+                                             pass: inout LayoutPass) -> ([ProposalNodeID], Layout) {
+        var built = content(copied(under: parent, at: cursor, frame: pass.frame))
+        let (nodes, layout) = built.requestProposalGroupLayout(under: parent, at: &cursor, pass: &pass)
+        return (nodes, Layout(content: built, contentLayout: layout))
+    }
+
+    mutating func prepaintGroup(layout: inout Layout, pass: inout PrepaintPass) -> Content.GroupPrepaint {
+        layout.content.prepaintGroup(layout: &layout.contentLayout, pass: &pass)
+    }
+
+    mutating func paintGroup(layout: inout Layout, prepaint: inout Content.GroupPrepaint, pass: inout PaintPass) {
+        layout.content.paintGroup(layout: &layout.contentLayout, prepaint: &prepaint, pass: &pass)
     }
 }
