@@ -113,7 +113,11 @@ struct SelectableTextGeometry {
         while cursor < range.upperBound, run < resolved.text.runs.count {
             let end = min(max(index.grapheme(atUTF16: runBounds[run + 1]), cursor), range.upperBound)
             if end > cursor {
-                let local = system.caretOffsets(index.string(cursor..<end), font: resolved.text.runs[run].style.font)
+                // The offsets of the line as it is drawn: `leftToRightWords` moves a word's carets with it (`TE-BA`).
+                let piece = index.string(cursor..<end), font = resolved.text.runs[run].style.font
+                let local = resolved.style.leftToRightWords
+                    ? system.caretOffsets(piece, font: font, options: TextLayoutOptions(leftToRightWords: true))
+                    : system.caretOffsets(piece, font: font)
                 let base = result[result.count - 1]
                 for i in 1..<local.count { result.append(min(base + local[i], max(limit, base))) }
                 cursor = end
