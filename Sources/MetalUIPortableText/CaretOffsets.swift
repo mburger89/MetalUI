@@ -1,3 +1,5 @@
+import MetalUITextSystem
+
 extension PortableText {
     /// The x offset of every grapheme boundary of `text` in `font`, laid out
     /// as one unwrapped line (ruling TI-E): `text.count + 1` values, the first
@@ -29,9 +31,17 @@ extension PortableText {
     /// Right-to-left text is summed in logical order: its offsets are not the
     /// visual caret positions, which are out of scope (TI-E).
     public static func caretOffsets(_ text: String, font: PortableFont) throws -> [Double] {
+        try caretOffsets(text, font: font, leftToRightWords: false)
+    }
+
+    /// ``caretOffsets(_:font:)`` under `TextLayoutOptions.leftToRightWords` (ruling TE-BA).
+    static func caretOffsets(_ text: String, font: PortableFont, leftToRightWords: Bool) throws -> [Double] {
+        // The shaped copy's graphemes and UTF-16 indices are the string's (`LeftToRightWords.inert`).
+        let plan = leftToRightWords ? LeftToRightWords(text) : nil
+        let text = plan?.string ?? text
         let units = Array(text.utf16)
         guard !units.isEmpty else { return [0] }
-        let bidi = BidiParagraph(units)
+        let bidi = BidiParagraph(units, leftToRightWords: plan != nil)
         var clusterGlyphs = [[RunGlyph]](repeating: [], count: units.count)
         var clusterStart = [Bool](repeating: false, count: units.count + 1)
         clusterStart[0] = true
