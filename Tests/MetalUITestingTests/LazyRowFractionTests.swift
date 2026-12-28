@@ -130,17 +130,32 @@ func anIdleLazyStackDrawsNothingAfterStreaming(rows: Int, words: Int) async thro
 /// `FS-AC`: a lazy stack whose rows were all measured (30, under the cold frame's 32) puts its window's rows where the eager `VStack` does, at fractional heights
 /// too (probe `swiftui-lazy-fraction-rows.swift`: SwiftUI's lazy and eager tops agree).
 @Test(arguments: [false, true]) @MainActor func aLazyStacksFractionalRowsSitWhereTheEagerStacksDo(grid: Bool) async throws {
-    func rectangles(lazy: Bool) throws -> [String] {
+    func window(lazy: Bool) throws -> TestWindow {
         let window = try TestWindow(size: sz(400, 600), textSystem: harnessTextSystem) {
             VStack(spacing: 0) { LRFTops(lazy: lazy, grid: grid) }
         }
         for _ in 0..<8 { window.window.setNeedsRedraw(); window.tick() }
-        return window.allRects.map { "\($0.bounds.origin.y) \($0.bounds.size.height)" }
+        return window
     }
-    let lazy = try rectangles(lazy: true), eager = try rectangles(lazy: false)
-    #expect(!eager.isEmpty)
-    #expect(lazy.count < eager.count, "the lazy stack realised a window")
-    #expect(lazy == Array(eager.suffix(lazy.count)))
+    // The 100-point rectangles are the rows; anything else is the scroll thumb, whose size and place follow the content's extent.
+    func rectangles(_ window: TestWindow, rows: Bool) -> [String] {
+        window.allRects.filter { ($0.bounds.size.width == 100) == rows }.map { "\($0.bounds.origin.y) \($0.bounds.size.height)" }
+    }
+    let lazy = try window(lazy: true), eager = try window(lazy: false)
+    // At the end, then wheeled up twice: the anchor line changes, so the offsets the index holds place the window.
+    for delta: Float in [0, 250, 190] {
+        if delta != 0 {
+            for side in [lazy, eager] {
+                side.scroll(at: pt(200, 300), byDeltaX: 0, deltaY: delta)
+                for _ in 0..<4 { side.window.setNeedsRedraw(); side.tick() }
+            }
+        }
+        let some = rectangles(lazy, rows: true), all = rectangles(eager, rows: true)
+        #expect(rectangles(lazy, rows: false) == rectangles(eager, rows: false), "the thumb, wheeled \(delta)")
+        #expect(some.count < all.count, "the lazy stack realised a window")
+        let start = all.firstIndex(of: some.first ?? "")
+        #expect(start.map { Array(all.dropFirst($0).prefix(some.count)) } == some, "wheeled \(delta): \(some) in \(all)")
+    }
 }
 
 struct LRFTops: Component {

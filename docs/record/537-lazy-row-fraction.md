@@ -68,14 +68,27 @@ Five pins read off on this Mac with master's sources and with these, the same nu
 
 ## Tests
 
-`LazyRowFractionTests` (streaming stack and grid, idle stack and grid, eager agreement), `LazyRowFractionCostTests`
+`LazyRowFractionTests` (streaming stack and grid, idle stack and grid, eager agreement at the end and wheeled), `LazyRowFractionCostTests`
 (whole-row cost) and `LazyRowExtentShareTests` (the index's whole-point share). The lazy, scroll, retained, translation and related
 suites (1,029 tests, 14 suites) pass but for the pins above; under `METALUI_VERIFY_RETAINED=1` no trap, 17 issues, all
 allocation or byte pins (verify mode builds a replayed frame twice).
 
 ## Mutations
 
-MUTATION_PLACEHOLDER
+Each is one edit to the sources, reverted after its run of the five new behaviour tests.
+
+| mutation | reddened |
+|---|---|
+| M1 stack records the rounded bounds | eager agreement, streamed stack |
+| M2 grid records the rounded bounds | eager agreement, streamed grid |
+| M3 the unmeasured share keeps its fraction | share test, streamed stack and grid |
+| M4 the plan's index is a plain one | streamed stack and grid |
+| M5 the prepaint's fallback index is a plain one | **none**: the plan always hands its own index over, so the fallback is not reached |
+| M6 the line lookup uses a plain sum, the offset does not | share test |
+| M7 the stack's record drops the spacing | eager agreement (its wheeled steps and thumb, added for this) |
+| M1 and M3 together (master's behaviour) | all five, the idle test among them |
+
+The idle test reddens only with both M1 and M3: either change alone stops the endless frames.
 
 ## Found, not fixed
 
