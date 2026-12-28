@@ -110,11 +110,14 @@ struct TextRichFields: Sendable, Hashable {
     var tracking: Double?
     var baselineOffset: Double?
     var monospaced: Bool?
+    /// The view-level `.fontDesign(_:)` (`TM-I`): it replaces every font's own design below. Only the
+    /// environment's fields set it.
+    var design: Font.Design?
 
     /// No rich field is set — a condition of the fast path (`RT-F` item 3).
     var isEmpty: Bool {
         underline == nil && strikethrough == nil && kerning == nil && tracking == nil
-            && baselineOffset == nil && monospaced == nil
+            && baselineOffset == nil && monospaced == nil && design == nil
     }
 }
 

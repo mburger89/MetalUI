@@ -85,7 +85,8 @@ nearest writer wins, an own `LineStyle` replaces the environment's whole, and **
 `plainTextForm` takes the environment's fields: any set makes a text styled (`RT-F` item 3). A pattern is a cycle of multiples of the unit
 `max(1, ceil(thickness))` (dot 3/3, dash 10/5, dashDot 10/3/3/3, dashDotDot 10/3/3/3/3/3), cut on the CPU in `drawStyledText` from **the line's own start**
 and carried across runs; neighbours join only on one colour and pattern. No shader change (`TM-C`..`TM-E`). View-level `bold()` is a weight of last
-resort (`TM-F`). `TextField`/`TextEditor` stay plain (`TM-H`).
+resort (`TM-F`). `TextField`/`TextEditor` stay plain (`TM-H`) **except `monospaced` and `fontDesign`** (`TM-I`): a non-nil design replaces every
+font's own (a custom face included), clears an outer `monospaced`, and is read in `resolveTextStyle`; a custom font ignores `monospaced` (divergence 274).
 
 **Text over a GPU surface (`GT-`, record §99).** A `Text` overlay over a `GPUSurface` costs
 1 leaf measure, 2 seam measures and 1 `placeGlyphs` per label per frame, linear in N, no raster or

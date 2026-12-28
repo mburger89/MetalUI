@@ -74,9 +74,19 @@ extension ElementGroup {
     }
 
     /// The system face's `.monospaced` design over every text below that sets none of
-    /// its own — SwiftUI's `View.monospaced(_:)` (ruling `TM-A`). A custom font ignores it.
+    /// its own, text fields and editors included (`TM-I`) — SwiftUI's `View.monospaced(_:)` (ruling `TM-A`).
+    /// A custom font ignores it (divergence 274).
     public func monospaced(_ isActive: Bool = true) -> EnvironmentScope<Self> {
         environment(\.textMonospaced, isActive)
+    }
+
+    /// The design of every font a text below resolves — SwiftUI's `View.fontDesign(_:)` (ruling `TM-I`). It
+    /// replaces the font's own design, and a custom font's face with the system face in that design, at the
+    /// same size, weight and slope. `nil` clears a design written above, leaving each font its own. It reaches
+    /// `Text`, `ProposalText`, `TextField`, `SecureField` and `TextEditor`; between it and ``monospaced(_:)``
+    /// the nearer writer wins.
+    public func fontDesign(_ design: Font.Design?) -> EnvironmentScope<Self> {
+        environment(\.textFontDesign, design)
     }
 
     /// The glyph colour of every text below that names none (TE-D; probes

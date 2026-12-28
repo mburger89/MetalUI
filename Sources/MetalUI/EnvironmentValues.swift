@@ -443,6 +443,17 @@ public struct EnvironmentValues {
         get { textRich.monospaced }
         set { textRich.monospaced = newValue }
     }
+    /// `.fontDesign(_:)` (`TM-I`). A design also clears an outer `monospaced`, so that of the two the nearer
+    /// writer wins (probe `L4`, `L5`); `nil` clears an outer design and leaves `monospaced` (`Q5`, `Q6`).
+    var textFontDesign: Font.Design? {
+        get { textRich.design }
+        set {
+            var fields = textRich
+            fields.design = newValue
+            if newValue != nil { fields.monospaced = nil }
+            textRich = fields
+        }
+    }
 
     /// The line-limit pair (ruling TE-H): `lineLimit(n)` writes `(nil, n)`,
     /// `lineLimit(n, reservesSpace: true)` `(n, n)`, a range its bounds.
