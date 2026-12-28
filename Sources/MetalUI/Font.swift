@@ -181,10 +181,12 @@ public struct Font: Hashable, Sendable {
     /// `monospaced` is `Text.monospaced()`'s (ruling RT-E item 3): the system
     /// face's `.monospaced` design over this font's own; a custom font ignores
     /// it.
+    /// `designOverride` is the view-level `.fontDesign(_:)` (`TM-I`): it replaces this font's design, and a
+    /// custom font's face with the system face.
     func descriptor(weight override: Weight? = nil, italic: Bool = false,
-                    monospaced: Bool = false) -> FontDescriptor {
+                    monospaced: Bool = false, design designOverride: Design? = nil) -> FontDescriptor {
         let slanted = isItalic || italic
-        let design: Design? = monospaced ? .monospaced : self.design
+        let design: Design? = monospaced ? .monospaced : designOverride ?? self.design
         switch base {
         case .system(let size):
             return FontDescriptor(size: size, weight: (override ?? weightOverride)?.value,
@@ -194,6 +196,10 @@ public struct Font: Hashable, Sendable {
             return FontDescriptor(size: metrics.size, weight: (override ?? weightOverride ?? metrics.weight)?.value,
                                   italic: slanted, design: design?.seam ?? .default)
         case .custom(let name, let size):
+            if designOverride != nil {
+                return FontDescriptor(size: size, weight: (override ?? weightOverride)?.value,
+                                      italic: slanted, design: design?.seam ?? .default)
+            }
             return FontDescriptor(family: name, size: size, weight: (override ?? weightOverride)?.value,
                                   italic: slanted)
         }
