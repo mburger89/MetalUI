@@ -33,7 +33,7 @@ A sixth, unpinning short content even under an end alignment, reddened no test: 
 Element requests and allocations (`SWIFT_DETERMINISTIC_HASHING=1`, this Mac, debug), idle and one wheel step of a 100-row lazy transcript: no anchor 32 / 3323 and 32 / 3329, `.bottom` the same. Master's sources read the same four figures. At the exact fit (10 rows): 22 requests and 2213 idle allocations with and without the anchor; a wheel there draws nothing. No pin or ceiling moved. `snappingAddsNoAllocationsAndNoElementRequestsToIdleAndScrolledFrames` reads 1482 against its 1562 pin on this Mac, as on master (record 520's list); that scroller has no anchor.
 
 ## Divergence count
-270 taken; live 274 to 275, next label 278. If gap 9's branch lands first, the count is renumbered at the merge.
+270 taken; next label 278. Gap 9's branch (record 538, divergence 274) landed first, so the live count is 276 after the merge-up.
 
 ## Carried
 `E3n` (divergence 270). The role cases no arm reads: an exact fit under `.initialOffset` alone or `.alignment` alone after a scroll (master's behaviour kept).
