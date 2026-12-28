@@ -159,6 +159,22 @@ extension ElementGroup {
         environment(\.lineSpacing, lineSpacing)
     }
 
+    /// Draws every text below with its words left to right in string order, whatever right-to-left letters or bidi
+    /// formatting characters it holds (ruling `TE-BA`): for text whose order is its meaning, such as a shell command
+    /// or a path. Off unless written; the nearest writer wins. SwiftUI has no such modifier.
+    ///
+    /// Words are separated by whitespace and ordered from the left. **Overrides and isolates in the text have no
+    /// effect**: every bidi formatting character is ignored. Inside one word, its characters keep the order the
+    /// Unicode Bidirectional Algorithm gives them in a left-to-right context, so a Hebrew or Arabic word reads right
+    /// to left and a word mixing such letters with digits or punctuation, as `א/12`, can reorder within itself.
+    ///
+    /// Only the drawing changes: the string, what selection and copy give back, where lines break and the
+    /// accessibility text are unchanged. A `Text` and a `ProposalText` (plain, styled, concatenated, Markdown) read
+    /// it; a `TextField`, a `TextEditor`, a `CodeView` and native menus and alerts do not.
+    public func leftToRightWords(_ isEnabled: Bool = true) -> EnvironmentScope<Self> {
+        environment(\.leftToRightWords, isEnabled)
+    }
+
     /// How each line of a multi-line text sits in its box (TE-J; probe A4).
     public func multilineTextAlignment(_ alignment: TextAlignment) -> EnvironmentScope<Self> {
         environment(\.multilineTextAlignment, alignment)

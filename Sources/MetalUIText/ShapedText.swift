@@ -116,14 +116,15 @@ public enum Shaper {
     /// whitespace it ends in).
     public static func shape(_ string: String, font: ResolvedFont, wrappingAt width: Double?,
                              options: TextLayoutOptions) -> ShapedText {
-        let full = shape(string, font: font, wrappingAt: width)
+        let full = shape(string, font: font, wrappingAt: width, leftToRightWords: options.leftToRightWords)
         var lines = full.lines
         if let maxLines = options.maxLines.map({ max(1, $0) }), lines.count > maxLines {
             if let width {
                 let last = lines[maxLines - 1].sourceRange
                 lines = Array(lines.prefix(maxLines - 1))
                     + [truncatedLine(string, from: last.lowerBound, wraps: !endsParagraph(string, last),
-                                     font: font, width: width, mode: options.truncation)]
+                                     font: font, width: width, mode: options.truncation,
+                                     leftToRightWords: options.leftToRightWords)]
             } else {
                 lines = Array(lines.prefix(maxLines))
             }
@@ -179,13 +180,13 @@ public enum Shaper {
     ///   the kept prefix; an empty `P`, and `P` in head and middle mode, is
     ///   drawn whole (no token).
     static func truncatedLine(_ string: String, from start: Int, wraps: Bool, font: ResolvedFont,
-                              width: Double, mode: TextTruncation) -> ShapedLine {
+                              width: Double, mode: TextTruncation, leftToRightWords: Bool = false) -> ShapedLine {
         let source = string as NSString
         var end = start
         while end < source.length, !hardBreaks.contains(source.character(at: end)) { end += 1 }
         let paragraph = source.substring(with: NSRange(location: start, length: end - start))
         let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
-        let attributed = NSAttributedString(string: paragraph, attributes: [fontKey: font.ctFont])
+        let attributed = Shaper.attributed(paragraph, font: font, leftToRightWords: leftToRightWords)
         let whole = CTLineCreateWithAttributedString(attributed)
         let token = CTLineCreateWithAttributedString(NSAttributedString(string: "\u{2026}",
                                                                         attributes: [fontKey: font.ctFont]))
@@ -280,10 +281,13 @@ public enum Shaper {
     /// small positive width, not a zero passed through.
     public static func shape(_ string: String, font: ResolvedFont,
                              wrappingAt width: Double?) -> ShapedText {
-        let attributed = NSAttributedString(
-            string: string,
-            attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font.ctFont]
-        )
+        shape(string, font: font, wrappingAt: width, leftToRightWords: false)
+    }
+
+    /// ``shape(_:font:wrappingAt:)`` under `TextLayoutOptions.leftToRightWords`.
+    private static func shape(_ string: String, font: ResolvedFont, wrappingAt width: Double?,
+                              leftToRightWords: Bool) -> ShapedText {
+        let attributed = Shaper.attributed(string, font: font, leftToRightWords: leftToRightWords)
 
         // Checked before the empty-string branch below, so that the contract is
         // "an offered width is positive", not "an offered width is positive when

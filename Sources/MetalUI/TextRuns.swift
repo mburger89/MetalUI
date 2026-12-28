@@ -366,7 +366,8 @@ func styledTextLines(_ resolved: ResolvedRichText, system: any TextSystem, wrapp
                      height: Double?) -> RichTextLines {
     var options = TextLayoutOptions(maxLines: resolved.style.lineLimit.max.map { Swift.max($0, 1) },
                                     truncation: resolved.style.truncation, alignment: resolved.style.alignment,
-                                    lineSpacing: resolved.style.lineSpacing)
+                                    lineSpacing: resolved.style.lineSpacing,
+                                    leftToRightWords: resolved.style.leftToRightWords)
     var measured = system.measure(resolved.text, wrappingAt: width, options: options)
     if let height, height.isFinite, measured.lines.count > 1 {
         var kept = 0

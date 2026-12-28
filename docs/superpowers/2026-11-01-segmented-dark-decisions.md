@@ -2,7 +2,7 @@
 
 Rulings for the selected segment of a segmented `Picker` in the dark theme (MetalFlow's report: it read as *less* selected). Prefix `SD-`. Branch `fix/segmented-dark`. Code:
 `Sources/MetalUI/Picker.swift` (`PickerScope.selectedSegmentFill`, `TaggedElement.makeChrome`); tests: `Tests/MetalUITests/SegmentedPickerFillTests.swift`; probe:
-`docs/probes/swiftui-segmented-dark.swift`. Record: `../record/187-segmented-dark.md`. **Next unused: `SD-G`.** No divergence label was taken by SD-B; `SD-F` takes 273 (record 533).
+`docs/probes/swiftui-segmented-dark.swift`. Record: `../record/187-segmented-dark.md`. **Next unused: `SD-H`.** No divergence label was taken by SD-B; `SD-F` takes 273 (record 533).
 
 ## SD-A - the probe, and what could not be sampled
 
@@ -93,6 +93,18 @@ stronger edge for 3:1 non-text contrast, which `SD-C` showed AppKit's alphas can
 **Carried.** SwiftUI's captured pixel values are in the display's colour space, so its fill cannot be compared byte for byte; MetalUI draws the sRGB tint. A `.borderedProminent` label stays white on a light tint: not measured, not changed.
 
 **Cost if wrong.** Reverting draws the neutral pill over a set tint: the accent an app chose does not show on its picker (Bismuth's report).
+
+## SD-G - an app sets the trough, `.segmentedControlTrough(_:)` (Bismuth gap 11, record 539)
+
+**SwiftUI (probe `docs/probes/swiftui-control-chrome.swift`, macOS 27.3, two identical runs).** The trough of a segmented `Picker` is translucent, black at about 0.075 in light (`#ECECEC` on white) and white at about 0.075 in dark (`#282D3E` on `#161C2E`). SwiftUI has no way to set it.
+
+**Ruling (class M, no divergence).** `.segmentedControlTrough(_ color: Color?)`, a custom environment key: `nil`, the default, is the theme's `surfaceSecondary` as before (which matches SwiftUI closely on the theme's own surfaces), and a colour replaces the trough's fill only. Read by the segmented style in `Picker.requestLayout`; a toolbar's native segmented control ignores it. The nearest writer wins.
+
+**Cost.** Unset: a segmented picker and a slider ask master's 9 element requests and 1679 allocations an idle frame. Set: the same requests and 7 more allocations (the one environment write).
+
+**Cost if wrong.** One key.
+
+**Mutations** (record 539).
 
 ## Mutations (SD-B)
 

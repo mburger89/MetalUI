@@ -47,6 +47,7 @@ public final class PortableTextSystem: TextSystem {
     private struct CaretKey: Hashable {
         let string: String
         let font: FontKey
+        let leftToRightWords: Bool
     }
     private var caretOffsetsByString = BoundedTable<CaretKey, [Double]>()
     /// `PortableText.caretOffsets` calls this system made, and the lookups an entry answered.
@@ -106,8 +107,13 @@ public final class PortableTextSystem: TextSystem {
     ///
     /// Cached by `(string, font)` for the two frames a measurement is (`TS-F`); the empty string is `[0]` without a lookup.
     public func caretOffsets(_ string: String, font: FontKey) -> [Double] {
+        caretOffsets(string, font: font, options: TextLayoutOptions())
+    }
+
+    /// ``caretOffsets(_:font:)`` under `options.leftToRightWords` (`TE-BA`).
+    public func caretOffsets(_ string: String, font: FontKey, options: TextLayoutOptions) -> [Double] {
         guard !string.isEmpty else { return [0] }
-        let key = CaretKey(string: string, font: font)
+        let key = CaretKey(string: string, font: font, leftToRightWords: options.leftToRightWords)
         if let index = caretOffsetsByString.dict.index(forKey: key) {
             caretHits += 1
             if ShapingTrace.active { trace.hit() }
@@ -118,7 +124,9 @@ public final class PortableTextSystem: TextSystem {
         if ShapingTrace.active {
             trace.miss(ShapingTrace.quoted(string) + "(caretOffsets " + ShapingTrace.describe(font) + ")")
         }
-        let offsets = trapping { try PortableText.caretOffsets(string, font: registered(font)) }
+        let offsets = trapping {
+            try PortableText.caretOffsets(string, font: registered(font), leftToRightWords: options.leftToRightWords)
+        }
         caretOffsetsByString.insert(key, offsets, generation: generation, cost: TextCacheBudget.weight(of: string))
         return offsets
     }

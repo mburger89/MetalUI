@@ -14,6 +14,9 @@ public protocol EnvironmentKey {
 /// `lineSpacing`'s environment key (`TE-AZ`): a custom key, not a stored field, so the value costs nothing unwritten.
 private struct LineSpacingKey: EnvironmentKey { static let defaultValue = 0.0 }
 
+/// `leftToRightWords`' environment key (`TE-BA`): a custom key, as ``LineSpacingKey`` is.
+private struct LeftToRightWordsKey: EnvironmentKey { static let defaultValue = false }
+
 /// The values an element's position in the tree hands it: SwiftUI's
 /// `EnvironmentValues`, scoped by nearest writer (ruling EV-A).
 ///
@@ -373,6 +376,13 @@ public struct EnvironmentValues {
     public var lineSpacing: Double {
         get { self[LineSpacingKey.self] }
         set { self[LineSpacingKey.self] = newValue }
+    }
+
+    /// Whether a `Text` or `ProposalText` below draws its words left to right in string order (ruling `TE-BA`):
+    /// written by `.leftToRightWords(_:)`, `false` by default. SwiftUI has no such value.
+    public var leftToRightWords: Bool {
+        get { self[LeftToRightWordsKey.self] }
+        set { self[LeftToRightWordsKey.self] = newValue }
     }
 
     /// The style of a `Text` or `ProposalText` below that names none and of the default fill of a shape below
