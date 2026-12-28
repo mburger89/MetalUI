@@ -51,9 +51,12 @@ Element requests a streamed word, `SWIFT_DETERMINISTIC_HASHING=1`, 400 x 600 at 
 | fractional rows, 20 | 11.2, 5 redos | 7.0, 0 redos |
 | fractional rows, 2000 | 22.85, 5 redos | 7.0, 0 redos |
 
-Whole-point lazy containers, 2000 rows, requests / allocations for first frame, idle, wheel step, append: stack
-38 / 30,243, 38 / 4,972, 44 / 6,134, 44 / 37,509 on master, requests equal now and allocations at most those (idle 4,937);
-grid 74 / 50,787, 74 / 9,781, 86 / 12,088, 86 / 11,342 on master, the same rule (idle 9,710).
+Whole-point lazy containers, 2000 rows, requests / allocations for first frame, idle, wheel step, append, both measured
+on this Mac: stack 38 / 30,243, 38 / 4,972, 44 / 6,134, 44 / 37,509 on master, now 38 / 26,825, 38 / 4,937, 44 / 6,093,
+44 / 37,468; grid 74 / 50,787, 74 / 9,781, 86 / 12,088, 86 / 11,342 on master, now 74 / 50,588, 74 / 9,710, 86 / 12,005,
+86 / 11,259. CI's macOS (27.0.1) reads the branch higher (stack idle 5,025, wheel 6,260; grid 9,890, 12,343), so the test
+pins requests exactly and, of the allocations, only idle and wheel as ceilings at CI's numbers; master was not measured
+on CI.
 
 ## Pins
 
