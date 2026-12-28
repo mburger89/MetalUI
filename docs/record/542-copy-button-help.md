@@ -32,4 +32,16 @@ accessibility registration. The tap gesture already registers a hitbox over the 
 **Tests** (`MarkdownCopyFeedbackTests.swift`): help and tooltip, "Copied" help, no frame between the press frames and the
 deadline then one, an unrelated redraw keeping the deadline, the record, the cost. `MarkdownCopyButtonTests` unchanged.
 
-**Mutations.** MUTATIONS
+**Mutations** (one mutant build, each switched on alone; every one reddened):
+
+| Mutation | Reddened |
+|---|---|
+| record 534's old refusal (`contextual != nil` refuses a move) | the cost test: 556 element requests a token against 6 |
+| no help on the tap's registration | `theCopyButtonHasHelp` |
+| an animation as the timer | `theFeedbackWaitDrawsNoFrame` |
+| no deadline noted | `theFeedbackWaitDrawsNoFrame`, `anUnrelatedRedrawKeepsTheDeadline`, `aPressShows…`, `aSecondPress…`, the "Copied" help |
+| no retention taint | `anUnrelatedRedrawKeepsTheDeadline`, `aSecondPressRestartsTheWindow` |
+| a fresh record starts the look | the cost, record, help and press tests |
+| a second press keeps the first end | `aSecondPressRestartsTheWindow`, the record test |
+| help text fixed | `theHelpReadsCopiedWhileTheFeedbackShows` |
+| no hint | `theCopyButtonHasHelp`, the "Copied" help |
