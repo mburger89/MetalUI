@@ -1,6 +1,6 @@
 # Clickable text links (round 4 item R4-4 PR D) — decisions (prefix `LI-`)
 
-Rulings for divergence 150 (retired) and the new row 218. Branch `feat/text-links`, on `feat/initial-focus` (PR #211). Record 216. Evidence: the probe `docs/probes/swiftui-text-links.swift` (arm ids below; run three times, byte-identical, 2026-11-04, macOS 27.2, Swift 6.4.2, screen locked, no computer use; header records the output and what is not measured). The plan's arms were never committed; the probe rebuilds them from the plan's table and keeps its ids (`LK0`..`LK23`, `O0`..`O9`). Next unused id: `LI-H`.
+Rulings for divergence 150 (retired) and the new row 218. Branch `feat/text-links`, on `feat/initial-focus` (PR #211). Record 216. Evidence: the probe `docs/probes/swiftui-text-links.swift` (arm ids below; run three times, byte-identical, 2026-11-04, macOS 27.2, Swift 6.4.2, screen locked, no computer use; header records the output and what is not measured). The plan's arms were never committed; the probe rebuilds them from the plan's table and keeps its ids (`LK0`..`LK23`, `O0`..`O9`). Next unused id: `LI-K` (`LI-H` and `LI-I` are claimed by parallel branches).
 
 ## LI-A: a link run registers one click region per laid-out piece
 
@@ -39,6 +39,13 @@ Each link region carries `PointerAttachment.style(.link)`, a non-opaque region t
 ## LI-G: divergence 150 retired; new row 218 (`.disabled`)
 
 150 is retired (the label is not reused). **Row 218**: `.disabled(true)` still opens a link in SwiftUI (`LK7`) and inside a disabled `Button`'s label (`O3`); MetalUI's one disabled gate (`Frame.registerHandlers`, `EV-E`) withdraws every handler region, so a disabled link is inert and no accessibility link is published. Pinned wrong on purpose by `aLinkUnderDisabledIsInertWhereSwiftUIOpensIt`. Making a link ignore the disabled gate would need a registration path outside `registerHandlers`; it was not done (`registerHandlers` is the rule's one gate and the D2 guard's arm), so the row stays. A drag inside the run is **not** a divergence (`LI-A` item 1).
+
+## LI-J: a linked text keeps its own node, whatever it declares (record 549, amends `LI-E`)
+
+1. **The bug** (Bismuth): a link record is a child of the text's record, so the text "had children". `distributes(hasChildren:)` (`AccessibilityTreeBuilder`) did not look at `record.text`, so a linked text with a label, value, hint, identifier, header or selected trait, its own or handed down by a container (a Markdown paragraph under an identified stack, a Markdown heading), handed it to its links and was removed: the words around the links left the tree.
+2. **SwiftUI** (probe `docs/probes/swiftui-linked-text-identifier.swift`, two identical runs, arms `T0`..`T10`): an identifier (`T1`), a container's identifier (`T2`, over the text's own, `T3`), a value (`T5`), a hint (`T6`), the header trait (`T7`, `T8`, the role is `AXHeading`) and the selected trait (`T10`) stay on the text, which keeps its links; no link takes the identifier or the hint. A label (`T4`), a container's included (`T9`), replaces the string **and the link elements go**.
+3. **MetalUI**: a record with a text never distributes; a text (not a clickable element) with a label, declared or inherited, keeps none of its `.isLink` children. Both are in the tree build, which runs only while a client collects. Class `A`, no divergence.
+4. **Not followed**: under a heading (`T7`, `T8`) the probe reads no label on SwiftUI's link elements. MetalUI's links keep their run's text as their label (`LI-E`): an unnamed link is no use, and the in-process reading may not be what VoiceOver speaks (human check `LI3` covers it).
 
 ## Carried
 
