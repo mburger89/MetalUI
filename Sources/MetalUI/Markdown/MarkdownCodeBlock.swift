@@ -656,7 +656,9 @@ struct MarkdownCopyRecord: Equatable {
 
 /// Content told whether a press's "copied" look is showing (`BM-U`). Transparent, as a phase animator is: no node and no
 /// identity level. While the look shows it asks for **one** frame at its end (``TimelineStore/noteDeadline``), so the wait
-/// draws nothing, and taints retention so that a replayed fence cannot drop that request.
+/// draws nothing, and taints retention in all three phases: in layout so that a replayed fence cannot drop that request, in
+/// prepaint and paint so that no record holds the "copied" look (where its icon is the size of the other, as the bundled
+/// ones are, nothing else would refuse the replay).
 struct MarkdownCopyFeedback<Content: ProposalElementGroup>: ProposalElementGroup {
     let presses: Int
     let content: (Bool) -> Content
@@ -673,7 +675,6 @@ struct MarkdownCopyFeedback<Content: ProposalElementGroup>: ProposalElementGroup
         let record = MarkdownCopyRecord.next(store.value(at: key, as: MarkdownCopyRecord.self), presses: presses,
                                              now: frame.timestamp)
         store.set(record, at: key)
-        if presses > 0 { print("COPYDBG build t=\(frame.timestamp) presses=\(presses) until=\(String(describing: record.until)) wake=\(String(describing: store.timeline.scheduledWake?.timeIntervalSinceReferenceDate))") }
         guard let until = record.until else { return false }
         store.timeline.noteDeadline(atTimestamp: until, frameTimestamp: frame.timestamp, owner: key, stateTable: frame.stateTable)
         frame.taintRetention("markdownCopyFeedback")
@@ -683,27 +684,32 @@ struct MarkdownCopyFeedback<Content: ProposalElementGroup>: ProposalElementGroup
     struct Layout {
         var content: Content
         var contentLayout: Content.GroupLayout
+        var copied: Bool
     }
 
     mutating func requestGroupLayout(under parent: GlobalElementID?, at cursor: inout Int,
                                      pass: inout LayoutPass) -> ([LayoutNodeID], Layout) {
-        var built = content(copied(under: parent, at: cursor, frame: pass.frame))
+        let copied = copied(under: parent, at: cursor, frame: pass.frame)
+        var built = content(copied)
         let (nodes, layout) = built.requestGroupLayout(under: parent, at: &cursor, pass: &pass)
-        return (nodes, Layout(content: built, contentLayout: layout))
+        return (nodes, Layout(content: built, contentLayout: layout, copied: copied))
     }
 
     mutating func requestProposalGroupLayout(under parent: GlobalElementID?, at cursor: inout Int,
                                              pass: inout LayoutPass) -> ([ProposalNodeID], Layout) {
-        var built = content(copied(under: parent, at: cursor, frame: pass.frame))
+        let copied = copied(under: parent, at: cursor, frame: pass.frame)
+        var built = content(copied)
         let (nodes, layout) = built.requestProposalGroupLayout(under: parent, at: &cursor, pass: &pass)
-        return (nodes, Layout(content: built, contentLayout: layout))
+        return (nodes, Layout(content: built, contentLayout: layout, copied: copied))
     }
 
     mutating func prepaintGroup(layout: inout Layout, pass: inout PrepaintPass) -> Content.GroupPrepaint {
-        layout.content.prepaintGroup(layout: &layout.contentLayout, pass: &pass)
+        if layout.copied { pass.frame.taintRetention("markdownCopyFeedback") }
+        return layout.content.prepaintGroup(layout: &layout.contentLayout, pass: &pass)
     }
 
     mutating func paintGroup(layout: inout Layout, prepaint: inout Content.GroupPrepaint, pass: inout PaintPass) {
+        if layout.copied { pass.frame.taintRetention("markdownCopyFeedback") }
         layout.content.paintGroup(layout: &layout.contentLayout, prepaint: &prepaint, pass: &pass)
     }
 }

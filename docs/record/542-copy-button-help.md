@@ -33,8 +33,12 @@ The absolute counts differ by toolchain (CI's macOS: off 53,331 / 112,977, on 55
 twelve buttons add in the same process: at most 2,700 idle and 3,050 a token (here 2,403 / 2,619, CI 2,439 / 2,927, `.help`
 2,944 / 3,186).
 
-The feedback tests set `testingDisablesLinkTime`: a press's frame is otherwise dated by the real time since the last tick
-(`AN-AL`), so on a slow runner the 1.5 s ends later than the simulated clock says (CI's first run failed on all three systems).
+**Retention off macOS.** Taint in layout alone let a prepaint and paint record hold the "copied" look. On macOS the two SF
+Symbols differ in size, so the revert refused that record anyway; the bundled Lucide icons of Linux and Windows are one size,
+and the button stayed "Copied" after its deadline whenever a frame had been built while it showed (CI caught it). The taint is
+now in all three phases; `theFeedbackRevertsWithTheBundledIcons` runs it on macOS through `SymbolRoute.forcesBundled`.
+The feedback tests also set `testingDisablesLinkTime`: a press's frame is otherwise dated by the real time since the last tick
+(`AN-AL`).
 
 **Tests** (`MarkdownCopyFeedbackTests.swift`): help and tooltip, "Copied" help, no frame between the press frames and the
 deadline then one, an unrelated redraw keeping the deadline, the record, the cost. `MarkdownCopyButtonTests` unchanged.

@@ -115,7 +115,6 @@ final class TimelineStore {
     /// write path, from outside every phase. Answers whether it fired.
     @discardableResult
     func fireDueSimulatedWake(atTimestamp timestamp: Double) -> Bool {
-        if let wake = simulatedWake { print("COPYDBG tick t=\(timestamp) wake=\(wake.date.timeIntervalSinceReferenceDate) now=\(date(at: timestamp).timeIntervalSinceReferenceDate)") }
         guard let wake = simulatedWake, wake.date <= date(at: timestamp) else { return false }
         simulatedWake = nil
         wake.fire()
