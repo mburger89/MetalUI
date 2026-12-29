@@ -38,6 +38,8 @@ struct LazyStackLayout: ProposalLayout {
     var sequenceCount: Int? = nil
     /// Section headers and footers kept at the viewport's edge (`SP-G`).
     var pins: [LazyPin] = []
+    /// The realised units in node order (`FS-AC`): the placement notes each one's unrounded extent on its box.
+    var boxes: [LazyUnitBox] = []
 
     private var vertical: Bool { axis == .vertical }
 
@@ -78,6 +80,7 @@ struct LazyStackLayout: ProposalLayout {
         let cross = vertical ? bounds.width : bounds.height
         let nodeProposal = nodeProposal(cross: cross)
         let answers = subviews.indices.map { subviews[$0].sizeThatFits(nodeProposal).size }
+        note(answers)
         let sequenceEnd = Swift.min(sequenceCount ?? subviews.count, subviews.count)
         let start = Swift.min(anchorNode(), sequenceEnd)
         let origin = vertical ? bounds.y : bounds.x
@@ -117,6 +120,27 @@ struct LazyStackLayout: ProposalLayout {
             let point = vertical ? Point(x: bounds.x + offset, y: positions[index])
                                  : Point(x: positions[index], y: bounds.y + offset)
             subviews[index].place(at: point, anchor: .topLeading, proposal: nodeProposal)
+        }
+    }
+}
+
+extension LazyStackLayout {
+    /// Each box's unrounded extent: the sum of its nodes' answers (the layout runs on the main actor, as every
+    /// lazy container that builds this layout does).
+    fileprivate func note(_ answers: [SizeD]) {
+        MainActor.assumeIsolated {
+            // Indexed `while` loops: a generic iteration allocates in a debug build (record 478).
+            var node = 0, slot = 0
+            while slot < boxes.count {
+                let count = boxes[slot].nodes.count
+                guard node + count <= answers.count else { return }
+                var extent = 0.0
+                var offset = node
+                while offset < node + count { extent += main(answers[offset]); offset += 1 }
+                boxes[slot].placed = extent
+                node += count
+                slot += 1
+            }
         }
     }
 }
@@ -282,7 +306,8 @@ struct LazyStackEngine<Content: ProposalElementGroup> {
         pass.frame.lazyWork.linesRealized += boxes.count
         let layout = LazyStackLayout(axis: axis, alignment: alignment, spacing: spacing, unitNodeCounts: counts,
                                      anchorSlot: anchorSlot, anchorOffset: plan.anchorOffset,
-                                     trailingExtent: plan.trailing, sequenceCount: sequenceNodeCount, pins: pins)
+                                     trailingExtent: plan.trailing, sequenceCount: sequenceNodeCount, pins: pins,
+                                     boxes: boxes)
         let node = pass.requestNativeLayout(layout, children: nodes)
         return (node, LazyStackState(node: node.layoutNodeID, table: table, boxes: boxes, eager: nil,
                                      plan: plan, spacing: spacing, targetKeys: targetKeys,
@@ -316,6 +341,8 @@ struct LazyStackEngine<Content: ProposalElementGroup> {
         // Each realised unit's extent along the axis, as the index records it (`extent + spacing`
         // per node; a unit with no node records 0).
         let realised: [(line: Int, extent: Double)] = layout.boxes.map { box in
+            // `FS-AC`: the unrounded extent the placement used; the rounded one depends on where the unit stands.
+            if let placed = box.placed { return (box.unit, placed + spacing * Double(box.nodes.count)) }
             var extent = 0.0
             for node in box.nodes {
                 let size = pass.bounds(of: node.layoutNodeID).size

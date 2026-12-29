@@ -85,7 +85,8 @@ nearest writer wins, an own `LineStyle` replaces the environment's whole, and **
 `plainTextForm` takes the environment's fields: any set makes a text styled (`RT-F` item 3). A pattern is a cycle of multiples of the unit
 `max(1, ceil(thickness))` (dot 3/3, dash 10/5, dashDot 10/3/3/3, dashDotDot 10/3/3/3/3/3), cut on the CPU in `drawStyledText` from **the line's own start**
 and carried across runs; neighbours join only on one colour and pattern. No shader change (`TM-C`..`TM-E`). View-level `bold()` is a weight of last
-resort (`TM-F`). `TextField`/`TextEditor` stay plain (`TM-H`).
+resort (`TM-F`). `TextField`/`TextEditor` stay plain (`TM-H`) **except `monospaced` and `fontDesign`** (`TM-I`): a non-nil design replaces every
+font's own (a custom face included), clears an outer `monospaced`, and is read in `resolveTextStyle`; a custom font ignores `monospaced` (divergence 274).
 
 **Text over a GPU surface (`GT-`, record §99).** A `Text` overlay over a `GPUSurface` costs
 1 leaf measure, 2 seam measures and 1 `placeGlyphs` per label per frame, linear in N, no raster or
@@ -189,3 +190,4 @@ that lost focus (`IM-I`). A selection write ends the open typing group (`SL-O`, 
 - **`paintedVirtualRows(at:)` reads virtual rows back by their anchor (`CV-CA`, record 405).** Groups come off the row map by `row(atDisplay:)` and report one owner each; they are not a `CodePaintedLineDecoration` (a bar span is buffer rows), and a read schedules no frame.
 - **A per-glyph record stays small; its font key is a reference (`G50`, record 415).** `FontKey` holds its name, variations and matrix in one box, so a `GlyphKey` is 64 bytes and a `PlacedGlyph` 136; `GlyphFootprintTests` pins the strides. A per-glyph array is reserved in `GlyphCapacity` classes and `placeGlyphs` reuses its last block, so a growing text does not leave differently sized freed blocks for malloc to cache. Anything stored once per glyph per frame is paid again in `phys_footprint`. **A shape background on a legacy element returns a proposal element, so the chain stays open (`TE-AY`, record 506): a new `background(..., in:)` form is declared on `StyledElement` too, adopting the receiver as `LegacyContent`.**
 - **`lineSpacing` sits between lines only (`TE-AZ`, record 535).** It crosses the seam in `TextLayoutOptions`; a new count or position derived from `lineHeight` uses the pitch (`lineHeight + spacing`), and a leaf key that lists its fields lists it. A selection fills the line box, not the gap; `TextEditor` takes negative values, `Text` clamps them, `TextField` ignores it.
+- **`leftToRightWords` changes drawing only (`TE-BA`, record 536).** The shaped copy is `LeftToRightWords.string`, one UTF-16 unit per unit of the original; every offset, selection, copy and accessibility string stays the element's own. A shaping path added to a `TextSystem` takes the option, and a string with no right-to-left or formatting character takes the unset path.

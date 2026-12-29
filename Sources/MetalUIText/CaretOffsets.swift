@@ -23,10 +23,13 @@ extension Shaper {
     /// the end of a field must sit exactly where the field measured its text
     /// (`caretOffsetsAreOnePerGraphemeBoundaryFromZeroToTheMeasuredWidth`).
     public static func caretOffsets(_ string: String, font: ResolvedFont) -> [Double] {
+        caretOffsets(string, font: font, leftToRightWords: false)
+    }
+
+    /// ``caretOffsets(_:font:)`` under `TextLayoutOptions.leftToRightWords` (ruling TE-BA).
+    static func caretOffsets(_ string: String, font: ResolvedFont, leftToRightWords: Bool) -> [Double] {
         guard !string.isEmpty else { return [0] }
-        let attributed = NSAttributedString(
-            string: string,
-            attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font.ctFont])
+        let attributed = Shaper.attributed(string, font: font, leftToRightWords: leftToRightWords)
         let typesetter = CTTypesetterCreateWithAttributedString(attributed)
         let line = CTTypesetterCreateLine(typesetter, CFRange(location: 0, length: attributed.length))
         var offsets: [Double] = [0]
