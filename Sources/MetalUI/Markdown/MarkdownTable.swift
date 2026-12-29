@@ -6,6 +6,9 @@ import MetalUIMarkdown
 ///
 /// The header's cells are bold. A full-width rule follows the header and every body row but the last. Cell text
 /// wraps in a table that does not scroll; in one that does it stays whole and the table scrolls sideways.
+///
+/// A header whose cells are all empty is how GFM spells a table without one, so it draws no header row and no header
+/// rule (`BM-T`). GitHub draws an empty header band there; MetalUI departs from it on purpose.
 struct MarkdownTable: Component, ProposalElementGroup, @MainActor Equatable {
     let alignments: [MarkdownTableAlignment]
     let header: [String]
@@ -22,7 +25,16 @@ struct MarkdownTable: Component, ProposalElementGroup, @MainActor Equatable {
     }
 
     var content: some ProposalElementGroup {
-        let theme = theme, alignments = alignments, header = header, rows = rows
+        // Without a header the first body row takes the leading `GridRow` slot, so the view types do not change
+        // with or without a header (`BM-T`). With no body rows that slot is empty, which is no row.
+        // A `while` loop: `contains(where:)` cost a debug build two allocations on every evaluation of this body.
+        var filled = 0
+        while filled < self.header.count, self.header[filled].isEmpty { filled += 1 }
+        let headless = filled == self.header.count
+        let theme = theme, alignments = alignments
+        let header = headless ? self.rows.first ?? [] : self.header
+        let rows = headless ? Array(self.rows.dropFirst()) : self.rows
+        let headerWeight: Font.Weight? = headless ? nil : .bold
         func column(_ index: Int) -> HorizontalAlignment {
             index < alignments.count ? Self.alignment(alignments[index]) : .leading
         }
@@ -31,7 +43,7 @@ struct MarkdownTable: Component, ProposalElementGroup, @MainActor Equatable {
                         verticalSpacing: theme.tableRowSpacing) {
             GridRow {
                 ForEach(Array(header.indices), id: \.self) { index in
-                    MarkdownInlineLowering.text(header[index], theme: theme, font: theme.bodyFont, weight: .bold)
+                    MarkdownInlineLowering.text(header[index], theme: theme, font: theme.bodyFont, weight: headerWeight)
                         .gridColumnAlignment(column(index))
                 }
             }
