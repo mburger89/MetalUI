@@ -20,6 +20,8 @@ final class MemoFlags: @unchecked Sendable {
     private let lock = NSLock()
     private var _stale = false
     private var _observedChange = false
+    /// The observation sessions a descendant's re-arm fired (`RK-AX`), a bit each (``RetainedSession/bit``): each is dead until it runs again.
+    private var _consumed: UInt8 = 0
     private var _serial = 0
     private var _changes = 0
     /// The writer behind the last fire, recorded only while `RetainedTrace.active` (`DM-E`); never read by a decision.
@@ -36,7 +38,7 @@ final class MemoFlags: @unchecked Sendable {
         set { locked { _stale = newValue } }
     }
     var observedChange: Bool {
-        get { locked { _observedChange } }
+        get { locked { _observedChange || _consumed != 0 } }
         set { locked { _observedChange = newValue } }
     }
     var serial: Int {
@@ -58,6 +60,11 @@ final class MemoFlags: @unchecked Sendable {
     func fireMemo(serial s: Int) -> Bool {
         locked { if _serial == s { _stale = true; return true }; return false }
     }
+    /// A session of this occurrence fired because another session's token was written (`RK-AX`): nothing watches what it read, so
+    /// ``observedChange`` answers true, past any clear, until that session runs again.
+    func consume(_ session: UInt8) { locked { _consumed |= session } }
+    /// The session is about to be armed again.
+    func rearm(_ session: UInt8) { locked { _consumed &= ~session } }
     /// A retained session fired.
     func fireRetained() { locked { _observedChange = true; _changes &+= 1 } }
     /// Clears `observedChange` only if no fire landed since `changes` was read (`MO-F`).
@@ -170,11 +177,11 @@ package final class ContentMemoStore {
             guard let record else { return true }
             return !record.coverageComplete || record.contentSerial != serial || observedChange
         }
-        let buildSession = RetainedSession("build")
+        let buildSession = RetainedSession("build", bit: 1)
         /// A content `List`'s flatten cache (`OG-O`), on the entry `flattenEntry(for:)` made for the list; nothing else reads it.
         var outlineCache: OutlineFlattenCache?
-        let prepaintSession = RetainedSession("prepaint")
-        let paintSession = RetainedSession("paint")
+        let prepaintSession = RetainedSession("prepaint", bit: 2)
+        let paintSession = RetainedSession("paint", bit: 4)
         init(previous: Any, pristine: Any, versions: [UInt64], readings: [EnvironmentReading]) {
             self.previous = previous
             self.pristine = pristine

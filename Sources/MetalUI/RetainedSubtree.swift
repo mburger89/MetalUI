@@ -808,7 +808,12 @@ final class RetainedSession {
         set { serialFlags.serial = newValue }
     }
     let label: String
-    init(_ label: String) { self.label = label }
+    /// This window's bit in the entry's consumed set (`RK-AX`).
+    let bit: UInt8
+    init(_ label: String, bit: UInt8) {
+        self.label = label
+        self.bit = bit
+    }
     /// The thread that is retiring a session right now (`RK-AQ`): Observation runs `onChange` inline on the writing thread, so a fire that finds its own
     /// thread here was raised by that retirement, whichever thread the frame is built on (off Darwin a test's main actor is a pool thread).
     nonisolated(unsafe) static var retiringThread: Thread?
@@ -818,6 +823,7 @@ final class RetainedSession {
     @MainActor
     func run<R>(entry: ContentMemoStore.Entry, store: ContentMemoStore, _ body: () -> R) -> R {
         serial &+= 1
+        entry.flags.rearm(bit)   // `RK-AX`
         Self.retiringThread = Thread.current
         token.tick &+= 1
         Self.retiringThread = nil
@@ -840,9 +846,11 @@ private final class RetainedHandle: @unchecked Sendable {
     let sessionFlags: MemoFlags
     let serial: Int
     let sessionLabel: String
+    let sessionBit: UInt8
 
     init(entry: ContentMemoStore.Entry, store: ContentMemoStore, session: RetainedSession, serial: Int) {
         self.sessionLabel = session.label
+        self.sessionBit = session.bit
         self.entry = entry
         self.store = store
         self.session = session
@@ -857,6 +865,9 @@ private final class RetainedHandle: @unchecked Sendable {
         let retired = RetainedSession.retiringThread === Thread.current
         if live {
             if RetainedTrace.active { entryFlags.lastFireCause = "\(sessionLabel): " + RetainedTrace.writerCause() }
+            // `RK-AX`: a live session fired by a retirement was fired by a descendant's (its own serial moves first): nested
+            // `withObservationTracking` merged that descendant's token read into this one, and a session fires once.
+            if retired { entryFlags.consume(sessionBit) }
             entryFlags.fireRetained()
         }
         if Thread.isMainThread {
