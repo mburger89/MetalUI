@@ -49,6 +49,8 @@ struct LazyGridLayout: ProposalLayout {
     var anchorOffset: Double
     var trailingExtent: Double
     var probe: LazyGridProbe
+    /// The realised cells in unit order (`FS-AC`): the placement notes each one's unrounded extent on its box.
+    var boxes: [LazyUnitBox] = []
 
     private var vertical: Bool { axis == .vertical }
     private var trackFactor: Double { vertical ? alignment.horizontalFactor : alignment.verticalFactor }
@@ -149,6 +151,10 @@ struct LazyGridLayout: ProposalLayout {
         guard !resolution.tracks.isEmpty else { return }
         let cells = measured(tracks: resolution.tracks) { subviews[$0].sizeThatFits($1).size }
         let measuredLines = lines(of: cells)
+        MainActor.assumeIsolated {
+            var slot = 0
+            while slot < Swift.min(boxes.count, cells.count) { boxes[slot].placed = cells[slot].along; slot += 1 }
+        }
         var trackStarts: [Double] = []
         var cursor = resolution.origin
         for track in resolution.tracks {
@@ -306,10 +312,10 @@ struct LazyGridEngine<Content: ProposalElementGroup> {
         if plan.mode == .unbounded { pass.frame.lazyWork.unbounded += 1 }
         pass.frame.lazyWork.unitsRealized += realised
         pass.frame.lazyWork.linesRealized += plan.window.count
-        let node = pass.requestNativeLayout(
-            layout(perLine: perLine, counts: counts, anchorLine: Swift.max(0, plan.anchorLine - plan.window.lowerBound),
-                   anchorOffset: plan.anchorOffset, trailing: plan.trailing, lineSpacing: lineSpacing, probe: probe),
-            children: nodes)
+        var built = layout(perLine: perLine, counts: counts, anchorLine: Swift.max(0, plan.anchorLine - plan.window.lowerBound),
+                           anchorOffset: plan.anchorOffset, trailing: plan.trailing, lineSpacing: lineSpacing, probe: probe)
+        built.boxes = boxes
+        let node = pass.requestNativeLayout(built, children: nodes)
         return (node, LazyGridState(node: node.layoutNodeID, table: table, boxes: boxes, eager: nil, plan: plan,
                                     perLine: perLine, lineSpacing: lineSpacing, probe: probe))
     }
@@ -346,11 +352,15 @@ struct LazyGridEngine<Content: ProposalElementGroup> {
         var extents: [Int: Double] = [:]
         for box in layout.boxes where !box.nodes.isEmpty {
             var length = 0.0
-            for node in box.nodes {
-                let size = pass.bounds(of: node.layoutNodeID).size
-                length += Double(vertical ? size.height.value : size.width.value)
+            if let placed = box.placed {   // `FS-AC`: as placed, before the pixel rounding
+                length = placed
+            } else {
+                for node in box.nodes {
+                    let size = pass.bounds(of: node.layoutNodeID).size
+                    length += Double(vertical ? size.height.value : size.width.value)
+                }
+                length += Double(box.nodes.count - 1) * ProposalSpacing.platformDefault
             }
-            length += Double(box.nodes.count - 1) * ProposalSpacing.platformDefault
             let line = box.unit / perLine
             extents[line] = Swift.max(extents[line] ?? 0, length + lineSpacing)
         }
