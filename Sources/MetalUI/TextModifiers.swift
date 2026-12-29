@@ -74,9 +74,19 @@ extension ElementGroup {
     }
 
     /// The system face's `.monospaced` design over every text below that sets none of
-    /// its own — SwiftUI's `View.monospaced(_:)` (ruling `TM-A`). A custom font ignores it.
+    /// its own, text fields and editors included (`TM-I`) — SwiftUI's `View.monospaced(_:)` (ruling `TM-A`).
+    /// A custom font ignores it (divergence 274).
     public func monospaced(_ isActive: Bool = true) -> EnvironmentScope<Self> {
         environment(\.textMonospaced, isActive)
+    }
+
+    /// The design of every font a text below resolves — SwiftUI's `View.fontDesign(_:)` (ruling `TM-I`). It
+    /// replaces the font's own design, and a custom font's face with the system face in that design, at the
+    /// same size, weight and slope. `nil` clears a design written above, leaving each font its own. It reaches
+    /// `Text`, `ProposalText`, `TextField`, `SecureField` and `TextEditor`; between it and ``monospaced(_:)``
+    /// the nearer writer wins.
+    public func fontDesign(_ design: Font.Design?) -> EnvironmentScope<Self> {
+        environment(\.textFontDesign, design)
     }
 
     /// The glyph colour of every text below that names none (TE-D; probes
@@ -147,6 +157,22 @@ extension ElementGroup {
     /// takes it, negative values included; a `TextField` does not. The nearest writer wins.
     public func lineSpacing(_ lineSpacing: Double) -> EnvironmentScope<Self> {
         environment(\.lineSpacing, lineSpacing)
+    }
+
+    /// Draws every text below with its words left to right in string order, whatever right-to-left letters or bidi
+    /// formatting characters it holds (ruling `TE-BA`): for text whose order is its meaning, such as a shell command
+    /// or a path. Off unless written; the nearest writer wins. SwiftUI has no such modifier.
+    ///
+    /// Words are separated by whitespace and ordered from the left. **Overrides and isolates in the text have no
+    /// effect**: every bidi formatting character is ignored. Inside one word, its characters keep the order the
+    /// Unicode Bidirectional Algorithm gives them in a left-to-right context, so a Hebrew or Arabic word reads right
+    /// to left and a word mixing such letters with digits or punctuation, as `א/12`, can reorder within itself.
+    ///
+    /// Only the drawing changes: the string, what selection and copy give back, where lines break and the
+    /// accessibility text are unchanged. A `Text` and a `ProposalText` (plain, styled, concatenated, Markdown) read
+    /// it; a `TextField`, a `TextEditor`, a `CodeView` and native menus and alerts do not.
+    public func leftToRightWords(_ isEnabled: Bool = true) -> EnvironmentScope<Self> {
+        environment(\.leftToRightWords, isEnabled)
     }
 
     /// How each line of a multi-line text sits in its box (TE-J; probe A4).

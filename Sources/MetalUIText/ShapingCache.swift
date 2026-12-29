@@ -106,11 +106,12 @@ public final class ShapingCache {
         if ShapingTrace.active { trace.bypass(entry()) }
     }
 
-    /// The key of a string's caret offsets: the string and the font, the two things `Shaper.caretOffsets` reads (it is one
-    /// unwrapped line, so no width and no options).
+    /// The key of a string's caret offsets: what `Shaper.caretOffsets` reads — the string, the font and
+    /// `leftToRightWords` (it is one unwrapped line, so no width and no other option).
     private struct CaretKey: Hashable {
         var string: String
         var font: FontKey
+        var leftToRightWords: Bool
     }
 
     /// Caret offsets by `(string, font)`, the same generation stamps and the same bounds as `storage` (`TS-F`).
@@ -125,9 +126,14 @@ public final class ShapingCache {
     /// in prepaint and again in paint, and a key stroke changes the string once, so the line is typeset once per stroke, not
     /// twice. The empty string is `[0]` without a lookup, a trace line or a typesetter.
     public func caretOffsets(_ string: String, font: ResolvedFont) -> [Double] {
+        caretOffsets(string, font: font, leftToRightWords: false)
+    }
+
+    /// ``caretOffsets(_:font:)`` under `TextLayoutOptions.leftToRightWords` (ruling TE-BA), keyed on it too.
+    func caretOffsets(_ string: String, font: ResolvedFont, leftToRightWords: Bool) -> [Double] {
         guard !string.isEmpty else { return [0] }
         registerFont(font)
-        let key = CaretKey(string: string, font: font.key)
+        let key = CaretKey(string: string, font: font.key, leftToRightWords: leftToRightWords)
         if let idx = caretStorage.dict.index(forKey: key) {
             caretHits += 1
             if ShapingTrace.active { trace.hit() }
@@ -138,7 +144,7 @@ public final class ShapingCache {
         if ShapingTrace.active {
             trace.miss(ShapingTrace.quoted(string) + "(caretOffsets " + ShapingTrace.describe(font.key) + ")")
         }
-        let offsets = Shaper.caretOffsets(string, font: font)
+        let offsets = Shaper.caretOffsets(string, font: font, leftToRightWords: leftToRightWords)
         caretStorage.insert(key, offsets, generation: currentGeneration, cost: TextCacheBudget.weight(of: string))
         trimInFrame()
         return offsets
@@ -486,8 +492,12 @@ public final class ShapingCache {
 
         misses += 1
         if ShapingTrace.active { trace.miss(ShapingTrace.entry(string, font: font.key, width: width, options: options)) }
-        let result = options == TextLayoutOptions() ? Shaper.shape(string, font: font, wrappingAt: width)
-            : Shaper.shape(string, font: font, wrappingAt: width, options: options)
+        // `leftToRightWords` over a string it does not change is the option off (`TE-BA`): the same code, so the same
+        // cost. The key keeps it, the scan is the miss's alone.
+        var effective = options
+        if effective.leftToRightWords, !LeftToRightWords.applies(to: string) { effective.leftToRightWords = false }
+        let result = effective == TextLayoutOptions() ? Shaper.shape(string, font: font, wrappingAt: width)
+            : Shaper.shape(string, font: font, wrappingAt: width, options: effective)
         storage.insert(key, result, generation: currentGeneration, cost: TextCacheBudget.weight(of: string))
         trimInFrame()
         return result

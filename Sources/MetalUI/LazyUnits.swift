@@ -47,6 +47,9 @@ final class LazyUnitBox {
     var depth = 0
     /// Whether the unit is a disclosure group's label row (a content `List` draws its chevron in the row's lead slot).
     var isDisclosureHeader = false
+    /// The unit's extent along the line axis as the layout placed it, **before** the pixel rounding (`FS-AC`):
+    /// what the line index records, so an extent is the same wherever the unit stands. `nil` until a placement.
+    var placed: Double?
     /// The value `.tag(_:)` gave the unit's element (`OG-E`), if its content is tagged.
     var selectionTag: AnyHashable?
     private let prepaintBody: @MainActor (inout PrepaintPass) -> Void

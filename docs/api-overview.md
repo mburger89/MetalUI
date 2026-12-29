@@ -144,7 +144,7 @@ controls, `Text`, `Box`, a `Component` — through `ProposalContentBuilder`
 (A; `LZ-`, record §134): SwiftUI's spellings, windowed against the enclosing `ScrollView`/`ProposalScrollView` (the viewport's lines plus two each side,
 divergence 637; the whole content outside a scroller), children of a `ForEach` or static, variable extents through `List`'s own `RowExtentIndex`, an adaptive
 `GridItem` resolved by `GridTrackSolver` (635–638); **`pinnedViews: PinnedScrollableViews` over `Section`** on `LazyVStack`/`LazyHStack` (A; `SP-G`…`SP-J`, record §177, divergence 915): a section's header/footer stays at the viewport's edge while the section is current, the stack stays windowed, a `ForEach` of sections is read as units; grids and a `List` take neither. `METALUI_LAZY_DEMO=1`; human checks group LZ, unrun.
-`ScrollView`/`ProposalScrollView` over `Axis.Set` (A; `ScrollView([.horizontal, .vertical])`, `XS-A`…`XS-U`, record 237: the wheel goes whole to the dominant axis, small content sits at (0, 0), one thumb per axis, `scrollTo`, `defaultScrollAnchor`, lazy containers and retained replay work per axis), `ProposalScrollView`, `ScrollViewReader`/`ScrollViewProxy.scrollTo(_:anchor:)` (animated under `withAnimation`, `SP-F`), **`.defaultScrollAnchor(_:)`** and **`(_:for:)`** with **`ScrollAnchorRole`** (A; `DSA-A`…`DSA-I`, record 224, divergence 226: `.bottom` starts a transcript at its end and follows it while the scroller is at the end; a wheel or `scrollTo` away releases it; on the scroll view itself, not an ancestor), **`.scrollPosition(id:anchor:)`** with **`.scrollTargetLayout()`** (A; `SP-A`…`SP-C`, divergence 916: the topmost `ForEach` target is written to the binding from the wheel, writing it scrolls; a two-axis scroller tracks its vertical axis, `XS-K`),
+`ScrollView`/`ProposalScrollView` over `Axis.Set` (A; `ScrollView([.horizontal, .vertical])`, `XS-A`…`XS-U`, record 237: the wheel goes whole to the dominant axis, small content sits at (0, 0), one thumb per axis, `scrollTo`, `defaultScrollAnchor`, lazy containers and retained replay work per axis), `ProposalScrollView`, `ScrollViewReader`/`ScrollViewProxy.scrollTo(_:anchor:)` (animated under `withAnimation`, `SP-F`), **`.defaultScrollAnchor(_:)`** and **`(_:for:)`** with **`ScrollAnchorRole`** (A; `DSA-A`…`DSA-I`, record 224, divergence 226: `.bottom` starts a transcript at its end and follows it while the scroller is at the end; a wheel or `scrollTo` away releases it; on the scroll view itself, not an ancestor; content that shrinks to exactly the viewport is at its end and content shorter than it is followed only under an end alignment, `DSA-K`, record 543, divergence 270), **`.scrollPosition(id:anchor:)`** with **`.scrollTargetLayout()`** (A; `SP-A`…`SP-C`, divergence 916: the topmost `ForEach` target is written to the binding from the wheel, writing it scrolls; a two-axis scroller tracks its vertical axis, `XS-K`),
 `UnitPoint`, `.scrollIndicators`. **`contentMargins(_:_:for:)`** and `ContentMarginPlacement` (A; `CMG-A`…`CMG-F`, record 287, Alloy G43): scroll-content margins inset a `ScrollView`/`ProposalScrollView` (a `List` inside one, and a `CodeView` from PR 2) at its ends while the content still scrolls and draws under them, `.scrollIndicators` insets only the thumb's track, `scrollTo` and `scrollPosition(id:)` measure the viewport minus the margins, a bottom-pinned scroller stays pinned as a margin changes; no safe area (`PB-A`). `ProposalLayout` +
 `ProposalLayoutContainer` — SwiftUI's `Layout` without a cache (`SA-A`), over
 `MeasurementSubviews`/`PlacementSubviews` and `ProposedSize`.
@@ -210,7 +210,7 @@ vocabulary: [`migration.md`](migration.md).
 `ButtonStyle`/`PrimitiveButtonStyle`/`ToggleStyle` with their configurations, `StyleLabel` (M) and the
 built-ins (`.automatic`, `.bordered`, `.borderedProminent`, `.borderless`, `.plain`, `.link`, `.glass`, `.glassProminent`;
 `.automatic`, `.checkbox`, `.switch`, `.button`), applied by `.buttonStyle(_:)`/`.toggleStyle(_:)` through the environment
-(`BY-A`–`BY-K`, 886), `.buttonBorderShape(_:)`/`ButtonBorderShape` (`.automatic`, `.capsule`, `.roundedRectangle`, `.roundedRectangle(radius:)`, `.circle`; read by bordered, prominent and glass buttons, `Menu` and the menu `Picker`; a plain value, not a `Shape`, `BY-L`, `BY-M`), the MetalUI-only `.segmentedPickerShape(_:)` (`SD-E`), a `.tint` filling a segmented picker's selected segment (`SD-F`, 273) and the MetalUI-only `.controlAccentForeground(_:)` for the checkmark and that segment's label (`BY-R`), `Toggle`, `Slider`, `Stepper` (80, 82), `Picker`/`PickerStyle`/`.tag`
+(`BY-A`–`BY-K`, 886), `.buttonBorderShape(_:)`/`ButtonBorderShape` (`.automatic`, `.capsule`, `.roundedRectangle`, `.roundedRectangle(radius:)`, `.circle`; read by bordered, prominent and glass buttons, `Menu` and the menu `Picker`; a plain value, not a `Shape`, `BY-L`, `BY-M`), the MetalUI-only `.segmentedPickerShape(_:)` (`SD-E`), a `.tint` filling a segmented picker's selected segment (`SD-F`, 273) and the MetalUI-only `.controlAccentForeground(_:)` for the checkmark and that segment's label (`BY-R`), the MetalUI-only `.segmentedControlTrough(_:)` (`SD-G`), `Toggle`, `Slider`, `Stepper` (80, 82), `Picker`/`PickerStyle`/`.tag`
 (81, 82; `.inline` is the radio group, `BY-J`), `List(_:selection:rowHeight:row:)` and the content-sized
 `List(_:selection:estimatedRowHeight:rowContent:)` (M; `VL-A`), `TextField` and
 `TextEditor` (the `Binding<String>` initialisers A; the controlled
@@ -239,7 +239,7 @@ text styles, custom families), `Font.Weight`, `Font.Design`, `Font.TextStyle`,
 `TextAlignment`, `Text.TruncationMode`, `.font`, `.fontWeight`, `.italic`,
 `.foregroundStyle`, `.foregroundColor`, `.lineLimit`, `.truncationMode`,
 `.multilineTextAlignment` (60, 86, 87), `.lineSpacing` with `EnvironmentValues.lineSpacing`
-(SwiftUI's: between lines only; `TextEditor` takes it, `TextField` ignores it). Text is measured and drawn through
+(SwiftUI's: between lines only; `TextEditor` takes it, `TextField` ignores it), `.leftToRightWords` with `EnvironmentValues.leftToRightWords` (M, `TE-BA`: every word of a `Text` draws left to right in string order, for commands and paths beside right-to-left text). Text is measured and drawn through
 one `TextSystem` chosen per app: CoreText on Apple (`MetalUIText`), the
 portable FreeType/HarfBuzz pipeline elsewhere (`MetalUIPortableText`,
 `MetalUISystemFonts`) — M. `SystemFonts.designFamilies` (M, `SG-C`) names the
@@ -265,7 +265,9 @@ whole; a view-level `bold()` gives way to any weight the text, an environment `f
 the font names). A dash pattern's segments are rects cut on the CPU from a cycle of
 multiples of the line's thickness, the cycle starting at each line's own start (`TM-C`,
 `TM-D`, `TM-E`; probe `text-line-patterns.swift`). `TextField`/`TextEditor` stay plain: the
-view-level underline, kerning and the rest do not reach them (`TM-H`). `Text(AttributedString)` reads
+view-level underline, kerning and the rest do not reach them (`TM-H`); `monospaced(_:)` does (`TM-I`). `fontDesign(_:)` is a
+view modifier too: it replaces the design of every font below, a custom font's face included, and between it and `monospaced(_:)`
+the nearer writer wins (274). `Text(AttributedString)` reads
 `AttributeScopes.MetalUIAttributes` (SwiftUI's key names over MetalUI's types,
 per-key dynamic-member subscripts) and Foundation's `link`; on Apple platforms
 also `inlinePresentationIntent`. Links are styled in the accent and clickable
