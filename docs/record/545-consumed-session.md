@@ -49,4 +49,6 @@ skipping the final stream (the trap test).
 
 A consumed occurrence is built once more; its retained descendants still graft. `aStateWriteBelowAGraftedOccurrenceRebuildsIt`'s frame
 after the click goes from 3 element requests to 23 (prepaints and paints 4/4 both, content evaluations 0 both, 2 grafts for 1); every
-other frame is unchanged. Verify mode over the retained, translation, scoped-redo and DM-L suites: no trap, count pins only.
+other frame is unchanged. That test's pin moved by user decision 2026-12-29 (2 grafts and 23 requests): the
+enclosing session was consumed by the descendant's re-arm, the card's one rebuild registers its own reads again, both nested
+occurrences graft inside it, and the old 1 was the bug. Verify mode over the retained, translation, scoped-redo and DM-L suites: no trap, count pins only.
