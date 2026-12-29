@@ -88,6 +88,9 @@ struct ScrollAnchorMemory: Sendable, Equatable {
     var lastScrollable = false
     /// Whether last prepaint put the offset at the end (pinned, or the size-changes role armed).
     var following = false
+    /// Whether a prepaint has ever followed the end: a `.sizeChanges`-only scroller takes its end up again at an exact fit
+    /// only if so (`DSA-K`).
+    var reachedEnd = false
     /// The content extent last prepaint saw and the prepaints that have placed a non-end initial offset: a
     /// lazy container's first extent is an estimate, so the placement repeats until the extent settles (`DSA-B`).
     var lastContent = -1.0
@@ -155,6 +158,13 @@ extension ScrollChrome {
             if memory.pinned && !atEnd { memory.pinned = false }
             armed = (anchors.sizeChangesFraction(axis) ?? 0) >= 1 && memory.lastScrollable && atEnd
         }
+        // `DSA-K` (probe `swiftui-default-scroll-anchor-edges.swift`): content shorter than the viewport is followed only
+        // under an end alignment; content exactly the viewport is at its end, wherever the offset was.
+        if content < viewport {
+            memory.pinned = false   // an end alignment pins again below
+        } else if !scrollable && (anchors.sizeChangesFraction(axis) ?? 0) >= 1 {
+            if memory.reachedEnd || (anchors.initialFraction(axis) ?? 0) >= 1 { memory.pinned = true }
+        }
         if let aligned = alignedOffset(content: content, viewport: viewport) {
             if (anchors.alignmentFraction(axis) ?? 0) >= 1 { memory.pinned = true }
             offset = aligned
@@ -162,6 +172,7 @@ extension ScrollChrome {
             offset = end
         }
         memory.following = scrollable && (memory.pinned || armed)
+        if memory.following { memory.reachedEnd = true }
         memory.lastContent = content
         memory.lastScrollable = scrollable
         memory.lastEnd = scrollable ? end : 0

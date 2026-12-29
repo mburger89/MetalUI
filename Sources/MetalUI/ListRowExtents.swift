@@ -33,6 +33,17 @@ final class RowExtentIndex<ID: Hashable> {
     /// SwiftUI's own (probe `R2`, `VL-C`).
     static var fallbackEstimate: Double { 24 }
 
+    /// Set by the lazy containers (`FS-AC`): the unmeasured rows' share of an offset is a whole number of points,
+    /// so a change of the running mean moves a row by whole points and its place keeps its fraction, which is the
+    /// measured extents' own. Never set by `List(_:rowContent:)`, whose offsets are the plain sum.
+    var wholeUnmeasured = false
+
+    /// What `rows` unmeasured rows add to an offset.
+    private func unmeasured(_ rows: Int, estimate: Double) -> Double {
+        let share = Double(rows) * estimate
+        return wholeUnmeasured ? share.rounded() : share
+    }
+
     /// The number of rows — `data.count` at the last rebuild.
     private(set) var count: Int
     var isEmpty: Bool { count < 1 }
@@ -130,7 +141,7 @@ final class RowExtentIndex<ID: Hashable> {
             measured += Int(counts[k])
             k -= k & -k
         }
-        return sum + Double(rows - measured) * estimate
+        return sum + unmeasured(rows - measured, estimate: estimate)
     }
 
     /// Row `index`'s height: measured, else the estimate.
@@ -157,7 +168,7 @@ final class RowExtentIndex<ID: Hashable> {
                 let nextSum = sum + sums[next]
                 let nextMeasured = measured + Int(counts[next])
                 // The end of row `next − 1`: rows `0..<next`.
-                if nextSum + Double(next - nextMeasured) * estimate <= y {
+                if nextSum + unmeasured(next - nextMeasured, estimate: estimate) <= y {
                     position = next
                     sum = nextSum
                     measured = nextMeasured
