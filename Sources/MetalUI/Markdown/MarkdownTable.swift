@@ -25,10 +25,12 @@ struct MarkdownTable: Component, ProposalElementGroup, @MainActor Equatable {
     }
 
     var content: some ProposalElementGroup {
-        // Without a header the first body row takes the leading `GridRow` slot, so the view types, and so the cost
-        // of a headed table, do not change (`BM-T`). With no body rows that slot is empty, which is no row.
-        // A closure literal, not `\.isEmpty`: a key path passed as a function allocates on every build.
-        let headless = !self.header.contains { !$0.isEmpty }
+        // Without a header the first body row takes the leading `GridRow` slot, so the view types do not change
+        // with or without a header (`BM-T`). With no body rows that slot is empty, which is no row.
+        // A `while` loop: `contains(where:)` cost a debug build two allocations on every evaluation of this body.
+        var filled = 0
+        while filled < self.header.count, self.header[filled].isEmpty { filled += 1 }
+        let headless = filled == self.header.count
         let theme = theme, alignments = alignments
         let header = headless ? self.rows.first ?? [] : self.header
         let rows = headless ? Array(self.rows.dropFirst()) : self.rows

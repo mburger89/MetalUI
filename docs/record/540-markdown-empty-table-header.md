@@ -22,20 +22,15 @@ Red before the fix: the band, not-bold, no-body-rows and streaming tests (7 issu
 
 ## Cost
 
-`aMarkdownTableCostsWhatItDid` (a four-row, three-column table, `SWIFT_DETERMINISTIC_HASHING=1`, least of three windows), measured with `origin/master`'s `MarkdownTable.swift` and then the branch's in one build folder:
+`aMarkdownTableCostsWhatItDidAgainstMastersView` draws a four-row, three-column headed `MarkdownTable` and, in the same process, `MasterMarkdownTable` (the body copied from master, no empty-header path). Element requests and allocations are equal, idle and on the token frame (on this Mac 35 / 2,727 and 35 / 15,824 both, `SWIFT_DETERMINISTIC_HASHING=1`, least of three windows). `aMarkdownTableCostsWhatItDid` pins the same table through `MarkdownView` at master's element requests (1 idle, 39 a token); a headerless table asks 32 a token and allocates less than the headed one.
 
-| | element requests idle / token | allocations idle / token |
-| --- | --- | --- |
-| headed, master | 1 / 39 | 2,638 / 13,848 |
-| headed, branch | 1 / 39 | 2,638 / 13,850 (13,851 in a larger filtered run) |
-| headerless, master | 1 / 39 | 2,473 / 12,671 |
-| headerless, branch | 1 / 32 | 2,215 / 11,791 |
-
-**The headed table is not exactly master's**: the token frame that rebuilds it allocates 2 or 3 more (debug build). Idle frames and element requests are exact. Four other shapes were tried and none read 13,848: only a weight local added to master 13,849, the header and rows normalised in an `init` 13,850, no weight local 13,850, the cells and weight as one tuple local 13,851. The cause was not found. Pinned at 13,851. `aMarkdownViewWithNoImageProviderCostsWhatItDid`, `aClosedFenceAndAnAppWithNoMarkdownCostWhatTheyDid` and `aMarkdownViewWithNoHighlighterCostsWhatItDid` pass.
+- **No absolute allocation pin.** The first version pinned counts measured here and CI's macOS failed all four (headed token 15,859 against 13,851; headerless 13,503 against 11,791).
+- **The first version cost 2 allocations more.** `header.contains { !$0.isEmpty }` allocated twice on every evaluation of the body in a debug build (generic standard-library code is not specialised there); a `while` loop costs nothing. Four other shapes tried before the in-process control had not found it.
+- Master's numbers through `MarkdownView`, measured with `origin/master`'s file: headed 1 / 39 requests, 2,638 / 13,848 allocations; headerless 1 / 39, 2,473 / 12,671.
 
 ## Mutations
 
-Each reddened named tests (one build with an environment switch, not committed): the header always drawn (the band, no-body-rows and streaming tests); the first body row bold (not-bold); the first body row also drawn again (band, streaming); any empty cell making the table headerless (partly-empty); alignment dropped without a header (alignment).
+Each reddened named tests (builds with an environment switch, not committed). One allocation added to the body's path reddened both assertions of the cost test against master's view (idle 2,728 against 2,727, token 15,825 against 15,824). The others: the header always drawn (the band, no-body-rows and streaming tests); the first body row bold (not-bold); the first body row also drawn again (band, streaming); any empty cell making the table headerless (partly-empty); alignment dropped without a header (alignment).
 
 ## Verification
 
