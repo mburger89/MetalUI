@@ -29,6 +29,13 @@ its copy of the one changed source file). Element requests are 1 idle and 6 a to
 accessibility registration. The tap gesture already registers a hitbox over the same bounds, so the tooltip rides it
 (`GestureModifier.contextual`, the tab menu's field, `TBS-Q`) and the hint is written by `.accessibilityHint`.
 
+The absolute counts differ by toolchain (CI's macOS: off 53,331 / 112,977, on 55,770 / 115,904), so the test pins what the
+twelve buttons add in the same process: at most 2,700 idle and 3,050 a token (here 2,403 / 2,619, CI 2,439 / 2,927, `.help`
+2,944 / 3,186).
+
+The feedback tests set `testingDisablesLinkTime`: a press's frame is otherwise dated by the real time since the last tick
+(`AN-AL`), so on a slow runner the 1.5 s ends later than the simulated clock says (CI's first run failed on all three systems).
+
 **Tests** (`MarkdownCopyFeedbackTests.swift`): help and tooltip, "Copied" help, no frame between the press frames and the
 deadline then one, an unrelated redraw keeping the deadline, the record, the cost. `MarkdownCopyButtonTests` unchanged.
 

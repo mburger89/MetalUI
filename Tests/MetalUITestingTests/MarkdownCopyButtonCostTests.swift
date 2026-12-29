@@ -57,15 +57,16 @@ private struct CopyCost: Equatable, CustomStringConvertible {
     let on = try copyCost(button: true)
     print("COPYCOST off: \(off)")
     print("COPYCOST on: \(on)")
-    // Element requests are master's (`fd5882f8`), and so are the allocations with the button off. With it on, master reads
-    // 54,543 idle and 96,559 a token; the help on the tap's registration adds 24 and 56 over twelve buttons (`.help`'s
-    // wrapper element added 565 and 623). Measured under `SWIFT_DETERMINISTIC_HASHING=1`.
+    // Element requests are master's (`fd5882f8`). Allocations are pinned as what the twelve buttons add to the same
+    // transcript in the same process, because the counts differ by toolchain (idle 52,164 off here, 53,331 on CI's macOS).
+    // Added idle / a token: master 2,379 / 2,563; this button 2,403 / 2,619 here and 2,439 / 2,927 on CI; with `.help`'s
+    // wrapper element 2,944 / 3,186 here. Measured under `SWIFT_DETERMINISTIC_HASHING=1`.
     #expect(off.idleRequests == 1 && on.idleRequests == 1, "\(off); \(on)")
     #expect(off.tokenRequests == 6 && on.tokenRequests == 6, "\(off); \(on)")
     #expect(on.buttons == 12)
     if ProcessInfo.processInfo.environment["SWIFT_DETERMINISTIC_HASHING"] == "1" {
-        #expect(off.idleAllocations <= 52_164 && off.tokenAllocations <= 93_996, "off \(off)")
-        #expect(on.idleAllocations <= 54_567 && on.tokenAllocations <= 96_615, "on \(on)")
+        #expect(on.idleAllocations - off.idleAllocations <= 2_700, "off \(off); on \(on)")
+        #expect(on.tokenAllocations - off.tokenAllocations <= 3_050, "off \(off); on \(on)")
     }
 }
 #endif
