@@ -1,6 +1,6 @@
 # 540 — a Markdown table with an empty header draws no header
 
-2026-12-28, branch `fix/markdown-empty-table-header`, from master `989d2ee2`, merged up onto origin/master (record 539) before the PR. Ruling `BM-T` (block Markdown decisions), class M, no divergence label, no public API.
+2026-12-28, branch `fix/markdown-empty-table-header`, from master `989d2ee2`, merged up onto master `6e2dd32d` before the PR. Ruling `BM-T` (block Markdown decisions), class M, no divergence label, no public API.
 
 ## The gap
 
