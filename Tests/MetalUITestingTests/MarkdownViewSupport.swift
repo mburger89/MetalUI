@@ -15,10 +15,12 @@ import Testing
     let base: any TextSystem
     var measuredBytes = 0
     var measuredStrings: [String] = []
+    /// Every weight a font was resolved with.
+    var resolvedWeights: Set<Double> = []
     init(_ base: any TextSystem) { self.base = base }
     func reset() { measuredBytes = 0; measuredStrings = [] }
     private func note(_ s: String) { measuredBytes += s.utf8.count; measuredStrings.append(s) }
-    func resolveFont(_ d: FontDescriptor) -> FontKey { base.resolveFont(d) }
+    func resolveFont(_ d: FontDescriptor) -> FontKey { resolvedWeights.insert(d.weight ?? 0); return base.resolveFont(d) }
     func fontMetrics(_ f: FontKey) -> TextFontMetrics { base.fontMetrics(f) }
     func measure(_ s: String, font: FontKey, wrappingAt w: Double?, options: TextLayoutOptions) -> TextMeasurement {
         note(s); return base.measure(s, font: font, wrappingAt: w, options: options)

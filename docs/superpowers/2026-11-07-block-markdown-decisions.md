@@ -1,6 +1,6 @@
 # Block markdown - decisions (prefix `BM-`)
 
-Rulings for Alloy gap G2, block markdown for chat replies. Plan: four PRs, the pure parser first. Branch `feat/markdown-parser` from master `b0fa5ae5`; record 231 (230 is the symbol-images line). Class `M` (MetalUI-only; SwiftUI has no block Markdown): no divergence added or retired (labels untouched). **Next unused id: `BM-T`.** `BM-A`..`BM-D` are PRs 1 and 2, the parser and streaming append (record 231); `BM-E`..`BM-J` are PRs 3 and 4, the views, theme, code fences, tables and demo (record 235, branch `feat/markdown-views` from master `1fa45020`); `BM-N`..`BM-P` are the source tree for Foil, a notes app that must save untouched Markdown byte for byte (record 470, branch `feat/markdown-source-tree` from master `2176702f`); `BM-Q` is the ready-made fence highlighter (record 486) and `BM-R` the streaming fence (record 487, branch `perf/fence-streaming` from master `3b718d02`).
+Rulings for Alloy gap G2, block markdown for chat replies. Plan: four PRs, the pure parser first. Branch `feat/markdown-parser` from master `b0fa5ae5`; record 231 (230 is the symbol-images line). Class `M` (MetalUI-only; SwiftUI has no block Markdown): no divergence added or retired (labels untouched). **Next unused id: `BM-U`.** `BM-A`..`BM-D` are PRs 1 and 2, the parser and streaming append (record 231); `BM-E`..`BM-J` are PRs 3 and 4, the views, theme, code fences, tables and demo (record 235, branch `feat/markdown-views` from master `1fa45020`); `BM-N`..`BM-P` are the source tree for Foil, a notes app that must save untouched Markdown byte for byte (record 470, branch `feat/markdown-source-tree` from master `2176702f`); `BM-Q` is the ready-made fence highlighter (record 486) and `BM-R` the streaming fence (record 487, branch `perf/fence-streaming` from master `3b718d02`). `BM-T` is the headerless table (record 540).
 
 ## BM-A: a pure portable target that imports nothing
 
@@ -164,3 +164,17 @@ shows no feedback.
 6. **`MarkdownBlockView`** is the same lowering path (`MarkdownView` builds its blocks through it, and quotes and list items through `MarkdownQuote`/`MarkdownList`/`MarkdownListItem`), so the provider is threaded to all four and compared in every `==`; an image-only paragraph inside a list item or quote is drawn by the provider.
 **Cost.** Per image block: one parse of its paragraph when the block is built (never per frame), and the host's own view. A provider that builds a new instance per frame redraws every block every frame (`BM-F`'s rule); state still survives, the block just rebuilds.
 **Cost if wrong.** The thematic-break arm is a trick the next maintainer must keep (the comment says why); a ninth block kind would again cost every block a level, and would want the same arm-sharing or a measured exception. Inline images stay alt text until someone needs a real line-embedded view.
+
+## BM-T: a table whose header cells are all empty has no header row
+
+**Context** (Bismuth gap 13). A GFM table cannot be written without a header line, so a model that wants a headerless table writes `|   |   |` over the delimiter row. `MarkdownTable` drew that as an empty line-high band and a rule under it.
+
+**Reference.** SwiftUI's `Text` lays out no block tables, so it decides nothing. GitHub's renderer keeps the header: `gh api markdown` (mode `gfm`) answers `<thead><tr><th></th><th></th></tr></thead>`, and its cell style shows that as an empty bordered band. **MetalUI departs from GitHub here, on purpose**; it is a default, not a `MarkdownTheme` option, because the blank band is never what the writer meant.
+
+**Ruling.**
+1. When every header cell is `""` (the parser has trimmed spaces and tabs; `&nbsp;` is content), the table draws no header row and no header rule. Rules between body rows stay, and the delimiter row still aligns the columns.
+2. With no body rows the table draws nothing; the block itself remains, with the block spacing around it (so a streaming table appears with its first row).
+3. One non-empty header cell keeps the header as before.
+4. The view types do not change: the first body row takes the leading `GridRow` slot at the body's weight (an empty slot is no row, `GR-J`/`GA7`), and the rule loop runs over the rows after it. An `if` in the builder or a new `MarkdownBlockView` arm would have cost every table an `EitherGroup` level.
+
+**Cost if wrong.** A writer who wants an empty header band cannot get one; an option can be added to `MarkdownTheme` then.
