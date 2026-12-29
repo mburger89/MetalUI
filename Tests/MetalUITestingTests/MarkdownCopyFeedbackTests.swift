@@ -102,6 +102,19 @@ private let verifyNote: Comment = "METALUI_VERIFY_RETAINED=1 builds a replayed f
     print("COPYDBG unrelated before advance frames=\(before)")
     window.advance(by: 1.6)
     print("COPYDBG unrelated after frames=\(window.framesDrawn)")
+    func dump(_ step: String) throws {
+        let found = try window.elements(where: { $0.label == "Copy code" || $0.label == "Copied" })
+        print("COPYDBG \(step) frames=\(window.framesDrawn) tooltip=\(String(describing: window.window.visibleTooltip)) elements=\(found.map { "\($0.label ?? "") hint=\($0.hint ?? "") id=\($0.id) role=\($0.role)" })")
+    }
+    try dump("after")
+    window.window.setNeedsRedraw()
+    window.advanceFrames(1)
+    try dump("redraw")
+    window.advance(by: 3)
+    try dump("later")
+    window.window.setNeedsRedraw()
+    window.advanceFrames(1)
+    try dump("later redraw")
     #expect(window.framesDrawn == before + 1)
     #expect(try button(window).label == "Copy code")
 }
