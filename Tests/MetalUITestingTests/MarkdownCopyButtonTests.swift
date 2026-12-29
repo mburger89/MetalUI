@@ -1,5 +1,5 @@
 import Testing
-import MetalUI
+@testable import MetalUI
 import MetalUITesting
 import MetalUICore
 
@@ -15,6 +15,9 @@ import MetalUICore
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
     markdownSettle(window, frames: 3)
+    // Without this an input's frame is dated by the real time since the last tick (`AN-AL`), so a slow machine's press
+    // ends its 1.5 s later than the simulated clock says.
+    window.window.testingDisablesLinkTime = true
     return window
 }
 
