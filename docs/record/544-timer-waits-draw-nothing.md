@@ -27,7 +27,15 @@ key or button event draws at once. Its timestamp is the link's time now (`AN-AL`
 
 ## Tests
 
-NEWTESTS
+Written first and red on master's sources (9 tests, 69 issues; the cost test's red is mutation B, its first version having
+hovered empty space):
+
+- `TooltipWaitTests` (3): the wait draws no frame and leaves the link running, one frame shows the tooltip at the same
+  time and place; a key event half way through draws at once on the link's time (`AN-AL`) and the tooltip still shows on
+  time; an in-window menu row's tooltip.
+- `GestureTests` +2: a deferred tap's wait draws nothing and fires on the same tick; a lapsed tap sequence draws nothing.
+- `ScrollThumbTests` +1: a held track press draws exactly the frames that page it, first repeat at 0.35 s, then 0.05 s.
+- `TooltipWaitCostTests` (1): below.
 
 Changed, each pinning the per-tick frames this record removes (the coordinator accepted the tooltip one):
 `thePendingTooltipKeepsTheLinkAwakeOnlyWhilePending` `[1,1,1,0,0]` to `[1,0,1,0,0]`;
@@ -41,10 +49,25 @@ MUTATIONS
 
 ## Cost
 
-COST
+A window with no `.help`, gesture timer or held press: a redraw asks 37 element requests and 5,175 allocations, master's
+and a same-process control's; thirty ticks after a hover draw nothing (2 allocations). With `.help` on 12 rows: 37
+requests, 5,236 allocations (master's), and the thirty waiting ticks draw 0 frames and allocate no more than the plain
+window's (0). No new stored property. Locally `ScrollThumbCostTests` and `ScrollPhaseCostTests` read their idle pin
+low (6,565 against 6,625), as with master's sources on this Mac (record 520); CI is the judge.
 
 ## Carried
 
 - The display link still ticks during a wait (no platform one-shot timer: `SP-R`'s reason), without drawing.
 - Each pointer move inside a `.help` region still asks for a frame, though nothing visible changes
   (`pointerEventChangesNothing` requires an idle tooltip).
+
+## Mutations
+
+Each run over the new and changed tests (20 run):
+
+- the three waits dropped from `awaitsADeadline` (the link pauses on them): `theTooltipsWaitDrawsNoFrameAndOneShowsIt`,
+  `aDeferredTapsWaitDrawsNoFrame`;
+- master's behaviour (the three draw per tick and decline an immediate draw): 10 tests red, the seven new ones that wait
+  among them, 3.24, the pending-gesture pin and `aKeyWhileATooltipIsPendingIsDrawnAtOnce`;
+- what fires asks for no frame, and an immediate draw takes the last noted tick's time: 8 tests red.
+
