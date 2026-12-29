@@ -47,7 +47,17 @@ exact allocation pins that read low on this Mac and are untouched: `theRedoneWor
 against 222; its byte expectation holds) and `anIdleFrameAndAWheelStepCostWhatTheyCostOnMaster` (6565 against 6625,
 on record 520's list).
 
-MUTATIONS
+Mutations over the merged tree, two to a build where they redden different tests or cases, against the caret,
+selection and non-key tests:
+
+| Mutation | Reddened |
+|---|---|
+| `TextField`'s caret in the text colour | the caret test, 12 issues (rounded and plain) |
+| dark selection takes the light branch | the selection test, 12 issues (the dark arms) |
+| the vertical field's and `TextEditor`'s caret in the text colour | the caret test, 12 issues |
+| no `.separator` selection when not key | the non-key test, 16 issues |
+| `showsTextCaret` always true | the non-key test, 8 issues (a caret is drawn) |
+| the selection ignores the tint | the selection test, 16 issues (every tinted arm) |
 
 ## Carried
 
