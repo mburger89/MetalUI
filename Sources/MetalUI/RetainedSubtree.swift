@@ -775,6 +775,8 @@ final class RetainedRecord {
     var matched: [(key: GlobalElementID, range: Range<Int>)] = []
     /// Whether a leaf of the occurrence passed a paint scope opened inside it: such a record is not moved by an add (`FS-D`).
     var innerScopes = false
+    /// Made as master made it, a scope seen through having been uncountable (`FS-Z`): the merged leaf, the true count and ranges, no clip list.
+    var fallback = false
     /// Whether the paint culled something by the clip it read (`FS-AB`): a larger clip would have emitted what the record never held, so a record
     /// with this set is not re-masked for a changed entry clip (`RetainLog.noteClipRead`).
     var readsClipForVisibility = false
@@ -1692,6 +1694,7 @@ extension Frame {
             }
         }
         record.innerScopes = recorder.passedInnerScope
+        record.fallback = fallback
         record.readsClipForVisibility = recorder.readClipForVisibility
         if !recorder.clips.isEmpty, key.rects.count >= 2, !fallback {
             // Relative to the first top node: a moved record's clips move with it and the record keeps its clips as it moves.
@@ -1758,6 +1761,7 @@ extension RetainedRecord {
         copy.marks = marks; copy.touches = touches; copy.lives = lives; copy.surfaces = surfaces
         copy.paintWork = paintWork; copy.coverageBuild = coverageBuild; copy.coveragePrepaint = coveragePrepaint; copy.prepaint = prepaint
         copy.innerScopes = innerScopes
+        copy.fallback = fallback
         copy.readsClipForVisibility = readsClipForVisibility
         copy.innerClips = clips
         copy.ranges = ranges; copy.emitted = emitted; copy.matched = matched
@@ -1768,8 +1772,13 @@ extension RetainedRecord {
     /// operation (kind, layer, masks, texture identity, raster key), the marks and touches, and the
     /// element work the record stands for.
     func differences(from other: RetainedRecord, ignoringFinalStream: Bool = false) -> String? {
-        if scene.count != other.scene.count { return "scene.count \(scene.count) vs \(other.scene.count)" }
-        if innerClips != other.innerClips { return "innerClips \(String(describing: innerClips)) vs \(String(describing: other.innerClips))" }
+        // A fallback record beside a canonical one (record 545): the same paint made while a nested occurrence replayed and while it painted
+        // keeps its stream, clips and counts in two forms. Only what both hold is compared: the final stream's primitives and what follows it.
+        let mixed = fallback != other.fallback
+        if !mixed, scene.count != other.scene.count { return "scene.count \(scene.count) vs \(other.scene.count)" }
+        if !mixed, innerClips != other.innerClips {
+            return "innerClips \(String(describing: innerClips)) vs \(String(describing: other.innerClips))"
+        }
         func kindDescription(_ kind: CapturedPrimitive.Kind) -> String {
             switch kind {
             case .image(let i, let t): return "image \(i) \(ObjectIdentifier(t))"
@@ -1794,11 +1803,27 @@ extension RetainedRecord {
             }
             return s
         }
-        for (a, b) in zip(scene, other.scene) where describe(a) != describe(b) {
+        for (a, b) in zip(scene, other.scene) where !mixed && describe(a) != describe(b) {
             return "scene op \(describe(a)) vs \(describe(b))"
         }
-        if !ignoringFinalStream, (finalScene == nil) != (other.finalScene == nil) { return "finalScene presence" }
-        if !ignoringFinalStream, let x = finalScene, let y = other.finalScene {
+        if mixed, !ignoringFinalStream, let x = finalScene, let y = other.finalScene {
+            // One line a primitive: the two forms group the same primitives into different ops.
+            func primitives(_ ops: [RetainLog.SceneOp]) -> [String] {
+                ops.flatMap { op in
+                    op.leaves.flatMap { group, depths in
+                        group.enumerated().map { index, p in
+                            "\(depths?[index] ?? op.depth)|\(p.layer)|\(p.innerMask)|\(p.outerMaskInner)|\(String(describing: p.transform?.record))|"
+                                + kindDescription(p.kind)
+                        }
+                    }
+                }
+            }
+            let a = primitives(x), b = primitives(y)
+            if a.count != b.count { return "final primitives \(a.count) vs \(b.count)" }
+            for (p, q) in zip(a, b) where p != q { return "final primitive \(p) vs \(q)" }
+        }
+        if !mixed, !ignoringFinalStream, (finalScene == nil) != (other.finalScene == nil) { return "finalScene presence" }
+        if !mixed, !ignoringFinalStream, let x = finalScene, let y = other.finalScene {
             if x.count != y.count { return "finalScene.count \(x.count) vs \(y.count)" }
             for (a, b) in zip(x, y) where describe(a) != describe(b) { return "final op \(describe(a)) vs \(describe(b))" }
         }
@@ -1808,8 +1833,8 @@ extension RetainedRecord {
                 && $0.request?.target == $1.request?.target && $0.request?.policy == $1.request?.policy
                 && $0.request?.value == $1.request?.value && $0.request?.scaleFactor == $1.request?.scaleFactor
         }) { return "surfaces \(surfaces.count) vs \(other.surfaces.count)" }
-        if emitted != other.emitted { return "emitted \(emitted) vs \(other.emitted)" }
-        if ranges != other.ranges { return "unit ranges \(ranges.count) vs \(other.ranges.count)" }
+        if !mixed, emitted != other.emitted { return "emitted \(emitted) vs \(other.emitted)" }
+        if !mixed, ranges != other.ranges { return "unit ranges \(ranges.count) vs \(other.ranges.count)" }
         if !matched.elementsEqual(other.matched, by: { $0.key == $1.key && $0.range == $1.range }) { return "matched groups \(matched.count) vs \(other.matched.count)" }
         // A first sighting touches and stores (two touches), a later frame only touches: the same entry kept
         // alive, so the comparison is of the ids, not of the touch count.
