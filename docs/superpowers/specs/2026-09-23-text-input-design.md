@@ -2,7 +2,7 @@
 
 **Status: implemented** on `feat/text-input` (record §45); roadmap item 14 of
 `plans/2026-09-23-cross-platform-roadmap.md`. **Ruling prefix:** `TI-`
-(`TI-A`…`TI-J`, next `TI-K`; rulings here; `TI-G` added by
+(`TI-A`…`TI-K`, next `TI-L`; rulings here; `TI-K` by `fix/textfield-tint-caret`, record 541; `TI-G` added by
 `feat/text-undo`, record §47; `TI-H` by `feat/text-editor`, record §52;
 `TI-I` and `TI-J` by `feat/text-page`, record §60 — written as §53, renumbered 53→59→60 at its merges). The user chose a full
 `TextField`: caret, selection, editing keys, IME composition and the
@@ -255,6 +255,25 @@ click does not focus. MetalUI's Tab is AppKit's with keyboard navigation on,
 and Windows' and GTK's; SwiftUI's own Tab answer is unmeasured, so this sits
 inside divergence 80's scope rather than making a claim. Pinned by
 `tabVisitsTheControlsAndAControlItFocusedTakesItsKeys`.
+
+### TI-K — The caret and the selection are drawn in the tint, as SwiftUI's (class A)
+
+Probe `docs/probes/swiftui-textfield-tint.swift` (rounded-border, `.plain` and vertical `TextField`, `TextEditor`;
+light and dark; key and not key; no tint, `.tint`, `.accentColor`, a green `foregroundStyle`; two runs). Bismuth gap:
+a field's `.tint` reached the selection and not the caret.
+
+1. **The caret** is `Color.accentColor`, so a tint's and else the theme's accent, in all four. The text colour never
+   colours it. This changes the default: the caret was the text colour.
+2. **The selection** in light is the accent at 0.3 over the field, as before (#BD93F9 → #EBDFFD). In dark it is an
+   opaque mix of 0.3 accent and 0.7 #5A5A5A (#BD93F9 → #776B89, #007AFF → #3F638B, #FFD600 → #8B7F3F), lighter than
+   the accent at 0.3 over the field that it was.
+3. **A window that is not key** draws no caret, and the selection in the theme's `.separator` whatever the tint
+   (SwiftUI's is the system's unemphasized grey, #DCDCDC / #464646).
+4. A selectable `Text`'s selection shares the fill (`PaintPass.textSelectionColor()`), so it takes item 2 too; its
+   item 3 is what `TXS-F` already drew.
+5. The caret does not blink, so a window that is not key has no wake to stop; a focused field draws no frame at rest.
+6. Carried: the field's focus ring follows the tint (SwiftUI's stays the system blue), and AppKit's caret is about
+   2 points wide where MetalUI's is 1.
 
 ## Not in scope
 

@@ -608,10 +608,8 @@ public struct TextField: Element, StyledElement {
                           size: Size(width: bounds.size.width, height: outer.size.height))
         pass.clipped(to: clip, offsetBy: Point(x: Pixels(0), y: Pixels(0))) {
             if !g.selection.isEmpty {
-                var selectionColor = pass.resolve(.accentColor)
-                selectionColor.a *= 0.3
                 pass.fill(rect(g.offsets[g.selection.lowerBound], g.offsets[g.selection.upperBound],
-                               y: g.lineY, height: g.lineHeight), color: selectionColor)
+                               y: g.lineY, height: g.lineHeight), color: pass.textSelectionColor())
             }
             let showsPlaceholder = g.display.isEmpty
             let color = showsPlaceholder ? MultilineText.placeholderColor(placeholderColor, in: pass.environment, dim: dim) : textColor
@@ -622,9 +620,9 @@ public struct TextField: Element, StyledElement {
                 pass.fill(rect(g.offsets[marked.lowerBound], g.offsets[marked.upperBound],
                                y: g.lineY + g.lineHeight - 1, height: 1), color: textColor)
             }
-            if focused && g.selection.isEmpty {
+            if focused && g.selection.isEmpty && pass.showsTextCaret {
                 let caret = g.offsets[g.caretIndex]
-                pass.fill(rect(caret, caret + 1, y: g.lineY, height: g.lineHeight), color: textColor)
+                pass.fill(rect(caret, caret + 1, y: g.lineY, height: g.lineHeight), color: pass.resolve(.accentColor))
             }
         }
     }
