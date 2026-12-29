@@ -179,5 +179,7 @@ tooltip's rules are not changed for it. (2) The timer is `MarkdownCopyFeedback`,
 identity level) holding the press count and end time in the animation store. While the look shows it asks for one frame at
 the end (`TimelineStore.noteDeadline`) and taints retention, so a replayed fence cannot drop the request; the wait draws
 nothing. A record made afresh (a button first built, or back after being culled) takes the count as it is and shows
-nothing. The `idle, pressed, copied` phases are gone; a second press moves the end. Amends `BM-L` (2) on the timer.
+nothing. (3) A button never pressed reads and writes nothing in the store: the press writes the record, so the next build sees a
+changed count. An entry read every build is carried by every retained record of the row, which cost the chat stream of record 443
+eight allocations a token over its pin. The `idle, pressed, copied` phases are gone; a second press moves the end. Amends `BM-L` (2) on the timer.
 **Cost if wrong.** A button culled during the 1.5 s shows the plain glyph when it returns.

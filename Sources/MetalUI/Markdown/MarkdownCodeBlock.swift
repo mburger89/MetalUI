@@ -606,10 +606,13 @@ struct MarkdownCopyButton: Component, ProposalElementGroup {
 
     var content: some ProposalElementGroup {
         let code = code, clipboard = clipboard, font = font, identifier = identifier
-        let copy = {
-            if clipboard.write(code) { presses += 1 }
-        }
-        return MarkdownCopyFeedback(presses: presses) { copied in
+        return MarkdownCopyFeedback(presses: presses) { copied, notePress in
+            let copy = {
+                if clipboard.write(code) {
+                    notePress()
+                    presses += 1
+                }
+            }
             let help = copied ? "Copied" : "Copy code"
             var tapped = Image(systemName: copied ? "checkmark" : "doc.on.doc")
                 .font(font)
@@ -661,16 +664,33 @@ struct MarkdownCopyRecord: Equatable {
 /// ones are, nothing else would refuse the replay).
 struct MarkdownCopyFeedback<Content: ProposalElementGroup>: ProposalElementGroup {
     let presses: Int
-    let content: (Bool) -> Content
+    /// Told whether the look is showing, and what a press calls before it counts itself.
+    let content: (Bool, @escaping () -> Void) -> Content
 
-    init(presses: Int, @ElementBuilder content: @escaping (Bool) -> Content) {
+    init(presses: Int, @ElementBuilder content: @escaping (Bool, @escaping () -> Void) -> Content) {
         self.presses = presses
         self.content = content
     }
 
-    private func copied(under parent: GlobalElementID?, at cursor: Int, frame: Frame) -> Bool {
+    /// The record's key: a `$copied` slot under this position.
+    private static func key(under parent: GlobalElementID?, at cursor: Int) -> GlobalElementID {
         let owner = GlobalElementID.child(of: parent, at: cursor, name: nil)
-        let key = GlobalElementID.child(of: owner, at: 0, name: ElementID("$copied"))
+        return GlobalElementID.child(of: owner, at: 0, name: ElementID("$copied"))
+    }
+
+    /// The content for this build, and whether its look is showing. A button never pressed reads and writes nothing
+    /// (a store entry is one more thing every retained record of its row carries); its press leaves the record the
+    /// next build compares its count with.
+    private func build(under parent: GlobalElementID?, at cursor: Int, frame: Frame) -> (Content, copied: Bool) {
+        let store = frame.animationStore, presses = presses
+        let copied = presses > 0 && self.copied(at: Self.key(under: parent, at: cursor), frame: frame)
+        let built = content(copied) {
+            store.set(MarkdownCopyRecord(presses: presses, until: nil), at: Self.key(under: parent, at: cursor))
+        }
+        return (built, copied)
+    }
+
+    private func copied(at key: GlobalElementID, frame: Frame) -> Bool {
         let store = frame.animationStore
         let record = MarkdownCopyRecord.next(store.value(at: key, as: MarkdownCopyRecord.self), presses: presses,
                                              now: frame.timestamp)
@@ -689,16 +709,14 @@ struct MarkdownCopyFeedback<Content: ProposalElementGroup>: ProposalElementGroup
 
     mutating func requestGroupLayout(under parent: GlobalElementID?, at cursor: inout Int,
                                      pass: inout LayoutPass) -> ([LayoutNodeID], Layout) {
-        let copied = copied(under: parent, at: cursor, frame: pass.frame)
-        var built = content(copied)
+        var (built, copied) = build(under: parent, at: cursor, frame: pass.frame)
         let (nodes, layout) = built.requestGroupLayout(under: parent, at: &cursor, pass: &pass)
         return (nodes, Layout(content: built, contentLayout: layout, copied: copied))
     }
 
     mutating func requestProposalGroupLayout(under parent: GlobalElementID?, at cursor: inout Int,
                                              pass: inout LayoutPass) -> ([ProposalNodeID], Layout) {
-        let copied = copied(under: parent, at: cursor, frame: pass.frame)
-        var built = content(copied)
+        var (built, copied) = build(under: parent, at: cursor, frame: pass.frame)
         let (nodes, layout) = built.requestProposalGroupLayout(under: parent, at: &cursor, pass: &pass)
         return (nodes, Layout(content: built, contentLayout: layout, copied: copied))
     }

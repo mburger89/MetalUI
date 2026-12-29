@@ -33,6 +33,13 @@ The absolute counts differ by toolchain (CI's macOS: off 53,331 / 112,977, on 55
 twelve buttons add in the same process: at most 2,700 idle and 3,050 a token (here 2,403 / 2,619, CI 2,439 / 2,927, `.help`
 2,944 / 3,186).
 
+**A button never pressed keeps no record.** CI failed `theChatsStepsAllocateNoMoreThanMastersInAFixedSeedChild` (record 443): the
+transcript stream's retaining-minus-retention-off count was 1861 against the pin 1856. That fixture draws fenced code, so it draws copy
+buttons. One CI run per variant: master `e1eb8a82` 1853, the branch 1861, the branch with master's `MarkdownCodeBlock.swift` 1853. The
+feedback read and wrote its store entry on every build, and every retained record of the row carried those touches. Now a button with no
+press touches the store not at all, and the press itself writes the record (the count before it) that the next build compares with, so a
+button back after being culled still shows nothing. On the Mac used here: master -957, before -949, after -975. The pin did not move.
+
 **Retention off macOS.** Taint in layout alone let a prepaint and paint record hold the "copied" look. On macOS the two SF
 Symbols differ in size, so the revert refused that record anyway; the bundled Lucide icons of Linux and Windows are one size,
 and the button stayed "Copied" after its deadline whenever a frame had been built while it showed (CI caught it). The taint is
@@ -56,3 +63,5 @@ deadline then one, an unrelated redraw keeping the deadline, the record, the cos
 | a second press keeps the first end | `aSecondPressRestartsTheWindow`, the record test |
 | help text fixed | `theHelpReadsCopiedWhileTheFeedbackShows` |
 | no hint | `theCopyButtonHasHelp`, the "Copied" help |
+
+Run afterwards, each alone: the retention taint in layout only reddens `theFeedbackRevertsWithTheBundledIcons`; a press that leaves no record (`notePress` dropped) reddens `theAccessibilityActionAlsoShowsFeedback`, `theHelpReadsCopiedWhileTheFeedbackShows`, `theFeedbackWaitDrawsNoFrame` and `anUnrelatedRedrawKeepsTheDeadline` (9 issues).
