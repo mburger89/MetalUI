@@ -99,7 +99,9 @@ private let verifyNote: Comment = "METALUI_VERIFY_RETAINED=1 builds a replayed f
     window.window.setNeedsRedraw()
     window.advanceFrames(1)
     let before = window.framesDrawn
+    print("COPYDBG unrelated before advance frames=\(before)")
     window.advance(by: 1.6)
+    print("COPYDBG unrelated after frames=\(window.framesDrawn)")
     #expect(window.framesDrawn == before + 1)
     #expect(try button(window).label == "Copy code")
 }

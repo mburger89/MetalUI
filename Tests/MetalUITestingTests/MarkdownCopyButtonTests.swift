@@ -108,6 +108,7 @@ private let nestedSource = "```\none\n```\n\npara\n\n- item\n\n  ```\n  two\n  `
     window.advanceFrames(2)
     window.advance(by: 1.0)   // 2.0 s after the first press, 1.0 after the second
     #expect(try #require(try buttons(window).first).label == "Copied", "restarted")
+    print("COPYDBG restarted frames=\(window.framesDrawn)")
     window.advance(by: 0.6)
     window.advanceFrames(2)
     #expect(try #require(try buttons(window).first).label == "Copy code")
