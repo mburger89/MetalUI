@@ -65,7 +65,7 @@ import Testing
 
 /// `HT-Z` item 2 — a held long press is a pending timer: `runUntilIdle()`
 /// returns without running it, and `advance(by:)` past its duration does.
-/// Mutation: `Window.awaitsATimer` restored as an end-of-frame
+/// Mutation: an end-of-frame
 /// `setNeedsRedraw()` for `gestureArena?.needsTicks` (throws `.notIdle`).
 @Test @MainActor func runUntilIdleReturnsWhileALongPressIsHeldShortOfItsDuration() async throws {
     let log = HarnessLog()
@@ -83,7 +83,7 @@ import Testing
 
 /// `HT-Z` item 2 — a pending tooltip is a timer too: `runUntilIdle()` returns
 /// with it still pending (none shown), and `advance(by:)` past the delay shows
-/// it. Mutation: `Window.awaitsATimer` restored as an end-of-frame
+/// it. Mutation: an end-of-frame
 /// `setNeedsRedraw()` for `tooltipTracker.isPending` (throws `.notIdle`).
 @Test @MainActor func runUntilIdleReturnsWhileATooltipIsPending() async throws {
     let window = try harnessWindow {

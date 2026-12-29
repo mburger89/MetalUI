@@ -1,6 +1,6 @@
 # `defaultScrollAnchor` - decisions (prefix `DSA-`)
 
-Rulings for Alloy gap G6 (a chat transcript, `ScrollView { LazyVStack { ForEach(blocks) { ... } } }` with thousands of variable-height blocks, appended while streaming, that starts at the bottom and stays pinned to it while the user is at the bottom). Branch `feat/default-scroll-anchor` from master `4d4c59db`; record 224. Class `A` with one divergence (226). **Next unused id: `DSA-K`.** Public API: `ScrollView`/`ProposalScrollView` `.defaultScrollAnchor(_:)` and `.defaultScrollAnchor(_:for:)`, `ScrollAnchorRole` (`.initialOffset`, `.sizeChanges`, `.alignment`). Probe: `docs/probes/swiftui-default-scroll-anchor.swift` (run twice; the only drift is the rubber-band residue of a wheel, 1-2 points).
+Rulings for Alloy gap G6 (a chat transcript, `ScrollView { LazyVStack { ForEach(blocks) { ... } } }` with thousands of variable-height blocks, appended while streaming, that starts at the bottom and stays pinned to it while the user is at the bottom). Branch `feat/default-scroll-anchor` from master `4d4c59db`; record 224. Class `A` with one divergence (226). **Next unused id: `DSA-L`.** Public API: `ScrollView`/`ProposalScrollView` `.defaultScrollAnchor(_:)` and `.defaultScrollAnchor(_:for:)`, `ScrollAnchorRole` (`.initialOffset`, `.sizeChanges`, `.alignment`). Probe: `docs/probes/swiftui-default-scroll-anchor.swift` (run twice; the only drift is the rubber-band residue of a wheel, 1-2 points).
 
 ## DSA-A: SwiftUI's spelling, per scroller, first call wins
 
@@ -48,6 +48,17 @@ Class `A`, no divergence row. SwiftUI never presents a fractional scroll offset 
 - **Clamping.** The content is clamped first (`clampOffset`, including the alignment role's negative offset), then snapped, then held to `snapDown(max(0, content - viewport))`, the last grid position at or before the end, so a fractional extent never lets the grid push the offset past the end (a gap). Probe `F1`: 399.5 in 300 gives 99.0 at 1x, `presentedOffset(99.5) == 99` here. At 2x the half point 99.5 is on the grid and is the end. MetalUI's layout rounds to whole points (divergence 77), so a window builds a fractional extent only at a fractional scale; the rule is pinned through `resolveSlot` directly.
 - **Not changed.** `CodeView`, `TextEditor` and the table body own their offsets (`CV-O`, `wheelOffset`) and are not scrollers of this path; they keep theirs.
 - **Open: the 2x grid.** The author has only a 1x display. The probe's injected 2x measured the leaf grid (half a point) but its scroll position stayed whole points (100.3 gave 100.0, the bottom anchor of 399.5 gave 99.0), because AppKit's clip alignment follows the window's real backing scale, which stayed 1. MetalUI's rule is the device-pixel grid at the real scale (100.5 at 2x for 100.3). If a Retina Mac shows SwiftUI also stopping at whole points there, `snap` becomes `floor(v + 0.5)` for the scroll position and nothing else moves: human check `PSN1`.
+
+## DSA-K: a shrink to fit, and a short start (record 543, Bismuth gap 16)
+
+Class `A`, one divergence (270). Probe `swiftui-default-scroll-anchor-edges.swift` (arms `E1`-`E3`, two identical runs).
+
+- **A clamp follows again** (`E1a`-`d`, `f`, `g`, `i`): a shrink that clamps a scrolled-up offset to the new end re-arms following, in SwiftUI as in MetalUI. No change; pinned by tests. A shrink that does not reach the offset does not (`E1e`).
+- **The exact fit is the end.** Content exactly the viewport's extent, under a `.sizeChanges` anchor at the trailing edge, pins: wherever the offset was (`E2a`, `b`, `e`, `E3a`, `i`), if the initial role anchors the end too or the scroller has followed its end before (`E2g`, `E3c`, `p`); a `.sizeChanges`-only scroller never at its end does not (`E2j`, `E3b`, `d`).
+- **Short content is followed only under an end alignment.** The initial role's pin does not survive content shorter than the viewport without one (`E2k`, `E3f`, `j`, `k`, `l`, `q`): growth from short to overflowing is placed by the alignment.
+- **Not matched (`E3n`, divergence 270):** under a `.top` alignment, the growth after that first one jumps to the end in SwiftUI though the user was never there. MetalUI stays.
+
+`ScrollAnchorMemory.reachedEnd` is the one new field, a `Bool` in the struct's padding.
 
 ## Carried
 

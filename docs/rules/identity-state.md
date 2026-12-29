@@ -158,9 +158,10 @@ animate through the window-owned `AnimationStore`. "Live" is
 `Frame.noteActiveAnimation()` → `hasActiveAnimations`, **not**
 `wantsAnotherFrame` — never raise both. **Clock-driven work never marks the
 window dirty** (`HT-Z`): a time-driven fade (the scroll indicator) is
-`noteActiveAnimation()`, a pending gesture or tooltip timer is
-`Window.awaitsATimer`; `wantsAnotherFrame`/`setNeedsRedraw()` are for a
-change, or a one-shot correction. In-flight values are clamped;
+`noteActiveAnimation()`, a pending gesture, tooltip or held-track timer is
+`Window.awaitsADeadline`, which ticks the link and **draws nothing** (`MN-BA`;
+what fires asks for its own frame); `wantsAnotherFrame`/`setNeedsRedraw()` are
+for a change, or a one-shot correction. In-flight values are clamped;
 declared values never. Structure snaps, values interpolate (`LR-AS`); a new
 read of `Style` in the lowering owes an animated arm. Interpolation is
 per-component RGB. Transitions: only the outermost group transitions;

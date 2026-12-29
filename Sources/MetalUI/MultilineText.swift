@@ -123,8 +123,7 @@ enum MultilineText {
                                                    origin: (x: g.contentX, y: top), scaleFactor: pass.scaleFactor),
                                 color: color)
             }
-            var selectionColor = pass.resolve(.accentColor)
-            selectionColor.a *= 0.3
+            let selectionColor = pass.textSelectionColor()
             for (index, line) in g.displayLines.lines.enumerated() {
                 let y = top + Double(index) * g.pitch
                 guard y + g.lineHeight > Double(cull.origin.y.value), y < bottom else { continue }
@@ -166,10 +165,11 @@ enum MultilineText {
                     }
                 }
             }
-            if focused && g.selection.isEmpty {
+            if focused && g.selection.isEmpty && pass.showsTextCaret {
                 let line = g.displayLines.lineIndex(of: g.caretIndex)
                 let x = g.displayLines.x(of: g.caretIndex)
-                pass.fill(rect(x, x + 1, y: top + Double(line) * g.pitch, height: g.lineHeight), color: textColor)
+                pass.fill(rect(x, x + 1, y: top + Double(line) * g.pitch, height: g.lineHeight),
+                          color: pass.resolve(.accentColor))
             }
         }
     }

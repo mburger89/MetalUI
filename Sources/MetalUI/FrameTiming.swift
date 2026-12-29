@@ -140,7 +140,7 @@ public struct FrameTimingSample: Sendable, Equatable {
     /// The writer of the first `state` dirtying (`FP-S`), `nil` for any other source or an unattributed write.
     package var dirtyOwner: DirtyOwner?
     /// Why the input that caused this frame was not drawn at once (`FP-Q`), for the trace's `why=`: `needsRedraw`,
-    /// `animations`, `timer`, `drawing` or `pacing(<ms>ms)`. `nil` for an immediate frame, a tick frame no input
+    /// `animations`, `drawing` or `pacing(<ms>ms)`. `nil` for an immediate frame, a tick frame no input
     /// caused, and when no trace is on.
     package var declineReason: String?
     /// What the frame did (`FP-W`): the counters `MetalUITesting`'s `FrameWork` reports, summed over every build of the
