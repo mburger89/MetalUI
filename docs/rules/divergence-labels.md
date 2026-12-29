@@ -1,12 +1,14 @@
 # Divergence labels: reservations and use
 
-`docs/divergences.md` labels are stable ids: a retired label is never reused. **275 live, next label 270** (264, 265, 266, 267 and 268 are used; 263 went to `SV-BD`)
+`docs/divergences.md` labels are stable ids: a retired label is never reused. **276 live, next label 278** (264, 265, 266, 267 and 268 are used; 263 went to `SV-BD`)
 (also in `CLAUDE.md`). A milestone that expects divergences reserves a block of ten; a new divergence takes the
 next sequential label or the next unused label of its milestone's block. Update this list and `CLAUDE.md`'s
 "next label" in the commit that adds the row.
 
 Moved verbatim from `CLAUDE.md` on 2026-11-18, one entry per item:
 
+- 270 used by `DSA-K` (after a `.top` alignment has placed the growth past the viewport, SwiftUI's next growth jumps to the end; MetalUI stays); 275–277 are `C22`'s window-drag rows and 274 is `TM-I`'s, so the next label is 278
+- 273 used by `SD-F` (an untinted segmented `Picker` keeps the neutral pill, and `.accentColor` tints it); 274, reserved with it (record 533), is unused
 - 273 used by `SD-F` (an untinted segmented `Picker` keeps the neutral pill, and `.accentColor` tints it); 274, reserved with it (record 533) and unused by it, went to `TM-I`
 - 274 used by `TM-I` (`.monospaced()` leaves a custom font alone where SwiftUI draws Menlo; record 538)
 - 272 used by `MN-AZ` (`presentationCornerRadius` changes a popover where SwiftUI ignores it, and popover content is not clipped to the panel's corners; reserved out of sequence)
