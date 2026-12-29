@@ -1603,3 +1603,18 @@ Probe `docs/probes/swiftui-popover-chrome.swift` (two identical runs, macOS 27.3
 5. **Timing**: the chrome box reads the report after laying out its children and before lowering its style (`PanelChrome`, `Box.requestPanelLayout`), so the opening frame has the padding. The report rides the presentation's existing slot (`BG-B`) as two more `Kind` cases, so `Frame` has no new field; no new element request.
 
 Next unused: `MN-BA`.
+
+---
+
+## MN-BA — A wait draws no frame (record 544; class `M`, no divergence)
+
+Amends `MN-P` item 2, `HT-Z` item 2 and `IX-C` item 4's "a frame per tick while pending".
+
+1. A pending pointer tooltip (menu rows too, `MN-AL`), a pending long press or tap sequence, and a held scroll-track press (`XS-X`) keep the display link ticking and draw nothing until something happens, as `MN-AY`'s and `SP-R`'s deadlines do.
+2. What happens asks for its own frame: the tooltip showing, a gesture callback, a page. Stamps, delays and cadences are unchanged.
+3. A wait is no timer to immediate input (`FP-M`): an event during one may draw at once, on the link's time (`AN-AL`).
+4. A new clock-only wait joins `Window.awaitsADeadline`; nothing draws per tick but an animation (`noteActiveAnimation`).
+
+**Cost if wrong.** A change that only a frame would show, made on a tick without asking for one, waits for the next input.
+
+Next unused: `MN-BB`.

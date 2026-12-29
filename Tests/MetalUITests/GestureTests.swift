@@ -840,8 +840,8 @@ private struct TappingComponent: Component {
         drawn.append(window.framesDrawn - before)
     }
     #expect(log.entries == ["long"])
-    #expect(drawn == [1, 1, 1, 1, 0, 0, 0],
-            "a frame per tick while pending (the tick that ends it included); none after, held or not")
+    #expect(drawn == [1, 0, 0, 1, 0, 0, 0],
+            "the press's frame, none while pending (`MN-BA`), one when it matures; none after, held or not")
     platform.simulateInput(up(150, 150))
 }
 
@@ -1022,4 +1022,51 @@ private struct TappingComponent: Component {
     platform.simulateInput(down(248, 150))
     platform.simulateInput(up(252, 150))
     #expect(log.entries == ["tap"], "a 4-pt move released outside the element does not tap")
+}
+
+// MARK: - The waits draw nothing (record 544, `MN-BA`)
+
+/// The frames each tick at `stamp + offset` drew.
+@MainActor private func frames(_ window: Window, _ platform: FakePlatformWindow, at offsets: [Double]) -> [Int] {
+    offsets.map { offset in
+        let before = window.framesDrawn
+        platform.simulateTick(timestamp: stamp + offset)
+        return window.framesDrawn - before
+    }
+}
+
+/// **MN-BA 4.** A tap held for its count-2 window draws nothing while it waits, keeps the link running, and fires on the
+/// first tick 0.33 s after the stamp with one frame. Mutations: `gestureArena?.needsTicks` drawing each tick again;
+/// dropped from the early return (the link pauses and the tap never fires).
+@MainActor @Test func aDeferredTapsWaitDrawsNoFrame() throws {
+    let log = GLog()
+    let (window, platform) = try gestureWindow(root {
+        $0.onTapGesture(count: 2) { log.entries.append("double") }
+            .onTapGesture { log.entries.append("single") }
+    })
+    platform.simulateTick(timestamp: stamp - 1)
+    platform.simulateInput(down(150, 150))
+    platform.simulateInput(up(150, 150))
+    #expect(frames(window, platform, at: [0]) == [1], "the release's frame, which also stamps")
+    #expect(frames(window, platform, at: [0.1, 0.2, 0.32]) == [0, 0, 0])
+    #expect(log.entries == [])
+    #expect(platform.pauseCalls.last != true, "the link ticks for the wait")
+    #expect(frames(window, platform, at: [0.34]) == [1])
+    #expect(log.entries == ["single"])
+    #expect(frames(window, platform, at: [0.4]) == [0])
+    #expect(platform.pauseCalls.last == true)
+}
+
+/// **MN-BA 5.** A tap sequence that expires with nothing to run draws nothing at all, and the link pauses after it.
+/// Mutation: as **MN-BA 4**'s first.
+@MainActor @Test func aLapsedTapSequenceDrawsNoFrame() throws {
+    let log = GLog()
+    let (window, platform) = try gestureWindow(root { $0.onTapGesture(count: 2) { log.entries.append("double") } })
+    platform.simulateTick(timestamp: stamp - 1)
+    platform.simulateInput(down(150, 150))
+    platform.simulateInput(up(150, 150))
+    #expect(frames(window, platform, at: [0]) == [1])
+    #expect(frames(window, platform, at: [0.1, 0.2, 0.34, 0.5]) == [0, 0, 0, 0])
+    #expect(platform.pauseCalls.last == true)
+    #expect(log.entries == [])
 }

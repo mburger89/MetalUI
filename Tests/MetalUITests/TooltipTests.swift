@@ -235,9 +235,9 @@ func aRightOrOtherDragOutOfTheRegionLetsTheTooltipReturn(_ button: String) throw
 
 // MARK: - 3.24–3.25: the display link and paint order
 
-/// **3.24** (`MN-P` item 2, `IX-C` item 4's footing). A pending tooltip keeps
-/// frames coming — one per tick, the showing tick included — and once it is
-/// shown the idle window pauses again. Mutation: leave the link paused.
+/// **3.24** (`MN-P` item 2, `IX-C` item 4's footing; `MN-BA`). A pending tooltip keeps
+/// the link ticking and draws nothing: the move's own frame, then one that shows it,
+/// and once it is shown the idle window pauses. Mutation: leave the link paused.
 @MainActor
 @Test func thePendingTooltipKeepsTheLinkAwakeOnlyWhilePending() throws {
     let (window, platform) = try tooltipWindow { helpRoot() }
@@ -253,7 +253,7 @@ func aRightOrOtherDragOutOfTheRegionLetsTheTooltipReturn(_ button: String) throw
         drawn.append(window.framesDrawn - before)
     }
     #expect(window.visibleTooltip != nil)
-    #expect(drawn == [1, 1, 1, 0, 0], "a frame per tick while pending, the showing one included; none after")
+    #expect(drawn == [1, 0, 1, 0, 0], "the move's frame, none while waiting, one to show it, none after")
     #expect(platform.pauseCalls.last == true, "paused once shown and idle")
     withExtendedLifetime(window) {}
 }
