@@ -7,7 +7,7 @@ history for each paragraph: record §69 (same heading), §19, §01; newer ones c
 **Text input (`TI-`).** `TextField` is controlled and one line; `TextEditor`
 multi-line; both take `Binding<String>`. While a field is focused printable
 keys arrive as `.textInput` — **plain-letter `Keymap` bindings are silent**.
-`Window.editedText` lets two edits between frames compose. Caret positions
+`Window.editedText` lets two edits between frames compose. **The caret is `Color.accentColor`, never the text colour, and the selection is `PaintPass.textSelectionColor()` (the accent at 0.3 in light, an opaque mix of 0.3 accent and 0.7 #5A5A5A in dark); a window that is not key draws no caret and a `.separator` selection (`TI-K`, probe `swiftui-textfield-tint.swift`).** Caret positions
 come only from `TextSystem.caretOffsets` (`TI-E`) — never re-derive from
 advances. Undo history (`TI-G`) is valid only for the text its last edit
 produced. **A `TextEditor`'s text sits inside 5 points of line fragment padding on each side and at the frame's top (`MD-AA`, probe `swiftui-text-editor-inset.swift`); `contentMargins` and `.padding` inside the frame do not move it, as in SwiftUI.** **`TextEditor.textEditorHighlights(_:)` (`MD-AB`, class M) draws app-derived foreground and background ranges of a plain `String`; its closure runs only when the text changes, the result lives in the editor's `TextEditState`, and an editor without it costs what it did.**
