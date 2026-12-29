@@ -83,8 +83,11 @@ package struct MarkdownPiece: Equatable, Sendable {
 
 /// `source` parsed as SwiftUI's inline Markdown (ruling RT-B): runs in order,
 /// neighbours with equal attributes joined.
-package func parseInlineMarkdown(_ source: String) -> [MarkdownRun] {
-    joinedMarkdownRuns(parseInlineMarkdown(units: source.unicodeScalars.map { .scalar($0) }).compactMap { piece in
+///
+/// `keepingLinkStyles` keeps the styles inside a link's text (the block Markdown views, `BM-V`); `Text` does not.
+package func parseInlineMarkdown(_ source: String, keepingLinkStyles: Bool = false) -> [MarkdownRun] {
+    let units: [MarkdownUnit] = source.unicodeScalars.map { .scalar($0) }
+    return joinedMarkdownRuns(parseInlineMarkdown(units: units, keepingLinkStyles: keepingLinkStyles).compactMap { piece in
         guard case .text(let text) = piece.content else { return nil }
         var run = piece.attributes
         run.text = text
@@ -138,8 +141,9 @@ package func markdownLoneImage(_ source: String) -> MarkdownImage? {
 /// `units` parsed as one inline Markdown format (rulings RT-B, RT-C item 3):
 /// pieces in order, a placeholder at each value's position carrying the
 /// attributes the format gives it there.
-package func parseInlineMarkdown(units: [MarkdownUnit]) -> [MarkdownPiece] {
+package func parseInlineMarkdown(units: [MarkdownUnit], keepingLinkStyles: Bool = false) -> [MarkdownPiece] {
     var parser = InlineMarkdownParser(units)
+    parser.keepsLinkStyles = keepingLinkStyles
     parser.parse()
     return parser.pieces()
 }
@@ -262,6 +266,8 @@ private struct InlineMarkdownParser {
     var nodes = [InlineNode(kind: .root)]
     var delimiters: [Delimiter] = []
     var brackets: [Bracket] = []
+    /// Whether a link's content keeps its styles (`BM-V`).
+    var keepsLinkStyles = false
 
     init(_ input: [MarkdownUnit]) { self.input = input }
 
@@ -1290,7 +1296,8 @@ private struct InlineMarkdownParser {
     /// The tree as pieces: text and placeholders with their attributes. Inside
     /// a link or an image everything is flattened to plain text carrying only
     /// the attributes outside it (Foundation, `M22`; an image is its alt text,
-    /// `M19`).
+    /// `M19`). With `keepsLinkStyles` (`BM-V`) a link's content keeps its own
+    /// styles; an image stays its alt text.
     func pieces() -> [MarkdownPiece] {
         var out: [MarkdownPiece] = []
         emit(0, MarkdownRun(text: ""), into: &out)
@@ -1320,8 +1327,13 @@ private struct InlineMarkdownParser {
                 a.strikethrough = true
                 emit(node, a, into: &out)
             case .link(let url):
-                a.link = foundationURLString(url)
-                emitUnits(flattened(node), a, into: &out)
+                if keepsLinkStyles {
+                    if a.link == nil { a.link = foundationURLString(url) }   // the outer link wins
+                    emit(node, a, into: &out)
+                } else {
+                    a.link = foundationURLString(url)
+                    emitUnits(flattened(node), a, into: &out)
+                }
             case .image:
                 emitUnits(flattened(node), a, into: &out)
             case .root:

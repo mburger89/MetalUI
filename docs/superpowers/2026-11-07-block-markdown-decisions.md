@@ -1,6 +1,6 @@
 # Block markdown - decisions (prefix `BM-`)
 
-Rulings for Alloy gap G2, block markdown for chat replies. Plan: four PRs, the pure parser first. Branch `feat/markdown-parser` from master `b0fa5ae5`; record 231 (230 is the symbol-images line). Class `M` (MetalUI-only; SwiftUI has no block Markdown): no divergence added or retired (labels untouched). **Next unused id: `BM-U`.** `BM-A`..`BM-D` are PRs 1 and 2, the parser and streaming append (record 231); `BM-E`..`BM-J` are PRs 3 and 4, the views, theme, code fences, tables and demo (record 235, branch `feat/markdown-views` from master `1fa45020`); `BM-N`..`BM-P` are the source tree for Foil, a notes app that must save untouched Markdown byte for byte (record 470, branch `feat/markdown-source-tree` from master `2176702f`); `BM-Q` is the ready-made fence highlighter (record 486) and `BM-R` the streaming fence (record 487, branch `perf/fence-streaming` from master `3b718d02`). `BM-T` is the headerless table (record 540).
+Rulings for Alloy gap G2, block markdown for chat replies. Plan: four PRs, the pure parser first. Branch `feat/markdown-parser` from master `b0fa5ae5`; record 231 (230 is the symbol-images line). Class `M` (MetalUI-only; SwiftUI has no block Markdown): no divergence added or retired (labels untouched). **Next unused id: `BM-W`.** `BM-A`..`BM-D` are PRs 1 and 2, the parser and streaming append (record 231); `BM-E`..`BM-J` are PRs 3 and 4, the views, theme, code fences, tables and demo (record 235, branch `feat/markdown-views` from master `1fa45020`); `BM-N`..`BM-P` are the source tree for Foil, a notes app that must save untouched Markdown byte for byte (record 470, branch `feat/markdown-source-tree` from master `2176702f`); `BM-Q` is the ready-made fence highlighter (record 486) and `BM-R` the streaming fence (record 487, branch `perf/fence-streaming` from master `3b718d02`). `BM-T` is the headerless table (record 540); `BM-V` is the styles inside a link (record 547; `BM-U` is another branch's).
 
 ## BM-A: a pure portable target that imports nothing
 
@@ -178,3 +178,16 @@ shows no feedback.
 4. The view types do not change: the first body row takes the leading `GridRow` slot at the body's weight (an empty slot is no row, `GR-J`/`GA7`), and the rule loop runs over the rows after it. An `if` in the builder or a new `MarkdownBlockView` arm would have cost every table an `EitherGroup` level.
 
 **Cost if wrong.** A writer who wants an empty header band cannot get one; an option can be added to `MarkdownTheme` then.
+
+## BM-V: a Markdown view keeps the styles inside a link, and one link is its adjacent runs
+
+**Context** (Bismuth gap G7). `` [`Sources/App.swift`](x:y) `` was drawn as plain words: the inline parser flattens a link's content, copying Foundation's conversion (`RT-B` items 2 and 6, `M22`, `N26`).
+
+**Reference** (probe `swiftui-markdown-link-styles.swift`, two identical runs). `AttributedString(markdown:)` (both syntaxes) and a literal still drop code, bold, italic and strikethrough inside a link (`F1`, `F2`, `F4`, `R1i`..`R4`), so **`RT-B`'s reason still holds for `Text`**. An `AttributedString` that carries both **is** drawn with them, in the link colour, code monospaced with no background (`H1`, `H2`), and publishes **one** link element with the whole text, clickable on every piece (`A2`..`A4`; `A4`: two adjacent pieces with one URL are one link). SwiftUI has no block Markdown, so `MarkdownView` has no reference of its own.
+
+**Ruling.** Class `M` for the Markdown views, `A` for the grouping; no public API, no divergence.
+1. `parseInlineMarkdown(_:keepingLinkStyles:)` (`package`), off by default: `Text`'s literals and the public `markdownInlineRuns` are unchanged. `MarkdownInlineLowering` (every `MarkdownView` and `MarkdownBlockView` paragraph, heading, list item, quote and table cell) turns it on. The outer link wins over one written inside its text; an image inside a link stays its alt text.
+2. Code inside a link keeps the code font and the theme's `inlineCodeBackground`, in the link's colour.
+3. **One link is the adjacent runs with the same destination** (`registerTextLinks`): the first run's `$link<n>` id, so a press on one piece and a release on another opens it; one hitbox per laid-out piece (a union would cover text beside a wrapped link); one accessibility link labelled with the whole text, framed by the union as SwiftUI's wrapped link is (`LK12`). It applies to every `Text`, a hand-built `AttributedString` included. `[a](u)[b](u)` was one link already (the parser joins equal runs); two destinations, or one destination with other text between, stay two.
+
+**Cost if wrong.** An app that wants a link's text flat in a `MarkdownView` has no switch; two links to one URL written side by side with different styles cannot be told apart, as SwiftUI cannot.
