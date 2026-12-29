@@ -38,7 +38,16 @@ window that is not key has no wake to stop: a focused field drew no frame over 1
 
 `TextCaretTintTests` (4) and `TextCaretTintCostTests` (1). Red before the change: the caret test (24 issues), the dark
 selection arms (12), the non-key test; the frame-count and cost tests passed on master, as intended.
-MUTATIONS_AND_MOVED
+
+No existing test moved. Every `Tests` file naming `TextField`, `TextEditor`, `SecureField` or `textSelectionEnabled`
+(compile guards aside) and `DemoFrameDeterminismTests` ran by name, 787 and 690 tests under
+`SWIFT_DETERMINISTIC_HASHING=1`, the second half over the merge with record 536: no pixel or golden expectation
+changed (none of them read the caret's colour, a dark selection or a non-key field's marks). The only two failures are
+exact allocation pins that read low on this Mac and are untouched: `theRedoneWorkFieldsAddNothingToAnIdleFrame` (215
+against 222; its byte expectation holds) and `anIdleFrameAndAWheelStepCostWhatTheyCostOnMaster` (6565 against 6625,
+on record 520's list).
+
+MUTATIONS
 
 ## Carried
 
