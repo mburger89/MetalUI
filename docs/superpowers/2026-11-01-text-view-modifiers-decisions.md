@@ -1,6 +1,6 @@
 # Text dash patterns and view-level text modifiers (round 3 item R3-10 part 1) - decisions
 
-Prefix `TM-`. **Next unused: `TM-I`.** Record: `../record/186-text-view-modifiers.md`. Branch `feat/text-view-modifiers` from master `b83efde2`.
+Prefix `TM-`. **Next unused: `TM-J`.** Record: `../record/186-text-view-modifiers.md`. Branch `feat/text-view-modifiers` from master `b83efde2`.
 Divergence labels 995-1004 reserved: **none taken** (`TM-H` explains the one candidate and why it is carried). Probe:
 `docs/probes/text-line-patterns.swift` (recorded in its header; arms `P`, `T`, `PL`, `PS`, `PR`, `V`, `W`, `B`). Closes the two "Not offered" rows of
 `docs/divergences.md` (`RT-A`, `RT-E` item 3): `Text.LineStyle` patterns beyond `.solid`, and view-level `bold`/`underline`/`strikethrough`/
@@ -88,3 +88,20 @@ the period.
    `TextField` (probe in the record). With no measurement there is no divergence label (995 stays unused); carried.
 2. The dash lengths on a face with a missing or zero underline thickness use the unit 1 (`max(1, ...)`).
 3. `Text` + `Text` still pushes only each side's own fields (`RT-E`); the environment is applied once, at resolution, to the joined text.
+
+## TM-I: `monospaced` in the fields, and `fontDesign` (record 538, amends `TM-A` item 1 and `TM-H` item 1)
+
+Probe `docs/probes/swiftui-textfield-monospaced.swift` (two identical runs), which reads the AppKit view SwiftUI makes and its field editor.
+
+1. **`.monospaced()` reaches `TextField`, `SecureField` and `TextEditor`** (probe `D`, `G`, `I`, `J1`, `J2`, `N1`, `O2`, `P1`), class A. The other
+   view-level rich modifiers still do not (`TM-H`).
+2. **`ElementGroup.fontDesign(_:)`** (class A) is an environment write, a field of `TextRichFields`, read by `resolveTextStyle`, so every text reads
+   it. A non-nil design replaces the font's own (`L1`, `L2`), a custom font's face included (`K2`, `Q1`, `Q2`, `Q4`: the system face at the same size,
+   weight and slope); `nil` clears a design written above (`Q5`) and leaves each font its own (`L3`, `Q3`).
+3. **Between `monospaced` and `fontDesign` the nearer writer wins** (`L4`, `L5`, `T5`): a non-nil design clears an outer `monospaced`;
+   `monospaced(false)` clears no design (`L6`, `Q7`); `fontDesign(nil)` clears no `monospaced` (`Q6`).
+4. **Divergence 274:** `.monospaced()` over a custom font draws Menlo in SwiftUI, in a field (`K1`) and in a `Text` (`T1`..`T3`); MetalUI keeps the
+   custom font, as `TM-A` had it.
+5. **Not offered:** `Text.fontDesign(_:)`, the `Text`-returning form.
+6. **Cost:** no new `EnvironmentValues` property and no new key; a page that writes neither modifier asks master's 8 element requests
+   (`FontDesignCostTests`).

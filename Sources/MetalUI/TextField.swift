@@ -347,7 +347,9 @@ public struct TextField: Element, StyledElement {
     /// it. Its colour and chrome are its own, unchanged.
     @MainActor
     func resolvedFont(in environment: EnvironmentValues, system: any TextSystem) -> FontKey {
-        system.resolveFont(resolveTextStyle(TextStyleRequest(font: fontRequest), in: environment).descriptor)
+        var request = TextStyleRequest(font: fontRequest)
+        request.monospaced = environment.textRichBox?.fields.monospaced ?? false   // the view-level one (`TM-I`)
+        return system.resolveFont(resolveTextStyle(request, in: environment).descriptor)
     }
 
     /// The width a field asks for when offered none: its text or its

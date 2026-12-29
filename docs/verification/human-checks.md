@@ -2789,3 +2789,8 @@ Run MetalCreator (or any app with a `.help { location in ... }` surface under `.
 
 - [ ] **LSP1.** Show a three-line 13 pt `Text` with `.lineSpacing(10)` in a SwiftUI window and in a MetalUI window side by side. **Observe:** whether the lines are 26 pt apart in both (SwiftUI's offscreen rendering read about 25.5).
 - [ ] **LSP2.** Select across those lines in both. **Observe:** whether SwiftUI fills the 10 pt gaps (MetalUI does not).
+
+## CCH. Segmented trough and dark slider knob (record 539; rulings `SD-G`, `DD-AM`; probe `docs/probes/swiftui-control-chrome.swift`)
+
+- `CCH1` In dark, a slider's knob is white and reads cleanly on its track, filled and unfilled, as a SwiftUI `Slider`'s beside it (the probe could not capture a key window).
+- `CCH2` `.segmentedControlTrough(_:)` with a clearly darker colour on a white card: the unselected choices read as one control.
