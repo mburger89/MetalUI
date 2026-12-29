@@ -1840,24 +1840,22 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         }
     }
 
-    /// Whether a gesture's or tooltip's timer is pending (ruling `HT-Z` item
-    /// 2): the display link keeps ticking — each tick reaches
-    /// `advanceGestures`/`advanceTooltip` ahead of the frame — and a frame is
-    /// drawn per tick as before (`aPendingGestureKeepsFramesComingOnlyWhilePending`,
-    /// `thePendingTooltipKeepsTheLinkAwakeOnlyWhilePending`), but
-    /// `needsRedraw` stays `false`: only the clock can move a timer, so it is
-    /// not a change, and a frozen clock's window is idle (`TestWindow.runUntilIdle()`).
-    /// Read live, not latched at the end of a frame: a timer that starts after
-    /// the frame (a hover's tooltip, set in `updateHover`) counts at the next tick.
-    var awaitsATimer: Bool { gestureArena?.needsTicks == true || tooltipTracker.isPending || scrollThumbSession?.needsTicks == true }
+    /// Whether only the clock is being waited for (`MN-BA`): a pending gesture or tooltip, a held track press, a scroll
+    /// phase's notch. The display link keeps ticking — each tick reaches `advanceGestures`/`advanceScrollThumb`/
+    /// `advanceScrollPhases`/`advanceTooltip` — and **no frame is drawn** for the wait: what happens asks for its own.
+    /// Never `needsRedraw` (`HT-Z` item 2): a frozen clock's window is idle (`TestWindow.runUntilIdle()`).
+    var awaitsADeadline: Bool {
+        gestureArena?.needsTicks == true || tooltipTracker.isPending || tooltipTracker.keyboardPending
+            || scrollThumbSession?.needsTicks == true || stateTable.scrollPhases?.hasDeadline == true
+    }
 
     /// Immediate input (`FP-M`): whether `event`, arriving now, may draw its frame at the end of its handler: a
-    /// key, text (composition included) or button event, to a window that is idle (clean, nothing animating, no
-    /// timer), not inside a frame, and whose last frame was committed at least one refresh interval ago. Moves,
+    /// key, text (composition included) or button event, to a window that is idle (clean, nothing animating; a wait
+    /// for the clock is idle, `MN-BA`), not inside a frame, and whose last frame was committed at least one refresh interval ago. Moves,
     /// drags and scrolls keep the display link's pacing, and so does an event inside the interval: it dirties the
     /// window and the next tick draws it, so a key repeat or a burst draws at most one frame per refresh.
     private func mayDrawImmediately(for event: InputEvent) -> Bool {
-        guard !isDrawingFrame, !needsRedraw, !hasActiveAnimations, !awaitsATimer else { return false }
+        guard !isDrawingFrame, !needsRedraw, !hasActiveAnimations else { return false }
         switch event {
         case .keyDown, .keyUp, .textInput, .textComposition, .mouseDown, .mouseUp: break
         default: return false
@@ -1868,7 +1866,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     }
 
     /// Why ``mayDrawImmediately(for:)`` said no (`FP-Q`), for the latency trace's `why=`: `drawing`, `needsRedraw`,
-    /// `animations`, `timer`, or `pacing(<ms since the last commit>ms)`, checked in the guard's order; `nil` for an
+    /// `animations`, or `pacing(<ms since the last commit>ms)`, checked in the guard's order; `nil` for an
     /// event that is never drawn immediately (a move, a scroll) and for one that may be. Read only while a trace is on.
     private func immediateDeclineReason(for event: InputEvent) -> String? {
         switch event {
@@ -1878,7 +1876,6 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         if isDrawingFrame { return "drawing" }
         if needsRedraw { return "needsRedraw" }
         if hasActiveAnimations { return "animations" }
-        if awaitsATimer { return "timer" }
         guard let last = lastCommitForPacing else { return nil }
         let now = immediateInputClock()
         guard !(now >= last && now - last >= (displayLinkInterval ?? ImmediateInput.fallbackInterval)) else { return nil }
@@ -1905,8 +1902,8 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     }
 
     /// Builds and draws one frame if the window is dirty, an animation is
-    /// running or a gesture's or tooltip's timer is pending (`HT-Z` item 2);
-    /// otherwise pauses the display link.
+    /// running or a surface is owed; otherwise pauses the display link, unless
+    /// only the clock is being waited for (`awaitsADeadline`).
     public func drawFrameIfNeeded() {
         if shell.isClosed { return }   // a closed window draws nothing more (AS-B item 4)
         lastDrawBuildCount = 0
@@ -1916,12 +1913,12 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // and it goes false on the frame a duration curve lands exactly on its
         // target, so the pause happens on the frame AFTER the last animation
         // ends rather than one frame later or never.
-        guard needsRedraw || hasActiveAnimations || awaitsATimer || surfaceRedraw.hasPending else {
-            // A scroll phase's deadline (`SP-R`) is a clock the link keeps ticking for, and nothing else: the tick has already run
-            // `advanceScrollPhases`, an action that wrote state has marked the window dirty (and the next tick draws), and no frame is
-            // drawn for the wait itself. The link pauses on the first tick after the last deadline.
-            // The keyboard tooltip's wait is the same kind of clock (`MN-AY`): `advanceTooltip` shows it and dirties.
-            if stateTable.scrollPhases?.hasDeadline == true || tooltipTracker.keyboardPending {
+        guard needsRedraw || hasActiveAnimations || surfaceRedraw.hasPending else {
+            // A wait for the clock (`MN-BA`: a pending gesture or tooltip, a held track press, a scroll phase's notch): the
+            // link keeps ticking and nothing is drawn. The tick has already run the advances; what fired has marked the
+            // window dirty (and so passed this guard or passes the next tick's). The link pauses on the first tick after
+            // the last wait ends.
+            if awaitsADeadline {
                 frameTiming?.discardTick()   // `FP-L`, as below: a deadline tick must not become a later frame's tick
                 return
             }
@@ -1936,7 +1933,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         }
         // A trigger's frame (`TRM-P`): nothing but surfaces is owed, so the last scene is encoded again and only
         // the invalidated surfaces draw. Anything else, or a scene that cannot stand, is a full frame below.
-        if !needsRedraw, !hasActiveAnimations, !awaitsATimer, drawSurfaceOnlyFrame() { return }
+        if !needsRedraw, !hasActiveAnimations, drawSurfaceOnlyFrame() { return }
         isDrawingFrame = true
         defer { isDrawingFrame = false }
 
@@ -2726,12 +2723,10 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         // last input event stops arriving, because `needsRedraw` above already
         // went false for this pass and nothing else would flip it back.
         if frame.wantsAnotherFrame { setNeedsRedraw(from: .animation) }
-        // A pending long press, tap sequence or tooltip needs the next tick to
-        // reach `advanceGestures`/`advanceTooltip` (`IX-C` item 4, `MN-P` item
-        // 2): `awaitsATimer`, read by the guard at the top of
-        // `drawFrameIfNeeded`, keeps the link running for it **without marking
-        // the window dirty** (ruling `HT-Z` item 2) — a timer is clock-driven,
-        // so a frozen clock's window is idle, not dirty forever.
+        // A pending long press, tap sequence, tooltip or held track press needs the
+        // next tick (`IX-C` item 4, `MN-P` item 2): `awaitsADeadline`, read at the
+        // top of `drawFrameIfNeeded`, keeps the link running for it without marking
+        // the window dirty or drawing (`HT-Z` item 2, `MN-BA`).
 
         // The animation half of the same idea, and deliberately NOT the same
         // mechanism. `wantsAnotherFrame` marks the window dirty; this records

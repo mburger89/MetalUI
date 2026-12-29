@@ -140,6 +140,32 @@ private let noContent = Size<Pixels>(width: Pixels(0), height: Pixels(0))
 
 // MARK: - The track
 
+/// **MN-BA 6** (`XS-X`, record 544). A held track press draws only the frames that page it: none between repeats, and none
+/// once the thumb covers the pointer. The first repeat stays 0.35 s after the press and the next ones 0.05 s apart.
+/// **Mutations:** `scrollThumbSession?.needsTicks` drawing each tick again; `setNeedsRedraw()` dropped from a repeat.
+@Test @MainActor func aHeldTrackPressDrawsOnlyItsPages() throws {
+    let w = try rowsWindow()
+    reveal(w)
+    press(w, 190, 150)
+    let pressed = w.now
+    var pages: [Double] = []
+    var offset = off(w)
+    for _ in 0..<300 {
+        let drawn = w.framesDrawn
+        w.advance(by: 0.01)
+        let paged = off(w) != offset
+        offset = off(w)
+        #expect(w.framesDrawn - drawn == (paged ? 1 : 0), "at \(w.now - pressed): paged \(paged)")
+        if paged { pages.append(w.now - pressed) }
+    }
+    #expect(offset == 1330 && pages.count == 6, "\(offset) \(pages)")
+    let first = try #require(pages.first)
+    #expect(first > 0.35 - 1e-9 && first < 0.37, "first repeat \(first)")
+    for (a, b) in zip(pages, pages.dropFirst()) { #expect(b - a > 0.05 - 1e-9 && b - a < 0.061, "cadence \(b - a)") }
+    #expect(w.platformWindow.displayLinkPauses.last == true, "nothing left to page: paused")
+    release(w, 190, 150)
+}
+
 /// **XS-X (probe `TH4`).** A click in the track pages toward the pointer by the viewport less 10 (190 of 200), below the thumb
 /// forward and above it back, and the thumb is not jumped. **Mutation:** the sign of the page flipped, or a plain click jumping.
 @Test @MainActor func aTrackClickPagesTowardThePointerByOnePage() throws {
