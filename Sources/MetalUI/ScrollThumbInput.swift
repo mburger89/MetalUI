@@ -20,7 +20,7 @@ struct ScrollThumbSession {
         case page(pointer: Double, next: Double)
     }
     var mode: Mode
-    /// True while paging and the thumb has not reached the pointer: the display link keeps ticking (`awaitsATimer`).
+    /// True while paging and the thumb has not reached the pointer: the display link keeps ticking (`awaitsADeadline`).
     var needsTicks: Bool
 }
 
