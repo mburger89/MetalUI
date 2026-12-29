@@ -153,7 +153,7 @@ enum LazyLinePlanner {
         }
         let nest = context.nest   // `LZ-AB`: set while an enclosing lazy container builds the unit this one is in
         let nested = nest != nil
-        let index = storedIndex ?? RowExtentIndex(count: count, declaredEstimate: nil)
+        let index = storedIndex ?? newIndex(count: count)
         // The viewport's extent: the scroller's (one frame stale), and on a cold frame, for a nested container only, the window's
         // along the axis, which no viewport exceeds (`LZ-AB`). A container that is not nested keeps its cold slice.
         let viewport = context.viewportExtent > 0 ? context.viewportExtent : (nested ? windowExtent : 0)
@@ -238,6 +238,13 @@ enum LazyLinePlanner {
         return LazyLinePlan(mode: .bounded, window: built, anchorLine: anchorIndex, anchorOffset: anchorY,
                             trailing: trailing, index: index, anchor: count > 0 && holdsTop ? (anchorIndex, anchorY) : nil,
                             nested: nested, localTop: localTop)
+    }
+
+    /// A lazy container's index: `FS-AC`'s whole-point unmeasured share.
+    private static func newIndex(count: Int) -> RowExtentIndex<AnyHashable> {
+        let index = RowExtentIndex<AnyHashable>(count: count, declaredEstimate: nil)
+        index.wholeUnmeasured = true
+        return index
     }
 
     /// Which side of the viewport a container lies wholly on.
@@ -326,7 +333,7 @@ enum LazyLinePlanner {
             if let existing = entry.extents as? RowExtentIndex<AnyHashable> {
                 held = existing
             } else {
-                let fresh = made ?? RowExtentIndex(count: count, declaredEstimate: nil)
+                let fresh = made ?? newIndex(count: count)
                 entry.extents = fresh
                 held = fresh
             }
