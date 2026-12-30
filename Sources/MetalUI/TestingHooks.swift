@@ -256,6 +256,12 @@ extension Window {
         set { stateTable.contentMemos.relatesChangedClip = newValue }
     }
 
+    /// Whether a session a descendant's re-arm fired is dead until it runs again (`RK-AX`); off, the code of master: the control of the cost test.
+    package var testingConsumesFiredSessions: Bool {
+        get { stateTable.contentMemos.consumesFiredSessions }
+        set { stateTable.contentMemos.consumesFiredSessions = newValue }
+    }
+
     /// Whether `.equatable()` occurrences skip their build recursion (`RK-B`); off, prepaint and paint replay as at lane 1's tree.
     package var testingRetainedGraft: Bool {
         get { stateTable.contentMemos.graftsBuild }

@@ -1,7 +1,7 @@
 # Retained build skip — decisions
 
 Rulings for item C14b-2 of the gpui-gap priority list (user request 2026-10-02; **not a plan task**), the continuation of
-C14b (record §109, `SB-A`…`SB-AE`). Prefix `RK-`. **Next unused: `RK-AX`.**
+C14b (record §109, `SB-A`…`SB-AE`). Prefix `RK-`. **Next unused: `RK-AY`.**
 Spec: [`specs/2026-10-13-retained-build-skip-design.md`](specs/2026-10-13-retained-build-skip-design.md). Record:
 `../record/110-retained-build-skip.md`. Branch `perf/retained-build-skip` from `fb9a7e42`. Divergence labels reserved 405–414:
 **none taken** (no public API, no SwiftUI-visible behaviour). Probe: `../probes/retained-build-skip/`.
@@ -706,3 +706,20 @@ Class M (retention only; no behaviour an app can see), no probe.
 **Cost if wrong.** A tooltip or provider answered at a stale place: `theTooltipShowsOverAMovedRowAndHidesAsBefore`, `theTooltipFollowsTheMovedRegionUnderARestingPointer`, `aHelpProviderIsAskedInTheMovedRegionsSpace`.
 
 **Carried.** A row with `.contextMenu` is still redone when it moves: moving `ContextMenuRecord.bounds` with the ledger would close it (the records also sit in `movedPrepaintLedger`'s `contextMenus` refusal and `RetainedTranslationCarries`).
+
+## RK-AX — A session a descendant's re-arm fired is dead until it runs again (record 545; amends `DM-L` and `RK-AQ`)
+
+**Question.** Nested `withObservationTracking` merges a descendant's token read into the enclosing occurrence's session, so the
+descendant's re-arm fires it. `RK-AQ` asked for no frame there, the enclosing occurrences "miss in this frame". With the enclosing
+window closed on a standing record, nothing re-armed: the record claimed coverage (`DM-L`) over a dead session, and the next write the
+build had read drew nothing.
+
+**Ruling.** A session fired while another session is being retired (`live && retired`) is consumed. The entry holds a bit per consumed
+session, `observedChange` answers true while any is set (a paint's clear does not hide it), and the session's next run clears its bit.
+So the occurrence is built and observed once more on the next drawn frame, and neither grafted nor replayed until then.
+
+Class M (retention only; an app sees the write drawn), no probe.
+
+**Cost.** An occurrence whose descendants never re-arm under its closed window is untouched. One that is consumed misses once more.
+
+**Cost if wrong.** A stale frame after a write: `aDescendantThatReArmsDoesNotConsumeTheEnclosingOccurrencesObservation`.
