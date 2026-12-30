@@ -33,7 +33,7 @@ master's sources at `23a24366b` (element requests / allocations):
 
 ## Tests and mutations
 
-`MarkdownLinkStyleTests` 5, `aLinksStylesAreKeptOnlyWhereAsked`, `MarkdownLinkStyleCostTests` 3.
+`MarkdownLinkStyleTests` 5, `aLinksStylesAreKeptOnlyWhereAsked`, `MarkdownLinkStyleCostTests` 2.
 Red first: the behaviour tests failed on the unchanged sources (`aStyledLinkIsOneAccessibilityLinkWithItsWholeText`
 passed there, the flattened run being one link; the mutations below redden it).
 
@@ -50,6 +50,9 @@ Mutations, each reddening the named tests:
 6. An extra flattening in the keeping branch, 64 times: `keepingLinkStylesAllocatesNoMoreThanFlattening`.
 
 The allocation figures above are this Mac's. The first version pinned them as literals and CI's macOS read about 700 to
-3,000 more, so the tests compare within one process instead: the parser's two paths, and three runs grouped into one
-link against the same runs as three links. Element requests stay pinned. Both comparisons are coarse: a single extra
-allocation on either path stayed under them.
+3,000 more, so the parser's two paths are compared within one process instead; element requests stay pinned. That
+comparison is coarse (one extra allocation stayed under it).
+
+No test bounds the grouping walk's allocations. One compared three runs grouped into one link with the same runs as
+three links, and stayed green with 1,024 allocations added to every step of the walk; the reason was not found, so it
+was removed. The walk is an index loop over `resolved.paints` that a link of one run never enters.

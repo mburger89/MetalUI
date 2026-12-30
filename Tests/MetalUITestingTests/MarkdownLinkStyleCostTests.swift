@@ -89,28 +89,3 @@ private func linkReply(_ link: String) -> String {
     }
     #endif
 }
-
-/// Three runs grouped into one link allocate no more than the same three runs as three links (what master made of them),
-/// over the same hitboxes and the same URL parses. Mutation: allocate inside the walk to the link's first run.
-@Test(.enabled(if: !rsVerifying && !layoutMemoVerifying, verifyNote)) @MainActor func aGroupedLinkAllocatesNoMoreThanThreeLinks() throws {
-    #if canImport(Darwin)
-    func cost(_ destinations: [String]) throws -> Int {
-        let runs = [TextRunRequest(string: "aaaa", link: destinations[0]),
-                    TextRunRequest(string: "bbbb", weight: .bold, link: destinations[1]),
-                    TextRunRequest(string: "cccc", link: destinations[2])]
-        let window = try TestWindow(size: sz(420, 500), textSystem: harnessTextSystem) {
-            VStack { ForEach(Array(0..<8), id: \.self) { _ in Text(content: .runs(runs)) } }
-        }
-        markdownSettle(window, frames: 10)
-        var least = Int.max
-        for _ in 0..<3 {
-            window.window.setNeedsRedraw()
-            least = min(least, try #require(countAllocations { window.tick() }))
-        }
-        return least
-    }
-    let one = try cost(["https://a.org", "https://a.org", "https://a.org"])
-    let three = try cost(["https://a.org", "https://b.org", "https://c.org"])
-    #expect(one <= three && one > 0, "\(one) against \(three)")
-    #endif
-}
