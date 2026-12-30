@@ -33,17 +33,23 @@ master's sources at `23a24366b` (element requests / allocations):
 
 ## Tests and mutations
 
-`MarkdownLinkStyleTests` 5, `aLinksStylesAreKeptOnlyWhereAsked`, `MarkdownLinkStyleCostTests` 1.
+`MarkdownLinkStyleTests` 5, `aLinksStylesAreKeptOnlyWhereAsked`, `MarkdownLinkStyleCostTests` 3.
 Red first: the behaviour tests failed on the unchanged sources (`aStyledLinkIsOneAccessibilityLinkWithItsWholeText`
 passed there, the flattened run being one link; the mutations below redden it).
 
 Mutations, each reddening the named tests:
 
 1. `keepingLinkStyles: false` in `MarkdownInlineLowering`: `aMarkdownViewKeepsTheStylesInsideALink`,
-   `aClickOnAnyPieceOfAStyledLinkOpensIt`, the styled cost pin.
+   `aClickOnAnyPieceOfAStyledLinkOpensIt`.
 2. No grouping: `aClickOnAnyPieceOfAStyledLinkOpensIt`, `aWrappedStyledLinkIsHitOnItsPiecesOnly`,
-   `aStyledLinkIsOneAccessibilityLinkWithItsWholeText`, `onlyAdjacentRunsWithOneDestinationAreOneLink`, the styled cost pin.
+   `aStyledLinkIsOneAccessibilityLinkWithItsWholeText`, `onlyAdjacentRunsWithOneDestinationAreOneLink`.
 3. The label of the first run only: `aStyledLinkIsOneAccessibilityLinkWithItsWholeText`,
    `onlyAdjacentRunsWithOneDestinationAreOneLink`.
 4. The inner link wins: `aLinksStylesAreKeptOnlyWhereAsked`.
 5. Grouping any adjacent links whatever their destination: `onlyAdjacentRunsWithOneDestinationAreOneLink`.
+6. An extra flattening in the keeping branch, 64 times: `keepingLinkStylesAllocatesNoMoreThanFlattening`.
+
+The allocation figures above are this Mac's. The first version pinned them as literals and CI's macOS read about 700 to
+3,000 more, so the tests compare within one process instead: the parser's two paths, and three runs grouped into one
+link against the same runs as three links. Element requests stay pinned. Both comparisons are coarse: a single extra
+allocation on either path stayed under them.

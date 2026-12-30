@@ -1,14 +1,13 @@
 import Foundation
-import MetalUI
+@testable import MetalUI
 import MetalUIMarkdown
 import MetalUITesting
 import MetalUITestSupport
 import Testing
 
-// What a link costs a Markdown view and a `Text` (`BM-V`, record 547). Written against public API that exists on master, so
-// the same file measures master: the pins of the plain-link arms are master's numbers, taken at `23a24366b`.
-
-private let deterministic = ProcessInfo.processInfo.environment["SWIFT_DETERMINISTIC_HASHING"] == "1"
+// What a link costs a Markdown view and a `Text` (`BM-V`, record 547). Element requests are master's, taken at `23a24366b`,
+// and exact. Allocations are compared with a control in the same process, never a literal: a frame with links read
+// differently on CI's macOS than on the machine the numbers were taken on (record 547).
 
 private let verifyNote: Comment = Comment(rawValue:
     "METALUI_VERIFY_RETAINED=1 builds a replayed frame twice and METALUI_VERIFY_LAYOUT_MEMO=1 recomputes every layout hit: the counts this test pins are not theirs to read (BM-M)")
@@ -59,35 +58,59 @@ private func linkReply(_ link: String) -> String {
     #endif
 }
 
-/// The least of `samples` fresh windows, field by field (record 509: a stray sample reads high, never low).
-@MainActor private func least(_ samples: Int = 3, _ measure: @MainActor () throws -> Cost) throws -> Cost {
-    var out = try measure()
-    for _ in 1..<samples {
-        let next = try measure()
-        #expect(next.idleRequests == out.idleRequests && next.changedRequests == out.changedRequests, "\(next) \(out)")
-        out.idleAllocations = min(out.idleAllocations, next.idleAllocations)
-        out.changedAllocations = min(out.changedAllocations, next.changedAllocations)
+/// A plain link and a styled one ask master's element requests, in a Markdown view and in a `Text`.
+@Test(.enabled(if: !rsVerifying && !layoutMemoVerifying, verifyNote)) @MainActor func aLinkAsksMastersElementRequests() throws {
+    #if canImport(Darwin)
+    for link in ["[the docs](https://x.org)", "[the `a/b.txt` **docs**](https://x.org)"] {
+        let markdown = try markdownCost(link)
+        #expect(markdown.idleRequests == 1 && markdown.changedRequests == 6, "\(link) \(markdown)")
     }
-    return out
+    let text = try textCost()
+    #expect(text.idleRequests == 8 && text.changedRequests == 8, "\(text)")
+    #endif
 }
 
-/// A plain link costs what it did on master, in a Markdown view and in a `Text`: element requests exact, allocations no
-/// more.
-@Test(.enabled(if: !rsVerifying && !layoutMemoVerifying, verifyNote)) @MainActor func aPlainLinkCostsWhatItDid() throws {
+/// Keeping a link's styles allocates no more than flattening it did (the flag off is master's path), for a paragraph with no
+/// link and one with a plain link. Mutation: build the flattened units in the keeping branch too.
+@Test @MainActor func keepingLinkStylesAllocatesNoMoreThanFlattening() throws {
     #if canImport(Darwin)
-    let markdown = try least { try markdownCost("[the docs](https://x.org)") }
-    let text = try least { try textCost() }
-    #expect(markdown.idleRequests == 1 && markdown.changedRequests == 6, "\(markdown)")
-    #expect(text.idleRequests == 8 && text.changedRequests == 8, "\(text)")
-    if deterministic {
-        #expect(markdown.idleAllocations <= 28_582 && markdown.changedAllocations <= 35_723, "\(markdown)")
-        #expect(text.idleAllocations <= 13_741 && text.changedAllocations <= 13_741, "\(text)")
+    for source in ["words with `code` and **bold** and no link", "see [the docs](https://x.org) and `code` here"] {
+        func cost(_ keeping: Bool) throws -> Int {
+            var least = Int.max
+            for _ in 0..<5 {
+                least = min(least, try #require(countAllocations {
+                    _ = parseInlineMarkdown(source, keepingLinkStyles: keeping)
+                }))
+            }
+            return least
+        }
+        let kept = try cost(true), flattened = try cost(false)
+        #expect(kept <= flattened && kept > 0, "\(source): \(kept) against \(flattened)")
     }
-    let styled = try least { try markdownCost("[the `a/b.txt` **docs**](https://x.org)") }
-    // A styled link costs no more than the same link did flattened on master (28,714 idle, 35,960 a token).
-    #expect(styled.idleRequests == 1 && styled.changedRequests == 6, "\(styled)")
-    if deterministic {
-        #expect(styled.idleAllocations <= 28_660 && styled.changedAllocations <= 35_945, "\(styled)")
+    #endif
+}
+
+/// Three runs grouped into one link allocate no more than the same three runs as three links (what master made of them),
+/// over the same hitboxes and the same URL parses. Mutation: allocate inside the walk to the link's first run.
+@Test(.enabled(if: !rsVerifying && !layoutMemoVerifying, verifyNote)) @MainActor func aGroupedLinkAllocatesNoMoreThanThreeLinks() throws {
+    #if canImport(Darwin)
+    func cost(_ destinations: [String]) throws -> Int {
+        let runs = [TextRunRequest(string: "aaaa", link: destinations[0]),
+                    TextRunRequest(string: "bbbb", weight: .bold, link: destinations[1]),
+                    TextRunRequest(string: "cccc", link: destinations[2])]
+        let window = try TestWindow(size: sz(420, 500), textSystem: harnessTextSystem) {
+            VStack { ForEach(Array(0..<8), id: \.self) { _ in Text(content: .runs(runs)) } }
+        }
+        markdownSettle(window, frames: 10)
+        var least = Int.max
+        for _ in 0..<3 {
+            window.window.setNeedsRedraw()
+            least = min(least, try #require(countAllocations { window.tick() }))
+        }
+        return least
     }
+    let one = try cost(["https://a.org", "https://a.org", "https://a.org"])
+    let three = try cost(["https://a.org", "https://b.org", "https://c.org"])
+    #expect(one <= three && one > 0, "\(one) against \(three)")
     #endif
 }
