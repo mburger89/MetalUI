@@ -1001,3 +1001,25 @@ extension Scene {
         return out
     }
 }
+
+extension Scene {
+    /// The hue that marks a link's hidden hover underline (`LI-H`): no colour has it. Its key sits in the border
+    /// colour's other two components, and the border is never drawn (width 0, alpha 0).
+    package static var hoverUnderlineHue: Float { -7 }
+    /// What the hidden underline's alpha is scaled by: under 1/255 as painted, restored by ``revealHoverUnderlines(_:)``.
+    package static var hoverUnderlineAlpha: Float { 0.000_001 }
+
+    /// Shows the hidden underlines carrying `key`, in this scene and its groups.
+    package mutating func revealHoverUnderlines(_ key: SIMD2<Float>) {
+        var i = 0
+        while i < rects.count {
+            let mark = rects[i].borderColor
+            if mark.a == 0, mark.h == Self.hoverUnderlineHue, mark.s == key.x, mark.l == key.y {
+                rects[i].background.a /= Self.hoverUnderlineAlpha
+            }
+            i += 1
+        }
+        i = 0
+        while i < groupScenes.count { groupScenes[i].revealHoverUnderlines(key); i += 1 }
+    }
+}

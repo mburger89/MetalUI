@@ -1,4 +1,5 @@
 import MetalUICore
+import MetalUIScene
 import MetalUITextSystem
 
 // Rich text, lane 2 — drawing a styled `Text` (ruling RT-J; spec §1.3
@@ -15,7 +16,8 @@ extension PaintPass {
     /// Every colour resolves through ``resolve(_:)`` — it snaps (`RT-L` item 2).
     /// Called inside `paintDecoration`'s content closure (clip, opacity,
     /// border order: `OM-V`).
-    func drawStyledText(_ resolved: ResolvedRichText, origin: Point<Pixels>, width: Double, height: Double) {
+    func drawStyledText(_ resolved: ResolvedRichText, origin: Point<Pixels>, width: Double, height: Double,
+                        hoverUnderlines id: GlobalElementID? = nil) {
         let system = textSystem
         let laid = styledTextLines(resolved, system: system, wrappingAt: width, height: height)
         let x = Double(origin.x.value), y = Double(origin.y.value)
@@ -121,6 +123,23 @@ extension PaintPass {
             }
         }
         flushUnderline()
+        // A link's hover underline (`LI-H`): painted invisible here, where the text's clip and z-order apply, and shown
+        // by the window for the hovered link. Snapped to device pixels, so a moved retained row stays exact.
+        if let id {
+            let device = Double(scaleFactor)
+            for segment in layout.segments where paints[segment.run].link != nil && paints[segment.run].underline == nil {
+                let face = decoration(segment.run)
+                let centre = segment.baseline - face.underlinePosition
+                let top = ((centre - face.underlineThickness / 2) * device).rounded() / device
+                let thickness = Swift.max(1, (face.underlineThickness * device).rounded()) / device
+                let key = textLinkKey(GlobalElementID.child(of: id, at: segment.run,
+                                                            name: ElementID("$link\(segment.run)")))
+                var color = foregrounds[segment.run]
+                color.a *= Scene.hoverUnderlineAlpha
+                fill(rect(minX: segment.minX, maxX: segment.maxX, minY: top, height: thickness), color: color,
+                     borderColor: Hsla(h: Scene.hoverUnderlineHue, s: key.x, l: key.y, a: 0))
+            }
+        }
         for segment in layout.segments {
             guard let color = paints[segment.run].strikethrough else { continue }
             let face = decoration(segment.run)

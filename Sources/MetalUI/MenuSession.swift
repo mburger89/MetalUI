@@ -383,8 +383,14 @@ extension Window {
         switch event {
         case .rightMouseDown(let mouse):
             pendingContextMenu = nil
-            guard let index = contextualTarget(at: mouse.position, where: { $0.menu != nil }),
-                  let attachment = lastHitboxes[index].handlers.contextual else {
+            // A link's own menu first (`LI-H`); an empty one leaves the press to the menus around it.
+            var found = contextualTarget(at: mouse.position, where: { $0.menu != nil || $0.link != nil })
+            var linkMenu: ContextualAttachment?
+            if let index = found, lastHitboxes[index].handlers.contextual?.link != nil {
+                linkMenu = self.linkMenu(of: lastHitboxes[index])
+                if linkMenu == nil { found = contextualTarget(at: mouse.position, where: { $0.menu != nil }) }
+            }
+            guard let index = found, let attachment = linkMenu ?? lastHitboxes[index].handlers.contextual else {
                 // No declared menu: a selectable `Text` offers `[Copy, Select All]` (`TXS-E`; a declared one wins).
                 return !lastSelectableRegions.isEmpty && openSelectionContextMenu(at: mouse)
             }

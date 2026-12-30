@@ -68,7 +68,10 @@ piece of a link run, through `registerHandlers` (`Frame.registerTextLinks`, only
 `Text` does no extra work, `RT-M`), under one `$link<n>` child id per resolved run, with the geometry paint draws
 (`Text.glyphBox`); `TextRunPaint.link` keeps two destinations two runs; accessibility gets the concatenated string and one `.link` child per
 run (union frame, no `AXURL`, `LI-E`). The action is `OpenURLAction` over `\.openURL` (uncomparable: a writer refuses retention, `LI-C`),
-the default asks `PlatformWindow.openURL(_:)` through the window's weak `URLOpener` (`LI-D`); a link under `.disabled` is inert (218). Markdown in
+the default asks `PlatformWindow.openURL(_:)` through the window's weak `URLOpener` (`LI-D`); a link under `.disabled` is inert (218).
+`.textLinkHandler` (`LI-H`, record 546) gives a tree's links one object for clicks, help and menus: a link region's help and menu ride a
+contextual attachment whose `menu` stays `nil` (rows must still move), and a hover underline is painted hidden and revealed by the window,
+**never** by an element reading hover. Markdown in
 a string **literal** (`LocalizedStringKey`) is parsed by MetalUI's own inline
 parser (`Sources/MetalUIMarkdown/MarkdownInline.swift`, checked against Foundation's on 2498 sources); a
 `String` value and `Text(verbatim:)` are never parsed, and a **control's string literal title is** (`Button`, `Toggle`, `Stepper`, `Picker`, `ColorPicker`, `ProgressView`, `Menu`: a `LocalizedStringKey` initialiser and a disfavoured `StringProtocol` one, `SR-C`; `TextField` placeholders and alert titles stay plain);

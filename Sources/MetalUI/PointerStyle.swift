@@ -302,6 +302,8 @@ final class PointerAttachment {
     /// is resolved again at the last pointer location, so a provider that reads what this stored answers for the new
     /// modifiers with no pointer move. No frame, no element request, no build of its own; package, for ``TerminalView``.
     let modifiersChanged: (@MainActor (EventModifiers) -> Void)?
+    /// The hover underline this link region reveals (`LI-H`), set at registration; `nil` for every other region.
+    var linkKey: SIMD2<Float>?
 
     init(scrollWheel: (@MainActor (ScrollEvent) -> Bool)?, style: PointerStyle?, visibility: Visibility? = nil,
          styleProvider: (@MainActor (Point<Pixels>) -> PointerStyle?)? = nil,
@@ -498,9 +500,11 @@ extension Window {
             // A hidden pointer is shown again when it leaves (`PH-F`, probe `V2`: SwiftUI unhides on leaving).
             if resolvedPointerStyle?.kind == .hidden { sendPointerStyle(.arrow) }
             resolvedPointerStyle = nil
+            hoveredLinkKey = nil
             return
         }
         var found = ResolvedPointer()
+        defer { hoveredLinkKey = found.linkKey }
         if hoverIsSuppressed || lastPointerStyleRegionCount == 0 {
             // `.default`, visible
         } else if !releasing, let target = pointerStylePressTarget {
@@ -529,6 +533,7 @@ extension Window {
     struct ResolvedPointer {
         var style: PointerStyle?
         var visibility: Visibility?
+        var linkKey: SIMD2<Float>?
     }
 
     /// The innermost style and visibility regions at `point` their cover reaches (`CI-H` item 4, `PH-F`).
@@ -536,6 +541,7 @@ extension Window {
         var found = ResolvedPointer()
         pointerStyleVisits += Self.forEachPointerStyleRegion(in: lastHitboxes, at: point) { region, pointer in
             if let style = pointer.style { found.style = style }
+            if let key = pointer.linkKey { found.linkKey = key }
             if let provider = pointer.styleProvider, let style = provider(region.elementLocalPoint(point)) { found.style = style }
             if let visibility = pointer.visibility { found.visibility = visibility }
         }

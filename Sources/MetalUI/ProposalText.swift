@@ -167,7 +167,8 @@ public struct ProposalText: ProposalElement {
                                        system: pass.frame.textSystem)
         let width = max(pass.frame.tree.measuredWidth(pass.frame.lowering.alias(layout.node)), smallestWrapWidth)
         pass.frame.registerTextLinks(resolved, id: id, origin: bounds.origin, width: width,
-                                     height: Double(bounds.size.height.value), action: environment.openURL)
+                                     height: Double(bounds.size.height.value), action: environment.linkAction,
+                                     link: environment.textLink)
     }
 
     public mutating func paint(_ id: GlobalElementID, bounds: Bounds<Pixels>,
@@ -177,7 +178,8 @@ public struct ProposalText: ProposalElement {
         guard let plain = plainTextForm(content, own: styleRequest, rich: rich, viewLevel: pass.environment.textRich) else {
             pass.drawStyledText(resolveRichText(content, own: styleRequest, rich: rich, in: pass.environment,
                                                 system: system),
-                                origin: bounds.origin, width: width, height: Double(bounds.size.height.value))
+                                origin: bounds.origin, width: width, height: Double(bounds.size.height.value),
+                                hoverUnderlines: pass.frame.environmentTop.textLink?.underlinesOnHover == true ? id : nil)
             return
         }
         let string = plain.string
