@@ -78,7 +78,7 @@ public struct GestureModifier<Content: ProposalElementGroup>: Element {
     var attachment: GestureAttachment
     /// A `.contentShape(_:)` written after the gesture (ruling `IX-L`), or `nil`.
     var shape: ContentShape?
-    /// A context menu registered with the gesture (`TBS-Q`): written by the tab strip only, `nil` otherwise.
+    /// A context menu (`TBS-Q`, the tab strip) or help (`BM-U`, the code copy button) registered with the gesture; `nil` otherwise.
     var contextual: ContextualAttachment?
 
     init(content: Content, attachment: GestureAttachment) {

@@ -178,3 +178,22 @@ shows no feedback.
 4. The view types do not change: the first body row takes the leading `GridRow` slot at the body's weight (an empty slot is no row, `GR-J`/`GA7`), and the rule loop runs over the rows after it. An `if` in the builder or a new `MarkdownBlockView` arm would have cost every table an `EitherGroup` level.
 
 **Cost if wrong.** A writer who wants an empty header band cannot get one; an option can be added to `MarkdownTheme` then.
+
+## BM-U: the copy button has help, and its timer is one wake
+
+**Question.** Bismuth gap 15: the fence's copy button had a glyph and a VoiceOver label but no help text. `BM-L`'s timer was a
+`phaseAnimator`, whose 1.5 s hold calls `noteActiveAnimation()`, so the window drew every display-link tick to show a
+static glyph.
+**Ruling.** (1) The button has help "Copy code", `"Copied"` while the feedback shows: the accessibility hint and a tooltip over
+the whole button, as `help` gives (`MN-P`). The tooltip rides the tap gesture's own registration
+(`GestureModifier.contextual`, as a tab's menu does, `TBS-Q`), not `.help`: the proposal path's `.help` wraps one more
+element and cost 47 allocations per button per idle frame, against 2 this way. The visible feedback stays the checkmark and the label: a press spends the
+tooltip until the pointer leaves and comes back (`TooltipTracker`), so "Copied" is rarely read from a tooltip, and the
+tooltip's rules are not changed for it. (2) The timer is `MarkdownCopyFeedback`, a transparent element (no node, no
+identity level) holding the press count and end time in the animation store. While the look shows it asks for one frame at
+the end (`TimelineStore.noteDeadline`) and taints retention, so a replayed fence cannot drop the request; the wait draws
+nothing. A record made afresh (a button first built, or back after being culled) takes the count as it is and shows
+nothing. (3) A button never pressed reads and writes nothing in the store: the press writes the record, so the next build sees a
+changed count. An entry read every build is carried by every retained record of the row, which cost the chat stream of record 443
+eight allocations a token over its pin. The `idle, pressed, copied` phases are gone; a second press moves the end. Amends `BM-L` (2) on the timer.
+**Cost if wrong.** A button culled during the 1.5 s shows the plain glyph when it returns.
