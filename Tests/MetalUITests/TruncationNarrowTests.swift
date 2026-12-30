@@ -109,6 +109,7 @@ private func idleCost() throws -> (requests: Int, allocations: Int?) {
     #expect(cost.requests == 6, "element requests: \(cost.requests)")
     #if canImport(Darwin)
     let allocations = try #require(cost.allocations)
-    #expect(allocations == 888, "an idle frame of texts that never reach a cluster: \(allocations)")
+    // 888; 844 after `LI-J` (record 549). Pinned down, never up.
+    #expect(allocations == 844, "an idle frame of texts that never reach a cluster: \(allocations)")
     #endif
 }

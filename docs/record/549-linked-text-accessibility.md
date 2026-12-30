@@ -46,4 +46,8 @@ published. Element requests of a redrawn frame: 1 and 1 (plain and identified li
 on master and here. One tree build, debug allocations, master to branch: plain linked 104 to 93, identified linked 88 to
 88, unlinked text 55 to 44, labelled unlinked text 50 to 39 (a text now short-circuits `distributes` before its
 trait-set literal, which a debug build allocates). The test pins identified <= plain in one process; the absolute
-numbers are not pinned. No pin or ceiling moved.
+numbers are not pinned.
+
+Three exact idle-frame pins of windows with the default accessibility client read lower on CI's macOS and were lowered,
+by 11 a text: `ScrollThumbCostTests` and `ScrollPhaseCostTests` 6625 to 6295, `TruncationNarrowTests` 888 to 844. No
+pin or ceiling was raised.

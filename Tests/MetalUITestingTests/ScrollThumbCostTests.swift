@@ -12,7 +12,9 @@ import Testing
 // for an idle frame and for a wheel step, 6625 allocations for the idle frame and 7012 then 7011 for two wheel steps of -40.
 
 private let masterHitboxStride = 736
-private let masterIdleAllocations = 6625
+// Master's 6625; 6295 after `LI-J` (record 549: a text no longer builds `distributes`' trait set in a tree build, a debug
+// allocation). Pinned down, never up.
+private let masterIdleAllocations = 6295
 private let masterWheelAllocations = 7011
 private let masterElementRequests = 61
 
