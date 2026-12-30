@@ -829,7 +829,8 @@ final class RetainedSession {
         Self.retiringThread = Thread.current
         token.tick &+= 1
         Self.retiringThread = nil
-        let handle = RetainedHandle(entry: entry, store: store, session: self, serial: serial)
+        let handle = RetainedHandle(entry: entry, store: store, session: self, serial: serial,
+                                    consumedBit: store.consumesFiredSessions ? bit : 0)
         return withObservationTracking({
             _ = token.tick
             return body()
@@ -850,9 +851,9 @@ private final class RetainedHandle: @unchecked Sendable {
     let sessionLabel: String
     let sessionBit: UInt8
 
-    init(entry: ContentMemoStore.Entry, store: ContentMemoStore, session: RetainedSession, serial: Int) {
+    init(entry: ContentMemoStore.Entry, store: ContentMemoStore, session: RetainedSession, serial: Int, consumedBit: UInt8) {
         self.sessionLabel = session.label
-        self.sessionBit = session.bit
+        self.sessionBit = consumedBit
         self.entry = entry
         self.store = store
         self.session = session

@@ -82,14 +82,21 @@ private struct Cost: CustomStringConvertible, Equatable {
     return Cost(requests: work.elementRequests, allocations: allocations, misses: work.retainedMisses)
 }
 
-/// The cost of eight rows: an idle frame, a frame after a write a row reads, and the frames around a click on one row's
-/// child. Rows whose child never re-arms under a closed window cost master's requests (`idle`, `write`, `settle`).
-/// Skipped under verify mode, which builds every frame twice.
-@MainActor @Test(.enabled(if: !retainedVerifiesFromEnvironment)) func aDescendantThatNeverReArmsCostsWhatItDid() async throws {
+private struct Costs {
+    var idle, write, settle: Cost
+    var clicks: [Cost]
+    var stream: [Cost]
+    var all: String { "idle \(idle) write \(write) settle \(settle) click \(clicks) stream \(stream)" }
+}
+
+/// Eight rows through an idle frame, a frame after a write a row reads, and the frames around a click on one row's child.
+/// With `consumes` off the window runs master's code (`Window.testingConsumesFiredSessions`).
+@MainActor private func costs(consumes: Bool) async throws -> Costs {
     let models = (0..<8).map { _ in FlagModel() }
     let window = try TestWindow(size: Size(width: Pixels(200), height: Pixels(200))) {
         VStack(spacing: 0) { ToggleRows(models: models) }
     }
+    window.window.testingConsumesFiredSessions = consumes
     for _ in 0..<4 { _ = try await measured(window) }
     let idle = try await measured(window)
     let write = try await measured(window) { models[3].flag = true }
@@ -101,14 +108,30 @@ private struct Cost: CustomStringConvertible, Equatable {
     for _ in 0..<3 { clicks.append(try await measured(window)) }
     var stream: [Cost] = []
     for _ in 0..<4 { stream.append(try await measured(window) { window.click(at: point) }) }
-    let all = "idle \(idle) write \(write) settle \(settle) click \(clicks) stream \(stream)"
-    #expect([idle, write, settle].map(\.requests) == [1, 4, 1], "master's: \(all)")
+    return Costs(idle: idle, write: write, settle: settle, clicks: clicks, stream: stream)
+}
+
+/// Rows whose child never re-arms under a closed window cost master's requests and allocations. Master is a window of the
+/// same process with `RK-AX` off: allocation counts differ between macOS builds, so no number is pinned. The one click
+/// frame that rebuilds the consumed occurrence is bounded at 200 allocations over master's (149 measured, record 545).
+/// Skipped under verify mode, which builds every frame twice.
+@MainActor @Test(.enabled(if: !retainedVerifiesFromEnvironment)) func aDescendantThatNeverReArmsCostsWhatItDid() async throws {
+    _ = try await costs(consumes: false)   // one-time allocations of the process, charged to neither side
+    let master = try await costs(consumes: false)
+    let now = try await costs(consumes: true)
+    let all = "now \(now.all) | master \(master.all)"
+    for run in [master, now] {
+        #expect([run.idle, run.write, run.settle].map(\.requests) == [1, 4, 1], "\(all)")
+        #expect(run.stream.map(\.requests) == [1, 1, 1, 1], "\(all)")
+    }
     // The one frame that costs more than master's 1: the consumed occurrence is built again (`RK-AX`).
-    #expect(clicks.map(\.requests) == [4, 1, 1, 1], "\(all)")
-    #expect(stream.map(\.requests) == [1, 1, 1, 1], "master's: \(all)")
-    // Allocation counts are one hash seed's.
+    #expect(master.clicks.map(\.requests) == [1, 1, 1, 1], "\(all)")
+    #expect(now.clicks.map(\.requests) == [4, 1, 1, 1], "\(all)")
+    // Allocation counts repeat only under one hash seed.
     guard ProcessInfo.processInfo.environment["SWIFT_DETERMINISTIC_HASHING"] == "1" else { return }
-    #expect(idle.allocations <= 2165 && write.allocations <= 4319 && settle.allocations <= 2161, "master's: \(all)")
-    #expect(clicks[0].allocations <= 2349 && clicks.dropFirst().allSatisfy { $0.allocations <= 2197 }, "\(all)")
-    #expect(stream.allSatisfy { $0.allocations <= 2200 }, "master's: \(all)")
+    #expect(now.idle.allocations <= master.idle.allocations && now.write.allocations <= master.write.allocations
+                && now.settle.allocations <= master.settle.allocations, "\(all)")
+    #expect(now.clicks[0].allocations <= master.clicks[0].allocations + 200, "\(all)")
+    #expect(zip(now.clicks.dropFirst(), master.clicks.dropFirst()).allSatisfy { $0.allocations <= $1.allocations }, "\(all)")
+    #expect(zip(now.stream, master.stream).allSatisfy { $0.allocations <= $1.allocations }, "\(all)")
 }

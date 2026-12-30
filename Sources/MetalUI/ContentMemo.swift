@@ -260,6 +260,8 @@ package final class ContentMemoStore {
     var quarantinedScopes: [QuarantinedScope] = []
     /// Test hook (`Window.testingRedoFault`): the entry attempt 2 asks to redo, as an attempt 2 that met another ambient would, inside the frame's own abandon decision.
     var testingEscalationEntry: Entry?
+    /// Test hook (`Window.testingConsumesFiredSessions`): off, a descendant's re-arm consumes no session (`RK-AX`), the code of master.
+    var consumesFiredSessions = true
     /// The most scopes kept; the soonest to expire goes first.
     static let quarantinedScopeLimit = 64
 
