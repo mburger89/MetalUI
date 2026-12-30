@@ -742,7 +742,8 @@ final class FakePlatform: Platform {
     }
 
     /// URL batches that arrived before ``onOpenURLs`` was set.
-    private var parkedURLs: [[String]] = []
+    private var parkedURLs: [(urls: [String], sender: OpenSender?)] = []
+    private(set) var openSender: OpenSender?
     /// Assigning a handler delivers the parked batches, each once — the
     /// platforms' parking (`AS-G` item 4).
     var onOpenURLs: (([String]) -> Void)? {
@@ -750,14 +751,20 @@ final class FakePlatform: Platform {
             guard let onOpenURLs, !parkedURLs.isEmpty else { return }
             let parked = parkedURLs
             parkedURLs = []
-            for batch in parked { onOpenURLs(batch) }
+            for batch in parked { deliver(batch.urls, from: batch.sender, to: onOpenURLs) }
         }
     }
 
     /// Documents opened through the application, as `application(_:open:)`
     /// or SDL's window-0 drop delivers them — or parked.
-    func simulateOpenURLs(_ urls: [String]) {
-        if let onOpenURLs { onOpenURLs(urls) } else { parkedURLs.append(urls) }
+    func simulateOpenURLs(_ urls: [String], sender: OpenSender? = nil) {
+        if let onOpenURLs { deliver(urls, from: sender, to: onOpenURLs) } else { parkedURLs.append((urls, sender)) }
+    }
+
+    private func deliver(_ urls: [String], from sender: OpenSender?, to handler: ([String]) -> Void) {
+        openSender = sender
+        handler(urls)
+        openSender = nil
     }
 }
 

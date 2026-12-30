@@ -1220,4 +1220,35 @@ Mutations (record 502): see the record.
 
 Mutations: record 521.
 
-**Next unused id: `AS-Z`.**
+## AS-Z — An open says which application asked for it (Alloy; record 550; extends `AS-G`)
+
+**Need.** Alloy keeps a file another application (Mail, a chat app, a browser) asks it to open untrusted until the
+user clicks Trust; opens from Finder, the Dock, Spotlight or Alloy itself count as the user's own. SwiftUI's
+`onOpenURL` gives URLs only and `application(_:open:)` has no sender parameter.
+
+**Probe** `docs/probes/appkit-open-event-sender.swift` (two runs; its header holds the table). `currentAppleEvent` is
+set inside `application(_:open:)`, cold launch included, and nil one main-queue turn later. `keySenderPIDAttr`
+resolves with `NSRunningApplication` only while the sender runs: an application that asked through `NSWorkspace` is
+named, cold and warm; `/usr/bin/open` (Terminal, or an app running it) is never an application, and at a cold launch
+has ended. `keyAddressAttr` named the same process in every arm; the actual-sender token is always
+`CoreServicesUIAgent`, the relay. A Finder double-click, a Dock drop, Spotlight and Open Recent are **not measured**
+(human check `OSN`).
+
+**Ruling** (class M, MetalUI-only, no divergence).
+
+1. **`OpenSender`** (`MetalUIPlatform`): `bundleIdentifier`, `name`, `bundleURL`, `isCurrentApplication`.
+   **`OpenRequest`**: `urls` and `sender: OpenSender?`. `nil` means macOS did not say; nothing is guessed (no parent
+   process walk, no `keyAddressAttr` fallback). No code-signature check: the bundle identifier is what the sender
+   declares, so `bundleURL` is what an app compares for Finder.
+2. **`.onOpenRequest(perform:)`** on `ElementGroup`, **`App.onOpenRequest`**, **`App.open(_ request:)`**. Routing is
+   `AS-G` item 2's with either modifier making a window a target: the request runs once in the chosen window (reverse
+   post-order), else `App.onOpenRequest`; then each URL goes where it went before. `App.open(_ urls:)` is a request
+   with no sender; a request with no URLs does nothing. `.onOpenURL` behaves as before.
+3. **Seam:** `Platform.openSender`, **defaulted `nil`** (`AS-H`'s no-default rule does not apply: a platform that
+   cannot know is a fair platform, and a new required member would break outside conformers), valid only during the
+   `onOpenURLs` call, which `App` reads it in. **AppKit** reads the event inside `application(_:open:)` and keeps the
+   sender with a parked batch. **SDL** (Linux, Windows, SDL on macOS) keeps the default.
+4. **Cost:** app shell only. `.onOpenRequest` reports through `.onOpenURL`'s window preference (one list, an enum of
+   the two actions), so no `Frame` field and no frame-path work for an app that uses neither.
+
+**Next unused id: `AS-AA`.**

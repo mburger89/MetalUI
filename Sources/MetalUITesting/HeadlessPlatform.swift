@@ -33,7 +33,9 @@ public final class HeadlessPlatform: Platform {
     var onNextWindowOpened: (@MainActor (HeadlessPlatformWindow) -> Void)?
 
     /// URL batches that arrived before ``onOpenURLs`` was set.
-    private var parkedURLs: [[String]] = []
+    private var parkedURLs: [(urls: [String], sender: OpenSender?)] = []
+    /// The sender of the batch ``onOpenURLs`` is being given (`AS-Z`); `nil` outside that call.
+    public private(set) var openSender: OpenSender?
 
     /// A platform with no windows.
     public init() {}
@@ -92,7 +94,7 @@ public final class HeadlessPlatform: Platform {
             guard let onOpenURLs, !parkedURLs.isEmpty else { return }
             let parked = parkedURLs
             parkedURLs = []
-            for batch in parked { onOpenURLs(batch) }
+            for batch in parked { deliver(batch.urls, from: batch.sender, to: onOpenURLs) }
         }
     }
 
@@ -120,7 +122,13 @@ public final class HeadlessPlatform: Platform {
 
     /// Documents the system asks the app to open, as absolute URL strings —
     /// delivered now, or parked until the app installs its handler.
-    public func simulateOpenURLs(_ urls: [String]) {
-        if let onOpenURLs { onOpenURLs(urls) } else { parkedURLs.append(urls) }
+    public func simulateOpenURLs(_ urls: [String], sender: OpenSender? = nil) {
+        if let onOpenURLs { deliver(urls, from: sender, to: onOpenURLs) } else { parkedURLs.append((urls, sender)) }
+    }
+
+    private func deliver(_ urls: [String], from sender: OpenSender?, to handler: ([String]) -> Void) {
+        openSender = sender
+        handler(urls)
+        openSender = nil
     }
 }

@@ -689,6 +689,11 @@ public protocol Platform: AnyObject {
     /// handler is set are **parked** and delivered, once, on assignment.
     var onOpenURLs: (([String]) -> Void)? { get set }
 
+    /// Who asked for the URLs ``onOpenURLs`` is delivering (ruling `AS-Z`): valid only during that call, and `nil`
+    /// outside it or when the system did not say. A platform that parks URLs keeps each batch's sender with it.
+    /// **Default**: `nil` (SDL reports no sender), so a conformer outside this repository compiles unchanged.
+    var openSender: OpenSender? { get }
+
     /// Sets how the application takes part in the desktop (ruling `AS-W`):
     /// ``AppActivationPolicy/regular`` a Dock icon and a menu bar,
     /// ``AppActivationPolicy/accessory`` neither but windows allowed,
@@ -744,6 +749,9 @@ extension Platform {
         get { nil }
         set { _ = newValue }
     }
+
+    /// The default: the platform is not told who asked for an open (`AS-Z`).
+    public var openSender: OpenSender? { nil }
 
     /// The default: the loop's end is the platform's own (`AS-X`).
     public var keepsRunningWithoutWindows: Bool {

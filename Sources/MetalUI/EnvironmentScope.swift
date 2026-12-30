@@ -33,6 +33,8 @@ enum EnvironmentWrite {
     /// (post-order), the first one winning.
     case windowTitleBarMetrics(TitleBarMetrics)
     case onOpenURL(@MainActor (URL) -> Void)
+    /// `.onOpenRequest(perform:)` (ruling `AS-Z`): reported as `.onOpenURL` is.
+    case onOpenRequest(@MainActor (OpenRequest) -> Void)
     /// `.containerBackground(_:for: .window)` (ruling `WB-A`): reported after its content builds (post-order),
     /// the first one winning.
     case windowBackdrop(WindowBackdropSpec)
@@ -165,7 +167,11 @@ public struct EnvironmentScope<Content: ElementGroup>: ElementGroup {
             return result
         case .onOpenURL(let action):
             let result = body()
-            frame.reportWindowPreference(.openURL(OpenURLHandler(owner: owner, action: action)))
+            frame.reportWindowPreference(.openURL(OpenURLHandler(owner: owner, action: .url(action))))
+            return result
+        case .onOpenRequest(let action):
+            let result = body()
+            frame.reportWindowPreference(.openURL(OpenURLHandler(owner: owner, action: .request(action))))
             return result
         case .presentationBackground(let spec):
             let result = body()

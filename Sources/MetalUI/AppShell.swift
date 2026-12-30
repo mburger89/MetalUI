@@ -19,6 +19,8 @@ enum PendingTermination {
 struct AppShellState {
     var onTerminateRequest: (@MainActor () -> CloseRequestReply)?
     var onOpenURL: (@MainActor (URL) -> Void)?
+    /// `App.onOpenRequest` (`AS-Z`).
+    var onOpenRequest: (@MainActor (OpenRequest) -> Void)?
     /// `App.activationPolicy` (`AS-W`).
     var activationPolicy = AppActivationPolicy.regular
     /// `App.onReopen` (`AS-W`).
@@ -272,6 +274,13 @@ extension App {
         set { shell.onOpenURL = newValue }
     }
 
+    /// Run once for an open when no open window has an `.onOpenURL` or `.onOpenRequest` (ruling `AS-Z`), with its
+    /// URLs and sender; ``onOpenURL`` then runs for each URL. `nil` (the default) does nothing.
+    public var onOpenRequest: (@MainActor (OpenRequest) -> Void)? {
+        get { shell.onOpenRequest }
+        set { shell.onOpenRequest = newValue }
+    }
+
     /// Delivers `urls` exactly as the platform delivers an open (ruling `AS-G`
     /// items 2 and 6): each to one window's `.onOpenURL` handlers — the key
     /// window with one, else the first open window with one — else to
@@ -280,14 +289,32 @@ extension App {
     /// documents, e.g. `app.open(CommandLine.arguments.dropFirst().filter {
     /// FileManager.default.fileExists(atPath: $0) }.map(URL.init(fileURLWithPath:)))`.
     public func open(_ urls: [URL]) {
-        for url in urls {
-            let candidates = windows.filter { !$0.shell.isClosed && !$0.shell.openURLHandlers.isEmpty }
-            if let target = candidates.first(where: { $0.controlActiveState == .key }) ?? candidates.first {
+        open(OpenRequest(urls: urls))
+    }
+
+    /// Delivers one open with its sender (ruling `AS-Z`): the request once to the chosen window's
+    /// `.onOpenRequest` handlers (else ``onOpenRequest``), then each URL as ``open(_:)-(\[URL\])`` does. A request
+    /// with no URLs does nothing.
+    public func open(_ request: OpenRequest) {
+        guard !request.urls.isEmpty else { return }
+        if let target = openTarget() {
+            target.deliverOpenRequest(request)
+        } else {
+            shell.onOpenRequest?(request)
+        }
+        for url in request.urls {
+            if let target = openTarget() {
                 target.deliverOpenURL(url)
             } else {
                 shell.onOpenURL?(url)
             }
         }
+    }
+
+    /// The window an open goes to (`AS-G` item 2): the key window with a handler, else the first open one.
+    private func openTarget() -> Window? {
+        let candidates = windows.filter { !$0.shell.isClosed && !$0.shell.openURLHandlers.isEmpty }
+        return candidates.first(where: { $0.controlActiveState == .key }) ?? candidates.first
     }
 
     /// Installs the app's half of the seam (from every initialiser).
@@ -299,7 +326,8 @@ extension App {
             self?.shell.onReopen?(hasVisibleWindows)
         }
         platform.onOpenURLs = { [weak self] strings in
-            self?.open(strings.compactMap(URL.init(string:)))
+            // The sender is valid only during this call (`AS-Z`).
+            self?.open(OpenRequest(urls: strings.compactMap(URL.init(string:)), sender: self?.platform.openSender))
         }
     }
 }

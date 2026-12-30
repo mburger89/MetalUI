@@ -54,6 +54,16 @@ private let positiveFixture = """
         app.terminate()
         app.onOpenURL = { url in print(url) }
         app.open([url])
+        app.onOpenRequest = { request in
+            let sender: OpenSender? = request.sender
+            print(request.urls, sender?.bundleIdentifier ?? "", sender?.name ?? "", sender?.bundleURL?.path ?? "",
+                  sender?.isCurrentApplication ?? false)
+        }
+        app.open(OpenRequest(urls: [url], sender: OpenSender(bundleIdentifier: nil, name: nil, bundleURL: nil,
+                                                             isCurrentApplication: false)))
+        _ = try app.openWindow(title: "r", size: Size(width: Pixels(100), height: Pixels(100))) {
+            Box().onOpenRequest { _ in }.onOpenURL { _ in }
+        }
         let _: Bool = WindowStyle.hiddenTitleBar == .automatic
     }
 
