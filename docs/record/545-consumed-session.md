@@ -59,5 +59,5 @@ CI's macOS `build` job failed only `aDescendantThatNeverReArmsCostsWhatItDid`: e
 this Mac's and CI's macOS reads about 57 to 222 higher (idle 2222 against 2165, write 4541 against 4319). No number is pinned now. The test
 measures a second window in the same process with `Window.testingConsumesFiredSessions` off (a new `package` hook: a consumed session's bit
 is 0, so the window runs master's code) and requires the idle, write, settle, stream and later click frames to allocate no more than that
-control, and the first click frame (the rebuild) at most 200 more (149 measured here). The requests are still pinned exactly, and the
-control's click frame is pinned at master's 1, which shows the hook turns the change off.
+control. The first click frame (the rebuild) has only its element requests pinned (4, against the control's 1): its extra allocations
+differ by macOS build (149 here, 202 on CI's). The control's click frame is pinned at master's 1, which shows the hook turns the change off.
