@@ -2794,3 +2794,17 @@ Run MetalCreator (or any app with a `.help { location in ... }` surface under `.
 
 - `CCH1` In dark, a slider's knob is white and reads cleanly on its track, filled and unfilled, as a SwiftUI `Slider`'s beside it (the probe could not capture a key window).
 - `CCH2` `.segmentedControlTrough(_:)` with a clearly darker colour on a white card: the unselected choices read as one control.
+
+## OSN. Who asked for an open (record 550; ruling `AS-Z`; probe `docs/probes/appkit-open-event-sender.swift`)
+
+*An agent cannot: each arm needs a person clicking in Finder, the Dock, Spotlight, a menu or Mail. Tool: build the
+probe's two bundles as its header says, open with the action below, and read the `spid` line of `receiver.log`
+beside `Receiver.app` (quit the receiver for a cold arm).*
+
+- [ ] **OSN1.** Double-click `a.muiprobe` in Finder with the receiver not running, then again while it runs.
+  **Record:** the sender each time (expected, not measured: `com.apple.finder`).
+- [ ] **OSN2.** Put the receiver in the Dock and drop `a.muiprobe` on its icon, cold and warm. **Record** the sender.
+- [ ] **OSN3.** Find `a.muiprobe` in Spotlight and press Return, cold and warm. **Record** the sender.
+- [ ] **OSN4.** In a MetalUI app with documents, choose a file from Open Recent. **Record** what `.onOpenRequest`
+  receives (the probe receiver has no such menu).
+- [ ] **OSN5.** Mail yourself `a.muiprobe` and open the attachment from Mail, cold and warm. **Record** the sender.

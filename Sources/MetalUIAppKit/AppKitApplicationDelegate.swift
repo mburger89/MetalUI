@@ -27,8 +27,37 @@ final class AppKitApplicationDelegate: NSObject, NSApplicationDelegate {
     /// in production; injectable for the same reason.
     var terminateReplier: @MainActor (Bool) -> Void = { NSApplication.shared.reply(toApplicationShouldTerminate: $0) }
 
-    /// URL strings that arrived before ``onOpenURLs`` was set, in order.
-    private var parkedURLs: [[String]] = []
+    /// URL strings that arrived before ``onOpenURLs`` was set, in order, each batch with its sender.
+    private var parkedURLs: [(urls: [String], sender: OpenSender?)] = []
+
+    /// The sender of the batch ``onOpenURLs`` is being given (`AS-Z`); `nil` outside that call.
+    private(set) var openSender: OpenSender?
+
+    /// Who sent the open being delivered; read inside `application(_:open:)` only, where the event is current.
+    /// Replaceable so a test names a sender without an Apple event.
+    var readOpenSender: @MainActor () -> OpenSender? = {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        return AppKitApplicationDelegate.openSender(
+            senderPID: AppKitApplicationDelegate.senderPID { event?.attributeDescriptor(forKeyword: $0) })
+    }
+
+    /// The event's `keySenderPIDAttr`, read through `attribute`, and nothing else (probe `appkit-open-event-sender.swift`: the address
+    /// attributes name the same process).
+    static func senderPID(reading attribute: (AEKeyword) -> NSAppleEventDescriptor?) -> pid_t? {
+        attribute(AEKeyword(keySenderPIDAttr))?.int32Value
+    }
+
+    /// The running application with `senderPID`, or `nil`: the sender may have ended (`/usr/bin/open` at a cold
+    /// launch), and a sender is never guessed.
+    static func openSender(senderPID: pid_t?) -> OpenSender? {
+        guard let pid = senderPID, pid > 0 else { return nil }
+        let own = pid == ProcessInfo.processInfo.processIdentifier
+        guard let app = own ? NSRunningApplication.current : NSRunningApplication(processIdentifier: pid) else {
+            return nil
+        }
+        return OpenSender(bundleIdentifier: app.bundleIdentifier, name: app.localizedName,
+                          bundleURL: app.bundleURL, isCurrentApplication: own)
+    }
 
     /// The platform's ``Platform/onOpenURLs``; assigning a handler delivers
     /// the parked URLs to it, each batch once.
@@ -37,7 +66,7 @@ final class AppKitApplicationDelegate: NSObject, NSApplicationDelegate {
             guard let onOpenURLs, !parkedURLs.isEmpty else { return }
             let parked = parkedURLs
             parkedURLs = []
-            for batch in parked { onOpenURLs(batch) }
+            for batch in parked { deliver(batch.urls, from: batch.sender, to: onOpenURLs) }
         }
     }
 
@@ -65,7 +94,19 @@ final class AppKitApplicationDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         let strings = urls.map(\.absoluteString)
         guard !strings.isEmpty else { return }
-        if let onOpenURLs { onOpenURLs(strings) } else { parkedURLs.append(strings) }
+        let sender = readOpenSender()
+        if let onOpenURLs {
+            deliver(strings, from: sender, to: onOpenURLs)
+        } else {
+            parkedURLs.append((strings, sender))
+        }
+    }
+
+    private func deliver(_ urls: [String], from sender: OpenSender?, to handler: ([String]) -> Void) {
+        let outer = openSender
+        openSender = sender
+        handler(urls)
+        openSender = outer
     }
 
     /// The platform's ``Platform/onReopen`` (`AS-W`).

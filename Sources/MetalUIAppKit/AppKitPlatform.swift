@@ -1777,6 +1777,9 @@ public final class AppKitPlatform: Platform {
         set { applicationDelegate.onOpenURLs = newValue }
     }
 
+    /// The sender of the open ``onOpenURLs`` is delivering (ruling `AS-Z`).
+    public var openSender: OpenSender? { applicationDelegate.openSender }
+
     /// Makes ``applicationDelegate`` `NSApp.delegate` (ruling `AS-C` item 7)
     /// — called by ``run()`` before `NSApplication.run()`, so the launch-time
     /// open-documents Apple Event that `finishLaunching` dispatches finds it.

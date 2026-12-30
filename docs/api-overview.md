@@ -1045,6 +1045,10 @@ whose "Final spellings" table is the short form).
   `open -a`, Dock drops, Open Recent and URL schemes (the bundle declares its
   document types and schemes); SDL delivers a file dropped on the application
   (window 0). MetalUI never opens a window for an open.
+  **Who asked** (M, `AS-Z`): `.onOpenRequest { request in }`, `App.onOpenRequest` and `App.open(_ request:)` give
+  one `OpenRequest` per batch (`urls`, `sender: OpenSender?` with `bundleIdentifier`, `name`, `bundleURL`,
+  `isCurrentApplication`), before `.onOpenURL`. `nil` is unknown: macOS names a sender only while it runs, so
+  `/usr/bin/open` at a cold launch gives none, and SDL always gives none.
   On SDL, `SingleInstance.claim(id:forwarding:)` (trait `SDL`, MetalUI-only, `Backends/SDL`, outside the census) makes a second launch hand its
   arguments to the running instance, which delivers them as an open event (`SN-A`…`SN-P`, `packaging.md` "One instance on Linux and Windows").
 - **Seam** (`AS-H`, `AS-J`; defaultless, `docs/migration.md`): seven

@@ -145,4 +145,12 @@ extension ElementGroup {
     public func onOpenURL(perform action: @escaping @MainActor (URL) -> Void) -> EnvironmentScope<Self> {
         EnvironmentScope(content: self, write: .onOpenURL(action))
     }
+
+    /// Runs `action` once for each open the application is asked for while this content is present, with the batch's
+    /// URLs and the application that asked (ruling `AS-Z`, MetalUI-only). Routed as ``onOpenURL(perform:)`` is —
+    /// either modifier makes its window a target — and run before it. Read ``OpenRequest/sender`` for what `nil`
+    /// means.
+    public func onOpenRequest(perform action: @escaping @MainActor (OpenRequest) -> Void) -> EnvironmentScope<Self> {
+        EnvironmentScope(content: self, write: .onOpenRequest(action))
+    }
 }

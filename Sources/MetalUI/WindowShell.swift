@@ -44,11 +44,16 @@ struct TitleBarMetrics: Equatable, Sendable {
     var isEmpty: Bool { height == nil && controlsLeading == nil }
 }
 
-/// One `.onOpenURL` present in a build: the action and the element it is
-/// dispatched to (`AS-G` item 2).
+/// One `.onOpenURL` or `.onOpenRequest` present in a build: the action and the element it is
+/// dispatched to (`AS-G` item 2, `AS-Z`). One list, so either kind makes its window a target.
 struct OpenURLHandler {
+    enum Action {
+        case url(@MainActor (URL) -> Void)
+        case request(@MainActor (OpenRequest) -> Void)
+    }
+
     let owner: GlobalElementID
-    let action: @MainActor (URL) -> Void
+    let action: Action
 }
 
 /// `Window`'s app-shell state, one stored value (`Window.shell`).
@@ -390,9 +395,19 @@ extension Window {
     /// (`AS-G` item 2).
     func deliverOpenURL(_ url: URL) {
         for handler in shell.openURLHandlers.reversed() {
-            StateDispatch.dispatching(to: handler.owner) { handler.action(url) }
+            guard case .url(let action) = handler.action else { continue }
+            StateDispatch.dispatching(to: handler.owner) { action(url) }
         }
         setNeedsRedraw()
+    }
+
+    /// The same for the `.onOpenRequest` handlers, once per batch (`AS-Z`).
+    func deliverOpenRequest(_ request: OpenRequest) {
+        for handler in shell.openURLHandlers.reversed() {
+            guard case .request(let action) = handler.action else { continue }
+            StateDispatch.dispatching(to: handler.owner) { action(request) }
+            setNeedsRedraw()
+        }
     }
 }
 

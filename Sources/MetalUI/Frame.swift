@@ -867,7 +867,7 @@ public final class Frame { // swiftlint:disable:this type_body_length - the fram
             values.theme = theme   // tokens only; `colorScheme` untouched (`CR-K` item 3)
         case .preferredColorScheme:
             break   // values unchanged: a preference is reported, not written (`CR-L` item 1)
-        case .navigationTitle, .navigationDocument, .onOpenURL, .navigationSubtitle, .windowDismissBehavior,
+        case .navigationTitle, .navigationDocument, .onOpenURL, .onOpenRequest, .navigationSubtitle, .windowDismissBehavior,
              .windowTitleBarMetrics, .windowBackdrop, .documentEdited:
             break   // values unchanged: window preferences are reported (`AS-D` item 6, `AS-G` item 1)
         case .presentationBackground:
