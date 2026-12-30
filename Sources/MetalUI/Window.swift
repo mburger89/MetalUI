@@ -1312,8 +1312,6 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
             default:
                 break
             }
-            // The pointer reached or left an underlined link (`LI-H`): one redraw.
-            if self.hoveredLinkKey != self.revealedLinkKey { self.setNeedsRedraw() }
             // A held key that ran a non-repeating shortcut is nobody's (`KF-AV`): ahead of the alert, the menu and every
             // key stage. Claimed, with no redraw.
             if case .keyDown(let key) = event, self.swallowsHeldShortcut(key) { return true }
@@ -3362,15 +3360,13 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         return menus
     }
 
-    /// The hover underline of the link under the pointer (`LI-H`), found by the pointer style's own hit test, and the
-    /// one the presented scene shows.
+    /// The hover underline of the link under the pointer (`LI-H`), found by the pointer style's own hit test. A move onto
+    /// or off a link already redraws (the hovered hitbox changes).
     var hoveredLinkKey: SIMD2<Float>?
-    var revealedLinkKey: SIMD2<Float>?
 
     /// Reveals the hovered link's underline in the presented scene (`LI-H`): the text painted it invisibly in place,
     /// so its clip and z-order are the text's. Nothing to do, and no work, with no underlined link under the pointer.
     func revealHoveredLink(in scene: inout Scene) {
-        revealedLinkKey = hoveredLinkKey
         guard let key = hoveredLinkKey else { return }
         scene.revealHoverUnderlines(key)
         lastScene = scene
