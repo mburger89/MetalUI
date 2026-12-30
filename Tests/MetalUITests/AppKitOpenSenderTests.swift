@@ -20,7 +20,7 @@ private let chat = OpenSender(bundleIdentifier: "com.example.chat", name: "Chat"
     var reads = 0
     delegate.readOpenSender = {
         reads += 1
-        return senders.removeFirst()
+        return senders.isEmpty ? nil : senders.removeFirst()
     }
     let url = try #require(URL(string: "metalcreator://x"))
     delegate.application(NSApplication.shared, open: [url])

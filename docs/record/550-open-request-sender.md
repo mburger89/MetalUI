@@ -31,7 +31,22 @@ Eight new: `OpenRequestTests` 3, `AppKitOpenSenderTests` 3, `OpenRequestHeadless
 Red first with the delivery, the sender read and the headless pass stubbed out. `keySenderPIDAttr` cannot be set on
 an event a test builds, so `senderPID(reading:)` takes the attribute lookup.
 
-MUTATIONS
+Twelve mutations, each reddening a named test:
+
+| Mutation | Reddened |
+|---|---|
+| The sender read at hand-over, not at delivery | the delegate test |
+| The self mark dropped | `aSenderIsNamedOnlyForARunningApplication` |
+| `keyAddressAttr` for the sender PID | `theSenderPIDIsReadFromTheEventsSenderPIDAttribute` |
+| The headless platform never clears the sender | the headless test |
+| Request handlers run without their owner's dispatch | `anOnOpenRequestWritesItsOwnOccurrencesState` |
+| Request handlers in post-order | `anOpenRequestRunsOncePerBatch…` |
+| Only a request handler makes a window a target | the `OpenURLTests` routing tests, `anOpenRequestIsRoutedAsAnOpenURLIs` |
+| An empty request delivered | `anOpenRequestIsRoutedAsAnOpenURLIs` |
+| The platform's sender not passed on | `anOpenRequestRunsOncePerBatch…` |
+| The delegate does not clear the sender | the delegate test |
+| `App.onOpenRequest` not called | `anOpenRequestIsRoutedAsAnOpenURLIs` |
+| The URLs delivered before the request | `anOpenRequestRunsOncePerBatch…`, the routing test |
 
 ## Cost
 
