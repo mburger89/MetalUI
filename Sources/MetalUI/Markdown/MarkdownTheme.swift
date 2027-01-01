@@ -59,6 +59,10 @@ public struct MarkdownTheme: Equatable, Sendable {
     public var codeCopyButtonIdentifierPrefix: String?
     /// The font of a code block's language caption.
     public var codeCaptionFont: Font
+    /// The colour of a code block's language caption and of its copy button's icon, the "Copied" checkmark included
+    /// (`BM-W`). `nil`, the default, is ``Color/secondary``. Set it when `codeBlockBackground` is a colour the
+    /// secondary grey does not read on, such as a code block that stays dark in light mode.
+    public var codeCaptionForeground: Color?
     /// The space between two sibling blocks (and between two items of a loose list).
     public var blockSpacing: Pixels
     /// The space between two items of a tight list, and between the blocks of a tight item.
@@ -106,6 +110,7 @@ public struct MarkdownTheme: Equatable, Sendable {
         showsCodeCopyButton = false
         codeCopyButtonIdentifierPrefix = nil
         codeCaptionFont = .caption
+        codeCaptionForeground = nil
         blockSpacing = Pixels(10)
         listItemSpacing = Pixels(3)
         listIndent = Pixels(4)
