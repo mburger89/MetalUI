@@ -79,3 +79,9 @@ Four tests in `TextLinkHandlerTests`: `aStyledLinkGoesToTheHandlerAsOneLink`,
 4. Links under a handler left out of the window's menu elements: `aStyledLinkGoesToTheHandlerAsOneLink`,
    `anAccessibilityClientGetsTheLinksHintAndMenu`.
 5. A `file:` link refused in its click path: `aHandlerDecidesAFileLink`.
+
+**Off Apple platforms.** The branch's link tests first failed CI on Linux and Windows: the fixture called the Apple-only
+`countAllocations`, and `TestWindow` had no text system. They now count only on Apple and use `harnessTextSystem` (the
+portable system over Noto Sans) everywhere, so the cost figures above, measured with CoreText, are not what the tests
+print. The styled link's runs differ by paint, not weight (the test font has one face). The five mutations were run
+again over these fixtures, with the same named tests red.

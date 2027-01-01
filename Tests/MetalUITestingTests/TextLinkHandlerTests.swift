@@ -42,7 +42,8 @@ private let one = "https://one.org", two = "https://two.org"
 }
 
 @MainActor private func window(_ content: @escaping @MainActor () -> some Element) throws -> TestWindow {
-    let window = try TestWindow(size: Size(width: Pixels(300), height: Pixels(300))) { content() }
+    let window = try TestWindow(size: Size(width: Pixels(300), height: Pixels(300)),
+                                textSystem: harnessTextSystem) { content() }
     window.advanceFrames(2)
     return window
 }
@@ -129,7 +130,7 @@ private func underlines(_ scene: Scene) -> [MUIRect] {
     links.helps = [two: "the second"]
     // No accessibility client: one would ask every link's help for its hint.
     let window = try TestWindow(size: Size(width: Pixels(300), height: Pixels(300)),
-                                options: .init(accessibilityClientActive: false)) {
+                                options: .init(accessibilityClientActive: false), textSystem: harnessTextSystem) {
         Column { twoLinks().help("the text") }.textLinkHandler(links)
     }
     window.advanceFrames(2)
@@ -167,7 +168,7 @@ private func underlines(_ scene: Scene) -> [MUIRect] {
     let links = Links()
     links.helps = [two: "the second"]
     links.menus = [two: ["Copy Link"]]
-    let window = try TestWindow(size: Size(width: Pixels(300), height: Pixels(300))) {
+    let window = try TestWindow(size: Size(width: Pixels(300), height: Pixels(300)), textSystem: harnessTextSystem) {
         Column { twoLinks() }.textLinkHandler(links)
     }
     window.advanceFrames(2)
@@ -184,7 +185,7 @@ private func underlines(_ scene: Scene) -> [MUIRect] {
 @Test(arguments: [false, true]) @MainActor func theUnderlineIsClippedAndCoveredAsItsTextIs(covered: Bool) throws {
     let links = Links()
     let model = TLModel()
-    let window = try TestWindow(size: Size(width: Pixels(400), height: Pixels(400))) {
+    let window = try TestWindow(size: Size(width: Pixels(400), height: Pixels(400)), textSystem: harnessTextSystem) {
         VStack(spacing: Pixels(0)) {
             if covered {
                 TLTranscript(model: model).frame(width: Pixels(200), height: Pixels(95))
@@ -222,7 +223,7 @@ private enum Arm { case none, plain, underlined, lined }
 @MainActor private func run(_ arm: Arm, anchor: UnitPoint, cells: Int, hover: Bool, links: Links)
     throws -> (deltas: [TLCost], idle: TLCost, builds: Int, frames: (enter: Int, rest: Int, leave: Int), underlines: Int) {
     let model = TLModel()
-    let window = try TestWindow(size: Size(width: Pixels(400), height: Pixels(400))) {
+    let window = try TestWindow(size: Size(width: Pixels(400), height: Pixels(400)), textSystem: harnessTextSystem) {
         VStack(spacing: Pixels(0)) {
             if arm == .none {
                 TLTranscript(model: model, anchor: anchor, cells: cells)
@@ -296,11 +297,11 @@ private enum Arm { case none, plain, underlined, lined }
 
 // MARK: - With `BM-V`, `LI-I` and `LI-J` (the merge-up)
 
-/// "see <a **b** c><two> now": one link of three runs, then another link touching it.
+/// "see <a b c><two> now": one link of three runs of different paints (the portable font has no bold face), then another link touching it.
 @MainActor private func styledLinks() -> Text {
     Text(content: .runs([TextRunRequest(string: "see "), TextRunRequest(string: "a ", link: one),
-                         TextRunRequest(string: "b", weight: .bold, link: one),
-                         TextRunRequest(string: " c", italic: true, link: one),
+                         TextRunRequest(string: "b", foreground: .red, link: one),
+                         TextRunRequest(string: " c", background: .red, link: one),
                          TextRunRequest(string: "two", link: two), TextRunRequest(string: " now")]))
 }
 

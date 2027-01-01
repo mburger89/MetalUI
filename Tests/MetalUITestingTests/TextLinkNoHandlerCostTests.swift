@@ -9,7 +9,7 @@ import Testing
 
 @Test @MainActor func linkRowsWithNoHandlerCostWhatTheyDid() throws {
     let model = TLModel()
-    let window = try TestWindow(size: Size(width: Pixels(400), height: Pixels(400))) {
+    let window = try TestWindow(size: Size(width: Pixels(400), height: Pixels(400)), textSystem: harnessTextSystem) {
         VStack(spacing: Pixels(0)) { TLTranscript(model: model) }
     }
     window.advanceFrames(2)
