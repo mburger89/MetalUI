@@ -29,8 +29,9 @@ enum MarkdownInlineLowering {
         return out
     }
 
-    /// The runs of `raw`: inline Markdown through the parser `Text` uses, an inline code span with the theme's
-    /// background, and `weight` over the runs that name none (a table header's bold).
+    /// The runs of `raw`: inline Markdown through the parser `Text` uses, but keeping the styles inside a link
+    /// (`BM-V`), an inline code span with the theme's background, and `weight` over the runs that name none (a table
+    /// header's bold).
     static func requests(_ raw: String, theme: MarkdownTheme, weight: Font.Weight? = nil) -> [TextRunRequest] {
         let source = prepared(raw, softBreak: theme.softBreak)
         guard markdownMayApply(source) else {
@@ -39,7 +40,7 @@ enum MarkdownInlineLowering {
             return [run]
         }
         var out: [TextRunRequest] = []
-        for run in parseInlineMarkdown(source) {
+        for run in parseInlineMarkdown(source, keepingLinkStyles: true) {
             var request = markdownRunRequest(run.text, run)
             if run.code { request.background = theme.inlineCodeBackground }
             if request.weight == nil { request.weight = weight }

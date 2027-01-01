@@ -458,12 +458,14 @@ enum AccessibilityTreeBuilder {
         /// actions route by the node's own id and focus needs a node to land on.
         /// A row hint or a logical count is a list's, never a wrapper's. **Nor
         /// an element that declared a child behaviour** (`.contain` keeps its
-        /// label, E5), **a modal one**, or one whose role a trait sets.
+        /// label, E5), **a modal one**, or one whose role a trait sets. **Nor a
+        /// text** (`LI-J`): a linked text's children are its links, and it keeps
+        /// what it declared.
         func distributes(hasChildren: Bool) -> Bool {
             let handsDown = label != nil || value != nil || hint != nil || identifier != nil
                 || !traits.isDisjoint(with: [.isHeader, .isSelected]) || hasDeclaredAction
             return role == .generic && record.declared.logicalCount == nil && record.declared.logicalIndex == nil
-                && !record.isClickable && !isFocusable && !actions.contains(.increment)
+                && !record.isClickable && record.text == nil && !isFocusable && !actions.contains(.increment)
                 && declarations.childBehavior == nil && declarations.addedTraits
                     .isDisjoint(with: [.isModal, .isButton, .isLink, .isImage, .isStaticText])
                 && handsDown && hasChildren
@@ -603,8 +605,12 @@ enum AccessibilityTreeBuilder {
                 state[required: id].hasDeclaredAction = true
                 redirects[id] = [action]
             }
-            let kids = state[required: id].declarations.childBehavior == .ignore ? [] : (children[id] ?? [])
+            var kids = state[required: id].declarations.childBehavior == .ignore ? [] : (children[id] ?? [])
             let node = state[required: id]
+            // `LI-J`: a label replaces a linked text's string, and its link elements go with it.
+            if node.record.text != nil, node.label != nil {
+                kids.removeAll { state[required: $0].declarations.addedTraits.contains(.isLink) }
+            }
             if node.distributes(hasChildren: !kids.isEmpty) {
                 let handed = Inherited(label: node.label, value: node.value, hint: node.hint,
                                        identifier: node.identifier,

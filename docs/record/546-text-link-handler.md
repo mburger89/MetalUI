@@ -1,6 +1,8 @@
 # 546 — One handler object for a tree's text links (`.textLinkHandler`)
 
 2026-12-29, branch `feat/text-link-handler`, Bismuth's gap G1. Ruling `LI-H` (text-links decisions), class M, no divergence.
+From master `23a24366b`. Merged up onto record 542 (master `1bdf4ee5`), then onto record 545 (`4005110d`), record 548
+(`9a0999c4`), record 549 (`e63a2b9b`) and record 547 (`959bfd4e`); what the merge-up changed is at the end.
 Probe `docs/probes/swiftui-text-link-handler.swift` (two byte-identical runs): SwiftUI has no help, menu or observable hover
 underline of a link's own.
 
@@ -54,3 +56,26 @@ Three batches, each reddening the named test:
   (23 to 148 element requests against 5): the underline rect is not snapped to device pixels, so the moved row is refused.
   Master's code; the underline added here is snapped.
 - `TextSelection`'s menu `Copy` is not offered in a link's own menu (`LI-H` item 2).
+
+## Merge-up (records 542, 545, 547, 548 and 549)
+
+- **One link is the adjacent runs with the same destination** (`BM-V`). The click, help and menu already followed
+  `registerTextLinks`' grouping; **the hover underline did not**: it was keyed by its own run's index, so only the first
+  run of a styled link was underlined, and only with the pointer on that run. `drawStyledText` now keys it by the link's
+  head run (`LinkRuns.end(of:in:by:)`).
+- **`file:`** (`LI-I`): the refusal is the default `openURL` action's, which a handler replaces below the modifier. A
+  handler gets a `file:` URL and decides: `.systemAction` opens it (the opt-in); with no handler it is discarded.
+- **Accessibility** (`LI-J`): a linked text with an identifier keeps its node and its links keep the handler's hint and
+  menu; a labelled one publishes no link element and takes no menu from them. No code change.
+
+Four tests in `TextLinkHandlerTests`: `aStyledLinkGoesToTheHandlerAsOneLink`,
+`hoveringAnyRunOfAStyledLinkUnderlinesTheWholeLink`, `aHandlerDecidesAFileLink` and
+`aLinkedTextsAccessibilityKeepsTheHandlersHintAndMenu`. Mutations, each reddening the named tests:
+
+1. The underline keyed by its own run (the code before the merge-up): `hoveringAnyRunOfAStyledLink...`.
+2. `environment.openURL` for `linkAction` in `Text.prepaint`: `aStyledLinkGoesToTheHandlerAsOneLink`,
+   `aHandlerDecidesAFileLink`, `aLinkClickGoesToTheNearestHandler`.
+3. A record with a text distributing to its children: `aLinkedTextsAccessibility...`.
+4. Links under a handler left out of the window's menu elements: `aStyledLinkGoesToTheHandlerAsOneLink`,
+   `anAccessibilityClientGetsTheLinksHintAndMenu`.
+5. A `file:` link refused in its click path: `aHandlerDecidesAFileLink`.

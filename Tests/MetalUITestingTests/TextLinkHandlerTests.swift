@@ -293,3 +293,103 @@ private enum Arm { case none, plain, underlined, lined }
         #expect(a.allocations <= b.allocations + 48, "underlined \(under.deltas) against plain \(plain.deltas)")
     }
 }
+
+// MARK: - With `BM-V`, `LI-I` and `LI-J` (the merge-up)
+
+/// "see <a **b** c><two> now": one link of three runs, then another link touching it.
+@MainActor private func styledLinks() -> Text {
+    Text(content: .runs([TextRunRequest(string: "see "), TextRunRequest(string: "a ", link: one),
+                         TextRunRequest(string: "b", weight: .bold, link: one),
+                         TextRunRequest(string: " c", italic: true, link: one),
+                         TextRunRequest(string: "two", link: two), TextRunRequest(string: " now")]))
+}
+
+/// **A styled link is one link to its handler** (`BM-V`): a click on any of its runs opens its URL once, each run's menu
+/// is its menu, and an accessibility client reads one element with the whole text, its hint and its menu. Mutation: the
+/// handler not passed to the link's click (`environment.openURL` in `Text.prepaint`).
+@Test @MainActor func aStyledLinkGoesToTheHandlerAsOneLink() throws {
+    let links = Links()
+    links.helps = [one: "the first"]
+    links.menus = [one: ["Copy Link"]]
+    let window = try window { Column { styledLinks() }.textLinkHandler(links) }
+    let runs = pieces(window, 0)
+    #expect(runs.count == 3, "set up: one link of three runs, \(runs.count)")
+    for (index, run) in runs.enumerated() {
+        window.click(at: tlPoint(run))
+        #expect(links.opened == Array(repeating: one, count: index + 1), "\(links.opened)")
+        window.rightClick(at: tlPoint(run))
+        #expect(links.menuAsked.count == index + 1 && links.menuAsked.last == one, "\(links.menuAsked)")
+        #expect(window.window.menuSession?.menu.items.map(\.title) == ["Copy Link"])
+        try window.chooseMenuItem("Copy Link")
+    }
+    #expect(try window.elements(role: .link).map(\.label) == ["a b c", "two"])
+    let link = try window.element(label: "a b c")
+    let node = try #require(window.window.accessibility.lastPublished.nodes[link.id])
+    #expect(node.hint == "the first")
+    #expect(node.actions.contains(.showMenu))
+    #expect(try window.performAccessibilityAction(.showMenu, on: link))
+    #expect(window.window.menuSession?.menu.items.map(\.title) == ["Copy Link"])
+}
+
+/// **The hover underline covers the whole styled link** (`LI-H`, `BM-V`), from any of its runs, and not the link
+/// touching it. Mutation: the underline keyed by its own run's index, as the region was before `BM-V`.
+@Test @MainActor func hoveringAnyRunOfAStyledLinkUnderlinesTheWholeLink() throws {
+    let links = Links()
+    let window = try window { Column { styledLinks() }.textLinkHandler(links, underlinesOnHover: true) }
+    for run in pieces(window, 0) {
+        window.hover(at: tlPoint(run))
+        window.advanceFrames(1)
+        #expect(underlines(window.scene).count == 3, "\(underlines(window.scene).count) on \(run.bounds)")
+    }
+    window.hover(at: tlPoint(pieces(window, 1)[0]))
+    window.advanceFrames(1)
+    #expect(underlines(window.scene).count == 1)
+}
+
+/// **A handler gets a `file:` link, and decides** (`LI-I`: the refusal is the default action's, which a handler
+/// replaces). `.handled` and `.discarded` open nothing, `.systemAction` opens it; with no handler, or under `nil`,
+/// nothing opens. Mutations: the refusal made in the link's click path; the handler's `open` skipped.
+@Test @MainActor func aHandlerDecidesAFileLink() throws {
+    let file = "file:///metalui-never-opened/a.command"
+    func text() -> Text { Text(content: .runs([TextRunRequest(string: "file", link: file)])) }
+    let links = Links()
+    let handled = try window { Column { text() }.textLinkHandler(links) }
+    handled.click(at: tlPoint(pieces(handled, 0)[0]))
+    links.answer = .discarded
+    handled.click(at: tlPoint(pieces(handled, 0)[0]))
+    #expect(links.opened == [file, file] && handled.platformWindow.openedURLs.isEmpty)
+    links.answer = .systemAction
+    handled.click(at: tlPoint(pieces(handled, 0)[0]))
+    #expect(handled.platformWindow.openedURLs == [file])
+    links.opened = []
+    for removed in [false, true] {
+        let none = try window {
+            Column { if removed { text().textLinkHandler(nil) } else { text() } }
+                .textLinkHandler(removed ? links : nil)
+        }
+        none.click(at: tlPoint(pieces(none, 0)[0]))
+        #expect(none.platformWindow.openedURLs.isEmpty && links.opened.isEmpty, "removed \(removed)")
+    }
+}
+
+/// **A linked text that declares something keeps its node, and its links keep the handler's hint and menu** (`LI-J`,
+/// `LI-H`). A label drops the link elements, and the text takes no menu from them. Mutations: a record with a text
+/// distributing to its children; links under a handler not added to the window's menu elements.
+@Test @MainActor func aLinkedTextsAccessibilityKeepsTheHandlersHintAndMenu() throws {
+    let links = Links()
+    links.helps = [two: "the second"]
+    links.menus = [two: ["Copy Link"]]
+    let named = try window { Column { twoLinks().accessibilityIdentifier("t") }.textLinkHandler(links) }
+    let text = try named.element(identifier: "t")
+    #expect(text.role == .staticText && text.value == "see a long first link here or two now", "\(text)")
+    let link = try named.element(label: "two")
+    let node = try #require(named.window.accessibility.lastPublished.nodes[link.id])
+    #expect(node.hint == "the second" && node.identifier == nil, "\(node)")
+    #expect(try named.performAccessibilityAction(.showMenu, on: link))
+    #expect(named.window.menuSession?.menu.items.map(\.title) == ["Copy Link"])
+
+    let labelled = try window { Column { twoLinks().accessibilityLabel("L") }.textLinkHandler(links) }
+    #expect(try labelled.elements(role: .link).isEmpty)
+    let only = try labelled.element(label: "L")
+    #expect(labelled.window.accessibility.lastPublished.nodes[only.id]?.actions.contains(.showMenu) == false)
+}

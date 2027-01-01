@@ -14,6 +14,37 @@ extension Text {
     }
 }
 
+/// The walk from a run to an end of its link: **one link is the adjacent runs with the same destination** (`BM-V`). It
+/// runs once per laid-out piece of a link and once more per link while a client collects, and allocates nothing.
+@MainActor
+enum LinkRuns {
+    /// Test hook: how many times each walk is made, 1 in an app. The cost test's control differs only in this, so a
+    /// frame that walks more often allocates the same exactly while the walk allocates nothing (record 547).
+    package static var testingWalks = 1
+    /// Test hook: the steps the walks have taken, so the cost test cannot pass with no walk in its frame.
+    package static var testingSteps = 0
+
+    /// The last run reached from `run` going by `step` (-1 to the link's first run, 1 to its last).
+    ///
+    /// Integer comparisons and a `repeat` only: a `Range` iterated or asked `contains` here allocated once a walk in a
+    /// debug build on CI's toolchain (record 547).
+    static func end(of run: Int, in paints: [TextRunPaint], by step: Int) -> Int {
+        var at = run
+        var left = testingWalks
+        repeat {
+            at = run
+            while true {
+                let next = at + step
+                guard next >= 0, next < paints.count, paints[next].link == paints[run].link else { break }
+                at = next
+                testingSteps += 1
+            }
+            left -= 1
+        } while left > 0
+        return at
+    }
+}
+
 extension Frame {
     /// Registers the link regions of `resolved`, laid out exactly as paint lays it out (`origin`, `width`, `height` are
     /// paint's own; the layout call is the same one, so `RichTextPaint`'s segments and these agree, `LI-B`).
@@ -23,7 +54,9 @@ extension Frame {
     ///   (`$link<n>`), so a press on one piece and a release on another of the same run still opens it;
     /// - each through `registerHandlers`, so the disabled, `allowsHitTesting`, clip and translation gates are the
     ///   ordinary ones (`LI-A`), with the pointing-hand style on the region (`LI-F`);
-    /// - one accessibility link per run, labelled with the run's text, framed by the union of its pieces (probe
+    /// - **one link is the adjacent runs with the same destination** (`BM-V`): a styled link (bold or code inside it)
+    ///   is several runs under the first one's id, one link element and one pressed id;
+    /// - one accessibility link per link, labelled with its whole text, framed by the union of its pieces (probe
     ///   `LK12`: SwiftUI publishes one link element for a wrapped run), and only while a client collects.
     ///
     /// A destination `URL` cannot parse registers nothing (it could be neither opened nor handed to an action).
@@ -42,7 +75,8 @@ extension Frame {
             guard let destination = resolved.paints[segment.run].link, let url = URL(string: destination) else { continue }
             let line = lines[segment.line]
             let top = y + line.top
-            let runID = GlobalElementID.child(of: id, at: segment.run, name: ElementID("$link\(segment.run)"))
+            let head = LinkRuns.end(of: segment.run, in: resolved.paints, by: -1)   // the link's first run
+            let runID = GlobalElementID.child(of: id, at: head, name: ElementID("$link\(head)"))
             var handlers = Handlers()
             handlers.onClick = { action(url) }
             let pointer = PointerAttachment(scrollWheel: nil, style: .link)
@@ -57,19 +91,19 @@ extension Frame {
                                size: Size(width: Pixels(Float(segment.maxX - segment.minX)),
                                           height: Pixels(Float(line.height))))
             registerHandlers(handlers, at: piece, id: runID, accessibleText: nil, synthesizesAccessibility: false)
-            if var known = unions[segment.run] {
+            if var known = unions[head] {
                 known.minX = Swift.min(known.minX, segment.minX)
                 known.maxX = Swift.max(known.maxX, segment.maxX)
                 known.minY = Swift.min(known.minY, top)
                 known.maxY = Swift.max(known.maxY, top + line.height)
-                unions[segment.run] = known
+                unions[head] = known
             } else {
-                unions[segment.run] = (runID, segment.minX, top, segment.maxX, top + line.height)
-                order.append(segment.run)
+                unions[head] = (runID, segment.minX, top, segment.maxX, top + line.height)
+                order.append(head)
             }
         }
         guard collectsAccessibility, !order.isEmpty else { return }
-        // Each run's own text: its UTF-16 span of the whole string.
+        // Each link's text: the UTF-16 span of its runs in the whole string.
         var starts: [Int] = []
         var offset = 0
         for run in resolved.text.runs {
@@ -79,7 +113,8 @@ extension Frame {
         let units = Array(resolved.text.string.utf16)
         for run in order {
             guard let union = unions[run] else { continue }
-            let lower = starts[run], upper = lower + resolved.text.runs[run].length
+            let last = LinkRuns.end(of: run, in: resolved.paints, by: 1)
+            let lower = starts[run], upper = starts[last] + resolved.text.runs[last].length
             let label = String(decoding: units[lower..<upper], as: UTF16.self)
             let bounds = Bounds(origin: Point(x: Pixels(Float(union.minX)), y: Pixels(Float(union.minY))),
                                 size: Size(width: Pixels(Float(union.maxX - union.minX)),

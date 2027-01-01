@@ -105,3 +105,22 @@ let probedMarkdownRows: [(String, String, [MarkdownRun])] = [
         #expect(parseInlineMarkdown(literal) == [plain(literal)], "\(literal) stays literal (divergence 153)")
     }
 }
+
+/// With `keepingLinkStyles` (the block Markdown views, `BM-V`) a link's text keeps its styles; without it (`Text`, the
+/// public `markdownInlineRuns`) it is flattened as Foundation's (`N26`). The outer link wins over one written inside it,
+/// and an image inside a link is still its alt text.
+@Test func aLinksStylesAreKeptOnlyWhereAsked() {
+    func linked(_ text: String, bold: Bool = false, italic: Bool = false, strikethrough: Bool = false,
+                code: Bool = false) -> MarkdownRun {
+        MarkdownRun(text: text, bold: bold, italic: italic, strikethrough: strikethrough, code: code, link: "u")
+    }
+    #expect(parseInlineMarkdown("[`a/b.txt`](u)", keepingLinkStyles: true) == [linked("a/b.txt", code: true)])
+    #expect(parseInlineMarkdown("[a **b** c](u)", keepingLinkStyles: true)
+        == [linked("a "), linked("b", bold: true), linked(" c")])
+    #expect(parseInlineMarkdown("[`c` *i* ~~s~~](u)", keepingLinkStyles: true)
+        == [linked("c", code: true), linked(" "), linked("i", italic: true), linked(" "), linked("s", strikethrough: true)])
+    #expect(parseInlineMarkdown("**[x](u)**", keepingLinkStyles: true) == [linked("x", bold: true)])
+    #expect(parseInlineMarkdown("[![i](s)](u)", keepingLinkStyles: true) == [linked("i")])
+    #expect(parseInlineMarkdown("[<https://inner.org>](u)", keepingLinkStyles: true) == [linked("https://inner.org")])
+    #expect(parseInlineMarkdown("[`a` **b**](u)") == [linked("a b")])
+}

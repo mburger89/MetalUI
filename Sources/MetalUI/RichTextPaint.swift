@@ -132,8 +132,8 @@ extension PaintPass {
                 let centre = segment.baseline - face.underlinePosition
                 let top = ((centre - face.underlineThickness / 2) * device).rounded() / device
                 let thickness = Swift.max(1, (face.underlineThickness * device).rounded()) / device
-                let key = textLinkKey(GlobalElementID.child(of: id, at: segment.run,
-                                                            name: ElementID("$link\(segment.run)")))
+                let head = LinkRuns.end(of: segment.run, in: paints, by: -1)   // one link is its adjacent runs (`BM-V`)
+                let key = textLinkKey(GlobalElementID.child(of: id, at: head, name: ElementID("$link\(head)")))
                 var color = foregrounds[segment.run]
                 color.a *= Scene.hoverUnderlineAlpha
                 fill(rect(minX: segment.minX, maxX: segment.maxX, minY: top, height: thickness), color: color,
