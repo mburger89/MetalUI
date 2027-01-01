@@ -14,6 +14,30 @@ extension Text {
     }
 }
 
+/// The walk from a run to an end of its link: **one link is the adjacent runs with the same destination** (`BM-V`). It
+/// runs once per laid-out piece of a link and once more per link while a client collects, and allocates nothing.
+@MainActor
+enum LinkRuns {
+    /// Test hook: how many times each walk is made, 1 in an app. The cost test's control differs only in this, so a
+    /// frame that walks more often allocates the same exactly while the walk allocates nothing (record 547).
+    package static var testingWalks = 1
+    /// Test hook: the steps the walks have taken, so the cost test cannot pass with no walk in its frame.
+    package static var testingSteps = 0
+
+    /// The last run reached from `run` going by `step` (-1 to the link's first run, 1 to its last).
+    static func end(of run: Int, in paints: [TextRunPaint], by step: Int) -> Int {
+        var at = run
+        for _ in 0..<testingWalks {
+            at = run
+            while paints.indices.contains(at + step), paints[at + step].link == paints[run].link {
+                at += step
+                testingSteps += 1
+            }
+        }
+        return at
+    }
+}
+
 extension Frame {
     /// Registers the link regions of `resolved`, laid out exactly as paint lays it out (`origin`, `width`, `height` are
     /// paint's own; the layout call is the same one, so `RichTextPaint`'s segments and these agree, `LI-B`).
@@ -44,8 +68,7 @@ extension Frame {
             guard let destination = resolved.paints[segment.run].link, let url = URL(string: destination) else { continue }
             let line = lines[segment.line]
             let top = y + line.top
-            var head = segment.run   // the link's first run
-            while head > 0, resolved.paints[head - 1].link == destination { head -= 1 }
+            let head = LinkRuns.end(of: segment.run, in: resolved.paints, by: -1)   // the link's first run
             let runID = GlobalElementID.child(of: id, at: head, name: ElementID("$link\(head)"))
             var handlers = Handlers()
             handlers.onClick = { action(url) }
@@ -76,8 +99,7 @@ extension Frame {
         let units = Array(resolved.text.string.utf16)
         for run in order {
             guard let union = unions[run] else { continue }
-            var last = run
-            while last + 1 < resolved.paints.count, resolved.paints[last + 1].link == resolved.paints[run].link { last += 1 }
+            let last = LinkRuns.end(of: run, in: resolved.paints, by: 1)
             let lower = starts[run], upper = starts[last] + resolved.text.runs[last].length
             let label = String(decoding: units[lower..<upper], as: UTF16.self)
             let bounds = Bounds(origin: Point(x: Pixels(Float(union.minX)), y: Pixels(Float(union.minY))),

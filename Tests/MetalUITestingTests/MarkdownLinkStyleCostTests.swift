@@ -89,3 +89,36 @@ private func linkReply(_ link: String) -> String {
     }
     #endif
 }
+
+/// A streamed token into a paragraph of three styled links costs the same whether each grouping walk is made once or
+/// seventeen times: the walk allocates nothing, and the walks ran in the measured frame. Mutations: one array per walk;
+/// 1,024 arrays per walk.
+@Test(.enabled(if: !rsVerifying && !layoutMemoVerifying, verifyNote)) @MainActor func theLinkGroupingWalkAllocatesNothing() throws {
+    #if canImport(Darwin)
+    let source = "See [the `a/b.txt` **docs**](https://x.org), [*more* `of` it](https://y.org) and "
+        + "[**one** `two` *three*](https://z.org) is still"
+    func cost(walks: Int) throws -> (requests: Int, allocations: Int, steps: Int) {
+        var least = (requests: 0, allocations: Int.max, steps: 0)
+        for _ in 0..<3 {
+            let model = MarkdownTranscriptModel(documents: [MarkdownDocument(parsing: source)])
+            let window = try markdownTranscript(model)
+            markdownSettle(window, frames: 10)
+            model.documents[0].append(" streaming")
+            window.window.setNeedsRedraw()
+            LinkRuns.testingWalks = walks
+            defer { LinkRuns.testingWalks = 1 }
+            LinkRuns.testingSteps = 0
+            let allocations = try #require(countAllocations { window.tick() })
+            if allocations < least.allocations {
+                least = (window.lastFrameWork.elementRequests, allocations, LinkRuns.testingSteps)
+            }
+        }
+        return least
+    }
+    let once = try cost(walks: 1), often = try cost(walks: 17)
+    #expect(once.steps > 0 && often.steps == once.steps * 17, "the walks run in the measured frame: \(once) \(often)")
+    #expect(once.requests == 6 && often.requests == 6, Comment(rawValue: "\(once) \(often)"))
+    print("link walk cost: \(once) \(often)")
+    #expect(often.allocations == once.allocations && once.allocations > 0, "\(once) against \(often)")
+    #endif
+}

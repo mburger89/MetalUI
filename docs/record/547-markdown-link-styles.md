@@ -1,7 +1,8 @@
 # 547 — Code, bold, italic and strikethrough inside a Markdown link
 
 2026-12-29, branch `fix/markdown-link-styles`, from master `23a24366b`. Ruling `BM-V`
-(`docs/superpowers/2026-11-07-block-markdown-decisions.md`); no divergence.
+(`docs/superpowers/2026-11-07-block-markdown-decisions.md`); no divergence. Merged up onto record 542 (master `1bdf4ee5`),
+then onto records 545, 548 and 549 (master `e63a2b9b`).
 
 ## The gap
 
@@ -33,7 +34,7 @@ master's sources at `23a24366b` (element requests / allocations):
 
 ## Tests and mutations
 
-`MarkdownLinkStyleTests` 5, `aLinksStylesAreKeptOnlyWhereAsked`, `MarkdownLinkStyleCostTests` 2.
+`MarkdownLinkStyleTests` 5, `aLinksStylesAreKeptOnlyWhereAsked`, `MarkdownLinkStyleCostTests` 3.
 Red first: the behaviour tests failed on the unchanged sources (`aStyledLinkIsOneAccessibilityLinkWithItsWholeText`
 passed there, the flattened run being one link; the mutations below redden it).
 
@@ -53,6 +54,21 @@ The allocation figures above are this Mac's. The first version pinned them as li
 3,000 more, so the parser's two paths are compared within one process instead; element requests stay pinned. That
 comparison is coarse (one extra allocation stayed under it).
 
-No test bounds the grouping walk's allocations. One compared three runs grouped into one link with the same runs as
-three links, and stayed green with 1,024 allocations added to every step of the walk; the reason was not found, so it
-was removed. The walk is an index loop over `resolved.paints` that a link of one run never enters.
+### The grouping walk
+
+The walk to a link's first and last run is `LinkRuns.end(of:in:by:)`. `theLinkGroupingWalkAllocatesNothing` streams a token into a
+paragraph of three styled links (a `MarkdownView` transcript, debug, `SWIFT_DETERMINISTIC_HASHING=1`, least of three
+windows) and compares the frame with each walk made once (an app) and seventeen times (`LinkRuns.testingWalks`, package):
+the two frames differ only in the walk, so equal allocations mean the walk allocates nothing. `LinkRuns.testingSteps` is
+checked too, so a frame with no walk cannot pass. Element requests are pinned at 6 in both.
+
+| build | once: allocations / steps | seventeen times: allocations / steps |
+|---|---|---|
+| the branch | 17,427 / 15 | 17,427 / 255 |
+| mutation 7, one array per walk | 17,439 / 15 | 17,631 / 255 |
+| mutation 8, 1,024 arrays per walk | 29,715 / 15 | 226,323 / 255 |
+
+7 and 8 each redden `theLinkGroupingWalkAllocatesNothing` (12 walks a frame: +12 and +12,288 a repeat).
+
+An earlier test compared three runs grouped into one link with the same runs as three links, stayed green with 1,024
+allocations added to every step of the walk, and was removed; why it did was not found.
