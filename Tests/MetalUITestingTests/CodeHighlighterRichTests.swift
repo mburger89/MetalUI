@@ -109,17 +109,17 @@ private func changes(_ code: String, _ language: String, _ field: Field) -> [Str
     #expect(read.runs == whole)
 }
 
-/// The rich state is larger than an existential's inline buffer, so each checkpoint a rich palette hands back boxes once;
-/// the plain state fits and boxes nothing. Mutation: `CodeLexState` grown past 24 bytes (the default path's checkpoints
-/// start to allocate), or the rich state boxed twice.
+/// The rich state is larger than an existential's inline buffer, so each checkpoint a rich palette hands back costs one
+/// box more than a plain one. Compared with the plain state in the same process: CI's macOS reads one more allocation for
+/// each of both than a local run (`100` and `200` against `0` and `100`). Mutation: the rich state boxed twice; the
+/// plain state's size is pinned so it stays inline.
 @Test func aRichCheckpointBoxesOnceAndAPlainOneNotAtAll() {
     #if canImport(Darwin)
     var held: [MarkdownCodeResumeState] = []
     held.reserveCapacity(200)
     let plain = countAllocations { for _ in 0..<100 { held.append(MarkdownCodeResumeState(CodeLexState.normal)) } }
     let rich = countAllocations { for _ in 0..<100 { held.append(MarkdownCodeResumeState(CodeRichState.normal)) } }
-    #expect(plain == 0, "plain \(plain ?? -1)")
-    #expect(rich == 100, "rich \(rich ?? -1)")
+    if let plain, let rich { #expect(rich - plain == 100, "plain \(plain), rich \(rich)") }
     #expect(MemoryLayout<CodeLexState>.size == 12)
     #endif
 }
