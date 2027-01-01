@@ -12,7 +12,9 @@ import Testing
 // idle frame and for a wheel step, 6625 allocations for the idle frame and 7011 for the second wheel step of -40.
 
 private let masterElementRequests = 61
-private let masterIdleAllocations = 6625
+// Master's 6625; 6295 after `LI-J` (record 549: a text no longer builds `distributes`' trait set in a tree build, a debug
+// allocation). Pinned down, never up.
+private let masterIdleAllocations = 6295
 private let masterWheelAllocations = 7011
 
 /// Counts the changes without a capture, so the modifier's closure allocates nothing when a frame builds it.
