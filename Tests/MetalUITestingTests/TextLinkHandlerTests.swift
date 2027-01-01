@@ -272,26 +272,38 @@ private enum Arm { case none, plain, underlined, lined }
     let plain = try run(.plain, anchor: anchor, cells: cells, hover: true, links: links)
     let under = try run(.underlined, anchor: anchor, cells: cells, hover: true, links: links)
     let still = try run(.underlined, anchor: anchor, cells: cells, hover: false, links: links)
+    // The control for the arm with no pointer: a resting pointer changes the requests off Apple (3 against 5).
+    let unhovered = try run(.none, anchor: anchor, cells: cells, hover: false, links: links)
+    let plainStill = try run(.plain, anchor: anchor, cells: cells, hover: false, links: links)
     let lined = try run(.lined, anchor: anchor, cells: cells, hover: true, links: links)
-    print("TLHANDLER \(anchor == .top ? "top" : "bottom") cells \(cells) none \(none) plain \(plain) under \(under) still \(still) lined \(lined)")
-    for (name, side) in [("plain", plain), ("underlined", under), ("no pointer", still)] {
+    print("TLHANDLER \(anchor == .top ? "top" : "bottom") cells \(cells) none \(none) plain \(plain) under \(under) still \(still) unhovered \(unhovered) plainStill \(plainStill) lined \(lined)")
+    for (name, side, none) in [("plain", plain, none), ("underlined", under, none), ("no pointer", still, unhovered)] {
         #expect(side.builds == 0, "\(name): \(side.builds) rows built")
         #expect(side.deltas.map(\.requests) == none.deltas.map(\.requests), "\(name): \(side.deltas) against \(none.deltas)")
         #expect(side.idle.requests == none.idle.requests, "\(name)")
     }
+    #if canImport(Darwin)
     #expect(none.deltas.allSatisfy { $0.requests == 5 }, "\(none.deltas)")
+    #endif
     #expect(under.frames == (1, 0, 1), "\(under.frames)")
     #expect(plain.underlines == 0)
     if anchor == .top { #expect(under.underlines == 1) }
     // A streamed delta with the pointer on an underlined link allocates within a few of one over the same links
     // underlined statically: the hover itself costs nothing, only the underline's paint (about 7 a link drawn).
     // A statically underlined row that moves is rebuilt (its underline is not snapped), so only the top anchor has
-    // that control; both anchors are held near the arm with the underline off.
+    // that control. The top anchor is also held near the arm with the underline off. At the bottom every row moves, and
+    // CI's toolchain reads the underline on over off as 77 there against 41 here and at the top: so there, what the
+    // pointer adds to underlined links is held to what it adds to links with the underline off, in this process.
     for (a, b) in zip(under.deltas, lined.deltas) where a.allocations >= 0 && anchor == .top {
         #expect(a.allocations <= b.allocations + 8, "underlined \(under.deltas) against lined \(lined.deltas)")
     }
-    for (a, b) in zip(under.deltas, plain.deltas) where a.allocations >= 0 {
+    for (a, b) in zip(under.deltas, plain.deltas) where a.allocations >= 0 && anchor == .top {
         #expect(a.allocations <= b.allocations + 48, "underlined \(under.deltas) against plain \(plain.deltas)")
+    }
+    for i in under.deltas.indices where under.deltas[i].allocations >= 0 && anchor == .bottom {
+        let underlined = under.deltas[i].allocations - still.deltas[i].allocations
+        let off = plain.deltas[i].allocations - plainStill.deltas[i].allocations
+        #expect(underlined <= off + 48, "underlined \(under.deltas) over \(still.deltas), plain \(plain.deltas) over \(plainStill.deltas)")
     }
 }
 

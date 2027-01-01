@@ -85,3 +85,13 @@ Four tests in `TextLinkHandlerTests`: `aStyledLinkGoesToTheHandlerAsOneLink`,
 portable system over Noto Sans) everywhere, so the cost figures above, measured with CoreText, are not what the tests
 print. The styled link's runs differ by paint, not weight (the test font has one face). The five mutations were run
 again over these fixtures, with the same named tests red.
+
+**CI's readings.** Three CI runs read different numbers from this Mac in `aRootHandlerLeaves...`, and the test compares in
+one process instead; no bound was raised (48 and 8 stand):
+
+- Bottom anchor, macOS: the underline on reads 77 allocations over off, with CoreText and with the portable system (41
+  here, and 41 at the top anchor on both). There the test now holds what a resting pointer adds to underlined links (161
+  on CI and here) to what it adds to links with the underline off. The top anchor's assertion is unchanged.
+- Off Apple platforms a frame with the pointer resting on a link asks 3 element requests where one without asks 5, in the
+  arm with no handler too. The arm with no pointer is compared with a no-handler arm with no pointer, and the literal 5 is
+  pinned on Apple platforms only. Not investigated: it is not the handler's.
