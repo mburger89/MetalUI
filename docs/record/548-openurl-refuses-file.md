@@ -2,6 +2,7 @@
 
 2026-12-29, branch `fix/openurl-refuse-file`, from master `23a24366b`. Ruling `LI-I` (the text-links decisions doc),
 class A, no divergence.
+Merged up onto master `2b41da5c` (records 542 and 545 and `metaluiVersion` 0.2.0).
 
 ## The gap
 
