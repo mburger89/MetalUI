@@ -2,6 +2,8 @@
 
 Branch `fix/linked-text-ax`, on master `23a24366b`. Ruling `LI-J` in `docs/superpowers/2026-11-04-text-links-decisions.md`
 (amends `LI-E`). Class `A`, no divergence, no public API.
+Merged up onto master `9a0999c4` (records 542, 545 and 548; `LI-I` is record 548's, so the next id is `LI-K`; no
+divergence label or count changed).
 
 ## The bug (Bismuth)
 

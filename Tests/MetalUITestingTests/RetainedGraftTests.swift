@@ -225,7 +225,11 @@ func aStateWriteBelowAGraftedOccurrenceRebuildsIt() async throws {
     for w in [pair.on, pair.off] { try w.click(w.element(label: "tap 1")) }
     pair.redraw()
     let after = try #require(pair.frames.last)
-    #expect(after.retainedGrafts == 1, "only the untouched sibling nested occurrence grafts inside the rebuild: \(after.retainedGrafts)")
+    // The tapped occurrence's descendant re-armed its observation, which consumed the card's enclosing session (`RK-AX`), so the card is
+    // built once: that build registers the card's own reads again, and both nested occurrences graft inside it. The 1 graft and 3
+    // requests expected before were the bug (the card stood over a session nothing re-armed and drew a stale frame on its next write).
+    #expect(after.retainedGrafts == 2, "both nested occurrences graft inside the card's one rebuild: \(after.retainedGrafts)")
+    #expect(after.elementRequests == 23, "the rebuild's requests: \(after.elementRequests)")
     try pair.compare("after the tap")
     stateAgrees(pair, "after the tap")
     #expect(pair.onSide.log.entries == ["tap 1"] && pair.offSide.log.entries == ["tap 1"])
