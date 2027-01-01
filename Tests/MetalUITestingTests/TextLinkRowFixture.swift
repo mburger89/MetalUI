@@ -70,7 +70,12 @@ struct TLCost: CustomStringConvertible {
 }
 
 @MainActor func tlCost(_ window: TestWindow, _ body: () -> Void) -> TLCost {
+    #if canImport(Darwin)
     let allocations = countAllocations(body) ?? -1
+    #else
+    body()
+    let allocations = -1
+    #endif
     return TLCost(requests: window.lastFrameWork.elementRequests + window.lastFrameWork.redoneElementRequests,
                   allocations: allocations)
 }
