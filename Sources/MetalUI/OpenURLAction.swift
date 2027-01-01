@@ -14,6 +14,15 @@ import MetalUIPlatform
 ///     })
 /// ```
 ///
+/// **The default refuses a `file:` URL** (`LI-I`, as SwiftUI's does): a link in text the app did not write cannot
+/// open a local file or start an app. It covers a `Text` or Markdown link, `openURL(url)` in app code and a
+/// `TerminalView`'s links, `file://` hyperlinks in terminal output included. Every other scheme is opened. An app
+/// opts back in with an action of its own, whose `.systemAction` opens a `file:` URL (check an untrusted URL first):
+///
+/// ```swift
+/// content.environment(\.openURL, OpenURLAction { url in .systemAction })
+/// ```
+///
 /// **The closure is not comparable, so a writer refuses retention at its position** (`EE-`, `LI-C`): an
 /// `.equatable()` subtree below `.environment(\.openURL, …)` is evaluated again each frame, which is how a
 /// changed action is never stale. The window's own default is stamped once with an identity reading and costs
@@ -50,8 +59,11 @@ public struct OpenURLAction {
         self.handler = handler
     }
 
-    /// The environment's default: the system opens everything.
-    static var system: OpenURLAction { OpenURLAction { _ in .systemAction } }
+    /// The environment's default: the system opens everything but a `file:` URL, which is discarded (`LI-I`). The
+    /// test is here, not in a platform, so an app's own `.systemAction` and `revealFile` still open one.
+    static var system: OpenURLAction {
+        OpenURLAction { url in url.scheme?.lowercased() == "file" ? .discarded : .systemAction }
+    }
 
     /// Runs the handler for `url` and, if it asked for the system, opens it there. `@Environment(\.openURL) var
     /// openURL` then `openURL(url)` calls this.

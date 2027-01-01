@@ -67,8 +67,9 @@ strikethrough and background are **ordinary rects inside the text's one shadow l
 piece of a link run, through `registerHandlers` (`Frame.registerTextLinks`, only for a `Text` with a link run, `Text.hasLinkRun`; a plain
 `Text` does no extra work, `RT-M`), under one `$link<n>` child id per resolved run, with the geometry paint draws
 (`Text.glyphBox`); `TextRunPaint.link` keeps two destinations two runs; accessibility gets the concatenated string and one `.link` child per
-run (union frame, no `AXURL`, `LI-E`). The action is `OpenURLAction` over `\.openURL` (uncomparable: a writer refuses retention, `LI-C`),
-the default asks `PlatformWindow.openURL(_:)` through the window's weak `URLOpener` (`LI-D`); a link under `.disabled` is inert (218). Markdown in
+run (union frame, no `AXURL`, `LI-E`). A record with a text never distributes to its children, and a text with a label drops its link
+children (`LI-J`, record 549). The action is `OpenURLAction` over `\.openURL` (uncomparable: a writer refuses retention, `LI-C`),
+the default asks `PlatformWindow.openURL(_:)` through the window's weak `URLOpener` (`LI-D`) and **refuses a `file:` URL** (`LI-I`: the refusal is in `OpenURLAction.system`, never in a platform, so an app's `.systemAction` and `revealFile` still open one); a link under `.disabled` is inert (218). Markdown in
 a string **literal** (`LocalizedStringKey`) is parsed by MetalUI's own inline
 parser (`Sources/MetalUIMarkdown/MarkdownInline.swift`, checked against Foundation's on 2498 sources); a
 `String` value and `Text(verbatim:)` are never parsed, and a **control's string literal title is** (`Button`, `Toggle`, `Stepper`, `Picker`, `ColorPicker`, `ProgressView`, `Menu`: a `LocalizedStringKey` initialiser and a disfavoured `StringProtocol` one, `SR-C`; `TextField` placeholders and alert titles stay plain);

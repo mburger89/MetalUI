@@ -6,4 +6,4 @@
 /// version requirement into a generated manifest. The release workflow
 /// (`.github/workflows/release.yml`) fails unless the pushed tag is `v` plus
 /// this constant.
-package let metaluiVersion = "0.1.0"
+package let metaluiVersion = "0.2.0"

@@ -1,6 +1,6 @@
 # Clickable text links (round 4 item R4-4 PR D) — decisions (prefix `LI-`)
 
-Rulings for divergence 150 (retired) and the new row 218. Branch `feat/text-links`, on `feat/initial-focus` (PR #211). Record 216. Evidence: the probe `docs/probes/swiftui-text-links.swift` (arm ids below; run three times, byte-identical, 2026-11-04, macOS 27.2, Swift 6.4.2, screen locked, no computer use; header records the output and what is not measured). The plan's arms were never committed; the probe rebuilds them from the plan's table and keeps its ids (`LK0`..`LK23`, `O0`..`O9`). Next unused id: `LI-H`.
+Rulings for divergence 150 (retired) and the new row 218. Branch `feat/text-links`, on `feat/initial-focus` (PR #211). Record 216. Evidence: the probe `docs/probes/swiftui-text-links.swift` (arm ids below; run three times, byte-identical, 2026-11-04, macOS 27.2, Swift 6.4.2, screen locked, no computer use; header records the output and what is not measured). The plan's arms were never committed; the probe rebuilds them from the plan's table and keeps its ids (`LK0`..`LK23`, `O0`..`O9`). Next unused id: `LI-K` (`LI-H` is reserved for another branch).
 
 ## LI-A: a link run registers one click region per laid-out piece
 
@@ -40,9 +40,23 @@ Each link region carries `PointerAttachment.style(.link)`, a non-opaque region t
 
 150 is retired (the label is not reused). **Row 218**: `.disabled(true)` still opens a link in SwiftUI (`LK7`) and inside a disabled `Button`'s label (`O3`); MetalUI's one disabled gate (`Frame.registerHandlers`, `EV-E`) withdraws every handler region, so a disabled link is inert and no accessibility link is published. Pinned wrong on purpose by `aLinkUnderDisabledIsInertWhereSwiftUIOpensIt`. Making a link ignore the disabled gate would need a registration path outside `registerHandlers`; it was not done (`registerHandlers` is the rule's one gate and the D2 guard's arm), so the row stays. A drag inside the run is **not** a divergence (`LI-A` item 1).
 
+## LI-I: the default action refuses `file:`
+
+1. **SwiftUI** (probe `docs/probes/swiftui-openurl-default-schemes.swift`, two identical runs, sandboxed, nothing opened): the default action answers `accepted=false` for `file:` (an existing file, a missing path, a directory, `FILE:`) and calls no `NSWorkspace` open; `https`, an unregistered custom scheme, `x-apple.systempreferences:`, `vnc:` and `smb:` are opened. A custom action's `.systemAction` and `.systemAction(fileURL)` do open `file:`.
+2. **MetalUI**: the default action (`OpenURLAction.system`) answers `.discarded` for a URL whose scheme is `file` in any case, else `.systemAction`. Class `A`, no divergence. **Why**: a Markdown link in untrusted text (an LLM reply) reached `NSWorkspace.open`, which opens local files and starts apps.
+3. **The refusal is in the default action, not the platform.** A custom action's `.systemAction` still opens `file:` (an app opts back in that way), and `SDLWindow.revealFile` opens a folder through the platform's `openURL` with a `file:` URL, which a platform-level refusal would break.
+4. **It covers everything that runs the default**: a `Text` or Markdown link, app code calling `@Environment(\.openURL)`, and `TerminalView`'s OSC 8 and detected links (`file://` hyperlinks from `ls --hyperlink` or a compiler stop opening unless the app installs an action; terminal output is untrusted too).
+
+## LI-J: a linked text keeps its own node, whatever it declares (record 549, amends `LI-E`)
+
+1. **The bug** (Bismuth): a link record is a child of the text's record, so the text "had children". `distributes(hasChildren:)` (`AccessibilityTreeBuilder`) did not look at `record.text`, so a linked text with a label, value, hint, identifier, header or selected trait, its own or handed down by a container (a Markdown paragraph under an identified stack, a Markdown heading), handed it to its links and was removed: the words around the links left the tree.
+2. **SwiftUI** (probe `docs/probes/swiftui-linked-text-identifier.swift`, two identical runs, arms `T0`..`T10`): an identifier (`T1`), a container's identifier (`T2`, over the text's own, `T3`), a value (`T5`), a hint (`T6`), the header trait (`T7`, `T8`, the role is `AXHeading`) and the selected trait (`T10`) stay on the text, which keeps its links; no link takes the identifier or the hint. A label (`T4`), a container's included (`T9`), replaces the string **and the link elements go**.
+3. **MetalUI**: a record with a text never distributes; a text (not a clickable element) with a label, declared or inherited, keeps none of its `.isLink` children. Both are in the tree build, which runs only while a client collects. Class `A`, no divergence.
+4. **Not followed**: under a heading (`T7`, `T8`) the probe reads no label on SwiftUI's link elements. MetalUI's links keep their run's text as their label (`LI-E`): an unnamed link is no use, and the in-process reading may not be what VoiceOver speaks (human check `LI3` covers it).
+
 ## Carried
 
 - **`Link` view** (`LK17` opens in SwiftUI): small to add on top of `Text` + `OpenURLAction`; not built here.
 - Tab (Full Keyboard Access) to a link, and `.textSelection(.enabled)` (`LK13` did not open in the instrument): human check `LI4`.
 - The pressed look, VoiceOver and the rotor, AccessKit on SDL: human checks `LI2`, `LI3`.
-- A `file:` or other app-launching destination opens through the platform like any other (SwiftUI's `openURL` does the same); an app that renders untrusted text installs an `OpenURLAction` that filters.
+- A `file:` destination is refused by the default action (`LI-I`; this line first claimed SwiftUI's `openURL` opens it, which was never measured and is wrong). Every other scheme opens through the platform, `smb:`, `vnc:`, `x-apple.systempreferences:`, `shortcuts:` and app-registered schemes included, as SwiftUI's does; an app that renders untrusted text installs an `OpenURLAction` that filters.
