@@ -82,6 +82,6 @@ Each applied alone to the sources, built, run over the filtered suites, and reve
 | idle closed fence (off, plain, every style) | 4 | 5,969, master's |
 | app with no Markdown, idle / write | 3 / 3 | 2,011 / 3,802, master's |
 
-The highlighter-off streams are master's exactly. Boxing 100 plain resume states allocates 0, 100 rich ones 100. A rich
+A second run of the same tree read one allocation more or less on some rows; the plain path is master's code. Boxing 100 plain resume states allocates 0, 100 rich ones 100. A rich
 palette costs about a fifth more allocations a token at 20 KB and under a tenth at 100 KB; only an app that sets a new
 style pays. No existing pin or ceiling moved.
