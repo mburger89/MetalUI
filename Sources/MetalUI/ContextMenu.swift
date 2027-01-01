@@ -28,6 +28,15 @@ final class ContextualAttachment {
     /// everywhere else. Set only by ``showingOnKeyboardFocus(mirrored:)``, at registration. **No window position is
     /// kept here**: the region moves with its retained row (`RK-AW`), so the anchor is read from it at show time.
     private(set) var keyboardFocusMirrored: Bool?
+    /// The text link this region stands for, under a `.textLinkHandler` (`LI-H`); `nil` everywhere else. Its `menu`
+    /// is `nil` (the handler is asked at each open), so no record is made and the region moves with its row.
+    private(set) var link: TextLinkTarget?
+
+    /// A link's region: help asked of its handler.
+    @MainActor convenience init(link: TextLinkTarget) {
+        self.init(locatedMenu: nil, help: nil, helpProvider: { _ in link.handler.help(for: link.url) })
+        self.link = link
+    }
 
     /// A copy whose `help` also shows for keyboard focus (`MN-AY`). Made per registration, so only an opted-in element
     /// with `help` pays for it.

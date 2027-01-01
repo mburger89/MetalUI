@@ -1,6 +1,6 @@
 # Clickable text links (round 4 item R4-4 PR D) — decisions (prefix `LI-`)
 
-Rulings for divergence 150 (retired) and the new row 218. Branch `feat/text-links`, on `feat/initial-focus` (PR #211). Record 216. Evidence: the probe `docs/probes/swiftui-text-links.swift` (arm ids below; run three times, byte-identical, 2026-11-04, macOS 27.2, Swift 6.4.2, screen locked, no computer use; header records the output and what is not measured). The plan's arms were never committed; the probe rebuilds them from the plan's table and keeps its ids (`LK0`..`LK23`, `O0`..`O9`). Next unused id: `LI-K` (`LI-H` is reserved for another branch).
+Rulings for divergence 150 (retired) and the new row 218. Branch `feat/text-links`, on `feat/initial-focus` (PR #211). Record 216. Evidence: the probe `docs/probes/swiftui-text-links.swift` (arm ids below; run three times, byte-identical, 2026-11-04, macOS 27.2, Swift 6.4.2, screen locked, no computer use; header records the output and what is not measured). The plan's arms were never committed; the probe rebuilds them from the plan's table and keeps its ids (`LK0`..`LK23`, `O0`..`O9`). Next unused id: `LI-K`.
 
 ## LI-A: a link run registers one click region per laid-out piece
 
@@ -39,6 +39,15 @@ Each link region carries `PointerAttachment.style(.link)`, a non-opaque region t
 ## LI-G: divergence 150 retired; new row 218 (`.disabled`)
 
 150 is retired (the label is not reused). **Row 218**: `.disabled(true)` still opens a link in SwiftUI (`LK7`) and inside a disabled `Button`'s label (`O3`); MetalUI's one disabled gate (`Frame.registerHandlers`, `EV-E`) withdraws every handler region, so a disabled link is inert and no accessibility link is published. Pinned wrong on purpose by `aLinkUnderDisabledIsInertWhereSwiftUIOpensIt`. Making a link ignore the disabled gate would need a registration path outside `registerHandlers`; it was not done (`registerHandlers` is the rule's one gate and the D2 guard's arm), so the row stays. A drag inside the run is **not** a divergence (`LI-A` item 1).
+
+## LI-H: one handler object for a tree's links (`.textLinkHandler`, record 546, class M)
+
+Bismuth's gap G1. `ElementGroup.textLinkHandler(_:underlinesOnHover:)` takes a `TextLinkHandler` (an `AnyObject`: `open`, `help(for:)`, `menu(for:)`). Probe `docs/probes/swiftui-text-link-handler.swift`: SwiftUI has no help, menu or observable hover underline of a link's own, so this is MetalUI's and no divergence.
+
+1. An environment write over a private custom key, compared by the handler's identity and the flag, so a handler at a window's root leaves unchanged `.equatable()` rows replayed. `nil` removes an outer one. A click runs `open` with the window's opener, so `.systemAction` reaches the platform; `\.openURL` is untouched.
+2. The link's hit region carries the URL and handler on a `ContextualAttachment` with `menu == nil`: no context-menu record, so a moved retained row still moves (`RK-AW`). Help is asked through `helpProvider`; a secondary press asks `menu(for:)`; an empty help or menu leaves the pointer to what is around it (the text's `.help` or `.contextMenu`, then the selection menu). A link's own menu wins over a declared one; a selection `Copy` in it is not offered (G3).
+3. Accessibility: the help is the link node's hint; a link under a handler advertises show-menu and asks at the action (an empty menu answers `false`).
+4. The hover underline is **not** an element hover read (that rebuilt the hovered row every frame). The text paints it invisible in place, snapped to device pixels, keyed by the link's id; the window finds the key with the pointer style's own hit test and reveals it in the finished scene (`Scene.revealHoverUnderlines`). One redraw on reaching or leaving a link, none at rest. Its clip and order are the text's. Not revealed inside a shadow or blur composite.
 
 ## LI-I: the default action refuses `file:`
 

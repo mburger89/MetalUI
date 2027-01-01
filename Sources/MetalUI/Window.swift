@@ -2116,6 +2116,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
         reconcileSheets()   // `SV-AW`: a closed sheet's `onDismiss`, a new one's focus
         dirtyContext = nil
         updateHover(at: lastMousePosition, reportsMoves: false)
+        revealHoveredLink(in: &scene)
         dirtyContext = .animation
         finishScrollPhases()   // `SP-R`: a glide that began or landed in this frame, outside every phase
         dirtyContext = nil
@@ -2132,7 +2133,7 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
                 var build = AccessibilityTreeBuilder.buildResult(
                     emissions: frame.axEmissions, focused: focusedElement, hitboxes: frame.hitboxes,
                     pressOnly: frame.accessibilityPressOnly, focusRegistry: frame.focusRegistry,
-                    menus: Set(frame.contextMenuRecords.keys),
+                    menus: Self.menuElements(frame),
                     selection: { accessibleTextSelection($0, $1, value: $2) })   // `AB-AI`: only while collecting
                 // The hosted views behind the nodes (`NV-I`): only while collecting, nil registry for a window with none.
                 if let native = surfaceRegistry.native { build.tree.nativeViews = native.tokens(for: build.tree.nodes) }
@@ -3347,6 +3348,29 @@ public final class Window { // swiftlint:disable:this type_body_length - the win
     /// How many pointer-style regions the last adopted frame registered: with
     /// none, a recompute visits no hitbox (`CI-H` item 7, `SV-U`'s shape).
     var lastPointerStyleRegionCount = 0
+    /// The elements a client may open a menu on: declared context menus, and links under a handler (`LI-H`).
+    static func menuElements(_ frame: Frame) -> Set<GlobalElementID> {
+        var menus = Set(frame.contextMenuRecords.keys)
+        // By index: a `for` or `filter` over hitboxes allocates per element in a debug build.
+        var index = 0
+        while index < frame.hitboxes.count {
+            if frame.hitboxes[index].handlers.contextual?.link != nil { menus.insert(frame.hitboxes[index].id) }
+            index += 1
+        }
+        return menus
+    }
+
+    /// The hover underline of the link under the pointer (`LI-H`), found by the pointer style's own hit test. A move onto
+    /// or off a link already redraws (the hovered hitbox changes).
+    var hoveredLinkKey: SIMD2<Float>?
+
+    /// Reveals the hovered link's underline in the presented scene (`LI-H`): the text painted it invisibly in place,
+    /// so its clip and z-order are the text's. Nothing to do, and no work, with no underlined link under the pointer.
+    func revealHoveredLink(in scene: inout Scene) {
+        guard let key = hoveredLinkKey else { return }
+        scene.revealHoverUnderlines(key)
+        lastScene = scene
+    }
 
     /// Hitboxes the pointer-style recomputes visited, ever — test observability
     /// for the counted work (test 3.25).

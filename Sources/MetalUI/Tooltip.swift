@@ -258,7 +258,13 @@ extension Window {
                 trackMenuRowTooltip(at: mouse.position)
                 return
             }
-            let index = contextualTarget(at: mouse.position, where: { $0.help != nil || $0.helpProvider != nil })
+            var index = contextualTarget(at: mouse.position, where: { $0.help != nil || $0.helpProvider != nil })
+            // A link with no help of its own leaves the pointer to the help around it (`LI-H`).
+            if let found = index, let link = lastHitboxes[found].handlers.contextual?.link,
+               link.handler.help(for: link.url)?.isEmpty != false {
+                index = contextualTarget(at: mouse.position,
+                                         where: { $0.link == nil && ($0.help != nil || $0.helpProvider != nil) })
+            }
             let region = index.map { lastHitboxes[$0] }
             // A model-driven region (`MN-AJ`) is asked in this event, in the
             // region's dispatch, with the pointer in its local space.

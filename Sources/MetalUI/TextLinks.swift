@@ -62,7 +62,7 @@ extension Frame {
     /// A destination `URL` cannot parse registers nothing (it could be neither opened nor handed to an action).
     @MainActor
     func registerTextLinks(_ resolved: ResolvedRichText, id: GlobalElementID, origin: Point<Pixels>,
-                           width: Double, height: Double, action: OpenURLAction) {
+                           width: Double, height: Double, action: OpenURLAction, link setting: TextLinkSetting? = nil) {
         guard resolved.paints.contains(where: { $0.link != nil }) else { return }
         let laid = styledTextLines(resolved, system: textSystem, wrappingAt: width, height: height)
         let x = Double(origin.x.value), y = Double(origin.y.value)
@@ -79,7 +79,14 @@ extension Frame {
             let runID = GlobalElementID.child(of: id, at: head, name: ElementID("$link\(head)"))
             var handlers = Handlers()
             handlers.onClick = { action(url) }
-            handlers.pointer = PointerAttachment.style(.link, over: nil)
+            let pointer = PointerAttachment(scrollWheel: nil, style: .link)
+            handlers.pointer = pointer
+            // Under a `.textLinkHandler` (`LI-H`): its help and menu ride a contextual region that declares no menu, so a
+            // retained row still moves (`RK-AW`); the hover key is carried only when the underline is asked for.
+            if let setting {
+                handlers.contextual = ContextualAttachment(link: TextLinkTarget(url: url, handler: setting.handler))
+                if setting.underlinesOnHover { pointer.linkKey = textLinkKey(runID) }
+            }
             let piece = Bounds(origin: Point(x: Pixels(Float(segment.minX)), y: Pixels(Float(top))),
                                size: Size(width: Pixels(Float(segment.maxX - segment.minX)),
                                           height: Pixels(Float(line.height))))
@@ -114,6 +121,9 @@ extension Frame {
                                            height: Pixels(Float(union.maxY - union.minY))))
             var node = AXNode(label: label)
             node.declarations.addedTraits.insert(.isLink)   // the published role is `.link` (`publishedRole`)
+            if let setting, let url = resolved.paints[run].link.flatMap(URL.init(string:)) {
+                node.declarations.hint = setting.handler.help(for: url)
+            }
             recordAccessibility(text: nil, declared: node, at: bounds, id: union.id)
         }
     }

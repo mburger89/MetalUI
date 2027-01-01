@@ -285,7 +285,7 @@ public struct Text: Element, StyledElement {
         if hasLinkRun {
             let environment = pass.environment
             links = (resolveRichText(content, own: styleRequest, rich: rich, in: environment, system: pass.frame.textSystem),
-                     Text.glyphBox(in: pass.frame, node: layout.node, bounds: bounds), environment.openURL)
+                     Text.glyphBox(in: pass.frame, node: layout.node, bounds: bounds), environment.linkAction)
         }
         let frame = pass.frame
         // **Selectable (`TXS-C`, `TXS-H`).** One load of the environment's flag, in place (no counted snapshot): a tree with
@@ -308,7 +308,7 @@ public struct Text: Element, StyledElement {
                               accessibleText: accessible,
                               synthesizesAccessibility: true) {
             // The selection first: its accessibility mark is made on the `Text`'s own record, the newest one until the link
-            // runs below add theirs, and its hitbox ranks below the links' (a press on a link still selects, `TXS-C`).
+            // runs below add theirs, and its hitbox ranks below the links' (a press on a link opens it and selects nothing).
             if let box = selectableBox, let text = selectableText {
                 frame.registerSelectableText(id: id, box: box, string: text, handlers: handlers)
                 if let session = frame.textSelection, session.id == id {
@@ -320,7 +320,8 @@ public struct Text: Element, StyledElement {
             }
             if let links {
                 frame.registerTextLinks(links.resolved, id: id, origin: links.box.origin, width: links.box.width,
-                                        height: links.box.height, action: links.action)
+                                        height: links.box.height, action: links.action,
+                                        link: frame.environmentTop.textLink)
             }
         }
     }
@@ -481,7 +482,9 @@ public struct Text: Element, StyledElement {
             // leaf group, resolved again through the function layout used.
             pass.drawStyledText(resolveRichText(content, own: styleRequest, rich: rich, in: pass.environment,
                                                 system: system),
-                                origin: origin, width: width, height: height)
+                                origin: origin, width: width, height: height,
+                                hoverUnderlines: hasLinkRun && pass.frame.environmentTop.textLink?.underlinesOnHover == true
+                                    ? id : nil)
             return
         }
         let string = plain.string

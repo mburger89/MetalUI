@@ -217,8 +217,8 @@ extension Window {
         case .showMenu(let node):
             // A recorded context menu (`MN-G` item 2), at the element's
             // bottom-leading corner; refused for a node without one (C11n).
-            guard isOfferedUnderIsolation(node), let id = node.base as? GlobalElementID,
-                  let record = lastContextMenus[id] else { return false }
+            guard isOfferedUnderIsolation(node), let id = node.base as? GlobalElementID else { return false }
+            guard let record = lastContextMenus[id] ?? linkMenuRecord(for: id) else { return false }
             let opened = openContextMenu(of: id, record)
             if opened { setNeedsRedraw() }
             return opened
