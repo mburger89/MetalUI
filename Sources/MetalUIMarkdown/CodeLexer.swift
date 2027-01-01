@@ -8,14 +8,21 @@
 package enum CodeTokenKind: UInt8, CaseIterable, Sendable {
     case keyword, type, string, number, comment, literal, property, punctuation
     case variable, command, heading, emphasis, code, link
+    // The kinds only the richer scan makes (`BM-X`): a function's name, `@name`, a declared parameter or a Python
+    // argument name, an operator, `self` and its like, a name in capitals, an escape, the marks round a value in a string.
+    case function, decorator, parameter, `operator`, selfReference, constant, escape, interpolation
 }
 
 /// A token: its kind and its UTF-8 byte range in the code.
 package struct CodeToken: Hashable, Sendable {
     package var kind: CodeTokenKind
+    /// What the plain scan calls these bytes (nil for plain text, and always nil from the plain scan): what a `kind`
+    /// with no style of its own draws as (`BM-X`).
+    package var base: CodeTokenKind?
     package var range: Range<Int>
-    package init(_ kind: CodeTokenKind, _ range: Range<Int>) {
+    package init(_ kind: CodeTokenKind, _ range: Range<Int>, base: CodeTokenKind? = nil) {
         self.kind = kind
+        self.base = base
         self.range = range
     }
 }
@@ -136,7 +143,7 @@ package enum CodeLexer {
 
 // MARK: Keyword tables
 
-private enum CodeKeywords {
+enum CodeKeywords {
     static func table(_ keywords: String, literals: String = "", types: String = "") -> [String: CodeTokenKind] {
         var table: [String: CodeTokenKind] = [:]
         for word in keywords.split(separator: " ") { table[String(word)] = .keyword }
@@ -182,7 +189,7 @@ private enum CodeKeywords {
 
 // MARK: The scanner
 
-private struct CodeScanner {
+struct CodeScanner {
     let p: UnsafeBufferPointer<UInt8>
     let n: Int
     let punctuation: Bool
