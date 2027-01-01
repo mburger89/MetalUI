@@ -25,15 +25,22 @@ enum LinkRuns {
     package static var testingSteps = 0
 
     /// The last run reached from `run` going by `step` (-1 to the link's first run, 1 to its last).
+    ///
+    /// Integer comparisons and a `repeat` only: a `Range` iterated or asked `contains` here allocated once a walk in a
+    /// debug build on CI's toolchain (record 547).
     static func end(of run: Int, in paints: [TextRunPaint], by step: Int) -> Int {
         var at = run
-        for _ in 0..<testingWalks {
+        var left = testingWalks
+        repeat {
             at = run
-            while paints.indices.contains(at + step), paints[at + step].link == paints[run].link {
-                at += step
+            while true {
+                let next = at + step
+                guard next >= 0, next < paints.count, paints[next].link == paints[run].link else { break }
+                at = next
                 testingSteps += 1
             }
-        }
+            left -= 1
+        } while left > 0
         return at
     }
 }

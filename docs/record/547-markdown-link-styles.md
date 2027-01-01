@@ -70,5 +70,10 @@ checked too, so a frame with no walk cannot pass. Element requests are pinned at
 
 7 and 8 each redden `theLinkGroupingWalkAllocatesNothing` (12 walks a frame: +12 and +12,288 a repeat).
 
+On CI's toolchain (Swift 6.4, Xcode 27.1; 6.4.2 here) the first version of `end` allocated once a walk in a debug build:
+the test read 19,008 against 19,200 there and was equal here (head `122093884`). That version asked
+`paints.indices.contains` and drove the repeats with `for` over a `Range`; which of the two allocated was not separated.
+`end` is now integer comparisons and a `repeat`.
+
 An earlier test compared three runs grouped into one link with the same runs as three links, stayed green with 1,024
 allocations added to every step of the walk, and was removed; why it did was not found.
