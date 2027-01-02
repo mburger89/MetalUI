@@ -558,7 +558,7 @@ struct MarkdownCodeFence: Component, ProposalElementGroup, @MainActor Equatable 
         let clipboard = clipboard, code = code
         return VStack(alignment: .leading, spacing: Pixels(6)) {
             if let caption {
-                ProposalText(verbatim: caption).font(theme.codeCaptionFont).foregroundColor(Color.secondary)
+                ProposalText(verbatim: caption).font(theme.codeCaptionFont).foregroundColor(theme.codeCaptionForeground ?? .secondary)
             }
             if theme.codeWraps {
                 column
@@ -574,6 +574,7 @@ struct MarkdownCodeFence: Component, ProposalElementGroup, @MainActor Equatable 
         .overlay(alignment: .topTrailing) {
             if copyButton {
                 MarkdownCopyButton(code: code, clipboard: clipboard, font: theme.codeCaptionFont,
+                                   foreground: theme.codeCaptionForeground ?? .secondary,
                                    identifier: theme.codeCopyButtonIdentifierPrefix.map { "\($0)\(codeIndex)" })
             }
         }
@@ -601,11 +602,13 @@ struct MarkdownCopyButton: Component, ProposalElementGroup {
     let code: String
     let clipboard: Clipboard
     let font: Font
+    /// The icon's colour, the theme's `codeCaptionForeground` or `.secondary` (`BM-W`).
+    let foreground: Color
     let identifier: String?
     @State private var presses = 0
 
     var content: some ProposalElementGroup {
-        let code = code, clipboard = clipboard, font = font, identifier = identifier
+        let code = code, clipboard = clipboard, font = font, foreground = foreground, identifier = identifier
         return MarkdownCopyFeedback(presses: presses) { copied, notePress in
             let copy = {
                 if clipboard.write(code) {
@@ -616,7 +619,7 @@ struct MarkdownCopyButton: Component, ProposalElementGroup {
             let help = copied ? "Copied" : "Copy code"
             var tapped = Image(systemName: copied ? "checkmark" : "doc.on.doc")
                 .font(font)
-                .foregroundColor(Color.secondary)
+                .foregroundColor(foreground)
                 .padding(Pixels(6))
                 .onTapGesture { copy() }
             // The tooltip rides the tap's own registration, as a tab's menu does (`TBS-Q`): `.help` would wrap the

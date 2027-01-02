@@ -1,7 +1,7 @@
 # 552: eight more token kinds in the ready-made code highlighter (`BM-X`)
 
-Branch `feat/code-token-kinds`, on master `959bfd4e`. Ruling `BM-X` in
-`docs/superpowers/2026-11-07-block-markdown-decisions.md` (`BM-W` is another branch's). Class `M`: SwiftUI has no block
+Branch `feat/code-token-kinds`, on master `959bfd4e`, merged up onto record 551 (master `310e41396`). Ruling `BM-X` in
+`docs/superpowers/2026-11-07-block-markdown-decisions.md` (`BM-W` is record 551's). Class `M`: SwiftUI has no block
 Markdown, so no probe and no divergence.
 
 ## Why

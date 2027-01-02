@@ -1,6 +1,6 @@
 # Block markdown - decisions (prefix `BM-`)
 
-Rulings for Alloy gap G2, block markdown for chat replies. Plan: four PRs, the pure parser first. Branch `feat/markdown-parser` from master `b0fa5ae5`; record 231 (230 is the symbol-images line). Class `M` (MetalUI-only; SwiftUI has no block Markdown): no divergence added or retired (labels untouched). **Next unused id: `BM-Y`.** (`BM-W` is another branch's.) `BM-A`..`BM-D` are PRs 1 and 2, the parser and streaming append (record 231); `BM-E`..`BM-J` are PRs 3 and 4, the views, theme, code fences, tables and demo (record 235, branch `feat/markdown-views` from master `1fa45020`); `BM-N`..`BM-P` are the source tree for Foil, a notes app that must save untouched Markdown byte for byte (record 470, branch `feat/markdown-source-tree` from master `2176702f`); `BM-Q` is the ready-made fence highlighter (record 486) and `BM-R` the streaming fence (record 487, branch `perf/fence-streaming` from master `3b718d02`). `BM-T` is the headerless table (record 540); `BM-V` is the styles inside a link (record 547; `BM-U` is another branch's).
+Rulings for Alloy gap G2, block markdown for chat replies. Plan: four PRs, the pure parser first. Branch `feat/markdown-parser` from master `b0fa5ae5`; record 231 (230 is the symbol-images line). Class `M` (MetalUI-only; SwiftUI has no block Markdown): no divergence added or retired (labels untouched). **Next unused id: `BM-Y`.** `BM-A`..`BM-D` are PRs 1 and 2, the parser and streaming append (record 231); `BM-E`..`BM-J` are PRs 3 and 4, the views, theme, code fences, tables and demo (record 235, branch `feat/markdown-views` from master `1fa45020`); `BM-N`..`BM-P` are the source tree for Foil, a notes app that must save untouched Markdown byte for byte (record 470, branch `feat/markdown-source-tree` from master `2176702f`); `BM-Q` is the ready-made fence highlighter (record 486) and `BM-R` the streaming fence (record 487, branch `perf/fence-streaming` from master `3b718d02`). `BM-T` is the headerless table (record 540); `BM-V` is the styles inside a link (record 547; `BM-U` is another branch's).
 
 ## BM-A: a pure portable target that imports nothing
 
@@ -210,6 +210,18 @@ eight allocations a token over its pin. The `idle, pressed, copied` phases are g
 3. **One link is the adjacent runs with the same destination** (`registerTextLinks`): the first run's `$link<n>` id, so a press on one piece and a release on another opens it; one hitbox per laid-out piece (a union would cover text beside a wrapped link); one accessibility link labelled with the whole text, framed by the union as SwiftUI's wrapped link is (`LK12`). It applies to every `Text`, a hand-built `AttributedString` included. `[a](u)[b](u)` was one link already (the parser joins equal runs); two destinations, or one destination with other text between, stay two.
 
 **Cost if wrong.** An app that wants a link's text flat in a `MarkdownView` has no switch; two links to one URL written side by side with different styles cannot be told apart, as SwiftUI cannot.
+
+## BM-W: the code caption and copy icon take a theme colour
+
+**Context** (Bismuth). The fence's language caption and the copy button's icon were `Color.secondary` in the view. Bismuth's Dracula
+code blocks stay dark in light mode, where that grey reads at 1.87:1.
+
+**Ruling.** Class `M` (SwiftUI has no block Markdown): no probe, no divergence. `MarkdownTheme.codeCaptionForeground: Color?`,
+`nil` (the default) meaning `Color.secondary` as before. It colours the caption and the icon, the "Copied" checkmark included, in
+every fence, nested ones too. A theme value, never an environment key (`BM-G`), so it is part of the theme's `==` and a change
+redraws settled blocks. The tooltip keeps the window's own colours.
+
+**Cost if wrong.** One colour for both: an app that wants the caption and the icon to differ needs a second field.
 
 ## BM-X: the ready-made highlighter colours eight more kinds of token, each opt-in
 
