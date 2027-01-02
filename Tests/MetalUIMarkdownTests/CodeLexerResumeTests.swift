@@ -9,21 +9,21 @@ import Testing
 private let languages: [CodeLanguage] = [.swift, .python, .javascript, .json, .shell, .markdown]
 
 /// `tokens` with every token that crosses one of `offsets` cut there.
-private func cut(_ tokens: [CodeToken], at offsets: [Int]) -> [CodeToken] {
+func cut(_ tokens: [CodeToken], at offsets: [Int]) -> [CodeToken] {
     var out: [CodeToken] = []
     for token in tokens {
         var from = token.range.lowerBound
         for offset in offsets where offset > from && offset < token.range.upperBound {
-            out.append(CodeToken(token.kind, from..<offset))
+            out.append(CodeToken(token.kind, from..<offset, base: token.base))
             from = offset
         }
-        out.append(CodeToken(token.kind, from..<token.range.upperBound))
+        out.append(CodeToken(token.kind, from..<token.range.upperBound, base: token.base))
     }
     return out
 }
 
 /// The line starts of `code`: the offset after each newline.
-private func lineStarts(_ code: String) -> [Int] {
+func lineStarts(_ code: String) -> [Int] {
     var starts: [Int] = []
     for (offset, byte) in code.utf8.enumerated() where byte == 10 { starts.append(offset + 1) }
     return starts
@@ -52,7 +52,7 @@ private func checkResume(_ code: String, _ language: CodeLanguage, punctuation: 
 /// (Swift with `#` and an interpolation over a line end, Python triple quotes, a continued single-quoted string, a
 /// template literal with `${` over lines, shell quotes and a trailing backslash), a Markdown fence. Mutation: any one
 /// state kind not recorded (a `nil` for it) or not read back reddens its row.
-private let spanning: [(CodeLanguage, String)] = [
+let spanning: [(CodeLanguage, String)] = [
     (.swift, "let a = 1 /* open\nstill /* nested\nboth */ one */ let b = 2\n// done\n"),
     (.swift, "let s = \"\"\"\nline \\(f(\n  x,\n  y)) end\n\"quoted\" and \\n\n\"\"\"\nlet t = #\"\"\"\nraw \"\"\" \\#(a\n)\n\"\"\"#\nfin"),
     (.swift, "let s = \"\"\"\nA \\(g(\n  \"\"\",\n  1))\nB\n\"\"\"\nlet t = 1\n"),   // quotes inside an interpolation that runs over lines

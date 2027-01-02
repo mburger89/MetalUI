@@ -40,6 +40,21 @@ private struct CostReply: Component {
 
 private let deterministic = ProcessInfo.processInfo.environment["SWIFT_DETERMINISTIC_HASHING"] == "1"
 
+/// A highlighter with every richer style set (`BM-X`): the other lexer, values and escapes cut out.
+func richHighlighter() -> BasicCodeHighlighter {
+    var palette = BasicCodeHighlighter.Palette()
+    let style = CodeStyle(foreground: .green)
+    palette.function = style
+    palette.decorator = style
+    palette.parameter = style
+    palette.operator = style
+    palette.selfReference = style
+    palette.constant = style
+    palette.escape = style
+    palette.interpolation = style
+    return BasicCodeHighlighter(palette: palette)
+}
+
 /// A Swift source of at least `bytes` bytes, one line of ~45 bytes after another.
 func costSwiftSource(bytes: Int) -> String {
     var out = "import Foundation\n"
@@ -161,6 +176,11 @@ func costSwiftSource(bytes: Int) -> String {
             print("COST idle closed fence \(name): \(try idleFrame(highlighter: highlighter))")
         }
         print("COST plain app: \(try plainApp())")
+        for kb in [20, 100] {
+            let m = try streamedTokens(kb: kb, highlighter: richHighlighter())
+            print("COST stream \(kb)KB rich: requests \(m.requests) allocations \(m.allocations)")
+        }
+        print("COST idle closed fence rich: \(try idleFrame(highlighter: richHighlighter()))")
     }
 
     /// A token appended to an open Swift fence costs master's element requests and fewer allocations at 20 KB and 100 KB, with
@@ -184,6 +204,25 @@ func costSwiftSource(bytes: Int) -> String {
                 }
             }
         }
+        #endif
+    }
+
+    /// The same fence under every richer style (`BM-X`): the element requests of the plain palette, and its own ceilings
+    /// (the rich lexer adds runs, and boxes one state per held chunk); a closed fence on an idle frame costs no more than
+    /// without a highlighter. Measured `68,100...68,457` plain against `81,952...82,960` rich at 20 KB, `70,663...72,173`
+    /// against `77,937...78,592` at 100 KB. Mutation: the rich path lexing the fence from its top on every token puts the rows over.
+    @Test func aStreamedTokenUnderARichPaletteCostsItsPinnedAllocations() throws {
+        #if canImport(Darwin)
+        for (kb, ceiling) in [(20, 88_000), (100, 85_000)] {
+            let m = try streamedTokens(kb: kb, highlighter: richHighlighter())
+            #expect(m.requests == [15, 15, 15], "\(kb) KB: requests \(m.requests)")
+            if deterministic {
+                for allocations in m.allocations { #expect(allocations <= ceiling, "\(kb) KB: \(allocations) over \(ceiling)") }
+            }
+        }
+        let idle = try idleFrame(highlighter: richHighlighter())
+        #expect(idle.requests == 4, "idle requests \(idle.requests)")
+        if deterministic { #expect(idle.allocations <= 6_107, "idle closed fence \(idle.allocations)") }
         #endif
     }
 

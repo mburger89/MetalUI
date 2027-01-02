@@ -1,6 +1,6 @@
 # Block markdown - decisions (prefix `BM-`)
 
-Rulings for Alloy gap G2, block markdown for chat replies. Plan: four PRs, the pure parser first. Branch `feat/markdown-parser` from master `b0fa5ae5`; record 231 (230 is the symbol-images line). Class `M` (MetalUI-only; SwiftUI has no block Markdown): no divergence added or retired (labels untouched). **Next unused id: `BM-X`.** `BM-A`..`BM-D` are PRs 1 and 2, the parser and streaming append (record 231); `BM-E`..`BM-J` are PRs 3 and 4, the views, theme, code fences, tables and demo (record 235, branch `feat/markdown-views` from master `1fa45020`); `BM-N`..`BM-P` are the source tree for Foil, a notes app that must save untouched Markdown byte for byte (record 470, branch `feat/markdown-source-tree` from master `2176702f`); `BM-Q` is the ready-made fence highlighter (record 486) and `BM-R` the streaming fence (record 487, branch `perf/fence-streaming` from master `3b718d02`). `BM-T` is the headerless table (record 540); `BM-V` is the styles inside a link (record 547; `BM-U` is another branch's).
+Rulings for Alloy gap G2, block markdown for chat replies. Plan: four PRs, the pure parser first. Branch `feat/markdown-parser` from master `b0fa5ae5`; record 231 (230 is the symbol-images line). Class `M` (MetalUI-only; SwiftUI has no block Markdown): no divergence added or retired (labels untouched). **Next unused id: `BM-Y`.** `BM-A`..`BM-D` are PRs 1 and 2, the parser and streaming append (record 231); `BM-E`..`BM-J` are PRs 3 and 4, the views, theme, code fences, tables and demo (record 235, branch `feat/markdown-views` from master `1fa45020`); `BM-N`..`BM-P` are the source tree for Foil, a notes app that must save untouched Markdown byte for byte (record 470, branch `feat/markdown-source-tree` from master `2176702f`); `BM-Q` is the ready-made fence highlighter (record 486) and `BM-R` the streaming fence (record 487, branch `perf/fence-streaming` from master `3b718d02`). `BM-T` is the headerless table (record 540); `BM-V` is the styles inside a link (record 547; `BM-U` is another branch's).
 
 ## BM-A: a pure portable target that imports nothing
 
@@ -222,3 +222,21 @@ every fence, nested ones too. A theme value, never an environment key (`BM-G`), 
 redraws settled blocks. The tooltip keeps the window's own colours.
 
 **Cost if wrong.** One colour for both: an app that wants the caption and the icon to differ needs a second field.
+
+## BM-X: the ready-made highlighter colours eight more kinds of token, each opt-in
+
+**Context.** The Bismuth phone app took `CodeLexer` and colours more of a fence: function names, `@name`, declared parameters, operators, `self`, constants, escapes and the values inside a string. The Mac side uses `BasicCodeHighlighter` and must colour alike.
+
+**Ruling.** Class `M` (SwiftUI has no block Markdown, so no probe and no divergence).
+1. `BasicCodeHighlighter.Palette` gains `function`, `decorator`, `parameter`, `operator`, `selfReference`, `constant`, `escape` and `interpolation`, every one `nil` by default. With all eight `nil` the highlighter runs `CodeScanner` as before, so the default output and its cost are unchanged (pinned by a golden test of master's runs).
+2. Setting any of them runs a second scanner (`CodeLexerRich`). Each of its tokens carries `base`, what the plain scanner calls those bytes, and draws as `palette[kind] ?? palette[base]`: a `nil` new style keeps the colour the byte had (`selfReference` and `decorator` are keywords, `operator` punctuation, `escape` and `interpolation` string).
+3. With `interpolation` `nil` no value is opened and a string has the plain scanner's extent; with `escape` `nil` no string is cut at an escape.
+4. Four places differ from Bismuth's lexer, and the phone should follow:
+   1. A `__dunder__` name and Python's `super` were plain here, so with `selfReference` `nil` they stay plain, not keyword.
+   2. A shell `$x` inside double quotes is a `variable` only with `interpolation` set, else part of the string (`variable` is coloured by default).
+   3. A keyword or literal word after a single `.` that is not called draws plain only when `function` is set; without it, it keeps its colour. Called, it is a `function` whose base is the keyword.
+   4. A declared name the plain scanner colours (`func Foo`) keeps that colour when `function` is `nil`, not plain.
+5. The rich scan resumes at a line start (`BM-R`) from `CodeRichState`: the open construct, the level stack (32 deep, the rest counted), the declaring and list flags, the last significant byte and the shell's command place. `CodeLexState` stays 12 bytes; the rich state is boxed once per held checkpoint.
+
+**Cost if wrong.** An app that sets one new style also takes the closer lexing (item 3 of item 4, and brackets followed), with no switch apart from the styles.
+
